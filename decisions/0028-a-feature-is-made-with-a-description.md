@@ -24,7 +24,9 @@ still matches with other capitals or spaces (`WEB-APP`, `Web App` for `web-app`)
 - A planner makes each new feature before its tickets: one more command per feature, not per ticket.
 - An import that names a new feature skips those tickets and imports the rest; once the feature exists, importing
   again adds them.
-- Features made before this, and those only tickets name, keep working. Their cards say "No description yet", and
+- Features made before this, and those only tickets name, keep working. The on-device model describes them
+  ([decision 0029](0029-a-feature-without-a-description-gets-one-from-the-on-device-model.md)); until it does, their
+  cards say "No description yet", and
   `swairm epic set <id> brief="..."` adds one.
 
 ## Options considered

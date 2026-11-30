@@ -62,7 +62,8 @@ or directories, `ticket export` writes them back out for backup or commit. State
 key is the ticket's own (`ticket set <id> size=120`, `ticket new --design "..."`, or in an imported file). It is kept
 as written, shown by `ticket show` and on the opened card, named on the builder's card, and removed with `key=`. An
 epic (a feature, `epics/<id>.json`) keeps its own keys the same way; it is made with `epic new` and a description
-before a ticket can name it ([decision 0028](decisions/0028-a-feature-is-made-with-a-description.md)). `import --replace` replaces a ticket's definition and keeps everything that has
+before a ticket can name it ([decision 0028](decisions/0028-a-feature-is-made-with-a-description.md)); one with
+none gets it from the on-device model ([decision 0029](decisions/0029-a-feature-without-a-description-gets-one-from-the-on-device-model.md)). `import --replace` replaces a ticket's definition and keeps everything that has
 happened to it (state, results, cost, the owner's urgent mark). Each ticket keeps its `dates`: what happened to it
 and when (created, modified, started, review, bounced, landed, hold, released, reopened, cancelled, updated,
 messaged, asked, answered, stopped, resumed, stuck, investigated, focus), with a note where there is one and who did

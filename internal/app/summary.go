@@ -18,16 +18,19 @@ import (
 	"time"
 )
 
-// One-line task descriptions for the board's Build view. On a Mac with Apple Intelligence the daemon asks the
-// on-device model (a small Swift helper it compiles once) to describe each ticket the Build view shows, a few at
-// a time, in the background, and keeps each answer until the title or brief changes. Until then (or on a machine
-// without the model) the tile says it is waiting for one. Nothing leaves the machine.
+// One-line task descriptions for the board's Build view, and a description for each feature that has none of its
+// own. On a Mac with Apple Intelligence the daemon asks the on-device model (a small Swift helper it compiles once)
+// in the background, a few at a time. A ticket's line is kept until its title or brief changes. A feature's is
+// written from its title and its tickets' titles, kept in the epic's record marked as the model's, and written
+// again when they change (a ticket added, moved, retitled or cancelled); a brief a person gives is never touched.
+// Until then (or on a machine without the model) the board says there is none yet. Nothing leaves the machine.
 
 //go:embed summarize.swift
 var summarizeSrc []byte
 
 const (
 	summaryBatch = 4 // tickets per run of the helper: the model takes seconds to half a minute each
+	featureBatch = 2 // features per run
 )
 
 var errNoModel = errors.New("Apple's on-device model is not available (Apple Intelligence off, or not macOS 26)")
@@ -96,6 +99,75 @@ func (r *Repo) saveSummaries(asked []*Ticket, got map[string]string) {
 	})
 }
 
+// featureText is what a feature's AI description is written from, and its key: the feature's name and the titles
+// of its tickets that are not cancelled. A feature with no tickets has nothing to describe ("").
+func featureText(ep Epic, ts []*Ticket) (key, text string) {
+	var titles []string
+	for _, t := range ts {
+		if t.State != Cancelled && t.Epic != "" && strings.EqualFold(t.Epic, ep.ID) {
+			titles = append(titles, "- "+oneLine(t.Title, 200))
+		}
+	}
+	if len(titles) == 0 {
+		return "", ""
+	}
+	sort.Strings(titles)
+	name := ep.Title
+	if name == "" {
+		name = ep.ID
+	}
+	text = clip("Feature: "+name+"\n\nIts tickets:\n"+strings.Join(titles, "\n"), 6000)
+	h := sha256.Sum256([]byte(text))
+	return "f" + hex.EncodeToString(h[:8]), text
+}
+
+type featureJob struct{ id, key, text string }
+
+// needFeatureBrief is the features whose description the model should write: those with none first (in the order
+// they were made), then those whose AI description was written from other tickets.
+func (r *Repo) needFeatureBrief(n int) []featureJob {
+	ts := r.all()
+	var fresh, stale []featureJob
+	for _, ep := range r.epics(ts) {
+		if ep.BriefBy != "ai" && strings.TrimSpace(ep.Brief) != "" {
+			continue // a person's
+		}
+		key, text := featureText(ep, ts)
+		if key == "" || key == ep.BriefFrom {
+			continue
+		}
+		if ep.Brief == "" {
+			fresh = append(fresh, featureJob{ep.ID, key, text})
+		} else {
+			stale = append(stale, featureJob{ep.ID, key, text})
+		}
+	}
+	q := append(fresh, stale...)
+	return q[:min(n, len(q))]
+}
+
+// saveFeatureBriefs writes the model's descriptions into the epics' records, unless a person gave one meanwhile.
+// When the model gave nothing, an earlier AI description stays and the feature is not asked again until its
+// tickets change.
+func (r *Repo) saveFeatureBriefs(asked []featureJob, got map[string]string) {
+	for _, j := range asked {
+		withLock(r.p("epics", j.id+".lock"), func() error {
+			var cur Epic
+			if readJSON(r.epicFile(j.id), &cur) != nil {
+				cur = Epic{ID: j.id, Created: time.Now()}
+			}
+			if cur.BriefBy != "ai" && strings.TrimSpace(cur.Brief) != "" {
+				return nil
+			}
+			if s := oneLine(got[j.key], 400); s != "" {
+				cur.Brief = s
+			}
+			cur.BriefBy, cur.BriefFrom = "ai", j.key
+			return writeJSON(r.epicFile(j.id), cur)
+		})
+	}
+}
+
 // summarizeLoop runs in the daemon: a few tickets each pass, one helper at a time for the whole machine.
 func summarizeLoop(e *Env, stop chan struct{}) {
 	if runtime.GOOS != "darwin" || os.Getenv("SWAIRM_NO_SUMMARY") != "" {
@@ -120,17 +192,27 @@ func summarizeLoop(e *Env, stop chan struct{}) {
 			if err != nil {
 				continue
 			}
-			todo := r.needSummary(summaryBatch)
-			if len(todo) == 0 {
+			todo, feats := r.needSummary(summaryBatch), r.needFeatureBrief(featureBatch)
+			if len(todo) == 0 && len(feats) == 0 {
 				continue
 			}
-			got, err := runSummarizer(bin, todo)
+			var in []helperItem
+			for _, t := range todo {
+				in = append(in, helperItem{summaryKey(t), "", clip("Title: "+t.Title+"\n\nBrief:\n"+t.Brief, 6000)})
+			}
+			for _, f := range feats {
+				in = append(in, helperItem{f.key, "feature", f.text})
+			}
+			got, err := runHelper(bin, in)
 			if err != nil {
-				e.say("WARN task descriptions: %v", err)
+				e.say("WARN AI descriptions: %v", err)
 				wait = time.Hour
 				break
 			}
-			r.saveSummaries(todo, got)
+			if len(todo) > 0 {
+				r.saveSummaries(todo, got)
+			}
+			r.saveFeatureBriefs(feats, got)
 		}
 	}
 }
@@ -169,16 +251,15 @@ func summarizerBin() (string, error) {
 	return bin, nil
 }
 
-// runSummarizer describes the tickets, keyed by summaryKey.
-func runSummarizer(bin string, ts []*Ticket) (map[string]string, error) {
-	type item struct {
-		ID   string `json:"id"`
-		Text string `json:"text"`
-	}
-	var in []item
-	for _, t := range ts {
-		in = append(in, item{summaryKey(t), clip("Title: "+t.Title+"\n\nBrief:\n"+t.Brief, 6000)})
-	}
+// helperItem is one thing for the model to describe: a ticket (kind "") or a feature.
+type helperItem struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind,omitempty"`
+	Text string `json:"text"`
+}
+
+// runHelper describes the items, keyed by their ids.
+func runHelper(bin string, in []helperItem) (map[string]string, error) {
 	b, _ := json.Marshal(in)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()

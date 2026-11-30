@@ -162,3 +162,76 @@ func TestTypeSurvivesRewrite(t *testing.T) {
 		t.Fatalf("lost a field: %s", b)
 	}
 }
+
+// A feature with no description of its own gets one from the on-device model, written from its name and its
+// tickets' titles, and written again when a ticket joins it. A description a person gives is never replaced.
+func TestFeatureDescriptions(t *testing.T) {
+	d := newRepo(t, `{"conduct": false}`)
+	r, _ := openRepo(d)
+	write(t, r.epicFile("old"), `{"id": "old", "title": "Old feature", "owner": "sam"}`) // made before briefs were required
+	write(t, r.epicFile("empty"), `{"id": "empty"}`)                                     // no tickets: nothing to describe
+	sw(t, d, "", "epic", "new", "Mine", "--brief", "Written by a person")
+	sw(t, d, "", "ticket", "new", "--id", "o1", "--title", "Sign in", "--epic", "old")
+	sw(t, d, "", "ticket", "new", "--id", "m1", "--title", "Search", "--epic", "mine")
+	sw(t, d, "", "ticket", "new", "--id", "k1", "--title", "Kit work") // only names E9 below, with no record
+	write(t, r.ticketFile("k1"), `{"id": "k1", "title": "Kit work", "state": "ready", "epic": "E9"}`)
+
+	ids := func(js []featureJob) (out []string) {
+		for _, j := range js {
+			out = append(out, j.id)
+		}
+		return out
+	}
+	todo := r.needFeatureBrief(10)
+	if got := ids(todo); !slices.Equal(got, []string{"old", "E9"}) {
+		t.Fatalf("want old and E9 (no brief, has tickets), not mine (a person's) or empty (no tickets): %v", got)
+	}
+	if !strings.Contains(todo[0].text, "Feature: Old feature") || !strings.Contains(todo[0].text, "- Sign in") {
+		t.Fatalf("what the model is given:\n%s", todo[0].text)
+	}
+	r.saveFeatureBriefs(todo, map[string]string{todo[0].key: "Lets people sign in."}) // nothing for E9
+	if left := r.needFeatureBrief(10); len(left) != 0 {
+		t.Fatalf("nothing changed, nothing to ask: %v", ids(left))
+	}
+	var ep Epic
+	readJSON(r.epicFile("old"), &ep)
+	if ep.Brief != "Lets people sign in." || ep.BriefBy != "ai" || string(ep.Extra["owner"]) != `"sam"` {
+		t.Fatalf("old after the model: %+v", ep)
+	}
+
+	// A ticket joins the feature: its AI description is written again. Mine's is left alone.
+	sw(t, d, "", "ticket", "new", "--id", "o2", "--title", "Reset a password", "--epic", "old")
+	sw(t, d, "", "ticket", "new", "--id", "m2", "--title", "Filters", "--epic", "mine")
+	todo = r.needFeatureBrief(10)
+	if got := ids(todo); !slices.Equal(got, []string{"old"}) || !strings.Contains(todo[0].text, "- Reset a password") {
+		t.Fatalf("want old again, with its new ticket: %v", got)
+	}
+	// A person describes it meanwhile: the model's answer is dropped, and it is never asked again.
+	sw(t, d, "", "epic", "set", "old", "brief=Accounts, by hand")
+	r.saveFeatureBriefs(todo, map[string]string{todo[0].key: "Too late."})
+	readJSON(r.epicFile("old"), &ep)
+	if ep.Brief != "Accounts, by hand" || ep.BriefBy != "" || ep.BriefFrom != "" {
+		t.Fatalf("a person's brief was replaced: %+v", ep)
+	}
+	sw(t, d, "", "ticket", "new", "--id", "o3", "--title", "Sign out", "--epic", "old")
+	if left := r.needFeatureBrief(10); len(left) != 0 {
+		t.Fatalf("features with a person's brief must not be asked: %v", ids(left))
+	}
+	readJSON(r.epicFile("mine"), &ep)
+	if ep.Brief != "Written by a person" || ep.BriefBy != "" {
+		t.Fatalf("mine: %+v", ep)
+	}
+	if out, c := sw(t, d, "", "epic", "set", "mine", "brief_by=ai"); c == 0 || !strings.Contains(out, "kept by swairm") {
+		t.Fatalf("brief_by is swairm's: %d %s", c, out)
+	}
+
+	// The board shows which descriptions the model wrote.
+	sw(t, d, "", "ticket", "new", "--id", "k2", "--title", "More kit", "--epic", "E9")
+	todo = r.needFeatureBrief(10)
+	r.saveFeatureBriefs(todo, map[string]string{todo[0].key: "Kit things."})
+	for _, e := range r.boardState().Epics {
+		if e.ID == "E9" && (e.Brief != "Kit things." || e.BriefBy != "ai") {
+			t.Fatalf("board E9: %+v", e)
+		}
+	}
+}

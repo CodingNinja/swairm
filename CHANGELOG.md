@@ -43,7 +43,10 @@ What changed in each release of swairm. Newest first.
   when it should land and what landed in the last two weeks. A card opens the feature's tickets on the board.
 - **A new feature needs a description.** `swairm epic new` refuses a new feature without `--brief`, and a ticket
   can only name a feature that exists: `ticket new`, `import` and `set epic=` refuse a new one and give the
-  `epic new` command that makes it. A feature made before this says "No description yet" on its card.
+  `epic new` command that makes it.
+- **A feature without a description gets one from the Mac's on-device model**, written from its name and its
+  tickets' titles. It is written again when a ticket joins the feature, and its card marks it "AI". A description a
+  person gives is never replaced. Without Apple Intelligence the card says "No description yet".
 - **The board's filters are menus in one sticky row.** Epic, Type, Area and Label are each a menu beside the
   milestone, in place of rows of pills that filled the screen on a big project. A menu ticks values and stays open
   for more, lists every value with the tickets it would show, has a find box when the list is long, and says

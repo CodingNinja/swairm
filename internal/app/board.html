@@ -264,7 +264,7 @@ dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0}dl.k
 .fcard:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));box-shadow:0 4px 14px rgba(0,0,0,.07)}.fcard:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .fcard .fct{display:flex;align-items:flex-start;gap:8px}.fcard .fct b{flex:1;min-width:0;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
 .fcard .fmeta{display:flex;align-items:center;gap:8px;margin-top:-4px}.fcard .fmeta .fst{margin:0}.fcard .eid{font:11px var(--mono);color:var(--muted)}
-.fcard .fbrief{color:var(--muted);font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.fcard .fbrief.no{font-style:italic}
+.fcard .fbrief{color:var(--muted);font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.fcard .fbrief.no{font-style:italic}.fcard .aim{font:600 9.5px var(--mono);letter-spacing:.04em;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:4px;padding:0 3px;margin-right:6px;vertical-align:1px}
 .fcard .fnums{display:flex;gap:8px;align-items:baseline;margin-bottom:6px;color:var(--muted);font-size:12px}.fcard .fnums b{color:var(--ink);font-size:18px;font-variant-numeric:tabular-nums}
 .fcard .fsub{color:var(--muted);font-size:12px;margin-top:6px;min-height:1.4em}
 .fcard .ffoot{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:auto;padding-top:9px;border-top:1px solid var(--line)}
@@ -967,8 +967,11 @@ function renderFeatures(){
       :r.status==='blocked'?`<div class="k">${r.blocked} wait on cancelled or missing work</div><div class="v" style="color:var(--bad)">Never lands</div>`
       :`<div class="k">${r.stuck} held back</div><div class="v">Paused</div>`;
     const brief=!r.k?'<div class="fbrief no">Tickets that belong to no feature.</div>'
+      :e&&e.brief&&e.brief_by==='ai'?`<div class="fbrief" title="${esc(plain(e.brief))}
+
+Written on this Mac by Apple’s on-device model from the feature’s name and its tickets’ titles, and written again when a ticket is added. Your own replaces it for good: swairm epic set ${esc(id)} brief=&quot;…&quot;"><span class="aim">AI</span>${mdInline(e.brief)}</div>`
       :e&&e.brief?`<div class="fbrief" title="${esc(plain(e.brief))}">${mdInline(e.brief)}</div>`
-      :`<div class="fbrief no" title="Every feature has a description. Add this one's: swairm epic set ${esc(id)} brief=&quot;…&quot;">No description yet.</div>`;
+      :`<div class="fbrief no" title="On a Mac with Apple Intelligence, the on-device model writes one from its tickets’ titles in the background. Your own: swairm epic set ${esc(id)} brief=&quot;…&quot;">No description yet.</div>`;
     const focus=!r.k||r.status==='done'?'':r.foc?`<button type="button" class="ghost ffo on" data-unfocus="${esc(r.fr)}" title="Tickets start in the usual order again">Focused · stop</button>`
       :`<button type="button" class="ghost ffo" data-focus="${esc(JSON.stringify(['epic:'+id]))}" data-frepo="${esc(r.fr)}" title="Build this feature first: its tickets, and what they wait for, start before other ready work. Other work fills a lane only when none of them is ready">Focus</button>`;
     const same=e&&e.title&&e.title.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')===r.k;

@@ -19,6 +19,10 @@ type Epic struct {
 	Title   string    `json:"title,omitempty"`
 	Brief   string    `json:"brief,omitempty"`
 	Created time.Time `json:"created,omitzero"`
+	// BriefBy is "ai" when the on-device model wrote the brief from the epic's title and its tickets' titles, and
+	// BriefFrom is what it wrote it from (featureText's key): a change rewrites it. A brief a person gives clears both.
+	BriefBy   string `json:"brief_by,omitempty"`
+	BriefFrom string `json:"brief_from,omitempty"`
 
 	Extra map[string]json.RawMessage `json:"-"` // the epic's own keys
 }
@@ -400,7 +404,7 @@ func (r *Repo) setEpic(id string, ts []*Ticket, kvs ...string) error {
 				}
 			case "brief":
 				if val != "" {
-					cur.Brief = val
+					cur.Brief, cur.BriefBy, cur.BriefFrom = val, "", ""
 				}
 			default: // any other key is the epic's own; an empty value removes it
 				if k == "" || epicFields[k] {
@@ -422,7 +426,7 @@ func (v vocab) clone() vocab {
 }
 
 // mergeEpic moves every ticket of one epic to another and drops the first's record: one feature planned under two
-// ids. The kept epic takes the other's title or brief when it has none.
+// ids. The kept epic takes the other's title or brief when it has none (a brief a person wrote).
 func (r *Repo) mergeEpic(from, into string) (int, string, error) {
 	ts := r.all()
 	var f, i *Epic
@@ -446,8 +450,10 @@ func (r *Repo) mergeEpic(from, into string) (int, string, error) {
 		}
 		n++
 	}
-	if f.Title != "" && i.Title == "" || f.Brief != "" && i.Brief == "" {
-		if err := r.setEpic(i.ID, ts, "title="+map[bool]string{true: f.Title}[i.Title == ""], "brief="+map[bool]string{true: f.Brief}[i.Brief == ""]); err != nil {
+	// An AI brief is not carried over: the kept epic's is written again from its tickets.
+	fBrief := map[bool]string{true: f.Brief}[f.BriefBy != "ai"]
+	if f.Title != "" && i.Title == "" || fBrief != "" && i.Brief == "" {
+		if err := r.setEpic(i.ID, ts, "title="+map[bool]string{true: f.Title}[i.Title == ""], "brief="+map[bool]string{true: fBrief}[i.Brief == ""]); err != nil {
 			return n, i.ID, err
 		}
 	}

@@ -126,7 +126,9 @@ The macOS package runs it for the logged-in user ([postinstall](../../packaging/
 registered repository, on port 8770 by default. [allrepos.go](allrepos.go) is its All projects view.
 [transcript.go](transcript.go) reads an agent's transcript from Claude Code's session file.
 [summary.go](summary.go) writes a one-line description of each ticket in the Build view with the
-Mac's on-device model, through a small helper ([summarize.swift](summarize.swift)).
+Mac's on-device model, through a small helper ([summarize.swift](summarize.swift)). It also describes each feature
+with no description of its own, from its name and its tickets' titles, into the epic's record (`brief_by: "ai"`),
+and writes it again when those change.
 [usage.go](usage.go) samples the machine's CPU and memory every 15 seconds in the daemon, with each
 repository's share and every repository's together, for the header's machine pill (`GET /api/usage`). A share is
 the repository's live agents, what they started and its running jobs, then every other process whose working
