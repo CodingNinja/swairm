@@ -75,7 +75,7 @@ func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, alon
 	if err := writeJSON(r.jobFile(name), j); err != nil {
 		return j, err
 	}
-	r.announceOn(owner, "job started", name+": "+oneLine(strings.Join(argv, " "), 200))
+	r.announceOn(owner, "job started", name+": "+oneLine(strings.Join(argv, " "), 200), r.jobLink(name))
 	logf, err := os.Create(j.Log)
 	if err != nil {
 		return j, err
@@ -285,7 +285,7 @@ func cmdJobChild(args []string) int {
 		if j.Exit != 0 {
 			what, how = "job failed", fmt.Sprintf("exit %d", j.Exit)
 		}
-		r.announceOn(j.Owner, what, fmt.Sprintf("%s: %s after %s", j.Name, how, ago(j.Ended.Sub(j.Started))))
+		r.announceOn(j.Owner, what, fmt.Sprintf("%s: %s after %s", j.Name, how, ago(j.Ended.Sub(j.Started))), "")
 	}
 	return 0
 }

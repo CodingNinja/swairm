@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -137,7 +138,24 @@ func (r *Repo) about(id string, t *Ticket) (thread, sub string) {
 }
 
 func (r *Repo) boardURL() string {
-	return fmt.Sprintf("http://127.0.0.1:%d/?repo=%s", boardPort(), r.Name())
+	return fmt.Sprintf("http://127.0.0.1:%d/?repo=%s", boardPort(), url.QueryEscape(r.Name()))
+}
+
+// linkFor is the board page a notification about id opens: a ticket's sheet, else the project's board.
+func (r *Repo) linkFor(id string) string {
+	if id != "" && fileExists(r.ticketFile(id)) {
+		return r.boardURL() + "&ticket=" + url.QueryEscape(id)
+	}
+	return r.boardURL()
+}
+
+// jobLink opens the board's Jobs at job name; questionLink, the board's questions at question n, ready to answer.
+func (r *Repo) jobLink(name string) string {
+	return r.boardURL() + "&job=" + url.QueryEscape(name) + "#jobs"
+}
+
+func (r *Repo) questionLink(n int) string {
+	return fmt.Sprintf("%s&question=%d#board", r.boardURL(), n)
 }
 
 // heraldNote is one Herald notification.
@@ -146,6 +164,7 @@ type heraldNote struct {
 	Thread                   string  // its group in Notification Center
 	Level                    string  // passive (silent), active, timeSensitive (through Focus)
 	Relevance                float64 // its place in the thread's stack, 0 to 1
+	Open                     string  // the page a click on it opens (linkFor, jobLink, questionLink)
 }
 
 // dateNotes are how each kind of event in a ticket's dates is told: what it is called, its relevance and its
@@ -167,7 +186,8 @@ var dateNotes = map[string]struct {
 }
 
 // announceOn tells the owner of one event about id, a ticket or a role, that its dates do not hold: a job, a wait.
-func (r *Repo) announceOn(id, what, note string) {
+// open is the page a click opens; "" is id's (linkFor).
+func (r *Repo) announceOn(id, what, note, open string) {
 	if heraldPath() == "" || os.Getenv("SWAIRM_NO_NOTIFY") != "" || id == "" {
 		return
 	}
@@ -175,12 +195,14 @@ func (r *Repo) announceOn(id, what, note string) {
 	if x, err := r.load(id); err == nil {
 		t = x
 	}
-	r.announce(t, []Dated{{At: time.Now(), What: what, Note: note}})
+	r.announceAt(t, []Dated{{At: time.Now(), What: what, Note: note}}, open)
 }
 
 // announce tells the owner of the events just added to ticket t's dates, each in the ticket's thread. Only
 // Herald is told: a repository's own notify command hears questions, messages and alerts only.
-func (r *Repo) announce(t *Ticket, events []Dated) {
+func (r *Repo) announce(t *Ticket, events []Dated) { r.announceAt(t, events, "") }
+
+func (r *Repo) announceAt(t *Ticket, events []Dated, open string) {
 	h := heraldPath()
 	if h == "" || len(events) == 0 || os.Getenv("SWAIRM_NO_NOTIFY") != "" {
 		return
@@ -199,7 +221,7 @@ func (r *Repo) announce(t *Ticket, events []Dated) {
 		}
 		thread, sub := r.about(t.ID, t)
 		r.herald(h, heraldNote{Title: t.ID + " · " + k.Say, Subtitle: sub, Message: msg, Thread: thread,
-			Level: k.Level, Relevance: k.Rel})
+			Level: k.Level, Relevance: k.Rel, Open: cmp.Or(open, r.linkFor(t.ID))})
 	}
 }
 
@@ -226,12 +248,15 @@ func (r *Repo) tellOwner(kind, id, title, message string, q *Question) bool {
 	if os.Getenv("SWAIRM_NO_NOTIFY") != "" || !r.sends(kind, id, nil) {
 		return false
 	}
-	url := r.boardURL()
+	link := r.linkFor(id)
+	if q != nil {
+		link = r.questionLink(q.N)
+	}
 	var c *exec.Cmd
 	switch h := heraldPath(); {
 	case r.Cfg.Notify != "":
 		c = exec.Command("sh", "-c", r.Cfg.Notify)
-		c.Env = append(os.Environ(), "TITLE="+title, "MESSAGE="+message, "URL="+url)
+		c.Env = append(os.Environ(), "TITLE="+title, "MESSAGE="+message, "URL="+link)
 	case h == "":
 		return false // no notifier: doctor says how to get one
 	case q != nil:
@@ -239,7 +264,7 @@ func (r *Repo) tellOwner(kind, id, title, message string, q *Question) bool {
 		return true
 	default:
 		thread, sub := r.about(id, nil)
-		c = exec.Command(h, r.heraldArgs(heraldNote{Title: title, Subtitle: sub, Message: message, Thread: thread, Level: "active", Relevance: .9})...)
+		c = exec.Command(h, r.heraldArgs(heraldNote{Title: title, Subtitle: sub, Message: message, Thread: thread, Level: "active", Relevance: .9, Open: link})...)
 	}
 	detach(c)
 	if c.Start() == nil {
@@ -248,10 +273,11 @@ func (r *Repo) tellOwner(kind, id, title, message string, q *Question) bool {
 	return r.Cfg.Notify == ""
 }
 
-// heraldArgs are a notification's flags; a click on it opens the repository's board. A passive one is silent.
+// heraldArgs are a notification's flags; a click on it opens its page (Open), else the repository's board. A
+// passive one is silent.
 func (r *Repo) heraldArgs(n heraldNote) []string {
 	return []string{"--title", n.Title, "--subtitle", n.Subtitle, "--message", n.Message, "--thread", n.Thread,
-		"--on-click", "open:" + r.boardURL(), "--sound", map[bool]string{true: "none", false: "default"}[n.Level == "passive"],
+		"--on-click", "open:" + cmp.Or(n.Open, r.boardURL()), "--sound", map[bool]string{true: "none", false: "default"}[n.Level == "passive"],
 		"--level", n.Level, "--relevance", strconv.FormatFloat(n.Relevance, 'f', 2, 64)}
 }
 
@@ -263,7 +289,7 @@ func (r *Repo) noteID(n int) string { return fmt.Sprintf("swairm-%s-q%d", r.Name
 func (r *Repo) questionArgs(q Question, secs int, again bool) []string {
 	thread, sub := r.about(q.From, nil)
 	a := append(r.heraldArgs(heraldNote{Title: "Swarm question from " + q.From, Subtitle: sub, Message: q.Text,
-		Thread: thread, Level: map[bool]string{false: "timeSensitive", true: "passive"}[again], Relevance: 1}),
+		Thread: thread, Level: map[bool]string{false: "timeSensitive", true: "passive"}[again], Relevance: 1, Open: r.questionLink(q.N)}),
 		"--id", r.noteID(q.N), "--reply", "Type your answer…", "--timeout", strconv.Itoa(secs), "--json")
 	var acts []string
 	if yesNo(q.Text) {

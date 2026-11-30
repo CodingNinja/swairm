@@ -189,7 +189,7 @@ func TestHeraldNotifications(t *testing.T) {
 	out, _ := sw(t, d, "", "ask", "human", "Should I skip the flaky test?", "--default", "skip it")
 	must(t, "ASKED Q1", out, 0)
 	l := seen("--id swairm-"+r.Name()+"-q1", "--reply")
-	for _, w := range []string{"--actions Yes,No,Use your default", "--level timeSensitive", "--relevance 1.00", "--json", "--thread swairm-" + r.Name()} {
+	for _, w := range []string{"--on-click open:http://127.0.0.1:", "&question=1#board", "--actions Yes,No,Use your default", "--level timeSensitive", "--relevance 1.00", "--json", "--thread swairm-" + r.Name()} {
 		if !strings.Contains(l, w) {
 			t.Fatalf("the question's notification lacks %q: %s", w, l)
 		}
@@ -219,9 +219,11 @@ func TestHeraldNotifications(t *testing.T) {
 	thread := "--thread swairm-" + r.Name() + "-n1"
 	seen("n1 · Created", thread, "--level passive", "--sound none", "--relevance 0.10")
 	sw(t, d, "", "ticket", "set", "n1", "state=hold", "hold_reason=needs a decision")
-	seen("n1 · Put on hold", thread, "--level active", "--sound default", "--relevance 0.80", "needs a decision")
-	r.announceOn("n1", "job failed", "build: exit 2 after 3s")
-	seen("n1 · Job failed", thread, "--level active", "build: exit 2")
+	seen("n1 · Put on hold", thread, "--level active", "--sound default", "--relevance 0.80", "needs a decision", "&ticket=n1 ")
+	r.announceOn("n1", "job failed", "build: exit 2 after 3s", "")
+	seen("n1 · Job failed", thread, "--level active", "build: exit 2", "&ticket=n1 ")
+	sw(t, d, "n1", "run", "--name", "n1-build", "--", "true")
+	seen("n1 · Job started", thread, "&job=n1-build#jobs")
 
 	// The ticket's question is in its thread too, and told once: no "Asked" beside it.
 	write(t, filepath.Join(dir, "reply"), `{"activationType":"timeout"}`)
@@ -235,7 +237,16 @@ func TestHeraldNotifications(t *testing.T) {
 	if !slices.ContainsFunc(tk.Dates, func(x Dated) bool { return x.What == "asked" }) {
 		t.Fatalf("the question is not in the ticket's dates: %+v", tk.Dates)
 	}
-	// A message from it is in its thread.
+	// A message from it is in its thread and its dates, and opens the ticket.
 	sw(t, d, "n1", "msg", "human", "the runner is gone")
-	seen("Swarm message from n1", thread, "the runner is gone")
+	seen("Swarm message from n1", thread, "the runner is gone", "&ticket=n1 ")
+	readJSON(r.ticketFile("n1"), &tk)
+	if !slices.ContainsFunc(tk.Dates, func(x Dated) bool {
+		return x.What == "messaged" && strings.Contains(x.Note, "to the owner: the runner")
+	}) {
+		t.Fatalf("the message is not in the ticket's dates: %+v", tk.Dates)
+	}
+	if b, _ := os.ReadFile(calls); strings.Contains(string(b), "n1 · Message") {
+		t.Fatalf("the message was told twice:\n%s", b)
+	}
 }

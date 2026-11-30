@@ -50,6 +50,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0039 The owner picks notifications by tag](0039-the-owner-picks-notifications-by-tag.md), superseded by 0041
 - [0040 One question notification at a time](0040-one-question-notification-at-a-time.md)
 - [0041 Notifications are picked with boxes to tick](0041-notifications-are-picked-with-boxes-to-tick.md)
+- [0042 A notification opens what it is about](0042-a-notification-opens-what-it-is-about.md)
 - [0015 A check tests only the ticket's own changes](0015-a-check-tests-only-the-tickets-own-changes.md)
 - [0021 Checks run in the repository's environment only](0021-checks-run-in-the-repositorys-environment-only.md)
 - [0022 Timing checks only warn](0022-timing-checks-only-warn.md)

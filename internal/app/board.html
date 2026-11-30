@@ -269,7 +269,7 @@ main{padding:14px 18px;transition:opacity .12s}
 #v-board{display:grid;grid-template-columns:1fr 280px;gap:16px}@media(max-width:1000px){#v-board{grid-template-columns:minmax(0,1fr)}}
 .q code,.tk-body code,.tile code,.card code,.fcard code,.nxt code,.prompt-preview code,.doing code,.crewc code{font:.92em var(--mono);background:var(--code);border-radius:4px;padding:0 3px}
 .qs{background:var(--panel);border:1px solid var(--warn);border-radius:10px;padding:10px 12px;margin-bottom:14px}
-.q{padding:8px 0;border-top:1px solid var(--line)}.q:first-of-type{border-top:0}.q form{display:flex;gap:6px;margin-top:6px}.q input{flex:1}
+.q{padding:8px 0;border-top:1px solid var(--line)}.q.qhi{background:color-mix(in srgb,var(--warn) 12%,transparent);border-radius:8px;padding:8px 10px;margin:0 -10px}.q:first-of-type{border-top:0}.q form{display:flex;gap:6px;margin-top:6px}.q input{flex:1}
 .ms{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:14px}
 .ms>.head{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;user-select:none}
 .ms .name{font-weight:600}.ms .name .eid{font:400 11px var(--mono);color:var(--muted);margin-left:4px}.bar{flex:0 0 160px;height:6px;background:var(--chip);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
@@ -1320,6 +1320,8 @@ function renderBoard(){
   $('#events').innerHTML=(st.events||[]).slice().reverse().map(l=>{const i=l.indexOf(' ');return `<div class="ev">${ago(l.slice(0,i))} · ${mdInline(l.slice(i+1)).replace(/^AGENT ([\w.-]+)/,'AGENT <a class="link" data-agent="$1">$1</a>')}</div>`}).join('')||'<div class="ev">nothing yet</div>';
   $('#board').style.setProperty('--p',loopDelay());
 }
+// qWant: the question a notification's link asked for (?question=N): shown, marked and ready to answer, once.
+let qWant=+params.get('question')||0;
 function renderQs(el){
   const Q=(st.questions||[]);
   el.innerHTML=Q.length?`<div class="qs"><b>Questions (${Q.length})</b>`+Q.map(q=>`<div class="q"><div><span class="pill ${q.to==='human'?'warn':''}">${esc(q.from)} → ${esc(q.to)}</span> ${mdText(q.text)} <span class="pill">${ago(q.at)} ago</span></div>`+
@@ -1330,6 +1332,8 @@ function renderQs(el){
     f.onsubmit=async ev=>{ev.preventDefault();const b=f.querySelector('button');b.disabled=true;b.textContent='Sending…';
       try{await post('/api/answer',{repo:f.dataset.repo||st.repo,n:+f.dataset.n,text:inp.value});b.textContent='Sent ✓';typing=false}catch(e){b.disabled=false;b.textContent='Retry';f.insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(e.message)}</span>`)}};
   });
+  if(qWant){const f=el.querySelector(`form[data-n="${qWant}"]`);qWant=0;
+    if(f){f.closest('.q').classList.add('qhi');f.scrollIntoView({block:'center'});f.querySelector('input').focus()}}
 }
 
 // A ticket's brief, checks, scope and log come from /api/ticket when its sheet opens, kept until the ticket changes.
@@ -2665,6 +2669,7 @@ $('#zo').onclick=()=>{zoom=Math.max(.3,zoom/1.25);LS.set('swairm.zoom',zoom);ren
 renderToolbar();poll();
 if(params.get('agent'))openAgent(params.get('agent'),params.get('row')!=null&&params.get('row')!==''?+params.get('row'):null);
 if(params.get('ticket'))openTicket(params.get('ticket'));
+if(params.get('job'))jobsAt(repo+'/'+params.get('job')); // a notification's link: Jobs at that job
 nav(true); // the first entry carries the whole address
 </script>
 </body>
