@@ -1,0 +1,44 @@
+# Decisions
+
+Why swairm is the way it is: one file per decision, numbered in the order they were made. Each has its status and
+date, the context, the decision, what follows from it and the options that were considered. [PLAN.md](../PLAN.md)
+says what swairm does; these say why.
+
+To record a new decision, add the next numbered file in the same shape. To change one, write a new file that says
+`supersedes` the old one, and set the old one's status to `superseded`: a decision is never edited into a
+different decision.
+
+## The shape of the tool
+
+- [0001 One Go binary, standard library only](0001-one-go-binary-standard-library-only.md)
+- [0002 A feature goes in only when a real project needs it](0002-a-feature-goes-in-only-when-a-real-project-needs-it.md)
+- [0003 State is JSON files in the git common dir](0003-state-is-json-files-in-the-git-common-dir.md)
+- [0004 One daemon per machine, nothing installed into a repository](0004-one-daemon-per-machine.md)
+- [0018 Swairm embeds nothing from one project or machine](0018-swairm-embeds-nothing-from-one-project-or-machine.md)
+- [0023 macOS first](0023-macos-first.md)
+
+## Spending few tokens
+
+- [0005 The supervisor is a plain loop, not a manager agent](0005-the-supervisor-is-a-plain-loop.md)
+- [0007 Waiting blocks inside the binary](0007-waiting-blocks-inside-the-binary.md)
+- [0008 Outputs are short and start with a keyword](0008-outputs-are-short-and-start-with-a-keyword.md)
+- [0009 Four short role cards](0009-four-short-role-cards.md)
+- [0010 Agents hand over at 150k context](0010-agents-hand-over-at-150k-context.md)
+- [0019 Agents load only the tools they use](0019-agents-load-only-the-tools-they-use.md)
+
+## Building and landing a ticket
+
+- [0006 Checks land a ticket; a reviewer only where no command can prove it](0006-checks-land-a-ticket.md)
+- [0011 One building ticket per file](0011-one-building-ticket-per-file.md)
+- [0012 Landing is one squashed commit under one lock](0012-landing-is-one-squashed-commit-under-one-lock.md)
+- [0013 A question goes to whoever can answer it, and the owner is notified](0013-a-question-goes-to-whoever-can-answer-it.md)
+- [0015 A check tests only the ticket's own changes](0015-a-check-tests-only-the-tickets-own-changes.md)
+- [0021 Checks run in the repository's environment only](0021-checks-run-in-the-repositorys-environment-only.md)
+- [0022 Timing checks only warn](0022-timing-checks-only-warn.md)
+
+## Keeping the base and the machine healthy
+
+- [0014 The gate runs daily and on request](0014-the-gate-runs-daily-and-on-request.md)
+- [0016 Tickets keep landing while the base is red](0016-tickets-keep-landing-while-the-base-is-red.md)
+- [0017 Three heavy jobs per machine, whatever the load](0017-three-heavy-jobs-per-machine.md)
+- [0020 Stuck work: plain rules first, then a short investigator](0020-stuck-work-plain-rules-then-a-short-investigator.md)

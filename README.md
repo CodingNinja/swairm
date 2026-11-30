@@ -196,7 +196,17 @@ At most three heavy jobs (builds, test suites) run on the machine at once, acros
 is used. The tests drive real git repositories in temporary directories. Release assets are built by
 `make release`; pushing a `v*` tag runs it in GitHub Actions and publishes the release.
 
-[PLAN.md](PLAN.md) is the scope and design; [IDEAS.md](IDEAS.md) holds what's not in yet.
+## Documentation
+
+| Document | What it holds |
+| --- | --- |
+| [PLAN.md](PLAN.md) | the scope: what swairm does, and what is out of scope |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | how it is built: the parts, the file that holds each, what is on disk |
+| [decisions/](decisions/README.md) | why: one record per decision, with the options that were turned down |
+| [IDEAS.md](IDEAS.md) | what is not in yet, and when to look at each idea again |
+| [CHANGELOG.md](CHANGELOG.md) | what changed in each release |
+| [CLAUDE.md](CLAUDE.md) | the standing instructions for an agent working on swairm itself |
+| [skill.md](internal/app/skill.md) | the Claude Code skill that `swairm install` writes |
 
 ## License
 

@@ -1,9 +1,18 @@
+---
+type: specification
+status: current
+---
+
 # Swairm: the plan (simplified 2026-11-29)
 
 One small Go binary that lets a large team of agents build one repository together without colliding, while
 spending as few tokens as possible on coordination. It replaces the bash/Python kit in `~/.claude/skills/swairm`
 once it is working in real projects. The old plan (8 milestones, 83 tickets, 22 decisions, a service, installers,
 signing, a website, a conformance suite against the kit) was dropped.
+
+This file is the whole scope: what swairm does. Why each choice was made is in [decisions/](decisions/README.md),
+how the code is laid out is in [ARCHITECTURE.md](ARCHITECTURE.md), and what is not in yet is in
+[IDEAS.md](IDEAS.md).
 
 ## What the past sessions showed (3,135 transcripts, 13-28 Nov 2026)
 
@@ -129,13 +138,27 @@ turns a rule off), `agent_tools` (list; the tools a claude agent loads, default 
 (true leaves MCP servers on for agents; costs about 13k tokens a call), `notify` (command), `ports_per_ticket`, `env` (variables for every check, the gate and every job; checks and the gate take nothing else from the
 caller's environment but PATH, HOME and the like).
 
-## Not in it (and why)
+## Out of scope (and why)
 
-Service and API, harness adapters, installers, signing, notarisation, self-update, website, tray app, the
-differential conformance suite, on-disk format migrations, cutover gates, a documentation gate: none of these helped an
-agent land a ticket. Also cut from the kit: `screen`, `quiet`, `deps-link`, `warnings`, `stubs`, `backup`,
-`clean-caches`, `steward-digest`, `peek`, `decide`, `checkin`, `config`, `oncall`, separate `sync`/`task-land`,
-nine of the ten role cards. Any of them comes back only when a real project needs it.
+None of these helped an agent land a ticket, so they are out. Any of them comes back only when a real project
+needs it ([decision 0002](decisions/0002-a-feature-goes-in-only-when-a-real-project-needs-it.md)).
+
+- A service and API.
+- Harness adapters.
+- Signing and notarising the package: the `.pkg` is not signed. `make deploy` signs only the local binary.
+- Self-update: the daemon restarts when the binary is newer, but nothing downloads a new one.
+- A tray app.
+- The differential conformance suite against the kit.
+- On-disk format migrations.
+- Cutover gates.
+- A documentation gate.
+- Kit commands: `screen`, `quiet`, `deps-link`, `warnings`, `stubs`, `backup`, `clean-caches`, `steward-digest`,
+  `peek`, `decide`, `checkin`, `config`, `oncall`, and separate `sync` and `task-land`.
+- Nine of the kit's ten role cards: the architect, PM, senior, git and QA roles fold into the conductor and the
+  reviewer.
+
+An installer and a website were on this list and have come back: `make pkg` builds the `.pkg`, and `site/` is the
+website.
 
 ## Build order
 
