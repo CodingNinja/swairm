@@ -45,6 +45,13 @@ What changed in each release of swairm. Newest first.
 
 ### Changed
 
+- **The agents' prompts are reworded.** The builder, reviewer and planner cards, the standing rule every agent
+  the daemon starts is given, and the coordinator's prompt.
+  - What a command already prints at that moment came off the cards, and each rule now gives its reason.
+  - A reviewer reviews its queue and ends; it no longer waits for more work.
+  - The planner card says what a ticket's `model` is, and that a builder sees only its ticket.
+  - An agent is told why swairm's blocking commands need an hour's timeout, and to end with its one line and
+    nothing after it.
 - **`board_port` is a machine setting.** In `swairm.json` it only changed the board link in notifications; the
   daemon, which serves one board for the machine, never read it. It now lives in `~/.swarm/config.json`, and
   `swairm config` flags it when it is left in `swairm.json`.

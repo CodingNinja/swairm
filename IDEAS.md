@@ -48,9 +48,17 @@ evidence each. Build one only when it shows up again.
 - Hand over earlier than 150k context: 7 builder runs reached WRAP UP (pf-08, pf-10, pf-10b, pf-11, fp-40c, bg-04,
   e10-25) and read about 43M tokens, 9% of all builder tokens. Unmeasured: what a lower max_context costs in
   handovers.
-- Cut the 9k an agent still starts with: the system prompt, CLAUDE.md files, skills list and SessionStart hooks,
-  left after tok-01. Measure before cutting. `--exclude-dynamic-system-prompt-sections` shared only 1.7k more cache
-  between worktrees; `--disable-slash-commands` made the start bigger (43k), `--bare` drops the login.
+- Cut what an agent starts with: the system prompt, CLAUDE.md files, skills list and SessionStart hooks. PLAN.md's
+  8k was measured before the role card moved into the system prompt. Measured 2026-11-30 from 291 agent logs: a
+  first call is 15k to 34k tokens, all of it stored with the one-hour cache life, which costs twice plain input.
+  Within a run 95% of the input is read from cache, so the start is where the cost is. In one repository
+  coordinators and reviewers read 13k from cache at their start and store 2k new, but its builders read 5.5k and
+  store 11k: each builder's folder is named early in the system prompt, and nothing after it is shared between
+  builders, the role card included. In two other repositories every agent stores 17k to 20k new at its start, in
+  the same folder too. To try in a scratch repository: `--exclude-dynamic-system-prompt-sections` again (it shared
+  only 1.7k more when the card was still in the task), and compare two starts in one folder to find what differs
+  (a SessionStart hook that prints something new each time is the first suspect). Earlier findings:
+  `--disable-slash-commands` made the start bigger (43k), `--bare` drops the login.
 - Warn before the disk fills: when free space is under some GB, tell the owner and pause launching. 21 agent runs
   hit ENOSPC on 2026-11-30 05:17-05:33. stall-02 removes landed worktrees; nothing warns.
 - The board's lanes control logs every click: 71 LANES events in one repository, 13 in one minute
@@ -63,29 +71,32 @@ evidence each. Build one only when it shows up again.
 - Gate every few hours: a gate mode that runs the full suite at a fixed interval, or at several times a day,
   beside schedule, idle, every and manual. Nothing asked for it when the modes were added. Revisit when a
   repository needs its base tested more often than daily on a machine that is rarely quiet.
+- Raise a short timeout on swairm's blocking commands with a hook, not a rule: a hook that runs before a tool call
+  could set the timeout of `swairm wait`, `run` and `done` to an hour, where the prompt only asks for it. 65 of 251
+  builder runs gave less (2026-11-30). Revisit if the reworded rule leaves that count high.
+- Check a ticket's `model` before an agent starts: of 1,577 tickets, 1,532 name a model and 15 carried a word that
+  is not one (standard, easy, extreme). The value goes to the agent command as it is, and an agent that dies at
+  once pauses launching. All 15 were cancelled before they started. Revisit when an agent dies on a bad model name.
+- Refuse a question to a role nobody plays: 1 of 99 questions went to "architect" and nobody was told
+  (2026-11-30). `swairm ask` takes any name.
 
 ## Open questions
 
-- Role card size: why are the role cards as big as they are, and how can they be cut? Asked 2026-11-30. The limit
-  was 1.5 KB and three cards were over it, so it is 2 KB now: builder 2,098 bytes, planner 2,097, conductor 1,618,
-  reviewer 1,146
-  ([decision 0009](decisions/0009-four-short-role-cards.md)).
-  - Builder and conductor were that size from the first commit (2,083 and 1,618), so the 1.5 KB limit was never
-    met; planner grew from 1,862 in three later commits. The only check is a test that fails a card over 2,100
-    bytes.
+- Role card size: can the cards go back under 1.5 KB? Asked 2026-11-30. The limit was 1.5 KB and three cards were
+  over it, so it is 2 KB now ([decision 0009](decisions/0009-four-short-role-cards.md)), kept by a test that fails
+  a card over 2,100 bytes. After the rewrite of 2026-11-30: builder 2,047 bytes, planner 2,083, conductor 1,617,
+  reviewer 1,305.
+  - The rewrite went line by line. What a command's own output already says at that moment came off the cards
+    (what to do on `BUSY`, `NOT DONE`, `CONFLICT`, `RUNNING`), and the room went to the reason behind each rule and
+    to what no output can say. So the cards did not get smaller.
   - An agent gets its card at every start (the daemon puts it in a Claude agent's system prompt; a session reads
-    it with `swairm role`), so each byte is paid once per start: count starts per role, and cut the most-started
-    card first.
-  - To look at, line by line: does an agent act on it; does the ticket card, a command's own output or
-    `swairm help` already say it; does it matter only in a rare case, where the command could print it at that
-    moment instead.
-  - Then decide the limit again (back to 1.5 KB if the cards fit) and add a test that warns when a card is over it.
-  - First measurements (2026-11-30, from agents' stream logs, counting commands they ran): none of 311 recent
-    builder runs ran `swairm start` again, so the builder card's step 1 is used only by a builder started by hand;
-    13 of 77 reviewer runs ran `swairm wait` although their task says to review the queue and end, because the
-    reviewer card's step 1 says to wait.
-- The ticket `model` field: the planner card's example shows `"model": "sonnet"` and no line says what the field
-  is for. Of 1,577 tickets, 1,532 name a model (1,196 sonnet, 258 opus, 63 haiku) and 15 carry a word that is not a
-  model (standard, easy, extreme). Should the card say when to set it, and should a ticket's model be checked before
-  an agent starts? The value goes to the agent command as it is, and an agent that dies at once pauses launching.
-  All 15 were cancelled before they started, so no failure has been seen.
+    it with `swairm role`), so each byte is paid once per start. Builders start most, so cut that card first.
+  - Then decide the limit again, and add a test that warns when a card is over it.
+- Prompt rewrite, measure again: do the reworded prompts change what agents do? Measured on 2026-11-30 before the
+  rewrite, from agents' stream logs and records over 20 hours. Count the same things after a day of builds.
+  - 74 of 396 builder runs ended with a paragraph after their ticket had landed, not with the one end line.
+  - 65 of 251 builder runs gave `swairm wait`, `run` or `done` a Bash timeout under an hour, nearly always 600000,
+    so the command was cut off and started again, a turn each time.
+  - 13 of 77 reviewer runs ran `swairm wait` after their queue, because the old card's first step said to.
+  - None of 311 builder runs ran `swairm start` again: the card in the prompt is enough.
+  - 92 of 99 questions went to the conductor, and 111 coordinator shifts ran.
