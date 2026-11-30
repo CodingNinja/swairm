@@ -159,10 +159,9 @@ func cmdJobChild(args []string) int {
 	return 0
 }
 
-// Heavy slots are machine-wide and shared fairly between repositories:
-//   - every repository that used a slot in the last 30 minutes is guaranteed one: nobody may take the last
-//     slots another active repository would need;
-//   - a free slot goes to the waiting repository that holds the fewest, then to whoever has waited longest.
+// Heavy slots are machine-wide and shared fairly between repositories: a free slot goes to the waiting repository
+// that holds the fewest, then to a red base's fix, then to whoever has waited longest. No slot is kept for a
+// repository that is not waiting: with three slots that left one idle while another repository's jobs queued.
 //
 // A slot is a file lock, so a job that dies frees its slot.
 type slotInfo struct {
@@ -173,21 +172,16 @@ type slotInfo struct {
 	Urgent bool      `json:"urgent,omitempty"`
 }
 
-const slotActive = 30 * time.Minute
-
 // takeSlot blocks until this job may have one of n slots; note is called when its place in line changes.
 func takeSlot(n int, repo, job string, urgent bool, note func(string)) *os.File {
 	dir := filepath.Join(machineHome(), "slots")
 	os.MkdirAll(filepath.Join(dir, "queue"), 0o755)
-	os.MkdirAll(filepath.Join(dir, "active"), 0o755)
 	me := slotInfo{Repo: repo, Job: job, Pid: os.Getpid(), Since: time.Now(), Urgent: urgent}
 	ticket := filepath.Join(dir, "queue", fmt.Sprintf("%020d-%d.json", me.Since.UnixNano(), me.Pid))
 	writeJSON(ticket, me)
 	defer os.Remove(ticket)
-	activeMark := filepath.Join(dir, "active", nameRe.Replace(repo))
 	last := ""
 	for {
-		os.WriteFile(activeMark, nil, 0o644)
 		var got *os.File
 		place := ""
 		withLock(filepath.Join(dir, "queue.lock"), func() error {
@@ -231,16 +225,7 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 			}
 		}
 	}
-	active := 0
-	if es, err := os.ReadDir(filepath.Join(dir, "active")); err == nil {
-		for _, e := range es {
-			if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) < slotActive {
-				active++
-			}
-		}
-	}
-	limit := max(1, n-max(0, active-1)) // leave one slot for every other active repository
-	var line []slotInfo                 // waiters allowed a slot now, best first
+	var line []slotInfo // waiters, best first
 	names, _ := filepath.Glob(filepath.Join(dir, "queue", "*.json"))
 	for _, f := range names { // sorted by name: oldest first
 		var w slotInfo
@@ -248,9 +233,7 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 			os.Remove(f)
 			continue
 		}
-		if held[w.Repo] < limit {
-			line = append(line, w)
-		}
+		line = append(line, w)
 	}
 	// Fewest held first, so every repository gets its share; then a red base's fix ahead of its repository's other
 	// jobs (a fix's make check once queued behind four builders' full suites, 17 minutes each).
@@ -282,9 +265,6 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 	}
 	sort.Strings(who)
 	use := fmt.Sprintf("%d of %d in use (%s)", inUse, n, strings.Join(who, ", "))
-	if pos < 0 && inUse < n {
-		return nil, fmt.Sprintf("%s already holds %d, the most it may while other repositories are busy; %s", me.Repo, held[me.Repo], use)
-	}
 	if pos < 0 {
 		return nil, use
 	}

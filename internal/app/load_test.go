@@ -48,8 +48,6 @@ func TestBusyMachineStillStartsBuilders(t *testing.T) {
 func TestHeavyJobsAreThreePerMachine(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "queue"), 0o755)
-	os.MkdirAll(filepath.Join(dir, "active"), 0o755)
-	os.WriteFile(filepath.Join(dir, "active", "A"), nil, 0o644)
 	seq := 0
 	turn := func() (*os.File, string) {
 		seq++

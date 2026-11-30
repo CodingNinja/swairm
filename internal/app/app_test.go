@@ -797,14 +797,12 @@ func TestDeadlockIsSeen(t *testing.T) {
 	must(t, "FREE a.txt: it is yours now", out, 0)
 }
 
-// Heavy slots are shared fairly: every active repository is guaranteed one, and a free slot goes to the waiting
-// repository that holds the fewest (one repository's only check queued 20 minutes behind another's three gates).
+// Heavy slots are shared fairly: a free slot goes to the waiting repository that holds the fewest (one repository's
+// only check queued 20 minutes behind another's three gates). No slot is kept for a repository that is not waiting:
+// with three slots, one sat idle while another repository's second check queued.
 func TestHeavySlotsAreSharedFairly(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "queue"), 0o755)
-	os.MkdirAll(filepath.Join(dir, "active"), 0o755)
-	os.WriteFile(filepath.Join(dir, "active", "A"), nil, 0o644)
-	os.WriteFile(filepath.Join(dir, "active", "B"), nil, 0o644)
 	seq := 0
 	ask := func(repo string) (slotInfo, string) {
 		seq++
@@ -813,38 +811,36 @@ func TestHeavySlotsAreSharedFairly(t *testing.T) {
 		writeJSON(f, w)
 		return w, f
 	}
-	turn := func(n int, w slotInfo, f string) (*os.File, string) {
-		got, place := slotTurn(dir, n, w, f)
+	turn := func(w slotInfo, f string) (*os.File, string) {
+		got, place := slotTurn(dir, 3, w, f)
 		if got != nil {
 			os.Remove(f)
 		}
 		return got, place
 	}
-	a1, f1 := ask("A")
-	s1, _ := turn(3, a1, f1)
-	a2, f2 := ask("A")
-	s2, _ := turn(3, a2, f2)
-	a3, f3 := ask("A")
-	s3, place := turn(3, a3, f3)
-	if s1 == nil || s2 == nil || s3 != nil || !strings.Contains(place, "A already holds 2") {
-		t.Fatalf("A should hold two of three while B is active: %v %v %v %q", s1 != nil, s2 != nil, s3 != nil, place)
+	var s [3]*os.File
+	for i := range s {
+		a, f := ask("A")
+		if s[i], _ = turn(a, f); s[i] == nil {
+			t.Fatalf("with nobody else waiting A takes slot %d of 3", i+1)
+		}
 	}
+	a4, f4 := ask("A")
+	if got, place := turn(a4, f4); got != nil || !strings.Contains(place, "3 of 3 in use") {
+		t.Fatalf("a fourth job waits: %q", place)
+	}
+	// B asks after A but holds none: the next free slot is B's.
 	b1, g1 := ask("B")
-	sb, _ := turn(3, b1, g1)
-	if sb == nil {
-		t.Fatal("B's first job should get the slot kept for it at once")
-	}
-	// Four slots, A holds two and B one, one free: B asked after A but holds fewer, so B is first.
-	b2, g2 := ask("B")
-	if got, place := turn(4, a3, f3); got != nil || !strings.Contains(place, "place 2 in line") {
+	s[0].Close()
+	if got, place := turn(a4, f4); got != nil || !strings.Contains(place, "place 2 in line") {
 		t.Fatalf("A should stand behind B: %q", place)
 	}
-	if got, _ := turn(4, b2, g2); got == nil {
+	if got, _ := turn(b1, g1); got == nil {
 		t.Fatal("B holds fewer slots and should go first")
 	}
-	// A job that died frees its slot and leaves the line.
-	s1.Close()
-	if got, _ := turn(4, a3, f3); got == nil {
+	// A job that died frees its slot.
+	s[1].Close()
+	if got, _ := turn(a4, f4); got == nil {
 		t.Fatal("A should get the freed slot")
 	}
 }
@@ -1102,14 +1098,11 @@ func TestTaskDescriptions(t *testing.T) {
 	}
 }
 
-// A red base's fix goes first in its repository's line for a heavy slot, but never takes the slot kept for another
-// repository. A fix's make check once queued behind four builders' full suites, 17 minutes each.
+// A red base's fix goes first in its repository's line for a heavy slot. A fix's make check once queued behind four
+// builders' full suites, 17 minutes each.
 func TestUrgentJobsGoFirstInTheirLine(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "queue"), 0o755)
-	os.MkdirAll(filepath.Join(dir, "active"), 0o755)
-	os.WriteFile(filepath.Join(dir, "active", "A"), nil, 0o644)
-	os.WriteFile(filepath.Join(dir, "active", "B"), nil, 0o644)
 	seq := 0
 	ask := func(repo string, urgent bool) (slotInfo, string) {
 		seq++
@@ -1130,23 +1123,13 @@ func TestUrgentJobsGoFirstInTheirLine(t *testing.T) {
 	a2, f2 := ask("A", false)
 	turn(a2, f2)
 	b1, g1 := ask("B", false)
-	sb, _ := turn(b1, g1)
-	if s1 == nil || sb == nil {
+	if sb, _ := turn(b1, g1); s1 == nil || sb == nil {
 		t.Fatal("setup: A should hold two and B one")
 	}
 	a3, f3 := ask("A", false) // A's builder check, asked first
 	a4, f4 := ask("A", true)  // A's red-base fix, asked later
 	if got, _ := turn(a3, f3); got != nil {
 		t.Fatal("no slot is free yet")
-	}
-	// B's job ends: its slot stays B's while B is active, so A's urgent job does not take it.
-	sb.Close()
-	b2, g2 := ask("B", false)
-	if got, _ := turn(a4, f4); got != nil {
-		t.Fatal("an urgent job took the slot kept for another repository")
-	}
-	if got, _ := turn(b2, g2); got == nil {
-		t.Fatal("B should get its slot back")
 	}
 	// One of A's jobs ends: the fix goes ahead of A's older check.
 	s1.Close()
