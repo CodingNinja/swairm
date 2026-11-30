@@ -174,7 +174,10 @@ main{padding:14px 18px;transition:opacity .12s}main.switching{opacity:.35;pointe
 .ms .name{font-weight:600}.ms .name .eid{font:400 11px var(--mono);color:var(--muted);margin-left:4px}.bar{flex:0 0 160px;height:6px;background:var(--chip);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
 .cols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:0 10px 10px}
 .col h3{margin:4px 2px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600}
-.col.done .cards{max-height:260px;overflow:auto}
+/* Done takes the height its swimlane's other columns give it, and up to 300px of its own list where they are
+   shorter (renderBoard sets that), and scrolls inside it: a long Done list neither makes the swimlane taller nor
+   stops short of the swimlane's bottom. */
+.col.done{display:flex;flex-direction:column}.col.done .cards{flex:1 1 auto;min-height:0;overflow:auto;contain:size}
 .card{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 8px;margin-bottom:6px;cursor:pointer}
 /* A card's (and a Build tile's) timeline: its dates as dots on its top border, oldest on the left. Each gap is a fixed minimum plus a
    share of the rest by the log of the time between the two, so a burst of changes stays readable beside a gap of
@@ -1023,6 +1026,7 @@ function renderBoard(){
   const T0=st.tickets||[], showDone=$('#showdone').checked, now=Date.now(), cur=LS.get('swairm.ms.'+repo,'');
   const T=T0.filter(t=>(!cur||(t.milestone||'(none)')===cur)&&passes(t));
   renderQs($('#qs'));
+  const dsc=new Map([...document.querySelectorAll('#board .ms')].map(m=>[m.dataset.m,m.querySelector('.col.done .cards')?.scrollTop||0]));
   $('#board').innerHTML=groups(T).map(([g,name,tip])=>{
     const all=T.filter(t=>groupKey(t)===g), dn=all.filter(t=>t.state==='landed'||t.state==='cancelled').length;
     const complete=dn===all.length, pct=Math.round(100*dn/Math.max(1,all.length)), m=groupBy==='milestone'?g:groupBy+'|'+g;
@@ -1033,6 +1037,8 @@ function renderBoard(){
       <div class="bar"><i style="width:${pct}%"></i></div><span class="muted">${dn}/${all.length} done${complete?' · complete':''}${hidden?` · ${hidden} older done hidden`:''}</span></div>
       <div class="cols">${COLS.map(([k,l])=>{const cs=vis.filter(t=>colOf(t.state)===k);
         return `<div class="col ${k}"><h3>${l} ${cs.length}</h3><div class="cards">${cs.map(card).join('')}</div></div>`}).join('')}</div></div>`}).join('')||(T0.length?'<div class="empty">No tickets match these filters. <a class="link" data-fclear>Clear filters</a></div>':'<div class="empty">No tickets yet. Ask an agent to plan the work: it writes tickets with swairm ticket import.</div>');
+  document.querySelectorAll('#board .ms').forEach(m=>{const c=m.querySelector('.col.done'),k=c?.querySelector('.cards');if(!k||!k.firstChild)return;
+    c.style.minHeight=Math.min(300,k.getBoundingClientRect().top-c.getBoundingClientRect().top+k.scrollHeight)+'px';k.scrollTop=dsc.get(m.dataset.m)||0});
   document.querySelectorAll('.ms>.head').forEach(h=>h.onclick=()=>{const m=h.parentElement.dataset.m, c=h.parentElement.classList.contains('collapsed');
     if(c){collapsed.delete(m);collapsed.add('!'+m)}else{collapsed.add(m);collapsed.delete('!'+m)} save(); renderBoard()});
   document.querySelectorAll('.card').forEach(c=>c.onclick=e=>{if(e.target.closest('.detail')||e.target.closest('[data-agent]')||e.target.closest('[data-f]'))return;const id=c.dataset.id;open.has(id)?open.delete(id):open.add(id);save();renderBoard()});
