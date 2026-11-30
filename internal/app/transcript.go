@@ -143,7 +143,7 @@ func (r *Repo) transcript(name string, after int, agentCmd string) (transcript, 
 	}
 	tr := transcript{Agent: a, Live: a.live(), Items: []txItem{}}
 	if tr.Live {
-		tr.Tool, tr.Doing, _ = doing(a.Log)
+		tr.Tool, tr.Doing, _, _ = doing(a.Log)
 	}
 	stream, _ := os.ReadFile(a.Log)
 	for _, line := range bytes.Split(stream, []byte("\n")) {
@@ -536,15 +536,15 @@ func shellQuote(s string) string {
 
 // doing is what a running agent is doing now: its latest tool call (tool and summary) or message, read from the
 // end of its stream log, and when the log last grew.
-func doing(log string) (tool, what string, at time.Time) {
+func doing(log string) (tool, what, cmd string, at time.Time) {
 	f, err := os.Open(log)
 	if err != nil {
-		return "", "", at
+		return "", "", "", at
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		return "", "", at
+		return "", "", "", at
 	}
 	at = fi.ModTime()
 	off := max(0, fi.Size()-96<<10)
@@ -558,10 +558,19 @@ func doing(log string) (tool, what string, at time.Time) {
 	for i := len(items) - 1; i >= 0; i-- {
 		switch it := items[i]; it.Kind {
 		case "tool":
-			return it.Name, it.Summary, at
+			if it.Name == "Bash" {
+				var in struct {
+					Command string `json:"command"`
+				}
+				json.Unmarshal(it.Input, &in)
+				if strings.Contains(in.Command, "swairm") {
+					cmd = clip(in.Command, 2000)
+				}
+			}
+			return it.Name, it.Summary, cmd, at
 		case "text":
-			return "", oneLine(it.Text, 240), at
+			return "", oneLine(it.Text, 240), "", at
 		}
 	}
-	return "", "starting", at
+	return "", "starting", "", at
 }

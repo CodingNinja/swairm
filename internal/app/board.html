@@ -366,6 +366,7 @@ table.jt{min-width:980px}table.jt td,table.jt th{padding:8px 12px;vertical-align
 table.jt .num{text-align:right;white-space:nowrap}table.jt tr{background:var(--panel)}table.jt tbody tr:hover{background:color-mix(in srgb,var(--chip) 55%,var(--panel))}
 table.jt th button{background:none;color:inherit;padding:0;border-radius:3px;font:inherit;text-transform:inherit;letter-spacing:inherit}
 table.jt th button:hover,table.jt th[aria-sort] button{color:var(--ink)}table.jt th[aria-sort] button::after{content:" ↓"}
+table.jt tbody tr.jhi{background:color-mix(in srgb,var(--accent) 16%,var(--panel));box-shadow:inset 3px 0 var(--accent)}.jgone{padding:8px 12px;margin-bottom:8px;border-radius:8px;border:1px solid color-mix(in srgb,var(--warn) 40%,var(--line));background:color-mix(in srgb,var(--warn) 9%,transparent);font-size:13px}
 table.jt .jn{font:600 12px var(--mono)}table.jt .jn,table.jt .jp{white-space:nowrap}table.jt .st{min-width:150px}table.jt .st .muted{display:block;font-size:11.5px;margin-top:2px}
 /* The command takes the width the other columns leave and is cut to fit; the actions stay in sight at the right
    edge when a narrow window makes the table scroll sideways. */
@@ -454,6 +455,11 @@ a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{col
 .now .tn{flex:none;color:var(--c);font-weight:700}.now .nt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .now.typing .nt::after{content:"▍";color:var(--c);margin-left:1px}
 .now .age{flex:none;color:var(--muted)}.now.held .nt{color:var(--muted)}
+.wbtn{font:600 12px var(--mono);padding:4px 10px;border-radius:7px;border:1px solid color-mix(in srgb,var(--c,var(--accent)) 45%,var(--line));background:color-mix(in srgb,var(--c,var(--accent)) 12%,var(--panel));color:var(--ink);cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wbtn:hover{background:color-mix(in srgb,var(--c,var(--accent)) 24%,var(--panel))}
+.now .nt.lk{display:flex;gap:6px;flex-wrap:wrap;white-space:normal;overflow:visible}.now .wbtn{padding:2px 8px}
+.waitb{border-radius:10px;border:1px solid color-mix(in srgb,var(--warn) 55%,var(--line));background:color-mix(in srgb,var(--warn) 14%,transparent);padding:10px 12px;display:grid;gap:6px}
+.waitb .wh{display:flex;gap:8px;align-items:baseline}.waitb .wh b{font-size:14px;color:var(--warn);letter-spacing:.02em}.waitb .wh .age{margin-left:auto;font:12px var(--mono);color:var(--muted)}
+.waitb .ww{font-size:13px;line-height:1.4;overflow-wrap:anywhere}.waitb .wbs{display:flex;gap:6px;flex-wrap:wrap}.waitb .wbtn{--c:var(--warn)}
 /* A ticket more than one agent has worked on: the cards behind it are the agents that handed over. */
 .tile.stack{box-shadow:4px 4px 0 -1px var(--panel),4px 4px 0 0 var(--line)}
 .tile.stack2{box-shadow:4px 4px 0 -1px var(--panel),4px 4px 0 0 var(--line),8px 8px 0 -1px var(--panel),8px 8px 0 0 var(--line)}
@@ -1520,7 +1526,7 @@ function velChart(landed,now){
 // Jobs is a menu under the header's Jobs button, not a view: that button, the j key, Build's jobs count and a #jobs
 // address open it in Plan and in Build alike. A click beside it, its x or Escape close it, and so does going to
 // another view.
-let jsort=LS.get('swairm.jsort','started'), jopen=new Set(), jmsg='', jobsOn=false, jobsWant=false;
+let jsort=LS.get('swairm.jsort','started'), jopen=new Set(), jmsg='', jobsOn=false, jobsWant=false, jhi='', jscroll=false; // jhi: the job a link opened the menu for, until it closes
 // Header menus: a <dialog class="pop"> hangs from the part of a pill (or the button) that owns it. popPlace lays
 // its top border on the pill's bottom border, puts its right edge on the pill's (its left edge on the pill's where
 // that does not fit) and keeps it inside the window, and
@@ -1542,8 +1548,10 @@ function popInit(d){let down=false;d.addEventListener('mousedown',e=>{down=e.tar
   d.addEventListener('close',()=>{if(!d.open)$(d._sel)?.setAttribute('aria-expanded','false')})} // a close event comes after the switch may have reopened it
 const popUp=()=>document.querySelector('dialog.pop[open]');
 window.addEventListener('resize',()=>document.querySelectorAll('dialog.pop[open]').forEach(popPlace));
-function openJobs(){if(jobsOn||popUp())return;if(!st||!st.repo){jobsWant=!st;return}jobsOn=true;renderJobs();popOpen($('#jobsd'),'#jobsb');nav();pullLogs()}
-function jobsOff(){if(!jobsOn)return false;jobsOn=false;if($('#jobsd').open)$('#jobsd').close();return true}
+function openJobs(){if(jobsOn||popUp())return;if(!st||!st.repo){jobsWant=!st;return}jobsOn=true;renderJobs();popOpen($('#jobsd'),'#jobsb');nav();pullLogs();jhiScroll()}
+function jobsAt(k){jhi=k;jscroll=true;if(jobsOn){renderJobs();jhiScroll()}else openJobs()}
+function jhiScroll(){if(!jscroll)return;const r=document.querySelector('#v-jobs tr.jhi');if(r&&$('#jobsd').open){r.scrollIntoView({block:'center'});jscroll=false}}
+function jobsOff(){if(!jobsOn)return false;jobsOn=false;jhi='';jscroll=false;if($('#jobsd').open)$('#jobsd').close();return true}
 function closeJobs(){if(jobsOff())nav()}
 popInit($('#jobsd'));$('#jobsb').onclick=openJobs;
 $('#jobsd').addEventListener('close',e=>{if(!e.target.open)closeJobs()}); // however it was closed
@@ -1589,7 +1597,8 @@ function renderJobs(){
     <div><div class="k">Memory</div><div class="big">${fmtMB(mem)}</div><div class="sub">${mc.mem_mb?'of '+fmtMB(mc.mem_mb):'resident'}</div></div>
     <div title="Heavy jobs (builds, test suites) that may run on this machine at once, across every project"><div class="k">Heavy slots</div><div class="big">${mc.held||0}<small>/ ${mc.slots||0}</small></div><div class="sub">in use on this machine${mc.queued?` · <b>${mc.queued}</b> waiting`:''}</div></div>
     ${mc.l1?`<div title="The machine’s 1-minute load average; at ${cores} every core is busy"><div class="k">Load</div><div class="big">${mc.l1.toFixed(1)}</div><div class="sub">on ${cores} cores</div></div>`:''}</div>`;
-  const msg=jmsg?`<div class="jmsg muted" aria-live="polite">${esc(jmsg)}</div>`:'';
+  const gone=jhi&&!J.some(j=>jkey(j)===jhi)?`<div class="jgone">Job <b class="mono">${esc(jsplit(jhi)[1])}</b> is not running now: it has finished or was stopped.</div>`:'';
+  const msg=gone+(jmsg?`<div class="jmsg muted" aria-live="polite">${esc(jmsg)}</div>`:'');
   if(!J.length){$('#v-jobs').innerHTML=sum+msg+`<div class="empty">No jobs are running ${all?'on this machine':'in this project'}. Agents start them with <span class="mono">swairm run</span>; a ticket’s checks and the gate run as jobs too.</div>`;return}
   const th=(k,l,t)=>`<th class="num" ${jsort===k?'aria-sort="descending"':''}><button data-jsort="${k}" title="${t}">${l}</button></th>`;
   const rows=J.map(j=>{const k=jkey(j);
@@ -1597,7 +1606,7 @@ function renderJobs(){
     const who=t?`<a class="link" data-board="${esc(tid)}" title="${esc(plain(t.title))}">${esc(j.owner)}</a>`:esc(j.owner||'—');
     const state=j.slot?`<span class="pill acc" title="It holds one of the machine’s ${mc.slots||''} heavy slots">heavy slot · <span data-since="${esc(j.slot)}"></span></span>`
       :j.queued?`<span class="pill warn">waiting for a heavy slot</span><span class="muted">${esc(j.queued)}</span>`:'<span class="muted">running</span>';
-    return `<tr><td class="jn" title="${esc(j.cmd)}">${esc(j.name)}</td>${all?`<td class="jp"><a class="link" data-pjgo="${esc(j.repo)}" title="Open this project’s jobs">${esc(j.repo)}</a></td>`:''}<td class="jp">${who}</td>
+    return `<tr${k===jhi?' class="jhi"':''}><td class="jn" title="${esc(j.cmd)}">${esc(j.name)}</td>${all?`<td class="jp"><a class="link" data-pjgo="${esc(j.repo)}" title="Open this project’s jobs">${esc(j.repo)}</a></td>`:''}<td class="jp">${who}</td>
       <td class="num" title="Started ${esc(clock(j.started))}"><span data-since="${esc(j.started)}"></span></td><td class="st">${state}</td>
       <td class="num" title="100% is one full core">${j.mem?`${j.cpu||0}%${meter(j.cpu||0,cores*100)}`:'—'}</td>
       <td class="num">${j.mem?fmtMB(j.mem)+meter(j.mem,maxMem):'—'}</td>
@@ -1610,7 +1619,7 @@ function renderJobs(){
   const pos=new Map([...document.querySelectorAll('pre[data-jlogp]')].map(e=>[e.dataset.jlogp,e.scrollTop+e.clientHeight>=e.scrollHeight-4?-1:e.scrollTop]));
   $('#v-jobs').innerHTML=html;
   for(const pre of document.querySelectorAll('pre[data-jlogp]')){const k=pre.dataset.jlogp;pre.textContent=JL.has(k)?JL.get(k)||'(no output yet)':'Loading…';const p=pos.get(k);pre.scrollTop=p===undefined||p<0?pre.scrollHeight:p}
-  tick();
+  tick();jhiScroll();
 }
 
 /* ---------- Build mode: what is being built right now ---------- */
@@ -1710,6 +1719,23 @@ function renderBuild(){
   $('#justl').innerHTML=landed.map(t=>{const a=(t.agents||[]).slice(-1)[0];return `<div class="ld" ${a?`data-agent="${esc(a)}"`:`data-board="${esc(t.id)}"`} title="${a?'Watch the agent that built it':'Open the ticket'}"><span class="ck">✓</span><span class="nxt"><span class="mono">${esc(t.id)}</span> ${mdInline(t.title)}</span><span class="muted small">${ago(t.landed_at)}</span></div>`}).join('')||'<div class="muted">Nothing landed yet.</div>';
   tick();
 }
+// swTile: when a builder's command is a swairm command that names a ticket or a job, what its card shows instead of
+// the command: for a wait a bright block saying what it waits for, for others the buttons in place of the command.
+// A ticket button is made only for a ticket this board has; a job's key is project/name (a job that ended is said so
+// in the Jobs menu). Under All projects the ticket keeps its project's prefix.
+function swTile(t,m){
+  let v=t.agent&&t.cmd&&swairmView(t.cmd);
+  if(!v&&t.waiting&&/^(ticket|landed|job):\S+/.test(t.waiting))v=swairmView('swairm wait '+t.waiting.split(' ')[0]);
+  if(!v)return null;
+  const pre=t.id.includes('/')?t.id.slice(0,t.id.indexOf('/')+1):'', rp=pre?pre.slice(0,-1):st.repo, cmd=t.cmd||'swairm wait '+t.waiting;
+  const items=v.items.filter(x=>x.k==='job'||m.by.has(pre+x.id));
+  if(!items.length)return null;
+  const btn=x=>x.k==='job'?`<button type="button" class="wbtn" data-wjob="${esc(rp+'/'+x.id)}" title="Open the Jobs menu at ${esc(x.id)}">View job ${esc(x.id)}</button>`
+    :`<button type="button" class="wbtn" data-wtk="${esc(pre+x.id)}" title="Open ${esc(x.id)}">View ticket ${esc(x.id)}</button>`;
+  const since=t.waiting?t.wait_since:t.doing_at, age=since?`<span class="age" data-since="${esc(since)}"></span>`:'';
+  if(v.wait)return {wait:true,html:`<div class="waitb" title="${esc(cmd)}"><div class="wh"><b>Waiting</b>${age}</div><div class="ww">for ${v.items.map(x=>esc(x.say)).join(' and ')}</div><div class="wbs">${items.map(btn).join('')}</div></div>`};
+  return {html:`<div class="now"><span class="tn">swairm ${esc(v.verb)}</span><span class="nt lk" title="${esc(cmd)}">${items.map(btn).join('')}</span>${age}</div>`};
+}
 function tileInner(t,m,rev,quiet){
   const p=phaseOf(t), failed=(t.results||[]).some(r=>!r.pass);
   const started=t.started?Date.parse(t.started):0, el=started?(Date.now()-started)/60000:0, est=m.est(t), over=est?el/est:0;
@@ -1718,7 +1744,9 @@ function tileInner(t,m,rev,quiet){
   const ph=`<ol class="phases">${PH.map((n,i)=>`<li class="${i<p?'done':i===p?'on':''}${i===2&&failed?' bad':''}">${n}</li>`).join('')}</ol>`;
   const fresh=t.doing_at&&Date.now()-Date.parse(t.doing_at)<45e3;
   let now;
-  if(t.waiting)now=`<div class="now held"><span class="tn">wait</span><span class="nt">${esc(t.waiting)}</span><span class="age" data-since="${esc(t.wait_since)}"></span></div>`;
+  const sv=swTile(t,m);
+  if(sv)now=sv.html;
+  else if(t.waiting)now=`<div class="now held"><span class="tn">wait</span><span class="nt">${esc(t.waiting)}</span><span class="age" data-since="${esc(t.wait_since)}"></span></div>`;
   else if(t.agent&&t.doing)now=`<div class="now${fresh?' typing':''}"><span class="tn">${esc(t.tool||'says')}</span><span class="nt" title="${esc(t.tool?t.doing:plain(t.doing))}">${t.tool?esc(t.doing):mdInline(t.doing)}</span><span class="age" ${quiet?'title="quiet this long"':''} data-since="${esc(t.doing_at)}"></span></div>`;
   else if(rev)now=`<div class="now"><span class="tn">review</span><span class="nt">${esc(rev.name)}: ${rev.doing?say(rev.tool,rev.doing):'reviewing the queue'}</span></div>`;
   else if(t.state==='review')now='<div class="now held"><span class="tn">queue</span><span class="nt">waiting for a reviewer</span></div>';
@@ -1734,7 +1762,7 @@ function tileInner(t,m,rev,quiet){
     (t.agent?usage(t,stat):'');
   const pills=`${t.attempts>1?` <span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?` <span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?' <span class="pill bad">a check failed</span>':''}`;
   const foot=`<div class="tfoot">${stats?`<div class="tstats">${stats}</div>`:''}<div class="tbar">${urgentBtn(t,el)}<span class="fb go">${t.agent||rev?'Watch the agent':'Open the ticket'}<i aria-hidden="true">›</i></span></div></div>`;
-  return `${timeline(t)}<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):focusTag(t)?' '+focusTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${ph}${now}${relay(t)}${flag}${foot}`;
+  return `${timeline(t)}<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):focusTag(t)?' '+focusTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${sv&&sv.wait?'':ph}${now}${relay(t)}${flag}${foot}`;
 }
 // usage: the running agent's CPU and memory over the last ten minutes (everything it started and its ticket's
 // running jobs: tests, builds and swairm run jobs count too), as two stats: the latest value over a small chart, a dot on its newest point.
@@ -1850,6 +1878,41 @@ function splitCommand(cmd){
   return out.map(s=>({...s,text:s.text.trim()})).filter(s=>s.text);
 }
 function cwords(s){const out=[];s.replace(/'([^']*)'|"([^"]*)"|(\S+)/g,(m,a,b,c)=>{out.push(a??b??c);return m});return out}
+// swairm-links:begin
+// What a builder's shell command asks swairm to do, so the board can link to the ticket or job it names. A command is
+// split like describeCommand splits it (on && || ; | and newlines, outside quotes); a part counts when its program is
+// swairm (bare or any path ending in /swairm, after VAR=val, env, time and the like), --as <x> is skipped. Each
+// part gives {verb, wait, items}: items are {k:'ticket'|'job', id, say}, say being the words for it ("t-12 to land").
+const SW_ID=/^[a-z0-9][a-z0-9._-]*$/;
+const SW_PRE=/^(env|time|exec|nohup|command|sudo)$/;
+const SW_WAIT={ticket:['ticket',''],landed:['ticket',' to land'],job:['job','']}; // wait condition -> what it names
+const SW_TICKET_ARG=new Set(['start','review','msg','ask']); // swairm <verb> <ticket> ...
+function swairmActs(cmd){
+  const acts=[];
+  for(const seg of splitCommand(String(cmd||''))){
+    const w=cwords(seg.text);
+    while(w.length){w[0]=w[0].replace(/^[({]+/,'');
+      if(!w[0]){w.shift();continue}
+      if(/^[A-Za-z_]\w*=/.test(w[0])||SW_PRE.test(w[0])){const env=w[0]==='env';w.shift();if(env)while(w[0]&&w[0][0]==='-')w.shift();continue}
+      break}
+    if(!w.length||!/^swairm(-dev)?$/.test(w[0].split('/').pop()))continue;
+    const a=[];for(let i=1;i<w.length;i++){if(w[i]==='--as'){i++;continue}a.push(w[i])}
+    const verb=a.shift(),items=[],item=(k,id,say)=>{if(SW_ID.test(id||''))items.push({k,id,say:say||id})};
+    if(verb==='wait'){
+      for(let i=0;i<a.length;i++){if(a[i]==='--for'){i++;continue}
+        const m=/^(\w+):(.+)$/.exec(a[i]),c=m&&SW_WAIT[m[1]];if(c)item(c[0],m[2],(c[0]==='job'?'job ':'')+m[2]+c[1])}
+    }else if(verb==='run'){
+      for(let i=0;i<a.length;i++){if(a[i]==='--name'||a[i]==='--stop'){item('job',a[i+1],'job '+a[i+1]);i++}else if(a[i]==='--for')i++;else if(a[i]==='--'||!a[i].startsWith('-'))break}
+    }else if(SW_TICKET_ARG.has(verb)||(verb==='ticket'&&(a[0]==='show'||a[0]==='set'))){
+      if(verb==='ticket')a.shift();
+      const id=a.find(x=>!x.startsWith('-'));item('ticket',id)}
+    if(items.length)acts.push({verb,wait:verb==='wait',items});
+  }
+  return acts;
+}
+// swairmView: the part of a command the card shows as buttons; a wait comes first.
+const swairmView=cmd=>{const a=swairmActs(cmd);return a.find(x=>x.wait)||a[0]||null};
+// swairm-links:end
 function describePart(text){
   const w=cwords(text.replace(/\s*\d?>\s*\S+/g,'').replace(/2>&1/g,''));
   while(w.length&&/^[A-Za-z_]\w*=/.test(w[0]))w.shift();
@@ -2094,13 +2157,21 @@ function Group(g,running,last){
 }
 // A tool call the running agent waits on: a shell command in full, with how long it has run and what its
 // processes use now.
+// swRun: buttons under a running swairm command to the ticket or job it names (single project only: the transcript
+// does not say which project an agent belongs to under All).
+function swRun(command){
+  const v=st.repo==='*'?null:swairmView(command),m=v&&model();if(!v)return '';
+  const bs=v.items.map(x=>x.k==='job'?`<button type="button" class="wbtn" data-wjob="${esc(st.repo+'/'+x.id)}">View job ${esc(x.id)}</button>`
+    :m.by.has(x.id)?`<button type="button" class="wbtn" data-wtk="${esc(x.id)}">View ticket ${esc(x.id)}</button>`:'');
+  return bs.some(Boolean)?`<div class="wbs" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${bs.join('')}</div>`:'';
+}
 function Running(r){
   let what=r.what||r.tool;
   if(r.tool==='Bash'&&!r.what){const c=describeCommand(r.command);what=[c.verb,c.detail].filter(Boolean).join(' ')}
   const stats=[r.ts?`<span title="Running since ${clock(r.ts)}">⏱ <b>${fmtDur(Date.now()-r.ts)}</b></span>`:'',
     r.procs?`<span title="Every process the command runs, added up; 100% is one full core">CPU <b>${r.cpu}%</b></span><span title="Memory of those processes, as Activity Monitor counts it">Mem <b>${fmtMB(r.mb)}</b></span><span>${plural(r.procs,'process','processes')}</span>`:''].join('');
   return `<div class="running"><div class="run-head"><i class="spin"></i><span class="muted">${esc(r.tool)}</span><b>${esc(what)}</b><span class="run-stats">${stats}</span></div>`+
-    (r.command?`<div class="term"><pre><span class="ps">$ </span>${esc(r.command)}</pre></div>`:'')+'</div>';
+    (r.command?`<div class="term"><pre><span class="ps">$ </span>${esc(r.command)}</pre></div>`:'')+swRun(r.command)+'</div>';
 }
 function Message(it,t0){
   const who=it.kind==='text'?'Agent':it.kind==='prompt'?'Task':'Message to the agent';
@@ -2311,6 +2382,8 @@ document.addEventListener('click',e=>{
     if(['hold','bounce','msg'].includes(k)){ACT={id,kind:k};reAct();return}
     if(k==='accept'&&!confirm(`Land ${id} on ${st.base||'the base'} now?`))return;
     ac.disabled=true;act(id,k);return}
+  const wj=e.target.closest('[data-wjob]');if(wj){e.preventDefault();jobsAt(wj.dataset.wjob);return}
+  const wt=e.target.closest('[data-wtk]');if(wt){e.preventDefault();openTicket(wt.dataset.wtk);return}
   const ag=e.target.closest('[data-agent]');if(ag&&ag.dataset.agent&&!e.target.closest('#tx')){e.preventDefault();openAgent(ag.dataset.agent);return}
   const mo=e.target.closest('[data-mode]');if(mo&&!e.target.closest('#mode')){setMode(mo.dataset.mode);return}
   const g=e.target.closest('[data-go]');if(g){sel=g.dataset.go;setView('map');return}

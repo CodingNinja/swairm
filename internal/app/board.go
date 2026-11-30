@@ -96,6 +96,7 @@ type boardTicket struct {
 	Runs      []agentRun `json:"runs,omitempty"`    // the same agents with how each one went, oldest first
 	Tool      string     `json:"tool,omitempty"`    // its running agent's latest tool call
 	Doing     string     `json:"doing,omitempty"`   // what that call does, or the agent's latest message
+	Cmd       string     `json:"cmd,omitempty"`     // that call's shell command, when it runs swairm (the board links what it names)
 	DoingAt   time.Time  `json:"doing_at,omitzero"` // when that agent's log last grew
 	CPU       []int      `json:"cpu,omitempty"`     // its running agent's recent CPU samples (percent of one core)
 	Mem       []int      `json:"mem,omitempty"`     // and memory samples (MB)
@@ -144,6 +145,7 @@ type boardAgent struct {
 	Agent
 	Tool    string    `json:"tool,omitempty"`
 	Doing   string    `json:"doing,omitempty"`
+	Cmd     string    `json:"cmd,omitempty"`
 	DoingAt time.Time `json:"doing_at,omitzero"`
 }
 
@@ -698,7 +700,7 @@ func (r *Repo) boardState() boardState {
 			continue
 		}
 		ba := boardAgent{Agent: a}
-		ba.Tool, ba.Doing, ba.DoingAt = doing(a.Log)
+		ba.Tool, ba.Doing, ba.Cmd, ba.DoingAt = doing(a.Log)
 		st.Agents = append(st.Agents, ba)
 		if a.Ticket != "" {
 			byTicket[a.Ticket] = ba
@@ -747,7 +749,7 @@ func (r *Repo) boardState() boardState {
 			bt.Heard, bt.Stale, bt.Cut = ago(h), h >= r.stale(), r.startCut(t.ID)
 		}
 		if a, ok := byTicket[t.ID]; ok {
-			bt.Agent, bt.Context, bt.Tool, bt.Doing, bt.DoingAt, bt.CPU, bt.Mem = a.Name, a.Context, a.Tool, a.Doing, a.DoingAt, a.CPU, a.Mem
+			bt.Agent, bt.Context, bt.Tool, bt.Doing, bt.Cmd, bt.DoingAt, bt.CPU, bt.Mem = a.Name, a.Context, a.Tool, a.Doing, a.Cmd, a.DoingAt, a.CPU, a.Mem
 		}
 		bt.Agents, bt.Runs, bt.Tokens = worked[t.ID], runs[t.ID], tokens[t.ID]
 		if t.State != Landed && t.State != Cancelled {
