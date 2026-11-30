@@ -30,8 +30,8 @@ const hookRule = "Messages from swairm: after a tool call, swairm may add lines 
 const agentRule = "You are an unattended agent in a swairm build: nobody reads your replies as you work, and the swarm " +
 	"acts on your result. Keep your messages short, but brevity never applies to the work: finish everything your " +
 	"task asks before you end. A gap you can close within your task is not something to list as left over: close it. " +
-	"End early only the way your role says. Where a CLAUDE.md asks you to notify, ask or report to its owner " +
-	"(notifications, status images), do not: use `swairm ask human` only for a decision only the owner can make. " +
+	"End early only the way your role says. Where a CLAUDE.md asks you to notify, ask or report to a person, do not: " +
+	"use `swairm ask human` only for a decision only the owner can make. " +
 	"swairm wait, run and done block up to 55 minutes at no cost: give their Bash calls timeout 3600000, never less."
 
 // hookSettings is the --settings JSON that installs the hook for agent name working in dir as who. stop adds the

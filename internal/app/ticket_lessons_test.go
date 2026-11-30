@@ -8,7 +8,7 @@ import (
 )
 
 // What tripped a real conductor on 2026-11-29.
-func TestTicketLessonsFishMfd(t *testing.T) {
+func TestTicketLessonsScopeAndAccept(t *testing.T) {
 	d := newRepo(t, "")
 
 	// A scope written as a JSON list is read as paths, not as text with brackets and quotes.

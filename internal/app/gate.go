@@ -223,7 +223,7 @@ func cmdGate(e *Env, r *Repo, args []string) int {
 		return 2
 	}
 	if r.Cfg.Gate == "" {
-		e.say(`NO GATE: set "gate" in swairm.json to the full test command (for example "make test")`)
+		e.say(`NO GATE: set "gate" in swairm.json to the command that runs all of this repository's tests`)
 		return 1
 	}
 	var started bool
