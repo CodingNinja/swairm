@@ -255,3 +255,17 @@ func TestGateModePickedHoldsUntilFileChanges(t *testing.T) {
 		t.Fatalf("the pick is gone, yet the listing names it: %s", out)
 	}
 }
+
+// A long red spell names its landings in one short line: the fix ticket's title and the status line stay readable.
+func TestFewIDs(t *testing.T) {
+	for want, ids := range map[string][]string{
+		"an unknown landing": nil,
+		"a":                  {"a"},
+		"a,b,c,d":            {"a", "b", "c", "d"},
+		"a,b,c and 397 more": append([]string{"a", "b", "c"}, make([]string, 397)...),
+	} {
+		if got := fewIDs(ids); got != want {
+			t.Errorf("fewIDs(%d ids) = %q, want %q", len(ids), got, want)
+		}
+	}
+}

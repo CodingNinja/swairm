@@ -127,7 +127,7 @@ func (g GateState) Culprits() string {
 	if len(g.Suspects) == 0 {
 		return "?"
 	}
-	return strings.Join(g.Suspects, ",")
+	return fewIDs(g.Suspects)
 }
 
 func (r *Repo) gateState() GateState {
@@ -397,12 +397,12 @@ func cmdGate(e *Env, r *Repo, args []string) int {
 		if !narrowed {
 			how = "The failures could not be read as test names, so its check is the full gate: ask the conductor to narrow it to what failed (swairm ask conductor \"...\")."
 		}
-		t := &Ticket{ID: fix, Title: "Base is red: the gate fails after " + orQ(batch), Priority: 1, Milestone: "fix",
+		t := &Ticket{ID: fix, Title: "Base is red: the gate fails after " + fewIDs(batch), Priority: 1, Milestone: "fix",
 			Brief: fmt.Sprintf("The full gate (%s) fails on %s at %s. Landings in the failing batch: %s. %s Last lines of the log (%s):\n%s",
 				r.Cfg.Gate, r.Cfg.Base, short(sha), orQ(batch), how, log, lastLines(readFile(log), 30)),
 			Accept: accept}
 		r.addTicket(t, false)
-		r.send("gate", "all", fmt.Sprintf("RED base %s fails the gate since %s. Fix ticket %s is filed: keep building.", r.Cfg.Base, orQ(batch), fix))
+		r.send("gate", "all", fmt.Sprintf("RED base %s fails the gate since %s. Fix ticket %s is filed: keep building.", r.Cfg.Base, fewIDs(batch), fix))
 	}
 	r.gateUpdate(func(g *GateState) {
 		g.State, g.Tested, g.Ran, g.FixTicket, g.Pid = "red", sha, time.Now(), fix, 0
@@ -413,6 +413,16 @@ func cmdGate(e *Env, r *Repo, args []string) int {
 	r.event("GATE red %s %s", short(sha), fix)
 	e.say("RED %s gate failed (exit %d, %.0fs). Fix ticket %s. Log %s\n%s", short(sha), code, secs, fix, log, lastLines(readFile(log), 15))
 	return 1
+}
+
+// fewIDs names a batch of landings in one short line: up to three, then how many more ("a,b,c and 397 more"), so a
+// title or a status line stays readable after a long red spell. A ticket's brief keeps the whole list (orQ).
+func fewIDs(ids []string) string {
+	const show = 3
+	if len(ids) <= show+1 {
+		return orQ(ids)
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(ids[:show], ","), len(ids)-show)
 }
 
 func orQ(ids []string) string {

@@ -2,6 +2,14 @@
 
 What changed in each release of swairm. Newest first.
 
+## Unreleased
+
+### Fixed
+
+- **A long title no longer breaks the board.** A red base's fix ticket is titled with the first three landings and
+  how many more ("a,b,c and 397 more"), as is the status line; the brief keeps the whole list. On the board, every
+  ticket title wraps, a card's stops at three lines and the ticket sheet's at four (the whole title on hover).
+
 ## 0.10.0 (2026-12-01)
 
 ### Added
