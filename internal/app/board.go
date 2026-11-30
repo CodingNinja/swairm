@@ -4,10 +4,12 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,10 +49,14 @@ func cmdBoard(e *Env, args []string) int {
 
 // ticketDetail: the fields a card shows only when it is opened (GET /api/ticket).
 type ticketDetail struct {
-	Brief  string                     `json:"brief,omitempty"`
-	Accept Checks                     `json:"accept,omitempty"`
-	Log    []Note                     `json:"log,omitempty"`
-	More   map[string]json.RawMessage `json:"more,omitempty"` // the ticket's own keys
+	Brief    string                     `json:"brief,omitempty"`
+	Accept   Checks                     `json:"accept,omitempty"`
+	Scope    []string                   `json:"scope,omitempty"`
+	Read     []string                   `json:"read,omitempty"`
+	Review   bool                       `json:"review,omitempty"` // a reviewer must pass it
+	Attempts int                        `json:"attempts,omitempty"`
+	Log      []Note                     `json:"log,omitempty"`  // the last 100
+	More     map[string]json.RawMessage `json:"more,omitempty"` // the ticket's own keys
 }
 
 type boardTicket struct {
@@ -295,9 +301,10 @@ func boardHandler() http.Handler {
 			http.Error(w, "no such ticket", http.StatusNotFound)
 			return
 		}
-		d := ticketDetail{Brief: t.Brief, Accept: t.Accept, More: t.Extra}
+		d := ticketDetail{Brief: t.Brief, Accept: t.Accept, Scope: t.Scope, Read: t.Read, Review: bool(t.Review),
+			Attempts: t.Attempts, More: t.Extra}
 		if n := len(t.Log); n > 0 {
-			d.Log = t.Log[max(0, n-5):]
+			d.Log = t.Log[max(0, n-100):]
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(d)
@@ -351,6 +358,35 @@ func boardHandler() http.Handler {
 			return
 		}
 		out, code := r.boardAct(id, in.Act, strings.TrimSpace(in.Text))
+		forget(r)
+		if code != 0 {
+			http.Error(w, out, http.StatusConflict)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"out": out})
+	})
+	// A ticket edited in the board's ticket sheet: only the keys that changed, as ticket set takes them (boardEdit).
+	mux.HandleFunc("POST /api/ticket/edit", func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("X-Swairm") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var in struct {
+			Repo string            `json:"repo"`
+			ID   string            `json:"id"`
+			Set  map[string]string `json:"set"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&in); err != nil || in.ID == "" {
+			http.Error(w, "repo, id and set are required", http.StatusBadRequest)
+			return
+		}
+		r, id, err := boardTarget(in.Repo, in.ID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		out, code := r.boardEdit(id, in.Set)
 		forget(r)
 		if code != 0 {
 			http.Error(w, out, http.StatusConflict)
@@ -769,6 +805,54 @@ func pace(ts []*Ticket) (float64, int) {
 
 // boardAct is one button on the board: hold "why", release, cancel, reopen, urgent, focus, priority N, accept,
 // bounce "why", or msg "text" to whoever builds the ticket.
+// The board edits a ticket with ticket set, as the owner, and one rule on top (decision 0035). How a ticket is filed
+// takes effect at once in any state. What its builder works from is fixed once it has started: a running builder
+// read it when it began and would not see a change, a reviewer checks the work against it as it was built, and
+// finished work is history. Each refusal says what to do instead.
+var (
+	editAnytime     = map[string]bool{"title": true, "priority": true, "milestone": true, "epic": true, "type": true, "labels": true}
+	editBeforeStart = map[string]bool{"brief": true, "scope": true, "read": true, "deps": true, "model": true}
+)
+
+func (r *Repo) boardEdit(id string, set map[string]string) (string, int) {
+	t, err := r.load(id)
+	if err != nil {
+		return err.Error(), 1
+	}
+	locked := map[string]string{
+		Building:  "is being built: its builder works from the ticket as it was when it started. Put it on hold (its builder saves and stops), change it, then release it; or message the builder",
+		InReview:  "is in review: its reviewer checks the work against the ticket as it was built. Bounce it with what is missing instead",
+		Landed:    "has landed: write a new ticket for more work",
+		Cancelled: "is cancelled: reopen it to change what it asks",
+	}[t.State]
+	keys := slices.Sorted(maps.Keys(set))
+	var kvs []string
+	for _, k := range keys {
+		v := set[k]
+		p := strings.Split(k, ".")
+		plan := editBeforeStart[k] || len(p) == 3 && p[0] == "accept" && (p[2] == "run" || p[2] == "text")
+		switch {
+		case !editAnytime[k] && !plan:
+			return "REFUSED " + k + " is not changed from the board", 2
+		case plan && locked != "":
+			return "REFUSED " + k + ": " + id + " " + locked, 2
+		case k == "title" && strings.TrimSpace(v) == "":
+			return "a ticket needs its title", 2
+		case k == "priority" && v != "1" && v != "2" && v != "3":
+			return "priority is 1, 2 or 3", 2
+		}
+		kvs = append(kvs, k+"="+v)
+	}
+	if len(kvs) == 0 {
+		return "UNCHANGED " + id, 0
+	}
+	own := *r // the cached repository serves other requests: this one acts as the owner
+	own.By = "owner"
+	var buf strings.Builder
+	code := ticketSet(&Env{Out: &buf, Cwd: r.Main, As: "human"}, &own, append([]string{id}, kvs...))
+	return strings.TrimSpace(buf.String()), code
+}
+
 func (r *Repo) boardAct(id, act, text string) (string, int) {
 	own := *r // the cached repository serves other requests: this one acts as the owner
 	own.By, r = "owner", &own

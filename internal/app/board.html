@@ -168,6 +168,38 @@ html:has(dialog.pop[open]){overflow:hidden;scrollbar-gutter:stable}
 .toolbar label{display:flex;gap:6px;align-items:center;cursor:pointer}
 .muted{color:var(--muted)}.mono{font-family:var(--mono);font-size:12px}
 main{padding:14px 18px;transition:opacity .12s}
+/* The ticket sheet: a card opens its ticket here, beside the board, as an agent opens its transcript: all of it, what
+   can be done with it, and an editor (decision 0035). The open ticket's card is outlined. */
+.tk{position:fixed;top:0;right:0;bottom:0;width:min(100vw,max(480px,36vw));z-index:20;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);box-shadow:-16px 0 44px rgba(0,0,0,.2)}
+@media (prefers-reduced-motion:no-preference){.tk:not([hidden]){animation:tkin .18s cubic-bezier(.2,.9,.25,1)}}@keyframes tkin{from{transform:translateX(24px);opacity:0}}
+.tk-head{flex:none;padding:12px 14px 12px 18px;border-bottom:1px solid var(--line)}
+.tk-top{display:flex;align-items:center;gap:8px;min-height:28px;color:var(--muted);font-size:12.5px}.tk-top .mono{color:var(--ink);font-weight:600;font-size:13px}
+.tk-st{display:inline-flex;align-items:center;gap:6px;padding:1px 9px 1px 8px;border-radius:10px;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--ink);font-weight:500}.tk-st i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.tk-tools{display:flex;align-items:center;gap:4px;margin-left:auto}.tk-tools .ghost{height:28px;padding:0 12px}
+.tk-x{width:28px;height:28px;padding:0;border-radius:6px;background:none;color:var(--muted);font-size:13px}.tk-x:hover{background:var(--chip);color:var(--ink)}
+.tk-t{margin:8px 0 0;font-size:17px;line-height:1.35;font-weight:650;letter-spacing:-.01em}
+.tk-body{flex:1;overflow:auto;overscroll-behavior:contain;padding:14px 18px 40px;display:flex;flex-direction:column;gap:18px;font-size:13.5px;line-height:1.5}
+.tk-sec h4,.tk-h{margin:0 0 7px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.tk-h{margin:6px 0 -4px;padding-top:14px;border-top:1px solid var(--line)}
+.tk-sec .md>:first-child{margin-top:0}.tk-sec .md>:last-child{margin-bottom:0}
+.tk-dl{display:grid;grid-template-columns:104px minmax(0,1fr);gap:7px 12px;margin:0}.tk-dl dt{color:var(--muted)}.tk-dl dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.tk-acc,.tk-log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.tk-log li{font-size:13px}
+.tk-acc li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px}.tk-acc code{display:block;margin-top:2px;font:12px/1.45 var(--mono);color:var(--muted);overflow-wrap:anywhere}.tk-acc code.rv{font-family:inherit;font-style:italic}
+.tk-r{color:var(--wait);font-weight:700;text-align:center}.tk-r.ok{color:var(--ok)}.tk-r.bad{color:var(--bad)}
+.tk-note{padding:9px 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--warn) 40%,var(--line));background:color-mix(in srgb,var(--warn) 9%,transparent);font-size:13px;line-height:1.45}
+.tk-note.bad{border-color:color-mix(in srgb,var(--bad) 40%,var(--line));background:color-mix(in srgb,var(--bad) 8%,transparent)}.tk-note>p:last-child{margin-bottom:0}
+.tk-ok{color:var(--ok);font-size:12.5px}
+.tk-form{display:flex;flex-direction:column;gap:12px}
+.tk-f{display:flex;flex-direction:column;gap:5px;min-width:0}.tk-f>span{font-size:12px;font-weight:600;color:var(--muted)}
+.tk-f input,.tk-f select,.tk-f textarea{width:100%;min-width:0;font:inherit;font-size:13.5px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.tk-f textarea{resize:vertical;line-height:1.45}.tk-f .mono{font:12.5px/1.45 var(--mono)}
+.tk-f :focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}.tk-f :disabled{opacity:.55;cursor:not-allowed}
+.tk-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tk-ac{display:grid;grid-template-columns:26px minmax(0,1fr);gap:4px 8px;align-items:center}.tk-ac input.mono{grid-column:2}.tk-ac+.tk-ac{margin-top:6px}
+.tk-foot{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 18px;border-top:1px solid var(--line)}.tk-foot .pill{white-space:normal}
+.tk-foot .muted{font-size:12px;margin-left:auto}
+.card.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+@media (max-width:700px){.tk-row{grid-template-columns:minmax(0,1fr)}}
 /* Search: the box at the start of the toolbar (/ focuses it). While it holds words its results replace the view:
    ticket search on the daemon, the same ranking as swairm ticket search (every state, best first), each the board's
    card under its state, with the text around the word it was found by when the title does not hold it. */
@@ -191,8 +223,7 @@ main{padding:14px 18px;transition:opacity .12s}
 .why b{margin-right:6px;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
 .why mark{background:color-mix(in srgb,var(--warn) 30%,transparent);color:var(--ink);border-radius:2px;padding:0 1px}main.switching{opacity:.35;pointer-events:none}
 #v-board{display:grid;grid-template-columns:1fr 280px;gap:16px}@media(max-width:1000px){#v-board{grid-template-columns:minmax(0,1fr)}}
-.detail .md{white-space:normal;font-size:inherit;line-height:1.45;color:var(--ink)}.detail .md p{margin:.2em 0}
-.q code,.detail code,.tile code,.card code,.fcard code,.nxt code,.prompt-preview code,.doing code,.crewc code{font:.92em var(--mono);background:var(--code);border-radius:4px;padding:0 3px}
+.q code,.tk-body code,.tile code,.card code,.fcard code,.nxt code,.prompt-preview code,.doing code,.crewc code{font:.92em var(--mono);background:var(--code);border-radius:4px;padding:0 3px}
 .qs{background:var(--panel);border:1px solid var(--warn);border-radius:10px;padding:10px 12px;margin-bottom:14px}
 .q{padding:8px 0;border-top:1px solid var(--line)}.q:first-of-type{border-top:0}.q form{display:flex;gap:6px;margin-top:6px}.q input{flex:1}
 .ms{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:14px}
@@ -227,8 +258,8 @@ main{padding:14px 18px;transition:opacity .12s}
 .card .holdwhy{margin-top:4px;font-size:12px;color:var(--ink);border-left:3px solid var(--warn);padding-left:6px;word-break:break-word}
 .card.att-warn{border-color:var(--warn);box-shadow:inset 3px 0 0 var(--warn)}.card.att-bad{border-color:var(--bad);box-shadow:inset 3px 0 0 var(--bad),0 0 0 2px color-mix(in srgb,var(--bad) 18%,transparent)}
 .cflag{margin-top:5px;font-size:11.5px;font-weight:600;line-height:1.35;border-radius:6px;padding:4px 6px}.cflag.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}.cflag.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
-.p1{color:var(--bad);font-weight:600}.detail{margin-top:6px;border-top:1px dashed var(--line);padding-top:6px;color:var(--muted);white-space:pre-wrap;word-break:break-word;cursor:default}
-.detail b{color:var(--ink)}.side .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:14px}
+.p1{color:var(--bad);font-weight:600}
+.side .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:14px}
 h2{font-size:12px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .ev{font-size:12px;color:var(--muted);padding:3px 0;border-top:1px solid var(--line)}.ev:first-child{border-top:0}
 .empty{color:var(--muted);padding:30px;text-align:center}.ms.collapsed .cols{display:none}
@@ -661,12 +692,12 @@ header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;pa
   <button class="jump" id="txJump" hidden>↓ Latest</button>
   <form class="tx-send" id="txSend" hidden><input id="txSendIn" type="text" required aria-label="Message this agent"><button>Send</button></form>
 </aside>
+<aside class="tk" id="tk" hidden aria-label="Ticket"><div class="tk-head" id="tkHead"></div><div class="tk-body" id="tkBody"></div><div class="tk-foot" id="tkFoot" hidden></div></aside>
 <script>
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const params=new URLSearchParams(location.search);
 let repo=params.get('repo')||LS.get('swairm.repo','');
-let open=new Set(JSON.parse(LS.get('swairm.open','[]')));
 let collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));
 let lastJSON='', typing=false, st=null, view='board', sel=params.get('t')||null, zoom=+LS.get('swairm.zoom','1'), tlOpen=null, pendingLanes=null;
 $('#showdone').checked=LS.get('swairm.showdone','0')==='1';
@@ -683,7 +714,7 @@ const HIDE_AFTER=3*3600*1000;
 const dur=m=>m<90?Math.round(m)+'m':m<48*60?(m/60).toFixed(m<600?1:0)+'h':(m/1440).toFixed(1)+'d';
 const DAY=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 function when(nowMs,mins){const d=new Date(nowMs+mins*60000),hm=d.toTimeString().slice(0,5);return mins<20*60&&d.getDate()===new Date(nowMs).getDate()?hm:mins<6*1440?DAY[d.getDay()]+' '+hm:d.getDate()+' '+d.toLocaleString('en',{month:'short'})+' '+hm}
-function save(){LS.set('swairm.open',JSON.stringify([...open]));LS.set('swairm.collapsed.'+repo,JSON.stringify([...collapsed]))}
+function save(){LS.set('swairm.collapsed.'+repo,JSON.stringify([...collapsed]))}
 
 // One request at a time: a load asked for while one is in flight runs right after it, so a slow daemon is never
 // handed a pile of overlapping requests. A hidden tab does not poll; it loads again when it is shown.
@@ -928,6 +959,7 @@ function render(){
   if(jobsWant){jobsWant=false;openJobs()}else if(jobsOn)renderJobs();
   if(gmOn)renderGateMode();
   if(TX.name)txRender();
+  if(TK.id)renderTicket();
 }
 
 /* ---------- Filters: epic, type, area, label ---------- */
@@ -1053,7 +1085,7 @@ Written on this Mac by Apple’s on-device model from the feature’s name and i
       ${brief}
       <div><div class="fnums"><b>${Math.round(100*r.pct)}%</b><span>${r.c.landed} of ${r.n} landed</span></div>${segBar(r.c,r.n,r.live,`${r.k?epicName(r.k):'No feature'}: ${r.c.landed} of ${r.n} landed`)}<div class="fsub">${nums}</div></div>
       <div class="ffoot"><div class="feta">${eta}</div><div class="fsp"><div class="k">${r.week?`${r.week} landed this week`:'Last 14 days'}</div>${spark(r.all,now)}</div></div></article>`};
-  el.innerHTML=(T.length?head:'')+(shown.length?`<div class="fgal">${shown.map(card).join('')}</div>`:`<div class="empty">${T.length?'Every feature is finished. Tick “Show finished” to see them.':(st.tickets||[]).length?'No tickets match these filters.':'No tickets yet.'}</div>`)+
+  el.innerHTML=(T.length?head:'')+(shown.length?`<div class="fgal">${shown.map(t=>card(t)).join('')}</div>`:`<div class="empty">${T.length?'Every feature is finished. Tick “Show finished” to see them.':(st.tickets||[]).length?'No tickets match these filters.':'No tickets yet.'}</div>`)+
     (!showFin&&fin&&shown.length?`<div class="muted" style="padding:10px 2px">${fin} finished feature${fin===1?'':'s'} hidden. <a class="link" id="fshowfin">Show them</a></div>`:'');
   el.querySelectorAll('.fcard').forEach(c=>c.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===c){e.preventDefault();c.click()}});
   $('#fshowfin')&&($('#fshowfin').onclick=()=>{$('#showfin').checked=true;LS.set('swairm.showfin','1');renderFeatures()});
@@ -1082,12 +1114,117 @@ function renderSearch(){
   if(!H.length){el.innerHTML=`<div class="empty">No ticket is about “${esc(sk)}”${all?' in any project':''}. Try other words: a ticket is found by its words and their other forms.</div>`;return}
   el.innerHTML=`<div class="srt"><b>${H.length}${SR.more?'+':''}</b> ticket${H.length===1?'':'s'} about “${esc(sk)}”${all?' in every project':''}, best first${SR.more?` · ${SR.more} more not shown: add a word`:''}</div><div class="srl">${H.map(h=>{const t=T.get(h.id), e=t.epic?epicName(t.epic):'';
     return `<div class="sr"><div class="srh" style="--c:${SC[t.state]||'var(--wait)'}"><i></i>${SN[t.state]||esc(t.state)}${e?`<span>· ${esc(e)}</span>`:''}${t.milestone?`<span>· ${esc(t.milestone)}</span>`:''}</div>${card(t,h.field?`<div class="why"><b>${esc(h.field)}</b>${mark(h.text)}</div>`:'')}</div>`}).join('')}</div>`;
-  el.querySelectorAll('.card').forEach(c=>c.onclick=e=>{if(e.target.closest('.detail,[data-agent],[data-f],a,button,input,select,form'))return;const id=c.dataset.id;open.has(id)?open.delete(id):open.add(id);save();renderSearch()});
+  el.querySelectorAll('.card').forEach(c=>c.onclick=e=>{if(e.target.closest('[data-agent],[data-f],a,button,input,select,form'))return;openTicket(c.dataset.id)});
 }
 $('#q').value=Q;
 $('#q').oninput=e=>{const was=!!Q.trim();Q=e.target.value;nav(was&&!!Q.trim());clearTimeout(search.t);search.t=setTimeout(()=>{search.t=0;search()},150);render()};
 $('#qx').onclick=()=>{setQ('');nav();render();$('#q').focus()};
 $('#q').onkeydown=e=>{if(e.key!=='Escape')return;e.stopPropagation();if(Q){setQ('');nav();render()}else e.target.blur()};
+
+/* ---------- The ticket sheet ---------- */
+// A card opens its ticket in a sheet on the right, as an agent opens its transcript: one sheet at a time, kept in the
+// address (?ticket=), closed by Escape, its x or a press outside it. It shows the whole ticket and what can be done
+// with it. Edit turns it into a form; Save runs ticket set as the owner (POST /api/ticket/edit). Once a ticket has
+// started, what its builder works from (brief, checks, scope, read, deps, model) is locked and the form says what to
+// do instead; how it is filed (title, priority, feature, milestone, type, labels) changes at once in any state
+// (decision 0035). The form is drawn once, so a poll never takes what is being typed.
+const TK={id:null,edit:false,base:null,err:'',ok:''};
+const STARTED=s=>s==='building'||s==='review'||s==='landed'||s==='cancelled';
+const SNAME={waiting:'Backlog',hold:'On hold',ready:'Ready',open:'Ready',building:'Building',review:'In review',landed:'Landed',cancelled:'Cancelled'};
+const tkWhen=v=>new Date(v).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+function tkTicket(){return st&&(st.tickets||[]).find(t=>t.id===TK.id)}
+function openTicket(id){if(!id)return;if(TX.name)closeAgent();Object.assign(TK,{id,edit:false,base:null,err:'',ok:''});ACT=null;$('#tk').hidden=false;$('#tkBody')._h=null;nav();renderTicket();$('#tkBody').scrollTop=0}
+function closeTicket(){if(!TK.id)return;TK.id=null;TK.edit=false;ACT=null;$('#tk').hidden=true;nav();tkMark()}
+function tkMark(){document.querySelectorAll('.card').forEach(c=>c.classList.toggle('on',c.dataset.id===TK.id))}
+function reAct(){if(TK.id)renderTicket();else if(st&&mode==='plan'&&view==='board')renderBoard()}
+function tkLock(t){return {building:`${t.agent?esc(t.agent):'Its builder'} works from the ticket as it was when it started and would not see a change. To change it, put it on hold (the builder saves and stops), edit it, then release it; or send the builder a message.`,
+  review:'Its reviewer checks the work against the ticket as it was built. Bounce it with what is missing instead.',
+  landed:'It has landed. Write a new ticket for more work.',cancelled:'It is cancelled. Reopen it to change what it asks.'}[t.state]||''}
+// The buttons and forms of actions(), wired in the sheet: a form is focused once, when it first appears.
+function wireActs(root){
+  root.querySelectorAll('[data-prio]').forEach(x=>x.onchange=()=>act(x.dataset.prio,'priority',x.value));
+  root.querySelectorAll('.actf').forEach(f=>{const inp=f.querySelector('input');inp.onfocus=()=>typing=true;inp.onblur=()=>typing=false;
+    inp.oninput=()=>{if(ACT)ACT.val=inp.value};inp.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();ACT=null;typing=false;reAct()}};
+    if(!f._w){f._w=1;inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}
+    f.onsubmit=ev=>{ev.preventDefault();const v=inp.value.trim();if(!v)return;f.querySelector('button').disabled=true;act(f.dataset.id,f.dataset.actf,v)}});
+}
+function renderTicket(){
+  if(!TK.id)return;tkMark();
+  const t0=tkTicket(), x=t0?detail(t0):null, t={...(t0||{}),...(x||{})};
+  const close=`<button type="button" class="tk-x" data-tkx aria-label="Close" title="Close (Esc)">✕</button>`;
+  if(!t0){setH($('#tkHead'),`<div class="tk-top"><span class="mono">${esc(TK.id)}</span><span class="tk-tools">${close}</span></div>`);setH($('#tkBody'),`<div class="muted">${st?'This ticket is not on this board.':'Loading…'}</div>`);$('#tkFoot').hidden=true;return}
+  setH($('#tkHead'),`<div class="tk-top"><span class="mono">${esc(t.id)}</span><span class="tk-st" style="--c:${SC[t.state]||'var(--wait)'}"><i></i>${SNAME[t.state]||esc(t.state)}</span>${t.priority===1?'<span class="p1">P1</span>':`<span>P${t.priority}</span>`}${urgentTag(t)||focusTag(t)||''}<span class="tk-tools">${TK.edit?'':`<button type="button" class="ghost" data-tkedit ${x?'':'disabled'} title="${STARTED(t.state)?'Change how it is filed; what its builder works from is locked':'Change anything on it'}">Edit</button>`}${close}</span></div><h3 class="tk-t">${mdInline(t.title)}</h3>`);
+  $('#tkFoot').hidden=!TK.edit;
+  if(TK.edit){
+    if($('#tkBody')._h!=='form'){$('#tkBody').innerHTML=tkForm(TK.base);$('#tkBody')._h='form';const f=$('#tkForm');
+      f.onsubmit=e=>{e.preventDefault();tkSave()};f.onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();tkSave()}};
+      f.querySelectorAll('input,textarea').forEach(i=>{i.addEventListener('focus',()=>typing=true);i.addEventListener('blur',()=>typing=false)});f.querySelector('input')?.focus()}
+    setH($('#tkFoot'),`<button type="button" id="tkSave">Save</button><button type="button" class="ghost" id="tkCancel">Cancel</button>${TK.err?`<span class="pill bad">${esc(TK.err)}</span>`:'<span class="muted">⌘↩ saves · Esc cancels</span>'}`);return}
+  const res={};(t.results||[]).forEach(r=>res[r.id]=r);
+  const sec=(h,c)=>c?`<section class="tk-sec"><h4>${h}</h4>${c}</section>`:'', dd=(k,v)=>v?`<dt>${k}</dt><dd>${v}</dd>`:'';
+  const all=st.repo==='*', rp=all?fkey(t.id)[0]:'', lid=all?fkey(t.id)[1]:t.id, key=id=>all?rp+'/'+id:id;
+  const link=id=>`<a class="link mono" data-tk="${esc(key(id))}">${esc(id)}</a>`;
+  const needed=(st.tickets||[]).filter(o=>(o.deps||[]).includes(lid)&&(!all||fkey(o.id)[0]===rp)).map(o=>link(all?fkey(o.id)[1]:o.id)).join(', ');
+  const paths=a=>(a||[]).map(v=>`<div class="mono">${esc(v)}</div>`).join(''), chips=a=>(a||[]).map(v=>`<span class="pill">${esc(v)}</span>`).join(' ');
+  const body=(TK.ok?`<div class="tk-ok">✓ ${esc(TK.ok)}</div>`:'')+actions(t)+
+    (t.state==='hold'?`<div class="tk-note"><b>On hold:</b> ${mdInline(t.hold_reason||'no reason given')}</div>`:'')+
+    (t.bounce?`<div class="tk-note bad"><b>Bounced${t.bounces>1?` ${t.bounces} times`:''}:</b> ${md(t.bounce)}</div>`:'')+
+    (x?'':'<div class="muted">Loading the rest…</div>')+
+    sec('Brief',t.brief?`<div class="md">${md(t.brief)}</div>`:'')+
+    sec('Acceptance',(t.accept||[]).length?`<ul class="tk-acc">${t.accept.map(a=>{const r=res[a.id];return `<li><span class="tk-r ${r?(r.pass?'ok':'bad'):''}" title="${r?(r.pass?'Passed':'Failed'):'Not run yet'}">${r?(r.pass?'✓':'✗'):'○'}</span><div><span class="mono muted">${esc(a.id)}</span> ${mdInline(a.text)}${a.run?`<code>${esc(a.run)}</code>`:'<code class="rv">a reviewer checks it</code>'}</div></li>`}).join('')}</ul>`:'')+
+    sec('Details',`<dl class="tk-dl">${dd('Feature',t.epic?`<a class="link" data-fboard="${esc(t.epic)}">${esc(epicName(t.epic))}</a>`:'')}${dd('Milestone',esc(t.milestone||''))}${dd('Type',esc(t.type||''))}${dd('Labels',chips(t.labels))}${dd('Areas',chips(t.areas))}${dd('Depends on',(t.deps||[]).map(link).join(', '))}${dd('Needed by',needed)}${dd('Scope',paths(t.scope))}${dd('Read first',paths(t.read))}${dd('Model',t.model?`<span class="mono">${esc(t.model)}</span>`:'')}${dd('Review',t.review?'A reviewer must pass it':'')}${dd('Spent',[t.cost?`$${t.cost.toFixed(2)}`:'',t.tokens?`${fmtTok(t.tokens)} tokens`:'',t.attempts?`${t.attempts} run${t.attempts===1?'':'s'} that did not land`:''].filter(Boolean).join(' · '))}</dl>`)+
+    sec('Agents',(t.runs||[]).length?`<ol class="runs">${t.runs.map(r=>`<li><a class="link" data-agent="${esc(r.name)}">${esc(r.name)}</a> · ${esc(runHow(r))} · ${esc(tkWhen(r.started))}${r.tokens?` · ${fmtTok(r.tokens)} tokens`:''}</li>`).join('')}</ol>`:'')+
+    sec('Dates',(t.dates||[]).length?`<ul class="tk-log">${t.dates.slice().reverse().map(([at,w,n,by])=>`<li><span class="muted">${esc(tlWhen(at))}</span> ${esc(TLW[w]||w)}${by?` <span class="muted">(${esc(tlBy(by))})</span>`:''}${n?': '+mdInline(n):''}</li>`).join('')}</ul>`:'')+
+    sec('Log',(t.log||[]).length?`<ul class="tk-log">${t.log.slice().reverse().map(l=>`<li><span class="muted">${esc(tkWhen(l.at))}</span> ${mdInline(l.text)}</li>`).join('')}</ul>`:'')+
+    sec('Also on the ticket',t.more&&Object.keys(t.more).length?`<dl class="tk-dl">${Object.keys(t.more).sort().map(k=>dd(esc(k),esc(typeof t.more[k]==='string'?t.more[k]:JSON.stringify(t.more[k])))).join('')}</dl>`:'')+
+    (OPEN_ST(t.state)?`<a class="link" data-trace="${esc(t.id)}">Trace on the map →</a>`:'');
+  setH($('#tkBody'),body);wireActs($('#tkBody'));
+}
+function tkForm(t){
+  const lock=STARTED(t.state), dis=lock?' disabled':'', T=st.tickets||[], E=st.epics||[];
+  const dlo=a=>[...new Set(a.filter(Boolean))].sort().map(v=>`<option value="${esc(v)}">`).join('');
+  const acc=t.accept||[], next='a'+(acc.length+1);
+  const ac=(id,a)=>`<div class="tk-ac"><span class="mono muted">${esc(id)}</span><input name="accept.${esc(id)}.text" value="${esc(a?a.text:'')}" placeholder="${a?'What it shows':'A new check: what it shows'}"${dis} aria-label="What check ${esc(id)} shows"><input class="mono" name="accept.${esc(id)}.run" value="${esc(a?a.run||'':'')}" placeholder="${a?'No command: a reviewer checks it':'Its command'}"${dis} aria-label="The command for ${esc(id)}"></div>`;
+  return `<form class="tk-form" id="tkForm" autocomplete="off">
+  <label class="tk-f"><span>Title</span><input name="title" required value="${esc(t.title)}"></label>
+  <div class="tk-row"><label class="tk-f"><span>Priority</span><select name="priority">${[1,2,3].map(n=>`<option value="${n}"${t.priority===n?' selected':''}>P${n}</option>`).join('')}</select></label>
+  <label class="tk-f"><span>Feature</span><select name="epic"${st.repo==='*'?' disabled title="Change the feature on the project’s own board"':''}><option value="">None</option>${t.epic&&!E.some(e=>e.id===t.epic)?`<option value="${esc(t.epic)}" selected>${esc(t.epic)}</option>`:''}${E.map(e=>`<option value="${esc(e.id)}"${e.id===t.epic?' selected':''}>${esc(e.title||e.id)}</option>`).join('')}</select></label></div>
+  <div class="tk-row"><label class="tk-f"><span>Milestone</span><input name="milestone" list="tkMs" value="${esc(t.milestone||'')}"></label><label class="tk-f"><span>Type</span><input name="type" list="tkTy" value="${esc(t.type||'')}"></label></div>
+  <label class="tk-f"><span>Labels</span><input name="labels" value="${esc((t.labels||[]).join(', '))}" placeholder="Comma separated"></label>
+  <datalist id="tkMs">${dlo(T.map(x=>x.milestone))}</datalist><datalist id="tkTy">${dlo(T.map(x=>x.type))}</datalist>
+  <h4 class="tk-h">What the builder works from</h4>${lock?`<div class="tk-note">🔒 ${tkLock(t)}</div>`:''}
+  <label class="tk-f"><span>Brief</span><textarea name="brief" rows="9"${dis}>${esc(t.brief||'')}</textarea></label>
+  <div class="tk-f"><span>Acceptance checks</span>${acc.map(a=>ac(a.id,a)).join('')}${lock?'':ac(next,null)}</div>
+  <label class="tk-f"><span>Depends on</span><input name="deps" class="mono" value="${esc((t.deps||[]).join(', '))}" placeholder="Ticket ids, comma separated"${dis}></label>
+  <label class="tk-f"><span>Scope</span><textarea name="scope" class="mono" rows="3" placeholder="One path or pattern a line: the files it may change"${dis}>${esc((t.scope||[]).join('\n'))}</textarea></label>
+  <label class="tk-f"><span>Read first</span><textarea name="read" class="mono" rows="2" placeholder="One path a line"${dis}>${esc((t.read||[]).join('\n'))}</textarea></label>
+  <label class="tk-f"><span>Model</span><input name="model" class="mono" value="${esc(t.model||'')}" placeholder="The project’s default"${dis}></label>
+  </form>`;
+}
+// What the form changed, as ticket set's keys: lists compared item by item, the brief without trailing space.
+function tkChanges(t){
+  const f=$('#tkForm'), set={};if(!f||!t)return set;
+  const list=v=>v.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean).join(','), trim=v=>v.replace(/\s+$/,'');
+  const was={title:t.title,priority:String(t.priority),epic:t.epic||'',milestone:t.milestone||'',type:t.type||'',labels:(t.labels||[]).join(','),brief:trim(t.brief||''),deps:(t.deps||[]).join(','),scope:(t.scope||[]).join(','),read:(t.read||[]).join(','),model:t.model||''};
+  for(const el of f.elements){const k=el.name;if(!k||el.disabled)continue;
+    const v=['labels','deps','scope','read'].includes(k)?list(el.value):k==='brief'?trim(el.value):el.value.trim();
+    if(k.startsWith('accept.')){const [,id,part]=k.split('.'),a=(t.accept||[]).find(a=>a.id===id);if(v!==(a?(part==='run'?a.run||'':a.text):''))set[k]=v;continue}
+    if(k in was&&v!==was[k])set[k]=v}
+  return set;
+}
+const tkDirty=()=>TK.edit&&Object.keys(tkChanges(TK.base)).length>0;
+function tkEdit(on){if(on){const t0=tkTicket();if(!t0)return;TK.base={...t0,...(detail(t0)||{})};TK.ok=''}else typing=false;TK.edit=on;TK.err='';$('#tkBody')._h=$('#tkFoot')._h=null;renderTicket();$('#tkBody').scrollTop=0}
+function tkCancel(){if(!tkDirty()||confirm(`Discard your changes to ${TK.id}?`))tkEdit(false)}
+async function tkSave(){
+  const set=tkChanges(TK.base);if(!Object.keys(set).length){tkEdit(false);return}
+  const b=$('#tkSave');if(b){b.disabled=true;b.textContent='Saving…'}
+  try{const r=await post('/api/ticket/edit',{repo:st.repo,id:TK.id,set});TK.ok=r.out||'Saved';tkEdit(false)}
+  catch(e){TK.err=e.message;$('#tkFoot')._h=null;renderTicket()}
+}
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||!TK.id||TX.name||popUp()||e.target.closest?.('.actf,#q'))return;if(TK.edit)tkCancel();else closeTicket()});
+// A press outside the sheet closes it, as the transcript's does; not while editing, so a stray press loses nothing.
+document.addEventListener('pointerdown',e=>{if(!TK.id||TK.edit||popUp()||e.button!==0)return;const t=e.target;
+  if(!t.isConnected||t.closest('#tk,.card,[data-tk],[data-board],dialog,#tx'))return;closeTicket()});
 
 /* ---------- Board ---------- */
 function renderBoard(){
@@ -1104,17 +1241,12 @@ function renderBoard(){
     return `<div class="ms ${isCol?'collapsed':''}" data-m="${esc(m)}"><div class="head"><span>${isCol?'▸':'▾'}</span><span class="name" title="${esc(tip)}">${name}</span>
       <div class="bar"><i style="width:${pct}%"></i></div><span class="muted">${dn}/${all.length} done${complete?' · complete':''}${hidden?` · ${hidden} older done hidden`:''}</span></div>
       <div class="cols">${COLS.map(([k,l])=>{const cs=vis.filter(t=>colOf(t.state)===k);
-        return `<div class="col ${k}"><h3>${l} ${cs.length}</h3><div class="cards">${cs.map(card).join('')}</div></div>`}).join('')}</div></div>`}).join('')||(T0.length?'<div class="empty">No tickets match these filters. <a class="link" data-fclear>Clear filters</a></div>':'<div class="empty">No tickets yet. Ask an agent to plan the work: it writes tickets with swairm ticket import.</div>');
+        return `<div class="col ${k}"><h3>${l} ${cs.length}</h3><div class="cards">${cs.map(t=>card(t)).join('')}</div></div>`}).join('')}</div></div>`}).join('')||(T0.length?'<div class="empty">No tickets match these filters. <a class="link" data-fclear>Clear filters</a></div>':'<div class="empty">No tickets yet. Ask an agent to plan the work: it writes tickets with swairm ticket import.</div>');
   document.querySelectorAll('#board .ms').forEach(m=>{const c=m.querySelector('.col.done'),k=c?.querySelector('.cards');if(!k||!k.firstChild)return;
     c.style.minHeight=Math.min(300,k.getBoundingClientRect().top-c.getBoundingClientRect().top+k.scrollHeight)+'px';k.scrollTop=dsc.get(m.dataset.m)||0});
   document.querySelectorAll('.ms>.head').forEach(h=>h.onclick=()=>{const m=h.parentElement.dataset.m, c=h.parentElement.classList.contains('collapsed');
     if(c){collapsed.delete(m);collapsed.add('!'+m)}else{collapsed.add(m);collapsed.delete('!'+m)} save(); renderBoard()});
-  document.querySelectorAll('.card').forEach(c=>c.onclick=e=>{if(e.target.closest('.detail')||e.target.closest('[data-agent]')||e.target.closest('[data-f]'))return;const id=c.dataset.id;open.has(id)?open.delete(id):open.add(id);save();renderBoard()});
-  document.querySelectorAll('[data-prio]').forEach(x=>x.onchange=()=>act(x.dataset.prio,'priority',x.value));
-  document.querySelectorAll('.actf').forEach(f=>{const inp=f.querySelector('input');inp.onfocus=()=>typing=true;inp.onblur=()=>typing=false;
-    inp.oninput=()=>{if(ACT)ACT.val=inp.value};inp.onkeydown=e=>{if(e.key==='Escape'){ACT=null;typing=false;renderBoard()}};
-    if(document.activeElement?.tagName!=='INPUT'){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}
-    f.onsubmit=ev=>{ev.preventDefault();const v=inp.value.trim();if(!v)return;f.querySelector('button').disabled=true;act(f.dataset.id,f.dataset.actf,v)}});
+  document.querySelectorAll('#board .card').forEach(c=>c.onclick=e=>{if(e.target.closest('[data-agent],[data-f],a,button,input,select,form'))return;openTicket(c.dataset.id)});
   $('#agents').innerHTML=((st.agents||[]).length?st.agents.map(a=>`<div class="ev ag" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><div><span class="livedot" style="width:6px;height:6px"></span> <b>${esc(a.name)}</b> · ${Math.round(a.context/1000)}k ctx · ${ago(a.started)}</div>${a.doing?`<div class="mono doing">${say(a.tool,a.doing)}</div>`:''}</div>`).join(''):'<div class="ev">none running</div>')+
     ((st.recent||[]).length?'<h2 style="margin-top:12px">Recently ended</h2>'+st.recent.map(a=>`<div class="ev ag" data-agent="${esc(a.name)}" title="Read its transcript"><b>${esc(a.name)}</b> · ${a.exit===0?'done':'exit '+a.exit} · ${ago(a.ended)} ago${a.cost_usd?` · $${a.cost_usd.toFixed(2)}`:''}</div>`).join(''):'');
   $('#events').innerHTML=(st.events||[]).slice().reverse().map(l=>{const i=l.indexOf(' ');return `<div class="ev">${ago(l.slice(0,i))} · ${mdInline(l.slice(i+1)).replace(/^AGENT ([\w.-]+)/,'AGENT <a class="link" data-agent="$1">$1</a>')}</div>`}).join('')||'<div class="ev">nothing yet</div>';
@@ -1132,14 +1264,14 @@ function renderQs(el){
   });
 }
 
-// A card's brief, checks and log come from /api/ticket when it is opened, kept until the ticket changes.
+// A ticket's brief, checks, scope and log come from /api/ticket when its sheet opens, kept until the ticket changes.
 const DET=new Map();
 function detail(t){
   const k=(st.repo||repo)+'|'+t.id+'|'+(t.updated||''), d=DET.get(k);
   if(d!==undefined)return d;
   DET.set(k,null);
   fetch(`/api/ticket?repo=${encodeURIComponent(st.repo||repo)}&id=${encodeURIComponent(t.id)}`).then(r=>r.ok?r.json():{}).catch(()=>({}))
-    .then(v=>{DET.set(k,v);if(open.has(t.id)&&st&&mode==='plan'&&view==='board')renderBoard()});
+    .then(v=>{DET.set(k,v);if(TK.id===t.id)renderTicket()});
   return null;
 }
 // The buttons an opened card offers: each runs the CLI's own command on the daemon, as "human".
@@ -1170,7 +1302,7 @@ function actions(t){
 async function act(id,kind,text=''){
   try{const r=await post('/api/ticket/act',{repo:st.repo,id,act:kind,text});ACT={id,ok:r.out||'Done'}}
   catch(e){ACT={id,kind:['hold','bounce','msg'].includes(kind)?kind:null,val:text,err:e.message}}
-  typing=false;renderBoard();load();
+  typing=false;reAct();load();
 }
 // A card's timeline (its dates as dots on its top border) and the popover a dot shows. Dates come as
 // [unix seconds, what, note]; the last 16 are drawn.
@@ -1217,18 +1349,8 @@ function card(t,extra=''){
   if(t.bounces)badges.push(`<span class="pill warn">bounced ${t.bounces}</span>`);
   if(t.cost)badges.push(`<span class="pill">$${t.cost.toFixed(2)}</span>`);
   if(t.landed_at)badges.push(`<span class="pill ok">${ago(t.landed_at)} ago</span>`);
-  let d='';
-  if(open.has(t.id)){
-    const x=detail(t);t={...t,...(x||{})};
-    d='<div class="detail">'+actions(t)+(!x?'<span class="muted">Loading…</span>\n':'')+(t.brief?`<b>Brief</b>${md(t.brief)}`:'')+((t.accept||[]).length?'<b>Accept</b>\n'+t.accept.map(a=>{const r=res[a.id];return `${r?(r.pass?'✓':'✗'):'·'} ${mdInline(a.text)}${a.run?' — '+esc(a.run):' (reviewer)'}`}).join('\n')+'\n':'')+
-      (t.more&&Object.keys(t.more).length?'<b>Also on the ticket</b>\n'+Object.keys(t.more).sort().map(k=>`${esc(k)}: ${esc(typeof t.more[k]==='string'?t.more[k]:JSON.stringify(t.more[k]))}`).join('\n')+'\n':'')+
-      ((t.dates||[]).length?'<b>Dates</b>\n'+t.dates.map(([at,w,n,by])=>`${esc(tlWhen(at))} · ${esc(TLW[w]||w)}${by?' ('+esc(tlBy(by))+')':''}${n?': '+mdInline(n):''}`).join('\n')+'\n':'')+
-      (t.bounce?`<b>Bounce</b>${md(t.bounce)}`:'')+((t.log||[]).length?'<b>Log</b>\n'+t.log.map(l=>`${ago(l.at)} ${mdInline(l.text)}`).join('\n'):'')+(t.model?`\n<b>Model</b> ${esc(t.model)}`:'')+
-      ((t.runs||[]).length?`\n<b>Agents</b> (oldest first; each hands over when its context fills)<ol class="runs">${t.runs.map(r=>`<li><a class="link" data-agent="${esc(r.name)}">${esc(r.name)}</a> · ${esc(runHow(r))} · ${ago(r.started)} ago${r.tokens?` · ${fmtTok(r.tokens)} tokens`:''}</li>`).join('')}</ol>`:'')+
-      (t.state!=='landed'&&t.state!=='cancelled'?`\n<a class="link" data-trace="${esc(t.id)}">Trace on the map →</a>`:'')+'</div>';
-  }
   const flag=lv?`<div class="cflag ${L.cls[lv]}">${L.why.map(w=>`<div>⚠ ${esc(w)}</div>`).join('')}</div>`:'';
-  return `<div class="card ${t.stale?'stale':''} ${t.state==='hold'?'hold':''} ${['','att-warn','att-bad'][lv]}" data-id="${esc(t.id)}">${timeline(t)}<div class="id">${esc(t.id)} ${badges.join(' ')}</div><div class="t">${mdInline(t.title)}</div>${t.state==='hold'?`<div class="holdwhy"><b>On hold:</b> ${mdInline(t.hold_reason||'no reason given')}</div>`:''}${tags(t)}${flag}${extra}${d}</div>`;
+  return `<div class="card${TK.id===t.id?' on':''} ${t.stale?'stale':''} ${t.state==='hold'?'hold':''} ${['','att-warn','att-bad'][lv]}" data-id="${esc(t.id)}">${timeline(t)}<div class="id">${esc(t.id)} ${badges.join(' ')}</div><div class="t">${mdInline(t.title)}</div>${t.state==='hold'?`<div class="holdwhy"><b>On hold:</b> ${mdInline(t.hold_reason||'no reason given')}</div>`:''}${tags(t)}${flag}${extra}</div>`;
 }
 
 /* ---------- Map ---------- */
@@ -2033,7 +2155,7 @@ function txReset(name,row){
     open:new Set(row!=null?[String(row)]:[]),closed:new Set(),gopen:new Map(),outAll:new Set(),fileOpen:null,m:null,mN:-1,f:null,fKey:''});
   TX.gen++;
 }
-function pageURL(){const p=new URLSearchParams();if(repo)p.set('repo',repo);if(F.size)p.set('f',[...F].join(','));if(groupBy!=='milestone')p.set('group',groupBy);if(Q.trim())p.set('q',Q.trim());if(sel&&view==='map'&&mode==='plan')p.set('t',sel);if(TX.name){p.set('agent',TX.name);if(TX.sel!=null)p.set('row',TX.sel)}return '?'+p+'#'+(jobsOn?'jobs':mode==='build'?'build':view)}
+function pageURL(){const p=new URLSearchParams();if(repo)p.set('repo',repo);if(F.size)p.set('f',[...F].join(','));if(groupBy!=='milestone')p.set('group',groupBy);if(Q.trim())p.set('q',Q.trim());if(TK.id)p.set('ticket',TK.id);if(sel&&view==='map'&&mode==='plan')p.set('t',sel);if(TX.name){p.set('agent',TX.name);if(TX.sel!=null)p.set('row',TX.sel)}return '?'+p+'#'+(jobsOn?'jobs':mode==='build'?'build':view)}
 // The address: each change of project, view, mode, filter, grouping, the map's ticket, the transcript or Jobs is a
 // history entry, so Back and Forward step through them; what one click changes is one entry (the address is
 // written once, after the click). A row picked in a transcript, and Back itself, replace the entry instead.
@@ -2041,7 +2163,7 @@ let navQ=false, navRep=false;
 function nav(replace){if(replace)navRep=true;if(navQ)return;navQ=true;
   queueMicrotask(()=>{const u=new URL(pageURL(),location.href).href;if(u!==location.href)history[navRep?'replaceState':'pushState'](null,'',u);navQ=navRep=false})}
 function openAgent(name,row=null){
-  if(!name)return;
+  if(!name)return;if(TK.id)closeTicket();
   clearTimeout(TX.timer);txReset(name,row);
   $('#txQ').value='';$('#tx').hidden=false;
   nav();
@@ -2172,6 +2294,11 @@ let mode='plan';
 function setView(v){jobsOff();if(Q)setQ('');view=v;mode='plan';LS.set('swairm.mode','plan');LS.set('swairm.view',v);nav();renderToolbar();render()}
 function setMode(m){jobsOff();mode=m;LS.set('swairm.mode',m);nav();renderToolbar();render()}
 document.addEventListener('click',e=>{
+  const tko=e.target.closest('[data-tk]');if(tko){e.preventDefault();openTicket(tko.dataset.tk);return}
+  if(e.target.closest('[data-tkx]')){closeTicket();return}
+  if(e.target.closest('[data-tkedit]')){tkEdit(true);return}
+  if(e.target.closest('#tkSave')){tkSave();return}
+  if(e.target.closest('#tkCancel')){tkCancel();return}
   const fo=e.target.closest('[data-focus]');if(fo){fo.disabled=true;setFocus(fo.dataset.frepo,JSON.parse(fo.dataset.focus));return}
   const uf=e.target.closest('[data-unfocus]');if(uf){uf.disabled=true;setFocus(uf.dataset.unfocus,uf.dataset.uterms?JSON.parse(uf.dataset.uterms):[],true);return}
   const fc=e.target.closest('[data-f]');if(fc&&!e.target.closest('#tx')){toggleF(fc.dataset.f);return}
@@ -2181,7 +2308,7 @@ document.addEventListener('click',e=>{
   const fx=e.target.closest('[data-fdx]');if(fx){for(const v of wanted(fx.dataset.fdx))F.delete(fx.dataset.fdx+':'+v);if(FD?.g===fx.dataset.fdx)fdShow(null);nav();render();return}
   // An action button wins over the tile or card it sits in.
   const ac=e.target.closest('[data-act]');if(ac){const id=ac.dataset.id,k=ac.dataset.act;
-    if(['hold','bounce','msg'].includes(k)){ACT={id,kind:k};renderBoard();return}
+    if(['hold','bounce','msg'].includes(k)){ACT={id,kind:k};reAct();return}
     if(k==='accept'&&!confirm(`Land ${id} on ${st.base||'the base'} now?`))return;
     ac.disabled=true;act(id,k);return}
   const ag=e.target.closest('[data-agent]');if(ag&&ag.dataset.agent&&!e.target.closest('#tx')){e.preventDefault();openAgent(ag.dataset.agent);return}
@@ -2194,9 +2321,9 @@ document.addEventListener('click',e=>{
   const rp=e.target.closest('[data-pjgo]');if(rp){switchRepo(rp.dataset.pjgo);return}
   if(e.target.closest('#rungate')){runGate();return}
   if(e.target.closest('#gmodeb')){openGateMode();return}
-  if(e.target.closest('[data-actx]')){ACT=null;typing=false;renderBoard();return}
+  if(e.target.closest('[data-actx]')){ACT=null;typing=false;reAct();return}
   const tr=e.target.closest('[data-trace]');if(tr){sel=tr.dataset.trace;setView('map');return}
-  const bd=e.target.closest('[data-board]');if(bd){const t=model().by.get(bd.dataset.board);if(!t)return;closeAgent();open.add(t.id);save();LS.set('swairm.ms.'+repo,t.milestone||'');setView('board');return}
+  const bd=e.target.closest('[data-board]');if(bd){const t=model().by.get(bd.dataset.board);if(!t)return;LS.set('swairm.ms.'+repo,t.milestone||'');setView('board');openTicket(t.id);return}
   const ln=e.target.closest('[data-lanes]');if(ln&&st){const n=+ln.dataset.lanes;LS.set('swairm.whatif.'+repo,n);M=null;if(e.target.closest('a'))post('/api/lanes',{repo:st.repo,lanes:n});else render()}
 });
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)setView(b.dataset.v)};
@@ -2210,10 +2337,11 @@ window.addEventListener('popstate',()=>{
   groupBy=p.get('group')||'milestone';$('#grp').value=groupBy;sel=p.get('t')||null;
   if(h==='jobs')openJobs();else{jobsOff();if(h==='build'){if(mode!=='build')setMode('build')}else if(VIEWS.includes(h)&&(h!==view||mode!=='plan'))setView(h)}
   if(a&&a!==TX.name)openAgent(a,row?+row:null);else if(!a)closeAgent();
+  const tk=p.get('ticket');if(tk&&tk!==TK.id)openTicket(tk);else if(!tk)closeTicket();
   setQ(p.get('q')||'');
   renderToolbar();render();
 });
-function switchRepo(name){if(st&&name===st.repo)return;repo=name;if(ctl)ctl.abort();$('main').classList.toggle('switching',true);setH($('#stats'),`<span class="muted">Loading ${repo==='*'?'all projects':esc(repo)}…</span>`);F.clear();fdShow(null);LS.set('swairm.repo',repo);collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));sel=null;tlOpen=null;closeAgent();built=false;$('#tiles').innerHTML='';nav();lastJSON='';load()}
+function switchRepo(name){if(st&&name===st.repo)return;repo=name;if(ctl)ctl.abort();$('main').classList.toggle('switching',true);setH($('#stats'),`<span class="muted">Loading ${repo==='*'?'all projects':esc(repo)}…</span>`);F.clear();fdShow(null);LS.set('swairm.repo',repo);collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));sel=null;tlOpen=null;closeAgent();closeTicket();built=false;$('#tiles').innerHTML='';nav();lastJSON='';load()}
 // The project menu: All projects first (one board over every project; lanes set there go to every project), then
 // each project with its lanes and work. Arrow keys move, Enter opens, Escape closes; a filter shows past six.
 let PJ=null,pjAct=0,pjRows=[];
@@ -2284,6 +2412,7 @@ $('#zo').onclick=()=>{zoom=Math.max(.3,zoom/1.25);LS.set('swairm.zoom',zoom);ren
   jobsWant=h==='jobs';}
 renderToolbar();poll();
 if(params.get('agent'))openAgent(params.get('agent'),params.get('row')!=null&&params.get('row')!==''?+params.get('row'):null);
+if(params.get('ticket'))openTicket(params.get('ticket'));
 nav(true); // the first entry carries the whole address
 </script>
 </body>
