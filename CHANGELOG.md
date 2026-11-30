@@ -4,6 +4,32 @@ What changed in each release of swairm. Newest first.
 
 ## Unreleased
 
+## 0.8.0 (2026-12-01)
+
+### Added
+
+- **Notifications through Herald.** A question from an agent arrives as a macOS notification you answer from: type
+  a reply or click Yes or No. Ticket events, jobs and new waits are notifications too. Each ticket is one thread in
+  Notification Center, its questions, messages and alerts included, and each event is told once.
+- **Pick your notifications.** In the board's Settings, under Notifications, pick a profile: Quiet (only what is
+  for you), Standard (the default: also what needs a look) or Verbose (everything). Custom opens the list of boxes,
+  one per kind of notification and ticket priority, each saying what it sends, with Select all, Deselect all and a
+  box per group. `swairm config notify_tags=quiet` does the same from the command line.
+- **A notification opens what it is about:** the ticket, the job, or the question with its answer box.
+- **Job descriptions.** `swairm run --name N --desc "..."` gives a job a description in markdown, shown under the
+  job on the board with its links clickable. Change it later with the same command and no command after it, or
+  with the job's Describe button.
+- **Every setting in one window.** The cog on the board opens all of a repository's settings and this machine's,
+  to edit and save.
+
+### Changed
+
+- **One question notification at a time.** A question waits its turn on the machine, and one closed by a stray
+  click is shown again quietly, so an answer is never lost.
+- `swairm help` shows `done --for MIN`.
+
+## 0.7.0 (2026-12-01)
+
 ### Added
 
 - **Merge strategy per repository.** `merge_strategy` in `swairm.json` says how a ticket lands: `squash` (the
@@ -12,6 +38,14 @@ What changed in each release of swairm. Newest first.
 - **A conflict names who changed the files.** `CONFLICT` adds the tickets (id and title) or commits that changed
   those files on the base, and `swairm ticket show <id>` to read why. It and the builder card say to rebase,
   never to merge the base in.
+- **A ticket card opens in a side sheet** with an editor, and the board searches every ticket.
+- **A waiting builder's card says what it waits for**, with a button to it.
+
+### Changed
+
+- **Start order.** Urgent work fills every lane, then a red base's fix, a ticket someone waits on, the focus, then
+  the rest. A ticket anyone waits on starts first, with what it depends on.
+- **CPU and memory are measured as Activity Monitor measures them.**
 
 ## 0.6.0 (2026-11-30)
 
