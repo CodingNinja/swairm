@@ -92,25 +92,30 @@ func TestHeraldAnswer(t *testing.T) {
 	}
 }
 
-// With Herald installed: a question for the owner is an input notification they answer from, withdrawn when it is
-// answered elsewhere; each ticket event and job is a notification in the ticket's thread.
-func TestHeraldNotifications(t *testing.T) {
+// heraldStub stands in for Herald: it logs each call to calls, answers a waiting send with the file reply (then
+// reply.next, if there is one, becomes the reply) and lists the notifications in the file listed. seen waits for
+// a call with every one of want.
+func heraldStub(t *testing.T) (dir, calls string, seen func(want ...string) string) {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-in herald is a shell script")
 	}
 	t.Setenv("SWAIRM_NO_NOTIFY", "")
-	dir := t.TempDir()
+	dir = t.TempDir()
 	calls, stub := filepath.Join(dir, "calls"), filepath.Join(dir, "herald")
-	write(t, stub, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> "+calls+"\ncase \"$*\" in *--json*) cat "+filepath.Join(dir, "reply")+";; esac\n")
+	write(t, stub, "#!/bin/sh\ncd "+dir+"\nprintf '%s\\n' \"$*\" >> calls\ncase \"$1\" in\n"+
+		"list) cat listed 2>/dev/null || echo '[]';;\nremove) ;;\n"+
+		"*) case \"$*\" in *--json*) cat reply; [ -f reply.next ] && mv reply.next reply;; esac;;\nesac\n")
 	os.Chmod(stub, 0o755)
-	oldPath, oldStart := heraldPath, startReply
+	oldPath, oldStart, oldLag := heraldPath, startReply, heraldListLag
 	heraldPath = func() string { return stub }
+	heraldListLag = 0
 	startReply = func(r *Repo, n int) {
 		var b bytes.Buffer
 		cmdNotifyReply(&Env{Out: &b, Cwd: r.Main}, r, []string{strconv.Itoa(n)})
 	}
-	defer func() { heraldPath, startReply = oldPath, oldStart }()
-	seen := func(want ...string) string {
+	t.Cleanup(func() { heraldPath, startReply, heraldListLag = oldPath, oldStart, oldLag })
+	seen = func(want ...string) string {
 		t.Helper()
 		for end := time.Now().Add(5 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 			b, _ := os.ReadFile(calls)
@@ -124,6 +129,43 @@ func TestHeraldNotifications(t *testing.T) {
 			}
 		}
 	}
+	return dir, calls, seen
+}
+
+// Herald hands a click on any of its notifications to the herald process that waits. A question is shown again,
+// quietly, when a dismissal leaves its notification in place; a question notification left over from before is
+// removed so that it cannot catch the owner's answer.
+func TestHeraldQuestionShownAgain(t *testing.T) {
+	dir, calls, seen := heraldStub(t)
+	d := newRepo(t, `{"conduct": false}`)
+	r, _ := openRepo(d)
+	write(t, filepath.Join(dir, "listed"), `[{"id": "swairm-other-q7"}, {"id": "swairm-`+r.Name()+`-q1"}, {"id": "swairm-x-n1"}]`)
+	write(t, filepath.Join(dir, "reply"), `{"activationType":"dismissed"}`)
+	write(t, filepath.Join(dir, "reply.next"), `{"activationType":"actionClicked","activationValue":"No"}`)
+	sw(t, d, "", "ask", "human", "Should I skip the flaky test?")
+	seen("remove --id swairm-other-q7")
+	seen("--id swairm-"+r.Name()+"-q1", "--level passive", "--sound none")
+	var q Question
+	readJSON(r.p("questions", "000001.json"), &q)
+	if q.Answer != "no" {
+		t.Fatalf("the answer after a stray dismissal: %+v", q)
+	}
+	must(t, "NOTIFY Q1 shown again: Herald passed it a dismissed", readFile(r.p("events.log")), 0)
+	if b, _ := os.ReadFile(calls); strings.Contains(string(b), "remove --id swairm-x-n1") {
+		t.Fatalf("removed a notification that is no question:\n%s", b)
+	}
+
+	// Dismissed for real: its notification is gone, so it is not shown again.
+	write(t, filepath.Join(dir, "listed"), `[]`)
+	write(t, filepath.Join(dir, "reply"), `{"activationType":"dismissed"}`)
+	sw(t, d, "", "ask", "human", "Which port should it use?")
+	must(t, "NOTIFY Q2 closed with no answer: dismissed", readFile(r.p("events.log")), 0)
+}
+
+// With Herald installed: a question for the owner is an input notification they answer from, withdrawn when it is
+// answered elsewhere; each ticket event and job is a notification in the ticket's thread.
+func TestHeraldNotifications(t *testing.T) {
+	dir, calls, seen := heraldStub(t)
 
 	d := newRepo(t, `{"conduct": false, "notify_tags": ["all"]}`)
 	r, _ := openRepo(d)
@@ -153,6 +195,7 @@ func TestHeraldNotifications(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen("remove --id swairm-" + r.Name() + "-q2")
+	must(t, "NOTIFY Q2 closed with no answer: timeout", readFile(r.p("events.log")), 0)
 
 	// A ticket's events and its jobs, in its thread: routine ones silent, the ones to look at with a sound.
 	write(t, filepath.Join(d, "imp.json"), `[{"id": "n1", "title": "Tell the owner", "brief": "b"}]`)

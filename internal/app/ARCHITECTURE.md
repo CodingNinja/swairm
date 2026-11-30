@@ -95,7 +95,8 @@ cursor for each reader. A question to `human` notifies the owner. [notify.go](no
 Herald: a question as a notification they answer from, and every ticket event, job and new wait in its ticket's
 thread (decision 0037). A ticket's questions, messages and alerts are in that thread too, each event told once
 (decision 0038). Each notification has tags (its kind, event, priority) and the repository's `notify_tags` picks
-the ones sent (decision 0039). [hook.go](hook.go) is the hook the
+the ones sent (decision 0039). One question notification is shown on the machine at a time, because Herald
+does not say which notification a click was for (decision 0040). [hook.go](hook.go) is the hook the
 daemon gives its agents: after every tool call an agent's unread messages are added to its context.
 
 ### The gate and doctor

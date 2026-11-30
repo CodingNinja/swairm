@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -239,12 +240,13 @@ func (r *Repo) heraldArgs(n heraldNote) []string {
 // noteID names question n's notification, so it can be withdrawn.
 func (r *Repo) noteID(n int) string { return fmt.Sprintf("swairm-%s-q%d", r.Name(), n) }
 
-// questionArgs make question q an input notification that waits for the owner and prints what they did as JSON.
-func (r *Repo) questionArgs(q Question) []string {
+// questionArgs make question q an input notification that waits for the owner for secs and prints what they did
+// as JSON. Shown again, it is passive: it replaces the one already there without a banner or a sound.
+func (r *Repo) questionArgs(q Question, secs int, again bool) []string {
 	thread, sub := r.about(q.From, nil)
 	a := append(r.heraldArgs(heraldNote{Title: "Swarm question from " + q.From, Subtitle: sub, Message: q.Text,
-		Thread: thread, Level: "timeSensitive", Relevance: 1}),
-		"--id", r.noteID(q.N), "--reply", "Type your answer…", "--timeout", strconv.Itoa(questionNoteSecs), "--json")
+		Thread: thread, Level: map[bool]string{false: "timeSensitive", true: "passive"}[again], Relevance: 1}),
+		"--id", r.noteID(q.N), "--reply", "Type your answer…", "--timeout", strconv.Itoa(secs), "--json")
 	var acts []string
 	if yesNo(q.Text) {
 		acts = append(acts, "Yes", "No")
@@ -307,6 +309,11 @@ func heraldAnswer(out []byte, q Question) (string, bool) {
 
 // cmdNotifyReply is the process notifyQuestion starts: it shows question n in Herald, waits for the owner, and
 // records what they answered. It is not in the help: nobody runs it by hand.
+//
+// Herald hands a click on any of its notifications to whichever herald process is waiting, and its reply does not
+// say which notification it came from. So one question notification is shown on the machine at a time (the others
+// queue on questionLock), any other question notification left over is removed first, and a dismissal or click
+// that leaves this question's notification in place was for another one: the question is shown again, quietly.
 func cmdNotifyReply(e *Env, r *Repo, args []string) int {
 	if len(args) != 1 {
 		return e.usage("notify-reply <n>")
@@ -316,21 +323,82 @@ func cmdNotifyReply(e *Env, r *Repo, args []string) int {
 	if err != nil || h == "" {
 		return 1
 	}
+	qf := r.p("questions", fmt.Sprintf("%06d.json", n))
 	var q Question
-	if readJSON(r.p("questions", fmt.Sprintf("%06d.json", n)), &q) != nil || q.Answer != "" {
+	if readJSON(qf, &q) != nil || q.Answer != "" {
 		return 0
 	}
 	os.MkdirAll(r.p("notify"), 0o755)
 	pidf := r.p("notify", fmt.Sprintf("q%d.pid", n))
 	os.WriteFile(pidf, []byte(strconv.Itoa(os.Getpid())), 0o644)
 	defer os.Remove(pidf)
-	out, _ := exec.Command(h, r.questionArgs(q)...).Output()
-	if text, ok := heraldAnswer(out, q); ok {
-		if _, err := r.answer(n, "human", text, false); err == nil {
-			e.say("ANSWERED Q%d from the notification", n)
+	withLock(filepath.Join(machineHome(), "herald-question.lock"), func() error {
+		for _, id := range heraldListed(h) {
+			if heraldQuestionID.MatchString(id) && id != r.noteID(n) {
+				exec.Command(h, "remove", "--id", id).Run()
+			}
 		}
-	}
+		for again := false; ; again = true {
+			if readJSON(qf, &q) != nil || q.Answer != "" {
+				return nil
+			}
+			left := questionNoteSecs - int(time.Since(q.At).Seconds())
+			if left <= 0 {
+				r.event("NOTIFY Q%d closed with no answer: timeout", n)
+				break
+			}
+			out, err := exec.Command(h, r.questionArgs(q, left, again)...).Output()
+			if text, ok := heraldAnswer(out, q); ok {
+				if _, err := r.answer(n, "human", text, false); err == nil {
+					e.say("ANSWERED Q%d from the notification", n)
+				}
+				return nil
+			}
+			var v struct {
+				Type string `json:"activationType"`
+			}
+			json.Unmarshal(out, &v)
+			how := cmp.Or(v.Type, oneLine(string(out), 120))
+			if err != nil {
+				how = cmp.Or(how, err.Error())
+			}
+			if (v.Type == "dismissed" || v.Type == "defaultActionClicked") && r.stillShown(h, n) {
+				r.event("NOTIFY Q%d shown again: Herald passed it a %s meant for another notification", n, v.Type)
+				continue
+			}
+			// Closed with no answer (dismissed, timed out): the events log says how, the board still asks.
+			r.event("NOTIFY Q%d closed with no answer: %s", n, how)
+			break
+		}
+		exec.Command(h, "remove", "--id", r.noteID(n)).Run()
+		return nil
+	})
 	return 0
+}
+
+var (
+	heraldQuestionID = regexp.MustCompile(`^swairm-.+-q[0-9]+$`)
+	heraldListLag    = 3 * time.Second // herald list shows a change only after a moment
+)
+
+// heraldListed are the ids of the notifications Herald has in Notification Center.
+func heraldListed(h string) []string {
+	out, _ := exec.Command(h, "list", "--json").Output()
+	var v []struct {
+		ID string `json:"id"`
+	}
+	json.Unmarshal(out, &v)
+	ids := make([]string, len(v))
+	for i, x := range v {
+		ids[i] = x.ID
+	}
+	return ids
+}
+
+// stillShown is whether question n's notification is still in Notification Center.
+func (r *Repo) stillShown(h string, n int) bool {
+	time.Sleep(heraldListLag)
+	return slices.Contains(heraldListed(h), r.noteID(n))
 }
 
 // withdrawQuestion takes question n's notification away once it is answered: the process waiting on it stops, and
