@@ -39,11 +39,17 @@ func (r *Repo) job(name string) (Job, error) {
 
 func (j Job) running() bool { return j.Ended.IsZero() && alive(j.Pid) }
 
+// selfPath is this binary's real file, links resolved. Run through the agents' PATH link it would otherwise be
+// that link: a daemon an agent's command started then pointed the link at itself (a loop), and every swairm call
+// in that repository failed with "too many levels of symbolic links".
 func selfPath() string {
-	if p := os.Getenv("SWAIRM_SELF"); p != "" {
-		return p
+	p := os.Getenv("SWAIRM_SELF")
+	if p == "" {
+		p, _ = os.Executable()
 	}
-	p, _ := os.Executable()
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
 	return p
 }
 

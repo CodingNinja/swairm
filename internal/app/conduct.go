@@ -322,8 +322,16 @@ func (r *Repo) agentBin() error {
 	dir := r.p("bin")
 	os.MkdirAll(dir, 0o755)
 	link := filepath.Join(dir, "swairm")
+	self := selfPath()
+	real := link
+	if d, err := filepath.EvalSymlinks(dir); err == nil {
+		real = filepath.Join(d, "swairm")
+	}
+	if self == link || self == real {
+		return fmt.Errorf("swairm runs as its own agent link %s: start it from the installed binary", link)
+	}
 	os.Remove(link)
-	return os.Symlink(selfPath(), link)
+	return os.Symlink(self, link)
 }
 
 func (s *supervisor) count(role string) int {
