@@ -19,7 +19,7 @@ func defaultSkillDir() string {
 
 // cmdInstall is what the .pkg runs for the logged-in user: the Claude Code skill and the machine daemon.
 func cmdInstall(e *Env, args []string) int {
-	dir, force := defaultSkillDir(), false
+	dir := defaultSkillDir()
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--skill-dir":
@@ -27,16 +27,9 @@ func cmdInstall(e *Env, args []string) int {
 				dir = args[i+1]
 				i++
 			}
-		case "--force":
-			force = true
 		default:
-			return e.usage("install [--skill-dir DIR] [--force]")
+			return e.usage("install [--skill-dir DIR]")
 		}
-	}
-	// The old bash kit lives in the same place; never overwrite it by accident.
-	if _, err := os.Stat(filepath.Join(dir, "kit")); err == nil && !force {
-		e.say("REFUSED %s holds the old swairm kit. Move it away first, or install --force to replace its SKILL.md.", dir)
-		return 1
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return e.fail(err)
@@ -56,10 +49,8 @@ func cmdUninstall(e *Env, args []string) int {
 		os.Remove(filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", launchLabel()+".plist"))
 	}
 	dir := defaultSkillDir()
-	if _, err := os.Stat(filepath.Join(dir, "kit")); err != nil {
-		os.Remove(filepath.Join(dir, "SKILL.md"))
-		os.Remove(dir)
-	}
+	os.Remove(filepath.Join(dir, "SKILL.md"))
+	os.Remove(dir)
 	e.say("UNINSTALLED the daemon and the skill. Repositories keep their state in .git/swarm; the binary: %s", selfPath())
 	if runtime.GOOS == "darwin" {
 		e.say("to remove the binary: sudo rm %s && sudo pkgutil --forget com.swairm.pkg", selfPath())

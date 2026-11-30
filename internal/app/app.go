@@ -45,7 +45,7 @@ Wait     wait [--for MIN] <landed:ID|ticket:ID|answer:N|msg|question:ROLE|job:NA
 Run      run [--heavy] [--quiet] [--name N] [--for MIN] [--bg] -- <command>  ·  run --stop N  ·  jobs
 See      status · board · role builder|reviewer|conductor|planner
 Agents   conduct on [--lanes N] | off: the machine daemon runs builders, reviewers and a coordinator (on by itself once tickets exist)
-Machine  migrate (from the old kit, once per repo) · install · uninstall · daemon [--status|--stop] · board [--open]
+Machine  install · uninstall · daemon [--status|--stop] · board [--open]
 Upkeep   gate · doctor [--fix]
 The owner's session needs no --as: it is a front end and never waits. <to> is a ticket, a role, all, or human.`
 
@@ -181,8 +181,6 @@ func Run(e *Env, args []string) int {
 		return cmdDoctor(e, r, args)
 	case "conduct":
 		return cmdConduct(e, r, args)
-	case "migrate":
-		return cmdMigrate(e, r, args)
 	}
 	e.say("unknown command %q\n%s", cmd, help)
 	return 2

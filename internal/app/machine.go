@@ -95,7 +95,7 @@ func machineChecks(e *Env, fix bool, report func(string, ...any)) {
 	}
 	// The skill Claude Code loads.
 	skill := filepath.Join(defaultSkillDir(), "SKILL.md")
-	if cur, _ := os.ReadFile(skill); !bytes.Equal(cur, skillMD) && !fileExists(filepath.Join(defaultSkillDir(), "kit")) {
+	if cur, _ := os.ReadFile(skill); !bytes.Equal(cur, skillMD) {
 		report("the swairm skill is missing or out of date: %s rewritten", skill)
 		if fix {
 			os.MkdirAll(defaultSkillDir(), 0o755)
@@ -115,19 +115,5 @@ func machineChecks(e *Env, fix bool, report func(string, ...any)) {
 		if _, err := exec.LookPath("terminal-notifier"); err != nil {
 			e.say("WARN terminal-notifier is missing, so questions for you do not notify (brew install terminal-notifier)")
 		}
-	}
-	// Leftovers of the old kit.
-	for dir := range registeredRepos() {
-		common := filepath.Join(dir, ".git")
-		if fileExists(filepath.Join(common, "swairm", "state")) && !fileExists(filepath.Join(common, "swarm", "migrated")) {
-			e.say("TODO %s still runs on the old kit: follow %s", dir, filepath.Join(defaultSkillDir(), "MIGRATING.md"))
-		}
-		if strings.Contains(mustGit(dir, "config", "core.hooksPath"), "swairm/kit") {
-			e.say("TODO %s still uses the old kit's commit hook (swairm migrate removes it)", dir)
-		}
-	}
-	h, _ := os.UserHomeDir()
-	if b, err := os.ReadFile(filepath.Join(h, ".claude", "CLAUDE.md")); err == nil && strings.Contains(string(b), "skills/swairm/kit") {
-		e.say("WARN ~/.claude/CLAUDE.md still names the old kit (skills/swairm/kit)")
 	}
 }

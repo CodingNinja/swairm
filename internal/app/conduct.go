@@ -471,7 +471,6 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) {
 	if t, err := s.r.load(ticket); err == nil && t.Model != "" {
 		model = t.Model
 	}
-	model = modelFor(model)
 	who := as
 	if who == "" {
 		who = ticket

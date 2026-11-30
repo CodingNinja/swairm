@@ -30,7 +30,7 @@ type Check struct {
 	Run  string `json:"run,omitempty"`
 }
 
-// Checks accepts the kit's forms: "text :: run", an object, or a list of either.
+// Checks accepts these forms: "text :: run", an object, or a list of either.
 type Checks []Check
 
 func (c *Checks) UnmarshalJSON(b []byte) error {
@@ -70,7 +70,7 @@ func parseCheck(s string) Check {
 	return Check{Text: strings.TrimSpace(s)}
 }
 
-// Flag is true for true, a non-empty string or a non-empty list (the kit's review forms).
+// Flag is true for true, a non-empty string or a non-empty list (the review forms).
 type Flag bool
 
 func (f *Flag) UnmarshalJSON(b []byte) error {
@@ -157,20 +157,15 @@ func (t *Ticket) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &all); err != nil {
 		return err
 	}
-	// The kit's state names and fields.
-	if v, ok := all["tier"]; ok && all["model"] == nil {
-		all["model"] = v
-	}
 	var a ticketAlias
 	clean, _ := json.Marshal(all)
 	if err := json.Unmarshal(clean, &a); err != nil {
 		return err
 	}
 	*t = Ticket(a)
-	t.Model = modelFor(t.Model)
 	t.Extra = map[string]json.RawMessage{}
 	for k, v := range all {
-		if !knownFields[k] && k != "tier" {
+		if !knownFields[k] {
 			t.Extra[k] = v
 		}
 	}
@@ -307,8 +302,8 @@ func (r *Repo) addTicket(t *Ticket, replace bool) error {
 			t.HoldReason = old.HoldReason
 		}
 		was := t.State
-		if t.State == "" || !validState(t.State) {
-			t.State = kitState(t.State)
+		if !validState(t.State) {
+			t.State = Open
 		}
 		if t.State == Hold && t.HoldReason == "" {
 			t.HoldReason = "imported on hold (" + was + ") without a reason"
@@ -326,19 +321,6 @@ func validState(s string) bool {
 		return true
 	}
 	return false
-}
-
-// kitState maps the kit's state names; anything unknown starts open.
-func kitState(s string) string {
-	switch s {
-	case "landed", "done", "merged":
-		return Landed
-	case "cancelled", "descoped":
-		return Cancelled
-	case "hold", "blocked", "backlog":
-		return Hold
-	}
-	return Open
 }
 
 func cmdTicket(e *Env, r *Repo, args []string) int {
@@ -415,7 +397,7 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 		case "--brief":
 			t.Brief = v
 		case "--model":
-			t.Model = modelFor(v)
+			t.Model = v
 		default:
 			return e.usage("ticket new: unknown flag " + k)
 		}
@@ -744,7 +726,7 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 			case "review":
 				t.Review = Flag(v == "true" || v == "yes" || v == "1")
 			case "model":
-				t.Model = modelFor(v)
+				t.Model = v
 			case "attempts":
 				t.Attempts, _ = strconv.Atoi(v)
 				t.NotBefore = time.Time{}

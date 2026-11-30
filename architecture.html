@@ -159,7 +159,7 @@ being alive.</p>
   <div class="link">every one runs the same <code>swairm &lt;command&gt;</code>; identity comes from the worktree, or <code>--as</code></div>
   <div class="row r21">
     <div class="box core"><b>swairm CLI (internal/app)</b><span>tickets · start/save/done/review · file ownership · landing ·
-    msg/ask/answer/inbox · wait · run (jobs, heavy slots) · gate · status · doctor · migrate. Every command first prints up to
+    msg/ask/answer/inbox · wait · run (jobs, heavy slots) · gate · status · doctor. Every command first prints up to
     five unread messages for whoever is running it.</span></div>
     <div class="box zero"><b>Machine daemon (launchd <code>com.swairm.daemon</code>)</b><span>serves the board on :8770 for every
     registered repo, and runs one zero-token supervisor per repo with agents on. Any swairm command starts it, and restarts it
@@ -414,10 +414,9 @@ anything (system prompt, global CLAUDE.md, skill and MCP listings). Trimming wha
 <table>
   <tr><th>File in <code>internal/app/</code></th><th class="n">Lines</th><th>What it does</th></tr>
   <tr><td><code>work.go</code></td><td class="n">962</td><td>start, save, done, review, bounce; file ownership and locks; landing; ports</td></tr>
-  <tr><td><code>ticket.go</code></td><td class="n">700</td><td>the ticket record, states, the kit's formats, ticket new/import/list/show/set/export</td></tr>
+  <tr><td><code>ticket.go</code></td><td class="n">700</td><td>the ticket record, states, the ticket forms, ticket new/import/list/show/set/export</td></tr>
   <tr><td><code>conduct.go</code></td><td class="n">621</td><td>the supervisor: lanes, reviewer, coordinator shifts, context limits, reaping, adoption</td></tr>
   <tr><td><code>job.go</code></td><td class="n">438</td><td>detached jobs, fair heavy slots, the checks' cut-down environment</td></tr>
-  <tr><td><code>migrate.go</code></td><td class="n">376</td><td>moving a repository from the old kit, once</td></tr>
   <tr><td><code>board.go</code> + <code>board.html</code></td><td class="n">329</td><td>the machine-wide board and its JSON state</td></tr>
   <tr><td><code>talk.go</code></td><td class="n">296</td><td>messages, questions, answers, inbox, the banner, notifications</td></tr>
   <tr><td><code>wait.go</code></td><td class="n">259</td><td>blocking waits and deadlock detection</td></tr>

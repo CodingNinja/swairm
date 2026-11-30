@@ -46,9 +46,9 @@ built. macOS first, Linux runs the daemon as a detached process, Windows compile
 library only. State is plain JSON files under `<git common dir>/swarm/`, shared by
 every worktree, never committed, so it never conflicts or dirties the main checkout.
 
-**Tickets** (`tickets/<id>.json` format compatible with the kit's: `id, title, milestone, epic, priority, deps,
-scope, accept[{text, run}], brief, review`). Stored in the state dir; `ticket import` reads kit files or
-directories, `ticket export` writes them back out for backup or commit. States: `ready` (deps landed), `building`,
+**Tickets** (`tickets/<id>.json`: `id, title, milestone, epic, priority, deps,
+scope, accept[{text, run}], brief, review`). Stored in the state dir; `ticket import` reads swairm's own ticket files
+or directories, `ticket export` writes them back out for backup or commit. States: `ready` (deps landed), `building`,
 `review`, `landed`, `hold`, `cancelled`.
 
 **The builder loop is four commands:**
@@ -131,8 +131,8 @@ nine of the ten role cards. Any of them comes back only when a real project need
 3. **Trial:** a scratch repo with a small real swarm (Claude Code subagents), then one real project when its
    current kit swarm is idle. Fix what hurts.
 4. **Move in** (done 2026-11-29): this repository is `~/.claude/skills/swairm`, the binary `~/bin/swairm`, the
-   daemon `com.swairm.daemon`. Repositories move over with `swairm migrate` (MIGRATING.md); the old kit waits in
-   `~/.claude/swairm-kit-archive` only until every repository has migrated, then it is deleted.
+   daemon `com.swairm.daemon`. Both repositories that ran the old kit moved over on 2026-11-29; the kit, its archive and the
+   migration code are deleted.
 
 Until step 4, the development binary is `bin/swairm-dev` and never reachable as `swairm` on the PATH; the board
 defaults to port 8770 (the kit's board is on 8767); state lives in `.git/swarm/`, not the kit's `.git/swairm/`,

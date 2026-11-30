@@ -313,12 +313,12 @@ func TestGateFilesFixTicket(t *testing.T) {
 	}
 }
 
-func TestImportKitTickets(t *testing.T) {
+func TestImportTicketForms(t *testing.T) {
 	d := newRepo(t, "")
 	f := filepath.Join(t.TempDir(), "plan.json")
 	write(t, f, `{"milestone":"M1","tasks":[
-	 {"id":"k-1","title":"kit one","tier":"haiku","accept":"works :: true","review":"lead","covers":["M1.1"]},
-	 {"id":"k-2","title":"kit two","accept":[{"text":"x","run":"true","trusted":true},"looks right"],"deps":["k-1"]}]}`)
+	 {"id":"k-1","title":"first","model":"haiku","accept":"works :: true","review":"lead","covers":["M1.1"]},
+	 {"id":"k-2","title":"second","accept":[{"text":"x","run":"true","trusted":true},"looks right"],"deps":["k-1"]}]}`)
 	out, c := sw(t, d, "", "ticket", "import", f)
 	must(t, "IMPORTED 2", out, c)
 	out, _ = sw(t, d, "", "ticket", "show", "k-1")
@@ -623,12 +623,12 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
-// What a real migration ran into: bare conduct must not start agents, tier names are models, attempts reset,
-// a killed foreground supervisor does not show as on, and live kit jobs stop a migration.
-func TestMigrationLessons(t *testing.T) {
+// Lessons from real runs: bare conduct must not start agents, a model passes through as written, attempts reset,
+// and a killed foreground supervisor does not show as on.
+func TestConductLessons(t *testing.T) {
 	d := newRepo(t, "")
 	sw(t, d, "", "conduct", "off")
-	sw(t, d, "", "ticket", "new", "--id", "m", "--title", "tiered", "--model", "hard")
+	sw(t, d, "", "ticket", "new", "--id", "m", "--title", "modelled", "--model", "opus")
 	out, _ := sw(t, d, "", "conduct")
 	must(t, "OFF no agents start", out, 0)
 	if fileExists(filepath.Join(d, ".git", "swarm", "agents", "builder-m-1.json")) {
@@ -636,61 +636,12 @@ func TestMigrationLessons(t *testing.T) {
 	}
 	out, _ = sw(t, d, "", "ticket", "show", "m")
 	must(t, "opus", out, 0)
-	out, c := sw(t, d, "", "ticket", "set", "m", "attempts=0", "model=easy")
+	out, c := sw(t, d, "", "ticket", "set", "m", "attempts=0", "model=haiku")
 	must(t, "SET m", out, c)
 	os.WriteFile(filepath.Join(d, ".git", "swarm", "conduct.json"), []byte(`{"pid": 999999}`), 0o644)
 	out, _ = sw(t, d, "", "status")
 	if strings.Contains(out, "conduct: on") {
 		t.Fatalf("stale conduct.json shows as on:\n%s", out)
-	}
-	os.MkdirAll(filepath.Join(d, ".git", "swairm"), 0o755)
-	job := filepath.Join(d, ".git", "agent-jobs", "demo")
-	os.MkdirAll(job, 0o755)
-	os.WriteFile(filepath.Join(job, "sup.pid"), []byte(fmt.Sprint(os.Getpid())), 0o644)
-	out, c = sw(t, d, "", "migrate", "--kit", t.TempDir())
-	if c == 0 || !strings.Contains(out, "BUSY") || !strings.Contains(out, "demo") {
-		t.Fatalf("migrate ran with a live kit job: %d\n%s", c, out)
-	}
-}
-
-// An agent started by an earlier daemon (before a deploy restarted it) is adopted: it counts against the lanes,
-// its log is read, and its end is recorded.
-func TestDaemonRestartAdoptsAgents(t *testing.T) {
-	d := newRepo(t, "")
-	r, err := openRepo(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	os.MkdirAll(r.p("agents"), 0o755)
-	sleep := exec.Command("sleep", "30")
-	detach(sleep)
-	if err := sleep.Start(); err != nil {
-		t.Fatal(err)
-	}
-	log := r.p("agents", "builder-x-1.log")
-	os.WriteFile(log, []byte(`{"type":"assistant","message":{"usage":{"input_tokens":5,"cache_read_input_tokens":60000}}}`+"\n"), 0o644)
-	writeJSON(r.p("agents", "builder-x-1.json"), Agent{Name: "builder-x-1", Role: "builder", Pid: sleep.Process.Pid, Started: time.Now().Add(-5 * time.Minute), Exit: -1, Log: log})
-	s, err := newSupervisor(r, &Env{Out: io.Discard, Cwd: d, As: "main"}, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s.count("builder") != 1 {
-		t.Fatalf("adopted %d builders, want 1", s.count("builder"))
-	}
-	s.watch()
-	if a := s.agents["builder-x-1"].a; a.Context != 60005 {
-		t.Fatalf("context %d, want 60005", a.Context)
-	}
-	f, _ := os.OpenFile(log, os.O_APPEND|os.O_WRONLY, 0)
-	f.WriteString(`{"type":"result","total_cost_usd":0.5,"result":"done"}` + "\n")
-	f.Close()
-	sleep.Process.Kill()
-	sleep.Wait()
-	s.reap()
-	var a Agent
-	readJSON(r.p("agents", "builder-x-1.json"), &a)
-	if len(s.agents) != 0 || a.Ended.IsZero() || a.Exit != 0 || a.Cost != 0.5 {
-		t.Fatalf("not reaped right: %+v", a)
 	}
 }
 

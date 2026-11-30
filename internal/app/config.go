@@ -9,12 +9,11 @@ import (
 	"time"
 )
 
-// Config is swairm.json in the main checkout. Every key is optional; unknown keys (the kit's) are ignored.
+// Config is swairm.json in the main checkout. Every key is optional; unknown keys are ignored.
 type Config struct {
-	Base     string `json:"base"`      // base branch; default: main, else master, else the main checkout's branch
-	Gate     string `json:"gate"`      // the full test command run on the base daily and on request
-	FullGate string `json:"full_gate"` // the kit's name for the same; used when gate is empty
-	GateAt   string `json:"gate_at"`   // local time "HH:MM" of the daily gate run (default 03:00)
+	Base   string `json:"base"`    // base branch; default: main, else master, else the main checkout's branch
+	Gate   string `json:"gate"`    // the full test command run on the base daily and on request
+	GateAt string `json:"gate_at"` // local time "HH:MM" of the daily gate run (default 03:00)
 	// GateRerun reruns only the tests a red gate failed: rules by a name the repository picks. A red base's fix
 	// ticket checks with the rules' commands instead of the whole gate.
 	GateRerun    map[string]RerunRule `json:"gate_rerun"`
@@ -88,9 +87,6 @@ func loadConfig(main string) Config {
 	var c Config
 	if b, err := os.ReadFile(filepath.Join(main, "swairm.json")); err == nil {
 		_ = json.Unmarshal(b, &c)
-	}
-	if c.FullGate != "" { // the kit's "gate" ran at every landing; its full_gate is the batch gate's job here
-		c.Gate = c.FullGate
 	}
 	if _, err := time.Parse("15:04", c.GateAt); err != nil {
 		c.GateAt = defaultGateAt

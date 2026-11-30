@@ -399,3 +399,40 @@ func cmdDoctor(e *Env, r *Repo, args []string) int {
 	}
 	return 0
 }
+
+func (r *Repo) landedWithoutTime() []*Ticket {
+	var out []*Ticket
+	for _, t := range r.all() {
+		if t.State == Landed && t.LandedAt.IsZero() && t.Commit != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// fillLandedAt sets each ticket's landing time from its commit's date.
+func (r *Repo) fillLandedAt(ts []*Ticket) {
+	when := map[string]time.Time{}
+	out, _ := git(r.Main, "log", "--all", "--format=%H %cI")
+	for _, l := range strings.Split(out, "\n") {
+		if h, d, ok := strings.Cut(strings.TrimSpace(l), " "); ok {
+			if at, err := time.Parse(time.RFC3339, d); err == nil {
+				when[h] = at
+			}
+		}
+	}
+	for _, t := range ts {
+		at, ok := when[t.Commit]
+		if !ok {
+			for h, a := range when { // a short sha
+				if strings.HasPrefix(h, t.Commit) {
+					at, ok = a, true
+					break
+				}
+			}
+		}
+		if ok {
+			r.update(t.ID, func(x *Ticket) error { x.LandedAt = at; return nil })
+		}
+	}
+}
