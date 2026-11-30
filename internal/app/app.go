@@ -46,7 +46,7 @@ Run      run [--heavy] [--quiet] [--name N] [--for MIN] [--bg] -- <command>  · 
 See      status · board · role builder|reviewer|conductor|planner
 Agents   conduct on [--lanes N] | off: the machine daemon runs builders, reviewers and a coordinator (on by itself once tickets exist)
 Machine  install · uninstall · daemon [--status|--stop] · board [--open]
-Upkeep   gate · doctor [--fix] · help config (swairm.json's keys)
+Upkeep   gate · doctor [--fix] · config [key[=value]...] (settings in effect; set one) · help config (what each means)
 The owner's session needs no --as: it is a front end and never waits. <to> is a ticket, a role, all, or human.`
 
 // Main runs one swairm command and returns its exit code.
@@ -125,6 +125,9 @@ func Run(e *Env, args []string) int {
 		if cmd == "doctor" {
 			return cmdDoctor(e, nil, args)
 		}
+		if cmd == "config" { // outside a repository: the machine's settings
+			return cmdConfig(e, nil, args)
+		}
 		return e.fail(err)
 	}
 	if cmd == "_checks" {
@@ -185,6 +188,8 @@ func Run(e *Env, args []string) int {
 		return cmdDoctor(e, r, args)
 	case "conduct":
 		return cmdConduct(e, r, args)
+	case "config":
+		return cmdConfig(e, r, args)
 	}
 	e.say("unknown command %q\n%s", cmd, help)
 	return 2

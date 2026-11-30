@@ -16,7 +16,8 @@ import (
 // Builders and heavy jobs do not look at it. An agent editing files is light; heavy jobs are what cost, and at most
 // heavySlots of them run on the machine at once.
 
-// heavySlots: heavy jobs (native builds, test suites) that may run on the machine at once, across every repository.
+// heavySlots: heavy jobs (native builds, test suites) that may run on the machine at once, across every repository,
+// unless the machine's config.json sets heavy_slots.
 // Each uses every core: a pool of five once let two repositories' suites and builds run together at load 46, then
 // 780, on 10 cores.
 const heavySlots = 3
@@ -297,7 +298,7 @@ type machineState struct {
 
 func machineNow() machineState {
 	held, queued := heavyUse()
-	m := machineState{Slots: heavySlots, Held: len(held), Queued: len(queued), Cores: runtime.NumCPU(), MemMB: machineMemMB()}
+	m := machineState{Slots: machineConfig().HeavySlots, Held: len(held), Queued: len(queued), Cores: runtime.NumCPU(), MemMB: machineMemMB()}
 	if l, ok := machineLoad(); ok {
 		m.L1 = l.L1
 	}

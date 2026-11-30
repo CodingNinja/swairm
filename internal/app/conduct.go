@@ -203,7 +203,7 @@ func newSupervisor(r *Repo, e *Env, lanes int) (*supervisor, error) {
 	}
 	writeJSON(r.p("conduct.json"), map[string]any{"pid": os.Getpid(), "lanes": lanes, "started": time.Now()})
 	e.say("CONDUCTING %s with %d lanes (agent %q, wrap-up at %dk context)", r.Name(), lanes, r.Cfg.Agent, r.Cfg.MaxContext/1000)
-	s := &supervisor{r: r, e: e, lanes: lanes, agents: map[string]*running{}, pauseFor: 5 * time.Minute}
+	s := &supervisor{r: r, e: e, lanes: lanes, agents: map[string]*running{}, pauseFor: time.Duration(r.Cfg.PauseMinutes) * time.Minute}
 	s.adopt()
 	return s, nil
 }
@@ -400,9 +400,9 @@ func (s *supervisor) fill() bool {
 		launched = true
 	}
 	ts := s.r.all()
-	if key := reviewKey(ts); key != "" && s.count("reviewer") == 0 && (key != s.lastReview || time.Since(s.reviewAt) > 15*time.Minute) {
+	if key := reviewKey(ts); key != "" && s.count("reviewer") == 0 && (key != s.lastReview || time.Since(s.reviewAt) > time.Duration(s.r.Cfg.ReviewEvery)*time.Minute) {
 		s.lastReview, s.reviewAt = key, time.Now()
-		s.launch("reviewer", "", s.r.Main, roleText("reviewer"), "Review the queue now (swairm review), at most 10 tickets, then end with one line.", "reviewer")
+		s.launch("reviewer", "", s.r.Main, roleText("reviewer"), fmt.Sprintf("Review the queue now (swairm review), at most %d tickets, then end with one line.", s.r.Cfg.ReviewBatch), "reviewer")
 		launched = true
 	}
 	if s.count("conductor") == 0 && s.coordNeeded() {
@@ -435,7 +435,8 @@ func reviewKey(ts []*Ticket) string {
 	return strings.Join(ids, ",")
 }
 
-// conductorAway: how long after its last swairm command a conductor session still counts as there.
+// conductorAway: how long after its last swairm command a conductor session still counts as there, unless
+// swairm.json's conductor_away says otherwise.
 const conductorAway = 10 * time.Minute
 
 // conductorSeen notes that a conductor session of its own (not a shift this daemon started) ran a command.
@@ -459,7 +460,7 @@ func (r *Repo) conductorLive() bool {
 		return true
 	}
 	st, err := os.Stat(r.p("conductor.seen"))
-	return err == nil && time.Since(st.ModTime()) < conductorAway
+	return err == nil && time.Since(st.ModTime()) < time.Duration(r.Cfg.ConductorAway)*time.Minute
 }
 
 // coordNeeded: unread messages for the conductor, or questions to it (or the owner) since its last shift.
@@ -738,13 +739,13 @@ func (s *supervisor) watchOne(x *running) {
 			s.r.send("swairm", who, fmt.Sprintf("WRAP UP: your context is %dk. Finish this step, swairm save with a precise next step, and end now. A fresh agent carries on.", a.Context/1000))
 			s.e.say("WRAP UP %s at %dk", a.Name, a.Context/1000)
 		}
-		if a.Context >= max*14/10 {
+		if a.Context >= s.r.Cfg.StopContext {
 			s.e.say("STOPPING %s at %dk context", a.Name, a.Context/1000)
 			stopPid(a.Pid)
 			s.r.alertOnce("ctx-"+a.Name, "Swarm stopped an agent", fmt.Sprintf("%s ignored WRAP UP and was stopped at %dk context%s", a.Name, a.Context/1000, onTicket(a)))
 		}
-		if a.Role == "investigator" && time.Since(a.Started) > investigatorMax {
-			s.e.say("STOPPING %s: no answer in %s", a.Name, ago(investigatorMax))
+		if a.Role == "investigator" && time.Since(a.Started) > s.r.investigatorMax() {
+			s.e.say("STOPPING %s: no answer in %s", a.Name, ago(s.r.investigatorMax()))
 			stopPid(a.Pid)
 		}
 		if a.Ticket != "" {
@@ -804,7 +805,7 @@ func (s *supervisor) reap() {
 		} else if quick {
 			s.pause() // most likely a usage limit or a broken agent command
 		} else if a.Exit == 0 {
-			s.pauseFor = 5 * time.Minute
+			s.pauseFor = time.Duration(s.r.Cfg.PauseMinutes) * time.Minute
 		}
 		if a.Role == "investigator" {
 			s.investigated(a, offline || quick)
@@ -820,7 +821,7 @@ func (s *supervisor) reap() {
 				t.State = Open
 				t.Attempts++
 				t.NotBefore = time.Now().Add(min(time.Duration(1<<min(t.Attempts, 6))*time.Minute, time.Hour))
-				if t.Attempts >= 4 {
+				if t.Attempts >= s.r.Cfg.MaxTries {
 					t.State = Hold
 					t.HoldReason = fmt.Sprintf("%d agents stopped without finishing it: split or rewrite it. Last: %s", t.Attempts, oneLine(a.Result, 200))
 				}
@@ -829,7 +830,7 @@ func (s *supervisor) reap() {
 			}
 			return nil
 		})
-		if t, _ := s.r.load(a.Ticket); t != nil && t.State == Hold && t.Attempts >= 4 {
+		if t, _ := s.r.load(a.Ticket); t != nil && t.State == Hold && t.Attempts >= s.r.Cfg.MaxTries {
 			s.r.send("swairm", "conductor", fmt.Sprintf("HOLD %s: %d agents stopped without finishing it. Split or rewrite it. Last: %s", t.ID, t.Attempts, a.Result))
 		}
 		if t, _ := s.r.load(a.Ticket); t != nil && t.State == Open {

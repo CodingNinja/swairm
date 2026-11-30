@@ -228,7 +228,7 @@ func cmdJobChild(args []string) int {
 	j.Pid = os.Getpid()
 	writeJSON(f, j)
 	if j.Heavy {
-		slot := takeSlot(heavySlots, j.Repo, j.Name, j.Alone, j.Urgent, func(q string) {
+		slot := takeSlot(machineConfig().HeavySlots, j.Repo, j.Name, j.Alone, j.Urgent, func(q string) {
 			j.Queued = q
 			writeJSON(f, j)
 			if q != "" {

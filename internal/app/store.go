@@ -20,6 +20,9 @@ type Repo struct {
 	Cfg    Config
 	Ticket string // ticket of the worktree we were run in, "" in the main checkout
 	Cwd    string
+
+	cfgMod  time.Time // swairm.json's modification time when Cfg was read (freshConfig)
+	cfgRead bool
 }
 
 func (r *Repo) p(parts ...string) string {
@@ -61,7 +64,7 @@ func openRepo(dir string) (*Repo, error) {
 			return nil, err
 		}
 	}
-	r.Cfg = loadConfig(r.Main)
+	r.freshConfig()
 	ensureExcluded(common)
 	return r, nil
 }

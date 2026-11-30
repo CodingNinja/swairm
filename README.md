@@ -172,7 +172,9 @@ last green run, and tells every agent; with `gate_rerun` the fix ticket reruns o
 
 ### Settings
 
-`swairm.json` at the repository root is optional; `swairm help config` lists every key. The common ones:
+`swairm config` lists every setting with the value in effect and where it comes from; `swairm config lanes=5`
+sets one (`lanes=` puts the default back, `stuck.job=45` sets one part of `stuck`), and `swairm help config`
+explains each. Repository settings go in `swairm.json` at the repository root (commit it); the common ones:
 
 | Key | What it sets |
 | --- | --- |
@@ -183,7 +185,12 @@ last green run, and tells every agent; with `gate_rerun` the fix ticket reruns o
 | `stuck` | the stuck-work limits in minutes: `{"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "^(preview\|dev-.*)$"}`; `servers` names jobs meant to run for hours, `-1` turns a rule off |
 | `env`, `notify` | variables for every check and job; the command that notifies you |
 
-At most three heavy jobs (builds, test suites) run on the machine at once, across every repository.
+The limits the daemon acts on are settings too: `stop_context`, `max_tries`, `stop_blocks`, `pause_minutes`,
+`review_every`, `review_batch`, `conductor_away`, `dir_lock_at` and `stuck.investigators`.
+
+At most three heavy jobs (builds, test suites) run on the machine at once, across every repository. That number
+(`heavy_slots`) and the board's port (`board_port`) are machine settings, kept in `~/.swarm/config.json`:
+`swairm config heavy_slots=4` works from any folder.
 
 ## Build from source
 

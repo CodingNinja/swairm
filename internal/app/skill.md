@@ -27,7 +27,8 @@ owner can decide reaches them as a notification and on the board.
   (`swairm inbox --as human`) and pass on the owner's answers with `swairm answer <n> "..."`.
 - **Push one ticket through** (only when the owner asks): `swairm ticket set <id> urgent=true`: only it and its
   deps start, one at a time, until it lands.
-- **Settings:** `swairm help config` lists swairm.json's keys.
+- **Settings:** `swairm config` lists them with the values in effect; `swairm config key=value` sets one
+  (`key=` for the default); `swairm help config` explains each.
 - **Stop or pause agents for this repository:** `swairm conduct off` (`swairm conduct on --lanes N` to resume).
 - Run the swarm by hand only if the owner asks you to: `swairm role conductor`.
 - If your prompt gave you a ticket card, you are a builder: follow it (`swairm role builder` explains).

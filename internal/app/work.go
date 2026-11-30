@@ -171,7 +171,7 @@ func (r *Repo) takeFile(id, path string) bool {
 	return got
 }
 
-// dirLockAt: a ticket that changes this many files in one directory locks the directory ("dir/") instead of each
+// dirLockAt (swairm.json's dir_lock_at): a ticket that changes this many files in one directory locks the directory ("dir/") instead of each
 // file, unless another live ticket already owns something in it. The repository root is never locked whole.
 const dirLockAt = 6
 
@@ -190,7 +190,7 @@ func (r *Repo) lockTargets(id string, paths []string, liveTs []*Ticket) []string
 	}
 	var out []string
 	for _, d := range dirs {
-		if ps := byDir[d]; len(ps) >= dirLockAt && d != "." && !r.shared(d+"/") && r.ownsInside(d+"/", id, liveTs) == "" {
+		if ps := byDir[d]; len(ps) >= r.Cfg.DirLockAt && d != "." && !r.shared(d+"/") && r.ownsInside(d+"/", id, liveTs) == "" {
 			out = append(out, d+"/")
 		} else {
 			out = append(out, ps...)

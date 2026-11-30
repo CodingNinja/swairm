@@ -358,8 +358,8 @@ deliberately few.</p>
     <p>Every agent is a fresh headless <code>claude -p</code> session that writes stream-json to a log file, never to a pipe,
     so it outlives a daemon restart and the next daemon adopts it. The loop reads each log as it grows:</p>
     <ul>
-      <li><b>Context:</b> at 150k tokens it sends <code>WRAP UP</code> (save a precise next step and end); at 1.4× that it stops the agent. A fresh agent carries on from the log.</li>
-      <li><b>Unfinished work</b> goes back to open with a back-off of 2<sup>n</sup> minutes, at most an hour; after four tries it goes on hold and the conductor hears.</li>
+      <li><b>Context:</b> at 150k tokens it sends <code>WRAP UP</code> (save a precise next step and end); at <code>stop_context</code> (1.4× that) it stops the agent. A fresh agent carries on from the log.</li>
+      <li><b>Unfinished work</b> goes back to open with a back-off of 2<sup>n</sup> minutes, at most an hour; after <code>max_tries</code> (four) it goes on hold and the conductor hears.</li>
       <li><b>An agent that dies within a minute</b> pauses launching: usually a usage limit.</li>
       <li><b>Cost</b> is recorded per agent and added to its ticket.</li>
       <li><b>Tools:</b> an agent loads only the tools it uses (Bash, Read, Edit, Write by default) and no MCP servers.</li>
@@ -392,10 +392,14 @@ a reader never sees half a record. It lives in the git common dir, so every work
 </div>
 <p class="small" style="margin-top:8px">Settings are optional, in <code>swairm.json</code> in the main checkout (committed by the team):
 <code>base</code>, <code>gate</code>, <code>gate_at</code>, <code>gate_rerun</code>, <code>heavy_checks</code>, <code>heavy_alone</code>,
-<code>stale_minutes</code>, <code>stuck</code>, <code>notify</code>, <code>shared</code>, <code>board_port</code>, <code>agent</code>,
-<code>lanes</code>, <code>max_context</code>, <code>token_warn</code>, <code>agent_models</code>, <code>conduct</code>,
+<code>stale_minutes</code>, <code>stuck</code>, <code>notify</code>, <code>shared</code>, <code>dir_lock_at</code>, <code>agent</code>,
+<code>lanes</code>, <code>max_context</code>, <code>stop_context</code>, <code>max_tries</code>, <code>stop_blocks</code>,
+<code>pause_minutes</code>, <code>review_every</code>, <code>review_batch</code>, <code>conductor_away</code>,
+<code>token_warn</code>, <code>agent_models</code>, <code>conduct</code>,
 <code>agent_tools</code>, <code>agent_mcp</code>, <code>env</code>, <code>brief_common</code>, <code>know_cmd</code>, <code>areas</code>.
-<code>swairm help config</code> lists them with what each does.</p>
+The machine's own, in <code>~/.swarm/config.json</code>: <code>heavy_slots</code>, <code>board_port</code>.
+<code>swairm config</code> lists them with the values in effect and sets one (<code>key=value</code>);
+<code>swairm help config</code> says what each does.</p>
 
 <h2>Where the tokens are saved</h2>
 <div class="tablewrap">

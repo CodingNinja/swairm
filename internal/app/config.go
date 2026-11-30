@@ -2,15 +2,20 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
 
-// configHelp is `swairm help config`: every swairm.json key, one line each (a test keeps it complete).
-const configHelp = `swairm.json, in the main checkout. Every key is optional.
+// configHelp is `swairm help config`: every setting, one line each (a test keeps it complete). `swairm config` lists
+// the keys in this order.
+const configHelp = `swairm.json, in the main checkout. Every key is optional; swairm config key=value sets one.
 base           branch tickets land on (default main, else master)
 gate           the full test command, run on the base daily and on request
 gate_at        local "HH:MM" of the daily gate (default 03:00)
@@ -24,18 +29,27 @@ heavy_alone    words: jobs and checks whose command has the same one are heavy a
                (a job whose name stuck.servers matches)
 stale_minutes  a builder not heard from this long can be taken over (default 20)
 stuck          when the daemon takes a building ticket for stuck, in minutes (-1: never):
-               {"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "^(preview|dev-.*)$"}
+               {"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "^(preview|dev-.*)$",
+               "investigators": 3, "investigator_minutes": 15}
                job: a job of its has run this long (servers: a pattern for job names meant to run for hours);
                save: nothing saved, with no job or wait running; wait: a wait, except for a landing or a job.
                A short investigator agent (agent_models.investigator) looks at each ticket, stops a wasted,
                duplicate or hung job or tells the builder; the owner is notified of what it cannot fix, and of a
-               wait for an answer at once. again: the same thing is not looked at again this long
+               wait for an answer at once. again: the same thing is not looked at again this long;
+               investigators: at most this many at once; investigator_minutes: one is stopped after this long
 notify         command run for a question to the owner; $TITLE $MESSAGE $URL are set
 shared         globs never locked (lockfiles, generated files)
-board_port     the board's port (default 8770)
+dir_lock_at    a ticket that changes this many files in one directory locks the directory (default 6)
 agent          the agent command (default claude)
 lanes          builders at once (default 3)
-max_context    an agent is told to wrap up at this context size (default 150000), stopped at 1.4x
+max_context    an agent is told to wrap up at this context size (default 150000)
+stop_context   an agent told to wrap up is stopped at this context size (default 1.4 x max_context)
+max_tries      agents that end without landing or submitting a ticket before it goes on hold (default 4)
+stop_blocks    how often a builder that ends before its ticket is done is sent back (default 2, -1 never)
+pause_minutes  launching pauses this long after an agent fails at once, doubling up to an hour (default 5)
+review_every   minutes: a reviewer looks at a queue that has not changed again after this long (default 15)
+review_batch   tickets one reviewer agent reviews at most (default 10)
+conductor_away minutes: a conductor session counts as there this long after its last command (default 10)
 token_warn     the board flags a ticket past this many tokens, red at twice (default 5000000)
 agent_models   model per role: {"builder": "sonnet", "conductor": "...", "reviewer": "..."}; a ticket's model wins
 conduct        false: creating tickets does not turn agents on
@@ -44,7 +58,11 @@ agent_mcp      true: agents keep their MCP servers
 env            variables set for every check, the gate and every swairm run job; checks get no others
 brief_common   text shown on every builder's card
 know_cmd       how builders find things in this repository, shown on the card
-areas          {"ui": ["web/**"], ...}: tags tickets on the board by where their scope lies`
+areas          {"ui": ["web/**"], ...}: tags tickets on the board by where their scope lies
+
+Machine settings, in ~/.swarm/config.json, shared by every repository on the machine:
+heavy_slots    heavy jobs (builds, test suites) that run on the machine at once (default 3)
+board_port     the board's port (default 8770); the daemon moves to it when it next restarts`
 
 // Config is swairm.json in the main checkout. Every key is optional; unknown keys are ignored.
 type Config struct {
@@ -60,15 +78,22 @@ type Config struct {
 	Stuck        StuckCfg             `json:"stuck"`         // the watcher's limits (see stuck.go)
 	Notify       string               `json:"notify"`        // command run for a question to the human; $TITLE $MESSAGE $URL set
 	Shared       []string             `json:"shared"`        // globs never locked (lockfiles, generated files)
-	BoardPort    int                  `json:"board_port"`    // default 8770
+	DirLockAt    int                  `json:"dir_lock_at"`   // this many changed files in one directory lock the directory (default 6)
 
 	// swairm conduct: the zero-token supervisor that runs headless agents.
-	Agent      string            `json:"agent"`        // the agent command (default "claude")
-	Lanes      int               `json:"lanes"`        // builders at once (default 3)
-	MaxContext int               `json:"max_context"`  // an agent is told to wrap up at this context size (default 150000)
-	TokenWarn  int               `json:"token_warn"`   // the board flags a ticket past this many tokens, red at twice (default 5000000)
-	Models     map[string]string `json:"agent_models"` // model per role: builder, conductor, reviewer (a ticket's model wins)
-	Conduct    *bool             `json:"conduct"`      // false: creating tickets does not turn agents on
+	Agent         string            `json:"agent"`          // the agent command (default "claude")
+	Lanes         int               `json:"lanes"`          // builders at once (default 3)
+	MaxContext    int               `json:"max_context"`    // an agent is told to wrap up at this context size (default 150000)
+	StopContext   int               `json:"stop_context"`   // and stopped at this one (default 1.4 x max_context)
+	MaxTries      int               `json:"max_tries"`      // agents ending without landing or submitting before the ticket is held (default 4)
+	StopBlocks    int               `json:"stop_blocks"`    // the Stop hook sends an unfinished builder back this often (default 2, -1 never)
+	PauseMinutes  int               `json:"pause_minutes"`  // launching pauses this long after an agent fails at once, doubling to an hour (default 5)
+	ReviewEvery   int               `json:"review_every"`   // minutes before an unchanged review queue gets a reviewer again (default 15)
+	ReviewBatch   int               `json:"review_batch"`   // tickets one reviewer agent reviews at most (default 10)
+	ConductorAway int               `json:"conductor_away"` // minutes a conductor session counts as there after its last command (default 10)
+	TokenWarn     int               `json:"token_warn"`     // the board flags a ticket past this many tokens, red at twice (default 5000000)
+	Models        map[string]string `json:"agent_models"`   // model per role: builder, conductor, reviewer (a ticket's model wins)
+	Conduct       *bool             `json:"conduct"`        // false: creating tickets does not turn agents on
 	// A claude agent loads only these tools (default Bash, Read, Edit, Write) and no MCP servers; agent_mcp true
 	// leaves the MCP servers on. Both cut the context every agent starts with.
 	AgentTools []string `json:"agent_tools"`
@@ -82,6 +107,12 @@ type Config struct {
 	// Areas group tickets by where their code lives: {"ui": ["web/ui/**"], "backend": ["server/**"]}. A ticket whose
 	// scope touches an area's globs shows that area on the board and matches ticket list --label.
 	Areas map[string][]string `json:"areas"`
+}
+
+// MachineConfig is <machine home>/config.json: what every repository on the machine shares.
+type MachineConfig struct {
+	HeavySlots int `json:"heavy_slots"` // heavy jobs on the machine at once (default 3)
+	BoardPort  int `json:"board_port"`  // the board's port (default 8770)
 }
 
 // RerunRule says how to find a repository's failed tests in the gate log and how to run them again.
@@ -133,9 +164,6 @@ func loadConfig(main string) Config {
 	if c.HeavyChecks == nil {
 		c.HeavyChecks = defaultHeavyChecks
 	}
-	if c.StaleMinutes <= 0 {
-		c.StaleMinutes = 20
-	}
 	c.Stuck.defaults()
 	if c.Agent == "" {
 		c.Agent = os.Getenv("SWAIRM_AGENT_CMD")
@@ -146,17 +174,21 @@ func loadConfig(main string) Config {
 	if len(c.AgentTools) == 0 {
 		c.AgentTools = []string{"Bash", "Read", "Edit", "Write"}
 	}
-	if c.Lanes <= 0 {
-		c.Lanes = 3
+	for _, f := range []struct {
+		v   *int
+		def int
+	}{{&c.StaleMinutes, 20}, {&c.DirLockAt, dirLockAt}, {&c.Lanes, 3}, {&c.MaxContext, 150000}, {&c.MaxTries, 4},
+		{&c.PauseMinutes, 5}, {&c.ReviewEvery, 15}, {&c.ReviewBatch, 10}, {&c.TokenWarn, 5_000_000},
+		{&c.ConductorAway, int(conductorAway / time.Minute)}} {
+		if *f.v <= 0 {
+			*f.v = f.def
+		}
 	}
-	if c.MaxContext <= 0 {
-		c.MaxContext = 150000
+	if c.StopContext <= c.MaxContext {
+		c.StopContext = c.MaxContext * 14 / 10
 	}
-	if c.TokenWarn <= 0 {
-		c.TokenWarn = 5_000_000
-	}
-	if c.BoardPort <= 0 {
-		c.BoardPort = 8770
+	if c.StopBlocks == 0 {
+		c.StopBlocks = maxStopBlocks
 	}
 	if c.Base == "" {
 		for _, b := range []string{"main", "master"} {
@@ -170,6 +202,33 @@ func loadConfig(main string) Config {
 		}
 	}
 	return c
+}
+
+// freshConfig reads swairm.json again when it has changed since it was read: the daemon keeps a repository open
+// for days, and a setting changed with swairm config takes effect at its next pass.
+func (r *Repo) freshConfig() {
+	var mod time.Time
+	if st, err := os.Stat(filepath.Join(r.Main, "swairm.json")); err == nil {
+		mod = st.ModTime()
+	}
+	if !r.cfgRead || !mod.Equal(r.cfgMod) {
+		r.Cfg, r.cfgMod, r.cfgRead = loadConfig(r.Main), mod, true
+	}
+}
+
+func machineConfigFile() string { return filepath.Join(machineHome(), "config.json") }
+
+// machineConfig is read on every use: it is small, and a change applies at once in every process.
+func machineConfig() MachineConfig {
+	var m MachineConfig
+	_ = readJSON(machineConfigFile(), &m)
+	if m.HeavySlots <= 0 {
+		m.HeavySlots = heavySlots
+	}
+	if m.BoardPort <= 0 || m.BoardPort > 65535 {
+		m.BoardPort = 8770
+	}
+	return m
 }
 
 // heavyMarker is swairm's own marker: a check written as `swairm run --heavy -- <cmd>` always waits for a heavy slot,
@@ -212,4 +271,403 @@ func checksAlone(cfg Config, checks Checks) string {
 		}
 	}
 	return ""
+}
+
+// A setting: its key, its type, and whether it lives in the machine's file instead of the repository's.
+type setting struct {
+	key     string
+	typ     reflect.Type
+	machine bool
+}
+
+// settings lists every key in configHelp's order.
+func settings() []setting {
+	byKey := map[string]setting{}
+	for _, s := range []struct {
+		t       reflect.Type
+		machine bool
+	}{{reflect.TypeOf(Config{}), false}, {reflect.TypeOf(MachineConfig{}), true}} {
+		for i := 0; i < s.t.NumField(); i++ {
+			if k := jsonKey(s.t.Field(i)); k != "" {
+				byKey[k] = setting{k, s.t.Field(i).Type, s.machine}
+			}
+		}
+	}
+	var out []setting
+	for _, l := range strings.Split(configHelp, "\n") {
+		if f := strings.Fields(l); len(f) > 0 && !strings.HasPrefix(l, " ") {
+			if s, ok := byKey[f[0]]; ok {
+				out = append(out, s)
+				delete(byKey, f[0])
+			}
+		}
+	}
+	return out
+}
+
+func jsonKey(f reflect.StructField) string {
+	k, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+	if k == "-" || !f.IsExported() {
+		return ""
+	}
+	return k
+}
+
+const configUse = `config [key...] | config key=value... (key= puts back the default; a part: stuck.job=45, env.GOFLAGS=-mod=mod)`
+
+// cmdConfig shows the settings in effect, or changes some. r is nil outside a repository: only machine settings then.
+func cmdConfig(e *Env, r *Repo, args []string) int {
+	var sets, gets []string
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") {
+			return e.usage(configUse)
+		}
+		if strings.Contains(a, "=") {
+			sets = append(sets, a)
+		} else {
+			gets = append(gets, a)
+		}
+	}
+	if len(sets) > 0 && len(gets) > 0 {
+		return e.usage(configUse)
+	}
+	if len(sets) > 0 {
+		return setConfig(e, r, sets)
+	}
+	return showConfig(e, r, gets)
+}
+
+func repoConfigFile(r *Repo) string { return filepath.Join(r.Main, "swairm.json") }
+
+// rawConfig is a settings file as written: keys swairm does not know are kept when it is rewritten.
+func rawConfig(path string) (map[string]json.RawMessage, error) {
+	m := map[string]json.RawMessage{}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return m, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(b, &m)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s cannot be read: %v", path, err)
+	}
+	return m, nil
+}
+
+func showConfig(e *Env, r *Repo, gets []string) int {
+	all := settings()
+	known := map[string]setting{}
+	for _, s := range all {
+		known[s.key] = s
+	}
+	for _, k := range gets {
+		if s, ok := known[k]; !ok {
+			e.say("UNKNOWN setting %q: swairm config lists them, swairm help config explains them", k)
+			return 2
+		} else if r == nil && !s.machine {
+			return e.fail(fmt.Errorf("%s is a repository setting: run swairm config in the repository", k))
+		}
+	}
+	mraw, err := rawConfig(machineConfigFile())
+	if err != nil {
+		e.say("BROKEN %v: machine settings show their defaults", err)
+		mraw = map[string]json.RawMessage{}
+	}
+	eff := effective(machineConfig())
+	rraw := map[string]json.RawMessage{}
+	if r != nil {
+		if rraw, err = rawConfig(repoConfigFile(r)); err != nil {
+			e.say("BROKEN %v: every setting shows its default", err)
+			rraw = map[string]json.RawMessage{}
+		}
+		for k, v := range effective(r.Cfg) {
+			eff[k] = v
+		}
+		if r.Cfg.Conduct == nil {
+			eff["conduct"] = json.RawMessage("true")
+		}
+	}
+	if len(gets) == 0 {
+		where := "~/.swarm/config.json (machine)"
+		if r != nil {
+			where = "swairm.json and " + where
+		}
+		e.say("CONFIG %s; change one: swairm config key=value, key= for the default; swairm help config explains each", where)
+		var odd []string
+		for k := range rraw {
+			if s, ok := known[k]; !ok {
+				odd = append(odd, fmt.Sprintf("UNKNOWN %s in swairm.json: ignored", k))
+			} else if s.machine {
+				odd = append(odd, fmt.Sprintf("IGNORED %s in swairm.json: a machine setting, swairm config %s=<value>", k, k))
+			}
+		}
+		sort.Strings(odd)
+		for _, l := range odd {
+			e.say("%s", l)
+		}
+	}
+	for _, s := range all {
+		if (len(gets) > 0 && !contains(gets, s.key)) || (r == nil && !s.machine) {
+			continue
+		}
+		src, set := "default", false
+		if s.machine {
+			_, set = mraw[s.key]
+			src = "machine default"
+			if set {
+				src = "machine"
+			}
+		} else if _, set = rraw[s.key]; set {
+			src = "swairm.json"
+		}
+		v := shownValue(eff[s.key])
+		if len(gets) == 0 && len([]rune(v)) > 40 { // swairm config <key> shows it whole
+			v = string([]rune(v)[:39]) + "…"
+		}
+		e.say("%-15s %-40s %s", s.key, v, src)
+	}
+	return 0
+}
+
+// effective is a settings struct as key -> JSON value.
+func effective(v any) map[string]json.RawMessage {
+	b, _ := json.Marshal(v)
+	m := map[string]json.RawMessage{}
+	_ = json.Unmarshal(b, &m)
+	return m
+}
+
+func shownValue(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		if s == "" {
+			return "-"
+		}
+		return s
+	}
+	if len(raw) == 0 || string(raw) == "null" {
+		return "-"
+	}
+	return string(raw)
+}
+
+func contains(xs []string, x string) bool {
+	for _, y := range xs {
+		if y == x {
+			return true
+		}
+	}
+	return false
+}
+
+// setConfig writes key=value pairs: each to its own file (swairm.json or the machine's), each file once, and only
+// when every pair is good. A value is JSON, or else text (a list: words separated by commas).
+func setConfig(e *Env, r *Repo, sets []string) int {
+	known := map[string]setting{}
+	for _, s := range settings() {
+		known[s.key] = s
+	}
+	files := map[string]map[string]json.RawMessage{}
+	var order []string
+	var said []string
+	var scalars []string
+	for _, a := range sets {
+		k, v, _ := strings.Cut(a, "=")
+		top, part, hasPart := strings.Cut(k, ".")
+		s, ok := known[top]
+		if !ok {
+			e.say("UNKNOWN setting %q: swairm config lists them, swairm help config explains them", top)
+			return 2
+		}
+		path := machineConfigFile()
+		if !s.machine {
+			if r == nil {
+				return e.fail(fmt.Errorf("%s is a repository setting: run swairm config in the repository", top))
+			}
+			path = repoConfigFile(r)
+		}
+		m, ok := files[path]
+		if !ok {
+			var err error
+			if m, err = rawConfig(path); err != nil {
+				return e.fail(fmt.Errorf("%v: fix it by hand first", err))
+			}
+			files[path] = m
+			order = append(order, path)
+		}
+		t := s.typ
+		if hasPart {
+			var err error
+			if t, err = partType(t, top, part); err != nil {
+				return e.fail(err)
+			}
+		}
+		var raw json.RawMessage
+		if v != "" {
+			raw = valueFor(t, v)
+		}
+		if !hasPart {
+			if raw == nil {
+				delete(m, top)
+			} else {
+				m[top] = raw
+				scalars = append(scalars, top)
+			}
+		} else {
+			obj := map[string]json.RawMessage{}
+			_ = json.Unmarshal(m[top], &obj)
+			if obj == nil {
+				obj = map[string]json.RawMessage{}
+			}
+			if raw == nil {
+				delete(obj, part)
+			} else {
+				obj[part] = raw
+			}
+			if len(obj) == 0 {
+				delete(m, top)
+			} else {
+				m[top], _ = json.Marshal(obj)
+			}
+		}
+		where := "swairm.json"
+		if s.machine {
+			where = "machine"
+		}
+		if raw == nil {
+			said = append(said, fmt.Sprintf("UNSET %s (%s): back to its default", k, where))
+		} else {
+			said = append(said, fmt.Sprintf("SET %s=%s (%s)", k, raw, where))
+		}
+	}
+	for _, path := range order {
+		b, _ := json.Marshal(files[path])
+		var probe any = &Config{}
+		if path == machineConfigFile() {
+			probe = &MachineConfig{}
+		}
+		if err := json.Unmarshal(b, probe); err != nil {
+			var te *json.UnmarshalTypeError
+			if errors.As(err, &te) {
+				e.say("BAD %s: wants %s, not %s; nothing was changed", te.Field, kindWord(te.Type), te.Value)
+				return 2
+			}
+			return e.fail(err)
+		}
+	}
+	for _, path := range order {
+		if len(files[path]) == 0 && path == machineConfigFile() {
+			os.Remove(path)
+			continue
+		}
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		if err := writeJSON(path, files[path]); err != nil {
+			return e.fail(err)
+		}
+	}
+	for _, l := range said {
+		e.say("%s", l)
+	}
+	// A value the settings cannot use is replaced by the default: say so rather than leave it looking set.
+	eff := effective(machineConfig())
+	if r != nil {
+		for k, v := range effective(loadConfig(r.Main)) {
+			eff[k] = v
+		}
+	}
+	for _, k := range scalars {
+		path := machineConfigFile()
+		if !known[k].machine {
+			path = repoConfigFile(r)
+		}
+		if _, ok := files[path][k]; !ok { // set, then put back by a later key= in the same call
+			continue
+		}
+		if got, want := compactJSON(eff[k]), compactJSON(files[path][k]); got != want && !strings.HasPrefix(want, "{") {
+			e.say("NOTE %s=%s cannot be used: in effect %s", k, want, shownValue(eff[k]))
+		}
+	}
+	if r != nil && len(files[repoConfigFile(r)]) > 0 {
+		e.say("NEXT commit swairm.json to keep it; the daemon reads it at its next pass")
+	}
+	return 0
+}
+
+// partType is the type of one part of an object setting: a key of a map, or a field of a struct.
+func partType(t reflect.Type, top, part string) (reflect.Type, error) {
+	switch {
+	case part == "":
+	case t.Kind() == reflect.Map:
+		return t.Elem(), nil
+	case t.Kind() == reflect.Struct:
+		for i := 0; i < t.NumField(); i++ {
+			if jsonKey(t.Field(i)) == part {
+				return t.Field(i).Type, nil
+			}
+		}
+		var parts []string
+		for i := 0; i < t.NumField(); i++ {
+			if k := jsonKey(t.Field(i)); k != "" {
+				parts = append(parts, k)
+			}
+		}
+		return nil, fmt.Errorf("%s has no part %q: it has %s", top, part, strings.Join(parts, ", "))
+	}
+	return nil, fmt.Errorf("%s has no parts: swairm config %s=<value>", top, top)
+}
+
+// valueFor turns what was typed into the JSON the setting's type takes: text for a text setting, a comma list for
+// a list of text, JSON for the rest (and text when it is not JSON, which the type check then refuses).
+func valueFor(t reflect.Type, v string) json.RawMessage {
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	switch {
+	case t.Kind() == reflect.String:
+		b, _ := json.Marshal(v)
+		return b
+	case t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.String && !strings.HasPrefix(strings.TrimSpace(v), "["):
+		var xs []string
+		for _, x := range strings.Split(v, ",") {
+			if x = strings.TrimSpace(x); x != "" {
+				xs = append(xs, x)
+			}
+		}
+		b, _ := json.Marshal(xs)
+		return b
+	case json.Valid([]byte(v)):
+		return compactRaw(v)
+	}
+	b, _ := json.Marshal(v)
+	return b
+}
+
+func compactRaw(v string) json.RawMessage {
+	return json.RawMessage(compactJSON(json.RawMessage(v)))
+}
+
+func compactJSON(raw json.RawMessage) string {
+	var x any
+	if json.Unmarshal(raw, &x) != nil {
+		return string(raw)
+	}
+	b, _ := json.Marshal(x)
+	return string(b)
+}
+
+func kindWord(t reflect.Type) string {
+	switch t.Kind() {
+	case reflect.Int, reflect.Int64, reflect.Float64:
+		return "a whole number"
+	case reflect.Bool:
+		return "true or false"
+	case reflect.String:
+		return "text"
+	case reflect.Slice:
+		return "a list"
+	case reflect.Map, reflect.Struct:
+		return "an object"
+	}
+	return t.String()
 }

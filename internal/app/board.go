@@ -104,7 +104,7 @@ type agentRun struct {
 }
 
 // runOf says how an agent's turn went: from the WRAP UP it got, or else from its last line's keyword.
-func runOf(a Agent, maxCtx int) agentRun {
+func runOf(a Agent, stopCtx int) agentRun {
 	run := agentRun{Name: a.Name, Started: a.Started, Ended: a.Ended, Context: a.Context, Tokens: a.Tokens}
 	last := a.Result
 	if i := strings.LastIndex(strings.TrimSpace(last), "\n"); i >= 0 {
@@ -114,7 +114,7 @@ func runOf(a Agent, maxCtx int) agentRun {
 	switch {
 	case a.live():
 		run.How = "live"
-	case a.Warned && a.Context >= maxCtx*14/10:
+	case a.Warned && a.Context >= stopCtx:
 		run.How = "stopped"
 	case word == "landed" || word == "submitted" || word == "skipped":
 		run.How = word
@@ -532,7 +532,7 @@ func (r *Repo) boardState() boardState {
 	for _, a := range all {
 		if a.Ticket != "" {
 			worked[a.Ticket] = append(worked[a.Ticket], a.Name)
-			runs[a.Ticket] = append(runs[a.Ticket], runOf(a, r.Cfg.MaxContext))
+			runs[a.Ticket] = append(runs[a.Ticket], runOf(a, r.Cfg.StopContext))
 			tokens[a.Ticket] += a.Tokens
 		}
 		if !a.live() {

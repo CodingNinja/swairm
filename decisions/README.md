@@ -17,6 +17,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0004 One daemon per machine, nothing installed into a repository](0004-one-daemon-per-machine.md)
 - [0018 Swairm embeds nothing from one project or machine](0018-swairm-embeds-nothing-from-one-project-or-machine.md)
 - [0023 macOS first](0023-macos-first.md)
+- [0024 Every limit is a setting](0024-every-limit-is-a-setting.md)
 
 ## Spending few tokens
 

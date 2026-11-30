@@ -329,7 +329,7 @@ func (r *Repo) notify(title, message string) {
 	if os.Getenv("SWAIRM_NO_NOTIFY") != "" {
 		return
 	}
-	url := fmt.Sprintf("http://127.0.0.1:%d/?repo=%s", r.Cfg.BoardPort, r.Name())
+	url := fmt.Sprintf("http://127.0.0.1:%d/?repo=%s", boardPort(), r.Name())
 	var c *exec.Cmd
 	if r.Cfg.Notify != "" {
 		c = exec.Command("sh", "-c", r.Cfg.Notify)

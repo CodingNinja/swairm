@@ -6,6 +6,17 @@ What changed in each release of swairm. Newest first.
 
 ### Added
 
+- **`swairm config`.** It lists every setting with the value in effect and where it comes from (its default,
+  `swairm.json` or the machine's file), and flags keys in `swairm.json` that swairm does not know. `swairm config
+  key=value` sets one, in the right file: `key=` puts the default back, `stuck.job=45` or `env.GOFLAGS=-mod=mod`
+  sets one part, and a list takes words separated by commas. A value of the wrong type changes nothing, and one
+  that cannot be used is pointed out. The daemon picks up a changed `swairm.json` at its next pass.
+- **The limits that were constants are settings.** In `swairm.json`: `stop_context` (an agent is stopped at it,
+  default 1.4 x `max_context`), `max_tries` (4), `stop_blocks` (2), `pause_minutes` (5), `review_every` (15),
+  `review_batch` (10), `conductor_away` (10), `dir_lock_at` (6), `stuck.investigators` (3) and
+  `stuck.investigator_minutes` (15). For the machine, in `~/.swarm/config.json`: `heavy_slots` (3) and
+  `board_port` (8770).
+
 - **Jobs view.** The board's header has a Jobs button with the number running. It opens a menu under the button,
   in Plan and in Build (also the `j` key, Build's jobs count and a `#jobs` address; a click beside it, its x or
   Escape closes it): every running job (`swairm run`,
@@ -20,6 +31,9 @@ What changed in each release of swairm. Newest first.
 
 ### Changed
 
+- **`board_port` is a machine setting.** In `swairm.json` it only changed the board link in notifications; the
+  daemon, which serves one board for the machine, never read it. It now lives in `~/.swarm/config.json`, and
+  `swairm config` flags it when it is left in `swairm.json`.
 - **The board's header is redesigned.** It was one run of text that wrapped where the window ended.
   - First row: the project and the Plan/Build switch on the left. On the right, the base's gate as one control
     (its state, the fix ticket and how far that ticket is, and Run gate now), then how many builders run, a

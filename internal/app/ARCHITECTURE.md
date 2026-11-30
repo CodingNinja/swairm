@@ -73,8 +73,8 @@ start.
 ### Jobs and heavy slots
 
 [job.go](job.go) runs a command detached, with its output in a log, so it outlives the agent's tool
-call. `--heavy` takes one of three machine-wide slots, which are file locks: a dead job frees its slot. A free
-slot goes to the waiting repository that holds the fewest. [load.go](load.go) holds the slot count,
+call. `--heavy` takes one of the machine-wide slots (three unless the machine's `heavy_slots` says otherwise), which are file locks: a dead job frees its slot. A free
+slot goes to the waiting repository that holds the fewest. [load.go](load.go) holds the default slot count,
 `swairm jobs` and the one use of the machine's load: `run --quiet` runs only on a quiet machine.
 
 ### Waiting
@@ -103,8 +103,8 @@ runs. `doctor` checks the machine's setup and, inside a repository, what crashed
 builder lanes (three by default), starts a reviewer when the review queue has work, and starts a coordinator
 shift only when there are messages or questions for the conductor, and never while a conductor session of the
 owner's is active. Each agent writes its stream to a log file, so it outlives a daemon restart and the next
-daemon adopts it. The loop reads each log as it grows: at `max_context` it sends `WRAP UP`, at 1.4 times that it
-stops the agent. Unfinished work goes back with a back-off, and on hold after four tries.
+daemon adopts it. The loop reads each log as it grows: at `max_context` it sends `WRAP UP`, at `stop_context` (1.4 times that) it
+stops the agent. Unfinished work goes back with a back-off, and on hold after `max_tries` (four).
 
 [stuck.go](stuck.go) is the watcher for stuck work: three plain rules on building tickets every 30
 seconds, and a short investigator agent only for a ticket that trips one.
@@ -127,8 +127,11 @@ Mac's on-device model, through a small helper ([summarize.swift](summarize.swift
 
 ### Settings
 
-[config.go](config.go) reads a repository's optional `swairm.json` and holds `swairm help config`,
-which lists every key.
+[config.go](config.go) reads a repository's optional `swairm.json` and the machine's `config.json` (in the machine
+home: `heavy_slots`, `board_port`), holds `swairm help config`, which explains every key, and `swairm config`,
+which lists the values in effect and writes `key=value` to the right file after checking its type. Its keys are
+listed in `configHelp`'s order and found by reflection over `Config` and `MachineConfig`, so a new field needs
+only its help line (a test checks). The daemon rereads `swairm.json` when it changes (`freshConfig`).
 
 ### The store
 

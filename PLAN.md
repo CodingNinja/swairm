@@ -107,9 +107,9 @@ drops locks of finished tickets, and prunes landed worktrees.
 no tokens). It keeps N builder lanes full (claiming each ticket and passing its card in the prompt), starts a
 reviewer when the review queue has work, and starts a coordinator only when there are new messages or questions
 for it. Every agent is a fresh headless `claude -p` session; the loop reads each one's context size from its
-stream and sends `WRAP UP` at `max_context` (150k), stopping it at 1.4x. An agent that ends without finishing
-puts its ticket back with a back-off (on hold after four tries); an agent that dies within a minute pauses
-launching (usage limits). Agent cost is recorded per ticket. The session the owner talks to is then only a
+stream and sends `WRAP UP` at `max_context` (150k), stopping it at `stop_context` (1.4x). An agent that ends without finishing
+puts its ticket back with a back-off (on hold after `max_tries`, four); an agent that dies within a minute pauses
+launching (usage limits; `pause_minutes`, five, doubling up to an hour). Agent cost is recorded per ticket. The session the owner talks to is then only a
 front end.
 
 **Stuck work:** a builder blocked in `run`, `done` or `wait` is heard from every second, so it never goes stale.
@@ -128,13 +128,20 @@ became about 8k. Left (about 9k): the system prompt, CLAUDE.md files, the skills
 PM, senior, git and QA roles fold into the conductor and reviewer; conflicts are resolved by the builder whose
 landing hit them.
 
-**Settings** (`swairm.json`, all optional): `base`, `gate` (command), `gate_at`, `gate_rerun`
+**Settings:** `swairm config` lists every setting with its value in effect and where it comes from (its default,
+`swairm.json`, or the machine's file); `swairm config key=value` sets one (`key=` puts the default back, `stuck.job=45`
+sets one part), checks its type and says when a value cannot be used. A limit swairm acts on is a setting, not a
+constant ([decision 0024](decisions/0024-every-limit-is-a-setting.md)). Machine settings, in `~/.swarm/config.json`,
+shared by every repository: `heavy_slots` (3) and `board_port` (8770). Repository settings (`swairm.json`, all
+optional): `base`, `gate` (command), `gate_at`, `gate_rerun`
 (rules by a name you pick: `{"unit": {"match": "^FAILED (\\S+)", "run": "runtests {tests}"}}`; on the gate log, colours stripped,
 each line `match` fits is one failed test, its one group's text, once each in order; the fix ticket's check is `run`
 with `{tests}` replaced by the quoted tests, one check per rule that found any, rules in name order; a plain string
 value has no `match` and is ignored, status says so; one line per test in the log), `heavy_checks`, `heavy_alone`,
 `stale_minutes`, `stuck` (`{"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "<pattern>"}`, minutes, -1
-turns a rule off), `agent_tools` (list; the tools a claude agent loads, default Bash, Read, Edit, Write), `agent_mcp`
+turns a rule off; `investigators`, 3 at once, and `investigator_minutes`, 15), `dir_lock_at` (6), `max_context`,
+`stop_context`, `max_tries`, `stop_blocks` (2, how often the Stop hook sends a builder back), `pause_minutes`,
+`review_every` (15 minutes), `review_batch` (10 tickets), `conductor_away` (10 minutes), `agent_tools` (list; the tools a claude agent loads, default Bash, Read, Edit, Write), `agent_mcp`
 (true leaves MCP servers on for agents; costs about 13k tokens a call), `notify` (command), `ports_per_ticket`, `env` (variables for every check, the gate and every job; checks and the gate take nothing else from the
 caller's environment but PATH, HOME and the like).
 
@@ -153,7 +160,8 @@ needs it ([decision 0002](decisions/0002-a-feature-goes-in-only-when-a-real-proj
 - Cutover gates.
 - A documentation gate.
 - Kit commands: `screen`, `quiet`, `deps-link`, `warnings`, `stubs`, `backup`, `clean-caches`, `steward-digest`,
-  `peek`, `decide`, `checkin`, `config`, `oncall`, and separate `sync` and `task-land`.
+  `peek`, `decide`, `checkin`, `oncall`, and separate `sync` and `task-land`. (`config` has come back as
+  `swairm config`.)
 - Nine of the kit's ten role cards: the architect, PM, senior, git and QA roles fold into the conductor and the
   reviewer.
 

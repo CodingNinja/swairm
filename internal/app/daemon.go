@@ -32,7 +32,7 @@ type daemonInfo struct {
 }
 
 func boardPort() int {
-	p := 8770
+	p := machineConfig().BoardPort
 	if s := os.Getenv("SWAIRM_PORT"); s != "" {
 		fmt.Sscan(s, &p)
 	}
@@ -222,6 +222,7 @@ func runDaemon(e *Env, port int, stop chan struct{}) int {
 			}
 		}
 		for dir, d := range sups {
+			d.s.r.freshConfig()
 			f, on := d.s.r.conductFlag()
 			if on {
 				d.s.lanes = f.Lanes

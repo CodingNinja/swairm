@@ -26,6 +26,9 @@ type StuckCfg struct {
 	Wait    int    `json:"wait"`    // a building ticket has waited this long (default 30); waits for a landing or a job do not count
 	Again   int    `json:"again"`   // what was looked at is not looked at again this long (default 120)
 	Servers string `json:"servers"` // pattern for the names of jobs meant to run for hours: never counted
+
+	Investigators       int `json:"investigators"`        // investigator agents at once in the repository (default 3)
+	InvestigatorMinutes int `json:"investigator_minutes"` // one is stopped after this long (default 15)
 }
 
 func (c *StuckCfg) defaults() {
@@ -37,8 +40,13 @@ func (c *StuckCfg) defaults() {
 			*f.v = f.def
 		}
 	}
-	if c.Again <= 0 {
-		c.Again = 120
+	for _, f := range []struct {
+		v   *int
+		def int
+	}{{&c.Again, 120}, {&c.Investigators, 3}, {&c.InvestigatorMinutes, 15}} {
+		if *f.v <= 0 {
+			*f.v = f.def
+		}
 	}
 }
 
@@ -210,12 +218,11 @@ func (r *Repo) setLooked(now time.Time, fn func(m map[string]looked)) {
 
 func (r *Repo) stuckAgain() time.Duration { return time.Duration(r.Cfg.Stuck.Again) * time.Minute }
 
-// maxInvestigators run at once in one repository. investigatorMax is one's deadline: past it it is stopped and the
-// owner is told, so a hung investigator never holds a place.
-const (
-	maxInvestigators = 3
-	investigatorMax  = 15 * time.Minute
-)
+// investigatorMax is one investigator's deadline (stuck.investigator_minutes): past it it is stopped and the owner
+// is told, so a hung investigator never holds a place. At most stuck.investigators run at once in one repository.
+func (r *Repo) investigatorMax() time.Duration {
+	return time.Duration(r.Cfg.Stuck.InvestigatorMinutes) * time.Minute
+}
 
 const investigatorPrompt = `You are a swairm investigator: one short look at one ticket that the supervisor's watcher found possibly stuck.
 Nobody reads your replies as you work; the supervisor acts on your last line. Where a CLAUDE.md asks you to notify,
@@ -291,7 +298,7 @@ func (s *supervisor) watchStuck(now time.Time, can bool) {
 			s.e.say("SUSPECT %s %s: the owner was told", id, f.Why)
 			s.r.notify("Swarm: "+id+" waits for an answer", id+" "+f.Why)
 		}
-		if len(rest) == 0 || looking[id] || !can || s.count("investigator") >= maxInvestigators {
+		if len(rest) == 0 || looking[id] || !can || s.count("investigator") >= s.r.Cfg.Stuck.Investigators {
 			continue
 		}
 		_, last := s.r.unread("investigator") // it starts with an empty inbox, not every old message to all

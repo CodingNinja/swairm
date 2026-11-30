@@ -57,7 +57,7 @@ func hookSettings(dir, who, name string, stop bool) string {
 var agentShellEnv = map[string]string{"BASH_DEFAULT_TIMEOUT_MS": "3600000", "BASH_MAX_TIMEOUT_MS": "3600000",
 	"CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
 
-// maxStopBlocks: how often the Stop hook sends one agent back. Past it the agent may end; the supervisor then
+// maxStopBlocks: how often the Stop hook sends one agent back, unless swairm.json's stop_blocks says otherwise. Past it the agent may end; the supervisor then
 // counts a failed try as before. It bounds what a builder that truly cannot finish spends.
 const maxStopBlocks = 2
 
@@ -99,7 +99,7 @@ func cmdHookStop(e *Env, r *Repo, who, name string) int {
 	}
 	f := r.p("agents", name+".stops")
 	n, _ := strconv.Atoi(strings.TrimSpace(string(readFile(f))))
-	if n >= maxStopBlocks {
+	if n >= max(r.Cfg.StopBlocks, 0) {
 		return 0
 	}
 	os.WriteFile(f, []byte(strconv.Itoa(n+1)), 0o644)
