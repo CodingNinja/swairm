@@ -72,6 +72,7 @@ a command with its output to a log, prints the tail and exit code; past the dead
 running and says `RUNNING job:N`. `--heavy` takes one of a few machine-wide slots so ten builds do not thrash the
 machine. A repository's `heavy_alone` words name commands that work on data outside their worktree: jobs and
 checks whose command has the same word are heavy and run one at a time there, the later one waiting for the first.
+A server (a job whose name `stuck.servers` matches) is left out: it runs for hours beside the jobs on the same data.
 A wait asked again after its deadline keeps the time it first began.
 
 **Seeing it:** `status` (one screen: counts, who is building what and how long since they were heard from, open

@@ -179,7 +179,7 @@ last green run, and tells every agent; with `gate_rerun` the fix ticket reruns o
 | `base`, `gate`, `gate_at`, `gate_rerun` | the base branch, the full test command, when it runs daily, how a fix ticket reruns only failed tests |
 | `lanes`, `agent_models`, `max_context` | builders at once, a model per role, the context size at which an agent wraps up |
 | `heavy_checks` | words that make a check heavy, so it waits for a heavy slot |
-| `heavy_alone` | words: jobs and checks whose command has the same one run one at a time (for a command that works on data outside its worktree) |
+| `heavy_alone` | words: jobs and checks whose command has the same one run one at a time (for a command that works on data outside its worktree); never a server, a job whose name `stuck.servers` matches |
 | `stuck` | the stuck-work limits in minutes: `{"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "^(preview\|dev-.*)$"}`; `servers` names jobs meant to run for hours, `-1` turns a rule off |
 | `env`, `notify` | variables for every check and job; the command that notifies you |
 

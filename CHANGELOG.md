@@ -12,6 +12,12 @@ What changed in each release of swairm. Newest first.
   memory. Under All projects it lists every project's jobs. Build links to it.
 - `swairm jobs` prints each job's CPU and memory; `swairm jobs --all` lists every repository's jobs.
 
+### Fixed
+
+- `heavy_alone` never applies to a server, a job whose name `stuck.servers` matches. In 0.3.0 a long-running
+  server whose command had one of the words became heavy and held the one-at-a-time place until it was stopped,
+  so every other job with that word waited behind it.
+
 ## 0.3.0 (2026-11-30)
 
 ### Added
