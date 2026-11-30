@@ -77,7 +77,9 @@ dialog.pop[open]{display:flex;flex-direction:column}
 dialog.pop::before{content:"";position:absolute;top:-6.5px;left:calc(var(--pc,50%) - 6px);width:11px;height:11px;background:var(--panel);border:solid var(--line);border-width:1px 0 0 1px;border-radius:3px 0 0 0;transform:rotate(45deg)}
 dialog.pop::backdrop{background:rgba(12,16,24,.10)}
 @media (prefers-color-scheme:dark){dialog.pop::backdrop{background:rgba(0,0,0,.36)}}
-html:has(dialog.pop[open]){overflow:hidden}
+/* The page behind does not scroll, and keeps the room its scrollbar took: without that a permanent scrollbar
+   vanishing would widen the page and everything would jump sideways. */
+html:has(dialog.pop[open]){overflow:hidden;scrollbar-gutter:stable}
 .pop-in{display:flex;flex-direction:column;min-height:0;border-radius:13px;overflow:hidden}
 .pop-head{flex:none;display:flex;align-items:baseline;gap:8px;padding:11px 10px 10px 16px;border-bottom:1px solid var(--line)}
 .pop-head h3{margin:0;font-size:14px;font-weight:650;letter-spacing:-.01em}
