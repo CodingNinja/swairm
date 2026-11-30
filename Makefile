@@ -41,7 +41,7 @@ release: pkg
 # SIGN is the code-signing identity for deploy: the machine's first valid one (a Developer ID or Apple Development
 # certificate), or `make deploy SIGN=-` for none. macOS stores privacy answers (Downloads, Photos, ...) against a
 # binary's signature, and asks again on every rebuild of an unsigned one; agents' test browsers trigger those asks.
-SIGN ?= $(shell security find-identity -v -p codesigning 2>/dev/null | awk '/^ *1\)/ {print $$2; exit}')
+SIGN ?= $(shell security find-identity -v -p codesigning 2>/dev/null | grep -m1 -o '[0-9A-F]\{40\}')
 
 # Ship to this machine: the binary the daemon and every agent use. The next swairm command restarts the daemon.
 deploy:
