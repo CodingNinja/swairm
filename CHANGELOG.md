@@ -2,6 +2,19 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.6.0 (2026-11-30)
+
+### Added
+
+- **The running command, whole.** An agent's transcript ends with a card for each tool call it is waiting on. A
+  shell command is shown in full, not cut to one line, with how long it has run and the CPU, memory and number of
+  processes it uses now.
+
+### Changed
+
+- **Closing a transcript.** A click outside the transcript panel closes it, as well as Esc and ×. A click on another
+  agent opens that one.
+
 ## 0.5.0 (2026-11-30)
 
 ### Added
