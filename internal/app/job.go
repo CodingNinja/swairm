@@ -59,10 +59,15 @@ var nameRe = strings.NewReplacer("/", "-", " ", "-", ":", "-")
 
 // startJob starts argv detached, or returns the job of that name if it is still running. alone is the job's
 // heavy_alone word ("" for none): such a job is heavy, and waits while another with the same word runs.
+// A server (a name stuck.servers matches) has no such word: it runs for hours beside the jobs that use the same
+// data, and would otherwise hold their place, and a heavy slot, until it is stopped.
 func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, alone, owner string, env ...string) (Job, error) {
 	name = nameRe.Replace(name)
 	if j, err := r.job(name); err == nil && j.running() {
 		return j, nil
+	}
+	if r.Cfg.Stuck.server(name) {
+		alone = ""
 	}
 	j := Job{Name: name, Argv: argv, Dir: dir, Env: env, Heavy: heavy || alone != "", Alone: alone, Owner: owner, Repo: r.Name(),
 		Log: r.p("jobs", name+".log"), Started: time.Now(), Exit: -1, Urgent: r.urgentOwner(owner)}

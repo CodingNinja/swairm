@@ -332,6 +332,23 @@ func TestHeavyAloneJobsRunOneAtATime(t *testing.T) {
 	if one.Ended.IsZero() || two.Ran.Before(one.Ended) {
 		t.Fatalf("job two ran at %s, before job one ended at %s", two.Ran, one.Ended)
 	}
+
+	// A server runs for hours beside the jobs that use the same data: named by stuck.servers, it is not made heavy
+	// and holds nobody's place. Without that, restarting a server whose command names the shared data would block
+	// every other job on it until the server stopped.
+	d = newRepo(t, `{"heavy_alone": ["shared-store"], "stuck": {"servers": "^srv-"}}`)
+	out, c = sw(t, d, "", "run", "--bg", "--name", "srv-web", "--", "sleep 30; : shared-store")
+	must(t, "STARTED job:srv-web", out, c)
+	defer sw(t, d, "", "run", "--stop", "srv-web")
+	r, _ = openRepo(d)
+	if j, _ := r.job("srv-web"); j.Heavy || j.Alone != "" {
+		t.Fatalf("a server took the one-at-a-time place: %+v", j)
+	}
+	out, c = sw(t, d, "", "run", "--name", "three", "--for", "0.2", "--", ": shared-store; echo ran")
+	must(t, "DONE job:three", out, c)
+	if j, _ := r.job("three"); !j.Heavy || j.Alone != "shared-store" {
+		t.Fatalf("the job beside the server should still be heavy and alone: %+v", j)
+	}
 }
 
 // A card's CPU and memory cover the agent, everything under it and its ticket's jobs, each process once. An

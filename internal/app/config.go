@@ -20,7 +20,8 @@ gate_rerun     how a red gate's fix ticket reruns only the failed tests, one rul
                replaced by the quoted tests it found
 heavy_checks   words that make a check heavy, so it waits for one of the machine's heavy slots
 heavy_alone    words: jobs and checks whose command has the same one are heavy and run one at a time here (for a
-               command that works on data outside its worktree, so two copies would share it)
+               command that works on data outside its worktree, so two copies would share it); never a server
+               (a job whose name stuck.servers matches)
 stale_minutes  a builder not heard from this long can be taken over (default 20)
 stuck          when the daemon takes a building ticket for stuck, in minutes (-1: never):
                {"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "^(preview|dev-.*)$"}
