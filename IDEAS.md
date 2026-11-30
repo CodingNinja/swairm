@@ -44,3 +44,15 @@ One line of evidence each; build one only when it shows up again:
 - Park a builder on a long job: `swairm save --after job:N` ends the agent and the daemon restarts the ticket
   when the job ends, instead of a builder holding its context through a 30-minute suite (2026-11-30).
   Wait first for how the 55-minute waits (fixed 2026-11-30) do under load.
+
+## Role card size (asked 2026-11-30)
+
+Investigate why the role cards are as big as they are, and how to cut them. The limit was 1.5 KB and three cards
+were over it, so it is 2 KB now: builder 2,098 bytes, planner 2,097, conductor 1,618, reviewer 1,146.
+- Builder and conductor were that size from the first commit (2,083 and 1,618), so the 1.5 KB limit was never met;
+  planner grew from 1,862 in three later commits. Nothing checks a card's size.
+- An agent gets its card at every start (the daemon puts it in a Claude agent's system prompt; a session reads it
+  with `swairm role`), so each byte is paid once per start: count starts per role, and cut the most-started card first.
+- To look at, line by line: does an agent act on it; does the ticket card, a command's own output or `swairm help`
+  already say it; does it matter only in a rare case, where the command could print it at that moment instead.
+- Then decide the limit again (back to 1.5 KB if the cards fit) and add a test that warns when a card is over it.

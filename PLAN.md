@@ -112,7 +112,7 @@ wait for an answer at once (no agent). What was looked at is left alone for two 
 servers (`agent_mcp`), and has the git status snapshot and auto memory off: about 38k tokens at the first call
 became about 8k. Left (about 9k): the system prompt, CLAUDE.md files, the skills list and SessionStart hooks.
 
-**Roles:** four short cards (`role builder | reviewer | conductor | planner`), each under 1.5 KB. The architect,
+**Roles:** four short cards (`role builder | reviewer | conductor | planner`), each about 2 KB or less. The architect,
 PM, senior, git and QA roles fold into the conductor and reviewer; conflicts are resolved by the builder whose
 landing hit them.
 
