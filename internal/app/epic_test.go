@@ -186,7 +186,7 @@ func TestFeatureDescriptions(t *testing.T) {
 	if got := ids(todo); !slices.Equal(got, []string{"old", "E9"}) {
 		t.Fatalf("want old and E9 (no brief, has tickets), not mine (a person's) or empty (no tickets): %v", got)
 	}
-	if !strings.Contains(todo[0].text, "Feature: Old feature") || !strings.Contains(todo[0].text, "- Sign in") {
+	if !strings.Contains(todo[0].text, "Feature name: Old feature") || !strings.Contains(todo[0].text, "- Sign in") {
 		t.Fatalf("what the model is given:\n%s", todo[0].text)
 	}
 	r.saveFeatureBriefs(todo, map[string]string{todo[0].key: "Lets people sign in."}) // nothing for E9
@@ -232,6 +232,23 @@ func TestFeatureDescriptions(t *testing.T) {
 	for _, e := range r.boardState().Epics {
 		if e.ID == "E9" && (e.Brief != "Kit things." || e.BriefBy != "ai") {
 			t.Fatalf("board E9: %+v", e)
+		}
+	}
+}
+
+// What the model writes for a feature is tidied: no repeat of the name in front, two sentences and 40 words at most.
+func TestFeatureBriefTidy(t *testing.T) {
+	long := strings.Repeat("word ", 50)
+	for _, c := range [][3]string{
+		{"The Contracts feature allows users to define rules. It matters.", "Contracts", "Allows users to define rules. It matters."},
+		{"Contracts: lets people sign.", "Contracts", "Lets people sign."},
+		{"Contracts is the contract runner.", "Contracts", "Contracts is the contract runner."},
+		{"Lets people search. Finds files fast. Also a third.", "Search", "Lets people search. Finds files fast."},
+		{long, "x", strings.TrimSpace(strings.Repeat("word ", 40)) + "…"},
+		{"", "x", ""},
+	} {
+		if got := featureBrief(c[0], c[1]); got != c[2] {
+			t.Errorf("featureBrief(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
 		}
 	}
 }

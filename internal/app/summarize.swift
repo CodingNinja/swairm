@@ -16,9 +16,10 @@ let ticketInstructions = """
 
 let featureInstructions = """
     You describe a feature of a software project for its owner, who browses a gallery of features. You get the \
-    feature's name and the titles of the tickets that build it. Reply with one or two plain sentences, at most 40 \
-    words in all, saying what the feature gives its users and why it matters. Describe the feature as a whole: do \
-    not list the tickets. No preamble, no markdown, no ticket ids, no file paths.
+    feature's name and the titles of the tickets that build it. Reply with one or two short plain sentences, at \
+    most 30 words in all, saying what the feature does and why it matters. Start with a verb, like "Lets people" \
+    or "Adds". Never repeat the feature's name. Describe the feature as a whole: do not list the tickets. Say only \
+    what the titles show; do not guess. No preamble, no markdown, no ticket ids, no file paths.
     """
 
 @main

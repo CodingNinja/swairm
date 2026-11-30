@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	_ "embed"
@@ -116,12 +117,44 @@ func featureText(ep Epic, ts []*Ticket) (key, text string) {
 	if name == "" {
 		name = ep.ID
 	}
-	text = clip("Feature: "+name+"\n\nIts tickets:\n"+strings.Join(titles, "\n"), 6000)
+	text = clip("Feature name: "+name+"\n\nTicket titles:\n"+strings.Join(titles, "\n"), 6000)
 	h := sha256.Sum256([]byte(text))
 	return "f" + hex.EncodeToString(h[:8]), text
 }
 
-type featureJob struct{ id, key, text string }
+type featureJob struct{ id, name, key, text string }
+
+// featureBrief tidies what the model wrote for a feature: no repeat of its name in front ("The Contracts feature
+// lets" becomes "Lets"), at most two sentences and 40 words.
+func featureBrief(s, name string) string {
+	s = oneLine(s, 4000)
+	n := strings.TrimSpace(name)
+	for _, p := range []string{"the " + n + " feature", n + " feature", "the " + n, n} {
+		if n == "" || len(p) > len(s) || !strings.EqualFold(s[:len(p)], p) {
+			continue
+		}
+		rest := strings.TrimLeft(s[len(p):], " :,-–—")
+		if l := strings.ToLower(rest); rest != "" && !strings.HasPrefix(l, "is ") && !strings.HasPrefix(l, "are ") {
+			s = strings.ToUpper(rest[:1]) + rest[1:]
+		}
+		break
+	}
+	var out []string
+	words := 0
+	for _, sent := range strings.SplitAfter(s, ". ") {
+		w := len(strings.Fields(sent))
+		if len(out) == 2 || len(out) > 0 && words+w > 40 {
+			break
+		}
+		out = append(out, sent)
+		words += w
+	}
+	s = strings.TrimSpace(strings.Join(out, ""))
+	if f := strings.Fields(s); len(f) > 40 {
+		s = strings.TrimRight(strings.Join(f[:40], " "), ",;:") + "…"
+	}
+	return s
+}
 
 // needFeatureBrief is the features whose description the model should write: those with none first (in the order
 // they were made), then those whose AI description was written from other tickets.
@@ -137,9 +170,9 @@ func (r *Repo) needFeatureBrief(n int) []featureJob {
 			continue
 		}
 		if ep.Brief == "" {
-			fresh = append(fresh, featureJob{ep.ID, key, text})
+			fresh = append(fresh, featureJob{ep.ID, cmp.Or(ep.Title, ep.ID), key, text})
 		} else {
-			stale = append(stale, featureJob{ep.ID, key, text})
+			stale = append(stale, featureJob{ep.ID, cmp.Or(ep.Title, ep.ID), key, text})
 		}
 	}
 	q := append(fresh, stale...)
@@ -159,7 +192,7 @@ func (r *Repo) saveFeatureBriefs(asked []featureJob, got map[string]string) {
 			if cur.BriefBy != "ai" && strings.TrimSpace(cur.Brief) != "" {
 				return nil
 			}
-			if s := oneLine(got[j.key], 400); s != "" {
+			if s := featureBrief(got[j.key], j.name); s != "" {
 				cur.Brief = s
 			}
 			cur.BriefBy, cur.BriefFrom = "ai", j.key
