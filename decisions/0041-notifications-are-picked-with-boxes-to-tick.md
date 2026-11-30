@@ -20,15 +20,20 @@ each tag, with what it is about.
 
 - **What it is about**:
   - for you: `question`, `message`, `alert`;
-  - each ticket event: `landed`, `bounced`, `hold`, `stuck`, `stopped`, `started`, `created` and the rest;
+  - ticket events that need a look: `landed`, `bounced`, `hold`, `stuck`, `stopped`, `resumed`, `cancelled`;
+  - ticket progress: `created`, `started`, `review` and the rest;
   - jobs and waits: `job-failed`, `job-started`, `job-finished`, `waiting`.
 - **Ticket priority**: `p1`, `p2` (also tickets with no priority), `p3`.
 
 A notification is sent when what it is about is ticked and, for a ticket's, the ticket's priority is ticked too.
 One about a role or the repository needs only its kind.
 
-- **The Settings window** shows each box with one line on what it sends, grouped. "Use default" ticks the
-  defaults again ([board.html](../internal/app/board.html), [settings.go](../internal/app/settings.go)).
+- **The Settings window** shows each box with one line on what it sends, grouped
+  ([board.html](../internal/app/board.html), [settings.go](../internal/app/settings.go)):
+  - a toolbar has Select all, Deselect all and Defaults, and a count of what is ticked ("Nothing ticked: nothing
+    is sent" when none is);
+  - each group has its own box that ticks or clears the whole group, with a dash when only some are ticked, and
+    an "n of m" count.
 - **The list of boxes** is `notifyTags` in [notify.go](../internal/app/notify.go). Every ticket event has one, and
   a test keeps that true. `swairm config` refuses any other value.
 - **By default** these are ticked: questions, messages, alerts, the events with a sound (landed, bounced, on hold,
