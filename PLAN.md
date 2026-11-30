@@ -61,7 +61,8 @@ or directories, `ticket export` writes them back out for backup or commit. State
 `review`, `landed`, `hold`, `cancelled`. A ticket is a document: those keys are the ones swairm reads, and any other
 key is the ticket's own (`ticket set <id> size=120`, `ticket new --design "..."`, or in an imported file). It is kept
 as written, shown by `ticket show` and on the opened card, named on the builder's card, and removed with `key=`. An
-epic keeps its own keys the same way. `import --replace` replaces a ticket's definition and keeps everything that has
+epic (a feature, `epics/<id>.json`) keeps its own keys the same way; it is made with `epic new` and a description
+before a ticket can name it ([decision 0028](decisions/0028-a-feature-is-made-with-a-description.md)). `import --replace` replaces a ticket's definition and keeps everything that has
 happened to it (state, results, cost, the owner's urgent mark). Each ticket keeps its `dates`: what happened to it
 and when (created, modified, started, review, bounced, landed, hold, released, reopened, cancelled, updated,
 messaged), with a note where there is one; the board shows them as a timeline of dots on each card and Build tile.

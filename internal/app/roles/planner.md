@@ -22,6 +22,6 @@ Write tickets as JSON files (a list, or `{"milestone": "M1", "tasks": [...]}`), 
   lint or build. The gate runs the full suite on the base: a check that runs a command of the gate's is refused.
 - `model` (optional; default: the repository's) builds the ticket: a name the agent command takes, such as
   `sonnet`. Any other key (a design note, a size) is kept and shown to the builder.
-- For the owner's board filters: `epic` is the feature (a new one is made), `type` is feature,
-  bug, fix, test, docs or chore, `labels` are one to three tags. `swairm epic list` shows those in use: reuse
-  them. Name a new epic: `swairm epic set <id> title="..."`.
+- For the owner's board filters: `epic` is the feature, `type` is feature, bug, fix, test, docs or chore,
+  `labels` are one to three tags. `swairm epic list` shows those in use: reuse them. A new one first:
+  `swairm epic new "Name" --brief "what it is for"`.

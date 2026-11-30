@@ -135,8 +135,42 @@ func (r *Repo) vocab(ts []*Ticket) vocab {
 	return v
 }
 
-// tidy normalises a ticket's epic, type and labels and makes sure its epic has a record. "Web App" becomes the
-// epic web-app titled "Web App"; an epic named with other capitals (e9 for E9) is the existing one.
+// epicID resolves an epic as written to the one in use ("WEB-APP", "Web App" for web-app), or to the id and title
+// a new one gets: a lower-case id, with what was written as its title when that differs.
+func epicID(raw string, v *vocab) (id, title string, isNew bool, err error) {
+	raw = strings.TrimSpace(raw)
+	if have, ok := v.epics[strings.ToLower(raw)]; ok {
+		return have, "", false, nil
+	}
+	if have, ok := v.epics[slug(raw)]; ok {
+		return have, "", false, nil
+	}
+	if id = slug(raw); id == "" {
+		return "", "", false, fmt.Errorf("epic %q has no letters or digits", raw)
+	}
+	if id != raw {
+		title = raw
+	}
+	return id, title, true, nil
+}
+
+// ensureEpic writes an epic's record when it has none.
+func (r *Repo) ensureEpic(id, title, brief string, v *vocab) error {
+	v.epics[strings.ToLower(id)] = id
+	if _, err := os.Stat(r.epicFile(id)); err == nil {
+		return nil
+	}
+	return withLock(r.p("epics", id+".lock"), func() error {
+		if _, err := os.Stat(r.epicFile(id)); err == nil {
+			return nil
+		}
+		return writeJSON(r.epicFile(id), Epic{ID: id, Title: title, Brief: brief, Created: time.Now()})
+	})
+}
+
+// tidy normalises a ticket's epic, type and labels and makes sure its epic has a record. An epic named with other
+// capitals (e9 for E9, WEB-APP for web-app) is the existing one. A ticket cannot make a new epic: a feature needs a
+// description, so it is made first with epic new.
 func (r *Repo) tidy(t *Ticket, v *vocab) error {
 	t.Type = slug(t.Type)
 	t.Labels = slugs(t.Labels)
@@ -145,41 +179,23 @@ func (r *Repo) tidy(t *Ticket, v *vocab) error {
 		t.Epic = ""
 		return nil
 	}
-	// An epic in use keeps its id as it was first written (the kit's "E9"); a new one gets a lower-case id and keeps
-	// what was written as its title.
-	id, title := raw, ""
-	if have, ok := v.epics[strings.ToLower(raw)]; ok {
-		id = have
-	} else if have, ok := v.epics[slug(raw)]; ok {
-		id = have
-	} else if id = slug(raw); id == "" {
-		return fmt.Errorf("epic %q has no letters or digits", raw)
-	} else if id != raw {
-		title = raw
+	id, _, isNew, err := epicID(raw, v)
+	if err != nil {
+		return err
+	}
+	if isNew {
+		return fmt.Errorf("REFUSED epic %q is a new feature, which needs a description. Make it first: swairm epic new %q --brief \"what it is for\"%s", raw, raw, inUse(keys(v.epics)))
 	}
 	t.Epic = id
-	if _, err := os.Stat(r.epicFile(id)); err == nil {
-		return nil
-	}
-	v.epics[strings.ToLower(id)] = id
-	return withLock(r.p("epics", id+".lock"), func() error {
-		if _, err := os.Stat(r.epicFile(id)); err == nil {
-			return nil
-		}
-		return writeJSON(r.epicFile(id), Epic{ID: id, Title: title, Created: time.Now()})
-	})
+	return r.ensureEpic(id, "", "", v)
 }
 
-// vocabNotes tells the agent that wrote tickets which epics, labels and types are new, once each, with the ones
+// vocabNotes tells the agent that wrote tickets which labels and types are new, once each, with the ones
 // already in use: reusing one keeps the board's groups whole.
 func (e *Env) vocabNotes(r *Repo, before vocab, ts []*Ticket) {
-	var eps, labels, types []string
+	var labels, types []string
 	seen := map[string]bool{}
 	for _, t := range ts {
-		if t.Epic != "" && before.epics[strings.ToLower(t.Epic)] == "" && !seen["e:"+t.Epic] {
-			seen["e:"+t.Epic] = true
-			eps = append(eps, t.Epic)
-		}
 		for _, l := range t.Labels {
 			if before.labels[l] == 0 && !seen["l:"+l] {
 				seen["l:"+l] = true
@@ -190,18 +206,6 @@ func (e *Env) vocabNotes(r *Repo, before vocab, ts []*Ticket) {
 			seen["t:"+t.Type] = true
 			types = append(types, t.Type)
 		}
-	}
-	if len(eps) > 0 {
-		hint := ""
-		for i, id := range eps {
-			var ep Epic
-			if readJSON(r.epicFile(id), &ep) == nil && ep.Title != "" {
-				eps[i] = fmt.Sprintf("%s %q", id, ep.Title)
-			} else {
-				hint = `. Name it: swairm epic set <id> title="..."`
-			}
-		}
-		e.say("NEW EPIC %s%s%s", strings.Join(eps, ", "), inUse(keys(before.epics)), hint)
 	}
 	if len(labels) > 0 {
 		e.say("NEW LABEL %s%s. Reuse one that means the same: swairm ticket set <id> labels=...", strings.Join(labels, ", "), inUse(byCount(before.labels)))
@@ -261,7 +265,7 @@ func areasOf(t *Ticket, areas map[string][]string) []string {
 }
 
 func cmdEpic(e *Env, r *Repo, args []string) int {
-	const use = `epic new <id or "Name"> [--title T] [--brief B] | list | set <id> title=... brief=... | merge <from> <into>`
+	const use = `epic new <id or "Name"> --brief B [--title T] | list | set <id> title=... brief=... | merge <from> <into>`
 	if len(args) == 0 {
 		return e.usage(use)
 	}
@@ -296,7 +300,6 @@ func cmdEpic(e *Env, r *Repo, args []string) int {
 		if len(args) < 2 {
 			return e.usage(use)
 		}
-		t := &Ticket{Epic: args[1]}
 		var title, brief string
 		for i := 2; i < len(args); i++ {
 			if i+1 >= len(args) {
@@ -304,9 +307,9 @@ func cmdEpic(e *Env, r *Repo, args []string) int {
 			}
 			switch args[i] {
 			case "--title":
-				title = args[i+1]
+				title = strings.TrimSpace(args[i+1])
 			case "--brief":
-				brief = args[i+1]
+				brief = strings.TrimSpace(args[i+1])
 			default:
 				return e.usage(use)
 			}
@@ -314,22 +317,34 @@ func cmdEpic(e *Env, r *Repo, args []string) int {
 		}
 		ts := r.all()
 		v := r.vocab(ts)
-		existed := v.epics[strings.ToLower(args[1])] != "" || v.epics[slug(args[1])] != ""
-		if err := r.tidy(t, &v); err != nil {
+		id, named, isNew, err := epicID(args[1], &v)
+		if err != nil {
 			return e.fail(err)
 		}
-		if title != "" || brief != "" {
-			if err := r.setEpic(t.Epic, ts, "title="+title, "brief="+brief); err != nil {
+		if isNew && brief == "" {
+			return e.fail(fmt.Errorf("REFUSED a feature needs a description: swairm epic new %q --brief \"what it is for\"", args[1]))
+		}
+		if !isNew {
+			if err := r.ensureEpic(id, "", "", &v); err != nil {
 				return e.fail(err)
 			}
+			if title != "" || brief != "" {
+				if err := r.setEpic(id, ts, "title="+title, "brief="+brief); err != nil {
+					return e.fail(err)
+				}
+				e.say("EPIC %s exists, updated", id)
+			} else {
+				e.say("EPIC %s exists", id)
+			}
+			return 0
 		}
-		if existed && (title != "" || brief != "") {
-			e.say("EPIC %s exists, updated", t.Epic)
-		} else if existed {
-			e.say("EPIC %s exists", t.Epic)
-		} else {
-			e.say("NEW EPIC %s", t.Epic)
+		if title == "" {
+			title = named
 		}
+		if err := r.ensureEpic(id, title, brief, &v); err != nil {
+			return e.fail(err)
+		}
+		e.say("NEW EPIC %s", id)
 		return 0
 	case "merge":
 		if len(args) != 3 {
@@ -366,7 +381,7 @@ func (r *Repo) setEpic(id string, ts []*Ticket, kvs ...string) error {
 		}
 	}
 	if ep == nil {
-		return fmt.Errorf("no epic %s (swairm epic new %s --title \"...\")", id, id)
+		return fmt.Errorf("no epic %s (swairm epic new %s --brief \"...\")", id, id)
 	}
 	return withLock(r.p("epics", ep.ID+".lock"), func() error {
 		var cur Epic

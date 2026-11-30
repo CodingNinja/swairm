@@ -10,7 +10,7 @@ What changed in each release of swairm. Newest first.
   before any other ready ticket. Other work fills a lane only when none of them is ready, so no lane sits idle. A
   focus takes the board's filter groups too, so it can be a label, an area, a type, a milestone or one ticket
   (`label:backend area:ui`, `id:m1-03`). It ends by itself once its tickets have landed; `swairm focus off` ends it
-  sooner, and `swairm focus` shows it. On the board, a feature's row in Features has a Focus button, the filter row
+  sooner, and `swairm focus` shows it. On the board, a feature's card in Features has a Focus button, the filter row
   has Focus on these, and a ticket has Focus beside Mark urgent. A strip under the header shows the focus with Stop
   focusing, and its tickets carry a focus pill. Only the owner sets it. Urgent is the same thing for single tickets,
   with every other start paused.
@@ -35,6 +35,11 @@ What changed in each release of swairm. Newest first.
 
 ### Changed
 
+- **Features is a gallery of cards.** Each feature is a card: its name, state, description, how far it is built,
+  when it should land and what landed in the last two weeks. A card opens the feature's tickets on the board.
+- **A new feature needs a description.** `swairm epic new` refuses a new feature without `--brief`, and a ticket
+  can only name a feature that exists: `ticket new`, `import` and `set epic=` refuse a new one and give the
+  `epic new` command that makes it. A feature made before this says "No description yet" on its card.
 - **The board's filters are menus in one sticky row.** Epic, Type, Area and Label are each a menu beside the
   milestone, in place of rows of pills that filled the screen on a big project. A menu ticks values and stays open
   for more, lists every value with the tickets it would show, has a find box when the list is long, and says

@@ -14,6 +14,7 @@ func TestFocusGoesFirst(t *testing.T) {
 	sw(t, d, "", "ticket", "new", "--id", "a", "--title", "other a", "--priority", "1")
 	sw(t, d, "", "ticket", "new", "--id", "b", "--title", "other b", "--labels", "backend")
 	sw(t, d, "", "ticket", "new", "--id", "dep", "--title", "what the feature waits for")
+	sw(t, d, "", "epic", "new", "Web App", "--brief", "The app in a browser")
 	sw(t, d, "", "ticket", "new", "--id", "f1", "--title", "feature one", "--epic", "Web App", "--deps", "dep")
 	sw(t, d, "", "ticket", "new", "--id", "f2", "--title", "feature two", "--epic", "web-app", "--labels", "backend")
 	sw(t, d, "", "ticket", "new", "--id", "w", "--title", "ui work", "--scope", "web/x.go", "--labels", "backend")

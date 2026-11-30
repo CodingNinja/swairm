@@ -11,19 +11,36 @@ import (
 func TestEpicsLabelsTypesGroupTickets(t *testing.T) {
 	d := newRepo(t, `{"conduct": false, "areas": {"ui": ["web/ui/**"], "backend": ["server/**"]}}`)
 
-	// A ticket naming an epic that does not exist makes it; a name with spaces becomes its id and title.
-	out, code := sw(t, d, "", "ticket", "new", "--id", "w1", "--title", "API", "--epic", "Web app", "--type", "Feature",
+	// A feature needs a description: a ticket cannot make a new epic, and epic new refuses one with no brief. A name
+	// with spaces becomes its id and title.
+	out, code := sw(t, d, "", "ticket", "new", "--id", "w1", "--title", "API", "--epic", "Web app")
+	must(t, `REFUSED epic "Web app" is a new feature, which needs a description`, out, code)
+	must(t, `swairm epic new "Web app" --brief`, out, code)
+	if code == 0 {
+		t.Fatal("a ticket naming a new epic should be refused")
+	}
+	if out, code = sw(t, d, "", "epic", "new", "Web app"); code == 0 || !strings.Contains(out, "REFUSED a feature needs a description") {
+		t.Fatalf("epic new with no brief: %d %s", code, out)
+	}
+	if out, code = sw(t, d, "", "epic", "new", "Web app", "--brief", "  "); code == 0 {
+		t.Fatalf("epic new with a blank brief: %s", out)
+	}
+	out, code = sw(t, d, "", "epic", "new", "Web app", "--brief", "The app in a browser")
+	must(t, "NEW EPIC web-app", out, code)
+	out, code = sw(t, d, "", "ticket", "new", "--id", "w1", "--title", "API", "--epic", "Web app", "--type", "Feature",
 		"--labels", "Backend, API", "--scope", "server/api.go")
 	must(t, "NEW w1", out, code)
-	must(t, "NEW EPIC web-app", out, code)
 	must(t, "NEW LABEL backend, api", out, code)
+	if strings.Contains(out, "NEW EPIC") {
+		t.Fatalf("a ticket reported a new epic:\n%s", out)
+	}
 	r, _ := openRepo(d)
 	w1, _ := r.load("w1")
 	if w1.Epic != "web-app" || w1.Type != "feature" || !slices.Equal(w1.Labels, []string{"backend", "api"}) {
 		t.Fatalf("not normalised: %+v", w1)
 	}
 	var ep Epic
-	if err := readJSON(filepath.Join(r.State, "epics", "web-app.json"), &ep); err != nil || ep.Title != "Web app" {
+	if err := readJSON(filepath.Join(r.State, "epics", "web-app.json"), &ep); err != nil || ep.Title != "Web app" || ep.Brief != "The app in a browser" {
 		t.Fatalf("epic record: %+v %v", ep, err)
 	}
 
@@ -43,6 +60,18 @@ func TestEpicsLabelsTypesGroupTickets(t *testing.T) {
 	if k1, _ := r.load("k1"); w2.Epic != "web-app" || k1.Epic != "E9" {
 		t.Fatalf("epic not matched case-insensitively: %q %q", w2.Epic, k1.Epic)
 	}
+	// An imported ticket naming a new epic is skipped, the others land; so is setting one.
+	write(t, filepath.Join(d, "imp2.json"), `[{"id": "n1", "title": "Phone", "epic": "Mobile"}, {"id": "n2", "title": "More", "epic": "web-app"}]`)
+	out, code = sw(t, d, "", "ticket", "import", filepath.Join(d, "imp2.json"))
+	must(t, `SKIP n1: REFUSED epic "Mobile" is a new feature`, out, code)
+	must(t, "IMPORTED 1", out, code)
+	if _, err := r.load("n1"); err == nil {
+		t.Fatal("n1 was imported with a new epic")
+	}
+	if out, code = sw(t, d, "", "ticket", "set", "n2", "epic=Mobile"); code == 0 || !strings.Contains(out, "REFUSED") {
+		t.Fatalf("ticket set to a new epic: %d %s", code, out)
+	}
+	sw(t, d, "", "ticket", "set", "n2", "state=cancelled")
 
 	// ticket set: labels+=, labels-=, type and epic.
 	out, code = sw(t, d, "", "ticket", "set", "w2", "labels-=frontend", "labels+=Tests")

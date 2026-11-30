@@ -34,6 +34,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0011 One building ticket per file](0011-one-building-ticket-per-file.md)
 - [0026 A start cut off by a restart is resumed at once](0026-a-start-cut-off-by-a-restart-is-resumed-at-once.md)
 - [0027 A focus goes first, and other work fills free lanes](0027-a-focus-goes-first-and-other-work-fills-free-lanes.md)
+- [0028 A feature is made with a description](0028-a-feature-is-made-with-a-description.md)
 - [0012 Landing is one squashed commit under one lock](0012-landing-is-one-squashed-commit-under-one-lock.md)
 - [0013 A question goes to whoever can answer it, and the owner is notified](0013-a-question-goes-to-whoever-can-answer-it.md)
 - [0015 A check tests only the ticket's own changes](0015-a-check-tests-only-the-tickets-own-changes.md)

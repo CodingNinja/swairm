@@ -94,7 +94,7 @@ progress and questions.
 
 **Board** groups tickets by feature or milestone, from backlog to done. Open a card for its brief, checks, log and
 every agent that worked on it, and to put it on hold, focus on it, mark it urgent, message its builder or cancel it.
-Focus on a feature from its row in Features, or on whatever the filters show with Focus on these.
+Focus on a feature from its card in Features, or on whatever the filters show with Focus on these.
 
 | Board | An opened ticket |
 | --- | --- |

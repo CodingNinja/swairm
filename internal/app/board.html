@@ -27,11 +27,11 @@ h1{display:flex;align-items:center;gap:9px;margin:0;font-size:15px;font-weight:6
 .hd-alert .ul i{width:7px;height:7px;border-radius:50%;background:var(--bad)}.hd-alert .mono{font-weight:600}
 .hd-alert.fo{border-top-color:color-mix(in srgb,var(--accent) 22%,var(--line));background:color-mix(in srgb,var(--accent) 7%,transparent)}
 .hd-alert.fo .ul{color:var(--accent)}.hd-alert.fo .ul i{background:var(--accent)}.hd-alert.fo b{font-weight:600}.hd-alert button.ghost{padding:1px 9px;font-size:12px}
-/* A feature's Focus button shows on hover; the focused one keeps it, lit, and the row is marked. */
-.ffo{font-size:11.5px;padding:1px 9px;margin-left:8px;vertical-align:1px}.feat .fh .ffo:not(.on){opacity:0}.feat .fh:hover .ffo,.feat .fh:focus-within .ffo{opacity:1}
+/* A feature's Focus button shows on hover; the focused one keeps it, lit, and its card is marked. */
+.ffo{font-size:11.5px;padding:1px 9px;flex:none}.fcard .ffo:not(.on){opacity:0}.fcard:hover .ffo,.fcard:focus-within .ffo{opacity:1}
 .ffo.on,.filters .ghost.on{background:color-mix(in srgb,var(--accent) 14%,var(--panel));color:var(--accent);border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
-.feat.foc{border-color:color-mix(in srgb,var(--accent) 60%,var(--line));box-shadow:inset 3px 0 0 var(--accent)}
-@media (hover:none){.feat .fh .ffo{opacity:1}}
+.fcard.foc{border-color:color-mix(in srgb,var(--accent) 60%,var(--line));box-shadow:inset 0 3px 0 var(--accent)}
+@media (hover:none){.fcard .ffo{opacity:1}}
 /* Narrower windows: first the gate's detail goes (it stays in a tooltip); under 1560px the gate leaves the header
    for a card at the end of the page (moveDock); then the state and the counts take rows of their own, lined up on
    the left. */
@@ -157,7 +157,7 @@ html:has(dialog.pop[open]){overflow:hidden;scrollbar-gutter:stable}
 main{padding:14px 18px;transition:opacity .12s}main.switching{opacity:.35;pointer-events:none}
 #v-board{display:grid;grid-template-columns:1fr 280px;gap:16px}@media(max-width:1000px){#v-board{grid-template-columns:minmax(0,1fr)}}
 .detail .md{white-space:normal;font-size:inherit;line-height:1.45;color:var(--ink)}.detail .md p{margin:.2em 0}
-.q code,.detail code,.tile code,.card code,.feat code,.nxt code,.prompt-preview code,.doing code,.crewc code{font:.92em var(--mono);background:var(--code);border-radius:4px;padding:0 3px}
+.q code,.detail code,.tile code,.card code,.fcard code,.nxt code,.prompt-preview code,.doing code,.crewc code{font:.92em var(--mono);background:var(--code);border-radius:4px;padding:0 3px}
 .qs{background:var(--panel);border:1px solid var(--warn);border-radius:10px;padding:10px 12px;margin-bottom:14px}
 .q{padding:8px 0;border-top:1px solid var(--line)}.q:first-of-type{border-top:0}.q form{display:flex;gap:6px;margin-top:6px}.q input{flex:1}
 .ms{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:14px}
@@ -175,7 +175,7 @@ main{padding:14px 18px;transition:opacity .12s}main.switching{opacity:.35;pointe
 .ctl i::before{content:"";position:absolute;inset:-5px}.ctl i:hover,.ctl i.on{transform:scale(1.35)}
 .ctl i.ring{background:var(--ctlbg,var(--bg));box-shadow:inset 0 0 0 2px var(--c),0 0 0 2px var(--ctlbg,var(--bg))}
 .tile .ctl{--ctlbg:var(--panel);left:24px;right:24px} /* a Build tile: its own background, rounder corners */
-.k-started{--c:var(--accent)}.k-review{--c:var(--rev)}.k-landed{--c:var(--ok)}.k-hold{--c:var(--bad)}.k-bounced,.k-reopened,.k-updated{--c:var(--warn)}.k-cancelled{--c:var(--muted)}.k-messaged{--c:var(--accent)}
+.k-started{--c:var(--accent)}.k-review{--c:var(--rev)}.k-landed{--c:var(--ok)}.k-hold{--c:var(--bad)}.k-bounced,.k-reopened,.k-updated{--c:var(--warn)}.k-cancelled{--c:var(--muted)}.k-messaged,.k-asked,.k-answered,.k-focus,.k-resumed{--c:var(--accent)}.k-stopped{--c:var(--bad)}.k-stuck,.k-investigated{--c:var(--warn)}
 #tlt{position:fixed;z-index:60;left:0;top:0;width:max-content;max-width:290px;padding:9px 12px 10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.07);font-size:12px;line-height:1.4;pointer-events:none;opacity:0;transition:opacity .12s}
 #tlt.on{opacity:1}#tlt .h{display:flex;align-items:center;gap:7px;font-weight:650;color:var(--ink)}#tlt .h i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--wait))}#tlt .h i.ring{background:none;box-shadow:inset 0 0 0 2px var(--c)}
 #tlt .h small{margin-left:auto;padding-left:14px;color:var(--muted);font-weight:500}#tlt .w{color:var(--muted);font-variant-numeric:tabular-nums}
@@ -255,22 +255,21 @@ dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0}dl.k
 .seg .s-waiting{background:var(--wait);opacity:.55}.seg .s-hold{background:var(--warn);opacity:.85}
 .seg .s-building.live{background-image:repeating-linear-gradient(135deg,transparent 0 5px,rgba(255,255,255,.28) 5px 10px);background-size:28px 100%;animation:fstripe 1.2s linear infinite}
 @keyframes fstripe{to{background-position:28px 0}}@media (prefers-reduced-motion:reduce){.seg .s-building.live{animation:none}}
-.feat{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:8px}.feat:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
-.feat .fh{display:grid;grid-template-columns:minmax(200px,1.2fr) minmax(260px,2fr) 130px 110px;gap:18px;align-items:center;padding:11px 14px;cursor:pointer}
-.feat .fname b{font-size:14px}.feat .fname .eid{font:11px var(--mono);color:var(--muted);margin-left:5px}.feat .fbrief{color:var(--muted);font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.feat .fnums{display:flex;gap:10px;align-items:baseline;margin-top:5px;color:var(--muted);font-size:12px;flex-wrap:wrap}.feat .fnums b{color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
-.feat .feta .v{font-weight:600;font-variant-numeric:tabular-nums}.feat .feta .k,.feat .fsp .k{color:var(--muted);font-size:11px}
+/* Features: a gallery, one card per feature; a card opens its tickets on the board */
+.fgal{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.fcard{display:flex;flex-direction:column;gap:10px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px 12px;cursor:pointer;transition:border-color .12s,box-shadow .12s}
+.fcard:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));box-shadow:0 4px 14px rgba(0,0,0,.07)}.fcard:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fcard .fct{display:flex;align-items:flex-start;gap:8px}.fcard .fct b{flex:1;min-width:0;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+.fcard .fmeta{display:flex;align-items:center;gap:8px;margin-top:-4px}.fcard .fmeta .fst{margin:0}.fcard .eid{font:11px var(--mono);color:var(--muted)}
+.fcard .fbrief{color:var(--muted);font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.fcard .fbrief.no{font-style:italic}
+.fcard .fnums{display:flex;gap:8px;align-items:baseline;margin-bottom:6px;color:var(--muted);font-size:12px}.fcard .fnums b{color:var(--ink);font-size:18px;font-variant-numeric:tabular-nums}
+.fcard .fsub{color:var(--muted);font-size:12px;margin-top:6px;min-height:1.4em}
+.fcard .ffoot{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:auto;padding-top:9px;border-top:1px solid var(--line)}
+.fcard .k{color:var(--muted);font-size:11px}.fcard .v{font-weight:600;font-size:13px;font-variant-numeric:tabular-nums}.fcard .fsp{text-align:right}
+.fcard.done{opacity:.75}.fcard.none .fct b{color:var(--muted);font-weight:500}
 .fst{font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;margin-left:6px;vertical-align:1px;background:var(--chip);color:var(--muted)}
 .fst.building{color:var(--accent)}.fst.done{color:var(--ok)}.fst.blocked{color:var(--bad)}.fst.ready{color:var(--ok)}.fst.held{color:var(--warn)}
-.feat.done{opacity:.75}.feat.none .fname b{color:var(--muted);font-weight:500}
-.fparts .fl{margin-right:-8px}.fparts{display:flex;gap:6px 18px;flex-wrap:wrap;padding:0 14px 10px;font-size:12px;color:var(--muted)}
-.fpart{display:inline-flex;gap:6px;align-items:center;cursor:pointer}.fpart:hover{color:var(--ink)}.fpart .mt{width:54px;height:5px;border-radius:3px;background:var(--chip);overflow:hidden}.fpart .mt i{display:block;height:100%;background:var(--ok)}
-.fpart .nn{font-variant-numeric:tabular-nums}
 .spark rect{fill:var(--ok)}.spark rect.z{fill:var(--line)}
-.fbody{border-top:1px solid var(--line);padding:8px 14px 12px}.fbody .row{display:grid;grid-template-columns:12px 92px 1fr auto;gap:8px;align-items:center;padding:3px 0;font-size:13px}
-.fbody .row .dot{width:8px;height:8px;border-radius:50%}.fbody .row .id{font:12px var(--mono);color:var(--muted)}.fbody .row .tags{margin:0}
-.fbody .acts{display:flex;gap:14px;margin-top:8px}
-@media (max-width:900px){.feat .fh{grid-template-columns:1fr;gap:8px}}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
 .cardx{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
 .cardx.wide{grid-column:span 2}@media(max-width:760px){.cardx.wide{grid-column:auto}}
@@ -628,7 +627,6 @@ $('#showdone').checked=LS.get('swairm.showdone','0')==='1';
 // both. A ticket has one epic and one type, so two of those show either. Kept in the address.
 let F=new Set((params.get('f')||'').split(',').filter(Boolean)), EP=new Map(), groupBy=params.get('group')||LS.get('swairm.group','epic');
 const VIEWS=['features','board','map','timeline','insights'];
-let fopen=new Set(JSON.parse(LS.get('swairm.fopen','[]')));
 const COLS=[['backlog','Backlog'],['ready','Ready'],['building','Building'],['review','Review'],['done','Done']];
 const colOf=s=>({waiting:'backlog',hold:'backlog',ready:'ready',open:'ready',building:'building',review:'review',landed:'done',cancelled:'done'})[s]||'backlog';
 const SC={ready:'var(--ok)',waiting:'var(--wait)',building:'var(--accent)',review:'var(--rev)',hold:'var(--bad)',landed:'var(--ok)',cancelled:'var(--wait)'};
@@ -924,8 +922,6 @@ function segBar(c,n,live,label){return `<div class="seg" role="img" aria-label="
 function spark(ts,now){const d=14,b=new Array(d).fill(0);for(const t of ts){if(!t.landed_at)continue;const i=Math.floor((now-new Date(t.landed_at))/864e5);if(i>=0&&i<d)b[d-1-i]++}
   const mx=Math.max(1,...b),w=6;return `<svg class="spark" viewBox="0 0 ${d*w} 22" width="${d*w}" height="22">${b.map((v,i)=>{const h=v?Math.max(3,20*v/mx):1.5;const day=new Date(now-(d-1-i)*864e5);
     return `<rect class="${v?'':'z'}" x="${i*w}" y="${22-h}" width="${w-1.5}" height="${h}" rx="1"><title>${day.toLocaleDateString('en',{weekday:'short',day:'numeric',month:'short'})}: ${v} landed</title></rect>`}).join('')}</svg>`}
-function fparts(all,g){const m=new Map();for(const t of all)for(const v of vals(t,g)){const x=m.get(v)||{n:0,d:0};x.n++;if(t.state==='landed')x.d++;m.set(v,x)}
-  return [...m].sort((a,b)=>b[1].n-a[1].n).slice(0,5).map(([v,x])=>`<span class="fpart" data-f="${esc(g+':'+v)}" title="${esc(v)}: ${x.d} of ${x.n} landed. Click to show only ${esc(v)}"><span>${esc(v)}</span><span class="mt"><i style="width:${100*x.d/x.n}%"></i></span><span class="nn">${x.d}/${x.n}</span></span>`)}
 function renderFeatures(){
   const m=model(), el=$('#v-features'), cur=LS.get('swairm.ms.'+repo,''), now=new Date(st.now).getTime();
   const T=(st.tickets||[]).filter(t=>t.state!=='cancelled'&&(!cur||(t.milestone||'(none)')===cur)&&passes(t));
@@ -950,7 +946,7 @@ function renderFeatures(){
   rows.sort((a,b)=>(a.k==='')-(b.k==='')||b.foc-a.foc||cmp(a,b)||(order.get(a.k)??1e9)-(order.get(b.k)??1e9));
   const epics=rows.filter(r=>r.k), cnt=s=>epics.filter(r=>r.status===s).length, fin=cnt('done');
   const tc={};for(const [s] of FS)tc[s]=T.filter(t=>t.state===s).length;
-  const shown=rows.filter(r=>showFin||r.status!=='done'||fopen.has(r.k));
+  const shown=rows.filter(r=>showFin||r.status!=='done');
   const STL={building:'Building',ready:'Ready',waiting:'Waiting',blocked:'Blocked',held:'On hold',done:'Done'};
   const head=`<div class="fsum">
     <div><div class="k">Features done</div><div class="big">${fin}<span class="muted" style="font-size:16px"> / ${epics.length}</span></div></div>
@@ -960,29 +956,27 @@ function renderFeatures(){
     ${cnt('blocked')?`<div><div class="k">Blocked</div><div class="big" style="color:var(--bad)">${cnt('blocked')}</div></div>`:''}
     <div class="all"><div class="k">All tickets · ${tc.landed} of ${T.length} landed</div><div style="margin-top:6px">${segBar(tc,Math.max(1,T.length),(st.agents||[]).length,'all tickets by state')}</div>
       <div class="legend2">${FS.map(([k,l])=>`<span><i class="s-${k}" style="background:${{landed:'var(--ok)',review:'var(--rev)',building:'var(--accent)',ready:'color-mix(in srgb,var(--ok) 35%,var(--panel))',waiting:'color-mix(in srgb,var(--wait) 55%,var(--panel))',hold:'color-mix(in srgb,var(--warn) 85%,var(--panel))'}[k]}"></i>${l} ${tc[k]}</span>`).join('')}</div></div></div>`;
-  const row=r=>{const e=EP.get(r.k), name=r.k?esc(epicName(r.k)):'No epic', o=fopen.has(r.k)||shown.length===1;
-    const nums=[r.c.building+r.c.review?`${r.c.building+r.c.review} in progress`:'',r.c.ready?`${r.c.ready} ready`:'',r.c.waiting?`${r.c.waiting} waiting`:'',r.c.hold?`${r.c.hold} on hold`:''].filter(Boolean).join(' · ');
+  const card=r=>{const e=EP.get(r.k), name=r.k?esc(epicName(r.k)):'No feature', id=fkey(r.k)[1];
+    const nums=[r.c.building+r.c.review?`${r.c.building+r.c.review} in progress`:'',r.c.ready?`${r.c.ready} ready`:'',r.c.waiting?`${r.c.waiting} waiting`:'',r.c.hold?`${r.c.hold} on hold`:'',r.live?`${r.live} agent${r.live===1?'':'s'} live`:''].filter(Boolean).join(' · ');
     const eta=r.status==='done'?`<div class="k">Finished</div><div class="v">${r.last?ago(new Date(r.last).toISOString())+' ago':'—'}</div>`
-      :r.eta!==null?`<div class="k">Lands about</div><div class="v">${when(m.now,r.eta)}</div>${r.stuck?`<div class="k" title="Held tickets, and work waiting on them, are not in the forecast">+ ${r.stuck} held back</div>`:''}`
-      :r.status==='blocked'?`<div class="k">Lands</div><div class="v" style="color:var(--bad)">never</div><div class="k">${r.blocked} wait on cancelled or missing work</div>`
-      :`<div class="k">Paused</div><div class="v">when released</div><div class="k">${r.stuck} held back</div>`;
-    const pa=fparts(r.all,'area'),pt=fparts(r.all,'type');
-    const parts=[...(pa.length?['<span class="fl">Area</span>',...pa]:[]),...(pt.length?[`<span class="fl"${pa.length?' style="margin-left:10px"':''}>Type</span>`,...pt]:[])];
-    let body='';
-    if(o){const L=r.all.filter(t=>t.state!=='landed').sort((a,b)=>FS.findIndex(x=>x[0]===a.state)-FS.findIndex(x=>x[0]===b.state)||(a.priority-b.priority));
-      body=`<div class="fbody">${L.map(t=>`<div class="row"><span class="dot" style="background:${t.state==='hold'?'var(--warn)':SC[t.state]}" title="${t.state==='hold'?'on hold: '+esc(plain(t.hold_reason||'no reason given')):t.state}"></span><span class="id">${esc(t.id)}</span><span>${mdInline(t.title)}${t.agent?` <span class="pill acc live" data-agent="${esc(t.agent)}"><span class="livedot"></span>live</span>`:''}${m.why.get(t.id)?` <span class="pill bad" title="${esc(plain(m.why.get(t.id)))}">can't start</span>`:''}</span>${tags({...t,epic:''})}</div>`).join('')||'<div class="muted">Every ticket has landed.</div>'}
-        ${r.c.landed?`<div class="muted" style="margin-top:6px">${r.c.landed} landed${r.week?`, ${r.week} this week`:''}.</div>`:''}
-        <div class="acts"><a class="link" data-fboard="${esc(r.k)}">Open on the board →</a>${r.k?`<a class="link" data-f="epic:${esc(r.k)}">${F.has('epic:'+r.k)?'Show every feature':'Only this feature'}</a>`:''}</div></div>`}
-    return `<div class="feat ${r.status}${r.k?'':' none'}${r.foc?' foc':''}" data-fk="${esc(r.k)}"><div class="fh">
-      <div class="fname"><b>${name}</b>${e&&e.title&&e.title.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')!==r.k?`<span class="eid">${esc(r.k)}</span>`:''}<span class="fst ${r.status}">${STL[r.status]}</span>${!r.k||r.status==='done'?'':r.foc?`<button type="button" class="ghost ffo on" data-unfocus="${esc(r.fr)}" title="Tickets start in the usual order again">Focused · stop</button>`
-        :`<button type="button" class="ghost ffo" data-focus="${esc(JSON.stringify(['epic:'+fkey(r.k)[1]]))}" data-frepo="${esc(r.fr)}" title="Build this feature first: its tickets, and what they wait for, start before other ready work. Other work fills a lane only when none of them is ready">Focus</button>`}${e&&e.brief?`<div class="fbrief" title="${esc(plain(e.brief))}">${mdInline(e.brief)}</div>`:''}</div>
-      <div><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px"><span class="fnums" style="margin:0"><b>${Math.round(100*r.pct)}%</b><span>${r.c.landed} of ${r.n} landed</span></span><span class="muted" style="font-size:12px">${nums}</span></div>${segBar(r.c,r.n,r.live,`${epicName(r.k)}: ${r.c.landed} of ${r.n} landed`)}</div>
-      <div class="feta">${eta}</div>
-      <div class="fsp"><div class="k">${r.week?`${r.week} landed this week`:'Last 14 days'}</div>${spark(r.all,now)}</div></div>
-      ${parts.length?`<div class="fparts">${parts.join('')}</div>`:''}${body}</div>`};
-  el.innerHTML=(T.length?head:'')+(shown.map(row).join('')||`<div class="empty">${T.length?'Every feature is finished. Tick “Show finished” to see them.':(st.tickets||[]).length?'No tickets match these filters.':'No tickets yet.'}</div>`)+
-    (!showFin&&fin&&shown.length?`<div class="muted" style="padding:6px 2px">${fin} finished feature${fin===1?'':'s'} hidden. <a class="link" id="fshowfin">Show them</a></div>`:'');
-  el.querySelectorAll('.feat>.fh').forEach(h=>h.onclick=e=>{if(e.target.closest('[data-f],[data-agent],a,button'))return;const k=h.parentElement.dataset.fk;fopen.has(k)?fopen.delete(k):fopen.add(k);LS.set('swairm.fopen',JSON.stringify([...fopen]));renderFeatures()});
+      :r.eta!==null?`<div class="k">Lands about${r.stuck?` <span title="Held tickets, and work waiting on them, are not in the forecast">· ${r.stuck} held back</span>`:''}</div><div class="v">${when(m.now,r.eta)}</div>`
+      :r.status==='blocked'?`<div class="k">${r.blocked} wait on cancelled or missing work</div><div class="v" style="color:var(--bad)">Never lands</div>`
+      :`<div class="k">${r.stuck} held back</div><div class="v">Paused</div>`;
+    const brief=!r.k?'<div class="fbrief no">Tickets that belong to no feature.</div>'
+      :e&&e.brief?`<div class="fbrief" title="${esc(plain(e.brief))}">${mdInline(e.brief)}</div>`
+      :`<div class="fbrief no" title="Every feature has a description. Add this one's: swairm epic set ${esc(id)} brief=&quot;…&quot;">No description yet.</div>`;
+    const focus=!r.k||r.status==='done'?'':r.foc?`<button type="button" class="ghost ffo on" data-unfocus="${esc(r.fr)}" title="Tickets start in the usual order again">Focused · stop</button>`
+      :`<button type="button" class="ghost ffo" data-focus="${esc(JSON.stringify(['epic:'+id]))}" data-frepo="${esc(r.fr)}" title="Build this feature first: its tickets, and what they wait for, start before other ready work. Other work fills a lane only when none of them is ready">Focus</button>`;
+    const same=e&&e.title&&e.title.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')===r.k;
+    return `<article class="fcard ${r.status}${r.k?'':' none'}${r.foc?' foc':''}" data-fboard="${esc(r.k)}" tabindex="0" aria-label="${r.k?esc(plain(epicName(r.k))):'No feature'}: open its tickets on the board">
+      <div class="fct"><b>${name}</b>${focus}</div>
+      <div class="fmeta"><span class="fst ${r.status}">${STL[r.status]}</span>${r.k&&e&&e.title&&!same?`<span class="eid">${esc(r.k)}</span>`:''}</div>
+      ${brief}
+      <div><div class="fnums"><b>${Math.round(100*r.pct)}%</b><span>${r.c.landed} of ${r.n} landed</span></div>${segBar(r.c,r.n,r.live,`${r.k?epicName(r.k):'No feature'}: ${r.c.landed} of ${r.n} landed`)}<div class="fsub">${nums}</div></div>
+      <div class="ffoot"><div class="feta">${eta}</div><div class="fsp"><div class="k">${r.week?`${r.week} landed this week`:'Last 14 days'}</div>${spark(r.all,now)}</div></div></article>`};
+  el.innerHTML=(T.length?head:'')+(shown.length?`<div class="fgal">${shown.map(card).join('')}</div>`:`<div class="empty">${T.length?'Every feature is finished. Tick “Show finished” to see them.':(st.tickets||[]).length?'No tickets match these filters.':'No tickets yet.'}</div>`)+
+    (!showFin&&fin&&shown.length?`<div class="muted" style="padding:10px 2px">${fin} finished feature${fin===1?'':'s'} hidden. <a class="link" id="fshowfin">Show them</a></div>`:'');
+  el.querySelectorAll('.fcard').forEach(c=>c.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===c){e.preventDefault();c.click()}});
   $('#fshowfin')&&($('#fshowfin').onclick=()=>{$('#showfin').checked=true;LS.set('swairm.showfin','1');renderFeatures()});
 }
 
@@ -1068,16 +1062,18 @@ async function act(id,kind,text=''){
 }
 // A card's timeline (its dates as dots on its top border) and the popover a dot shows. Dates come as
 // [unix seconds, what, note]; the last 16 are drawn.
-const TLW={created:'Created',modified:'Modified',started:'Started',review:'Sent for review',bounced:'Bounced',landed:'Landed',hold:'Put on hold',released:'Released',reopened:'Reopened',cancelled:'Cancelled',updated:'Updated',messaged:'Message'};
-const tlRing=w=>w==='messaged'||w==='modified'||w==='created';
+const TLW={created:'Created',modified:'Modified',started:'Started',review:'Sent for review',bounced:'Bounced',landed:'Landed',hold:'Put on hold',released:'Released',reopened:'Reopened',cancelled:'Cancelled',updated:'Updated',messaged:'Message',asked:'Asked',answered:'Answered',stopped:'Agent stopped',resumed:'Taken over',stuck:'Looked stuck',investigated:'Investigated',focus:'Focus'};
+// Who did it, as a date names them: the owner, swairm itself, or an agent by name.
+const tlBy=b=>b==='owner'?'by you':b?'by '+b:'';
+const tlRing=w=>['messaged','modified','created','asked','answered','focus'].includes(w);
 const tlWhen=at=>new Date(at*1000).toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
 const tlGap=s=>s<60?s+' s':s<3600?Math.round(s/60)+' min':s<86400?(s/3600).toFixed(s<36000?1:0)+' h':(s/86400).toFixed(1)+' days';
 function timeline(t){
   const all=t.dates||[], D=all.slice(-16), n=D.length;if(!n)return '';
   const gap=11, w=D.slice(1).map((x,i)=>Math.log1p(Math.max(0,x[0]-D[i][0])/60)), tot=w.reduce((a,b)=>a+b,0);
   let cum=0;
-  return `<div class="ctl">${D.map(([at,k,note],i)=>{if(i)cum+=w[i-1];const f=n===1?0:tot?cum/tot:i/(n-1);
-    return `<i class="k-${esc(k)}${tlRing(k)?' ring':''}" style="left:calc(${i*gap}px + (100% - ${(n-1)*gap}px) * ${f.toFixed(4)})" data-tl="${at}" data-tw="${esc(k)}" data-tn="${esc(note||'')}" data-tp="${i?D[i-1][0]:''}" data-ti="${all.length-n+i+1}/${all.length}"></i>`}).join('')}</div>`;
+  return `<div class="ctl">${D.map(([at,k,note,by],i)=>{if(i)cum+=w[i-1];const f=n===1?0:tot?cum/tot:i/(n-1);
+    return `<i class="k-${esc(k)}${tlRing(k)?' ring':''}" style="left:calc(${i*gap}px + (100% - ${(n-1)*gap}px) * ${f.toFixed(4)})" data-tl="${at}" data-tw="${esc(k)}" data-tn="${esc(note||'')}" data-tb="${esc(by||'')}" data-tp="${i?D[i-1][0]:''}" data-ti="${all.length-n+i+1}/${all.length}"></i>`}).join('')}</div>`;
 }
 const TLT=document.createElement('div');TLT.id='tlt';TLT.setAttribute('role','tooltip');document.body.appendChild(TLT);
 let tlOn=null;
@@ -1086,7 +1082,7 @@ document.addEventListener('pointerover',e=>{
   tlOn?.classList.remove('on');tlOn=i;if(!i){TLT.classList.remove('on');return}
   i.classList.add('on');
   const at=+i.dataset.tl, k=i.dataset.tw, p=+i.dataset.tp, now=Date.now()/1000;
-  TLT.innerHTML=`<div class="h"><i class="k-${esc(k)}${tlRing(k)?' ring':''}"></i>${esc(TLW[k]||k)}<small>${esc(i.dataset.ti)}</small></div><div class="w">${esc(tlWhen(at))} · ${tlGap(Math.max(0,now-at))} ago</div>${i.dataset.tn?`<div class="n">${mdInline(i.dataset.tn)}</div>`:''}${p?`<div class="g">${tlGap(at-p)} after the one before</div>`:''}`;
+  TLT.innerHTML=`<div class="h"><i class="k-${esc(k)}${tlRing(k)?' ring':''}"></i>${esc(TLW[k]||k)}<small>${esc(i.dataset.ti)}</small></div><div class="w">${esc(tlWhen(at))} · ${tlGap(Math.max(0,now-at))} ago${i.dataset.tb?' · '+esc(tlBy(i.dataset.tb)):''}</div>${i.dataset.tn?`<div class="n">${mdInline(i.dataset.tn)}</div>`:''}${p?`<div class="g">${tlGap(at-p)} after the one before</div>`:''}`;
   const r=i.getBoundingClientRect(), b=TLT.getBoundingClientRect(), vw=document.documentElement.clientWidth;
   const x=Math.max(8,Math.min(vw-b.width-8,r.left+r.width/2-b.width/2)), up=r.top-b.height-10, y=up>8?up:r.bottom+10;
   TLT.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px)`;TLT.classList.add('on');
@@ -1114,7 +1110,7 @@ function card(t){
     const x=detail(t);t={...t,...(x||{})};
     d='<div class="detail">'+actions(t)+(!x?'<span class="muted">Loading…</span>\n':'')+(t.brief?`<b>Brief</b>${md(t.brief)}`:'')+((t.accept||[]).length?'<b>Accept</b>\n'+t.accept.map(a=>{const r=res[a.id];return `${r?(r.pass?'✓':'✗'):'·'} ${mdInline(a.text)}${a.run?' — '+esc(a.run):' (reviewer)'}`}).join('\n')+'\n':'')+
       (t.more&&Object.keys(t.more).length?'<b>Also on the ticket</b>\n'+Object.keys(t.more).sort().map(k=>`${esc(k)}: ${esc(typeof t.more[k]==='string'?t.more[k]:JSON.stringify(t.more[k]))}`).join('\n')+'\n':'')+
-      ((t.dates||[]).length?'<b>Dates</b>\n'+t.dates.map(([at,w,n])=>`${esc(tlWhen(at))} · ${esc(TLW[w]||w)}${n?': '+mdInline(n):''}`).join('\n')+'\n':'')+
+      ((t.dates||[]).length?'<b>Dates</b>\n'+t.dates.map(([at,w,n,by])=>`${esc(tlWhen(at))} · ${esc(TLW[w]||w)}${by?' ('+esc(tlBy(by))+')':''}${n?': '+mdInline(n):''}`).join('\n')+'\n':'')+
       (t.bounce?`<b>Bounce</b>${md(t.bounce)}`:'')+((t.log||[]).length?'<b>Log</b>\n'+t.log.map(l=>`${ago(l.at)} ${mdInline(l.text)}`).join('\n'):'')+(t.model?`\n<b>Model</b> ${esc(t.model)}`:'')+
       ((t.runs||[]).length?`\n<b>Agents</b> (oldest first; each hands over when its context fills)<ol class="runs">${t.runs.map(r=>`<li><a class="link" data-agent="${esc(r.name)}">${esc(r.name)}</a> · ${esc(runHow(r))} · ${ago(r.started)} ago${r.tokens?` · ${fmtTok(r.tokens)} tokens`:''}</li>`).join('')}</ol>`:'')+
       (t.state!=='landed'&&t.state!=='cancelled'?`\n<a class="link" data-trace="${esc(t.id)}">Trace on the map →</a>`:'')+'</div>';
