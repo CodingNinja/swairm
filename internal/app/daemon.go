@@ -6,9 +6,12 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -173,8 +176,15 @@ func cmdDaemon(e *Env, args []string) int {
 		return e.usage("daemon [--status | --stop]")
 	}
 	stop := make(chan struct{})
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM, os.Interrupt)
+	go func() { <-sig; quitting.Store(true) }()
 	return runDaemon(e, boardPort(), stop)
 }
+
+// quitting: the daemon was asked to exit (a deploy restarts it with SIGTERM). It finishes what it is doing, so a
+// ticket is never left half started, and exits; its agents run on and the next daemon adopts them.
+var quitting atomic.Bool
 
 // runDaemon serves the board and supervises repositories until stop is closed.
 func runDaemon(e *Env, port int, stop chan struct{}) int {
@@ -201,6 +211,10 @@ func runDaemon(e *Env, port int, stop chan struct{}) int {
 	sups := map[string]*daemonSup{}
 	stopped := false
 	for {
+		if quitting.Load() {
+			e.say("%s DAEMON %s pid %d exits for a restart", time.Now().Format(time.RFC3339), Version, os.Getpid())
+			return 0
+		}
 		select {
 		case <-stop:
 			stopped = true

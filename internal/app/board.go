@@ -65,6 +65,7 @@ type boardTicket struct {
 	Deps      []string   `json:"deps,omitempty"`
 	Heard     string     `json:"heard,omitempty"`
 	Stale     bool       `json:"stale,omitempty"`
+	Cut       bool       `json:"cut,omitempty"` // its start was cut off: no builder, it is started again at once
 	Cost      float64    `json:"cost,omitempty"`
 	LandedAt  time.Time  `json:"landed_at,omitzero"`
 	Updated   time.Time  `json:"updated,omitzero"`
@@ -576,7 +577,7 @@ func (r *Repo) boardState() boardState {
 			Bounce: t.Bounce, Urgent: bool(t.Urgent), HoldWhy: t.HoldReason, Results: t.Results, Model: t.Model, Attempts: t.Attempts}
 		if bt.State == Building {
 			h := r.heard(t.ID)
-			bt.Heard, bt.Stale = ago(h), h >= r.stale()
+			bt.Heard, bt.Stale, bt.Cut = ago(h), h >= r.stale(), r.startCut(t.ID)
 		}
 		if a, ok := byTicket[t.ID]; ok {
 			bt.Agent, bt.Context, bt.Tool, bt.Doing, bt.DoingAt, bt.CPU, bt.Mem = a.Name, a.Context, a.Tool, a.Doing, a.DoingAt, a.CPU, a.Mem

@@ -356,7 +356,8 @@ deliberately few.</p>
   </div>
   <div class="card">
     <p>Every agent is a fresh headless <code>claude -p</code> session that writes stream-json to a log file, never to a pipe,
-    so it outlives a daemon restart and the next daemon adopts it. The loop reads each log as it grows:</p>
+    so it outlives a daemon restart and the next daemon adopts it. On SIGTERM (a deploy) the daemon finishes its tick
+    before it exits, and a ticket whose start was cut off anyway is started again in the next free lane. The loop reads each log as it grows:</p>
     <ul>
       <li><b>Context:</b> at 150k tokens it sends <code>WRAP UP</code> (save a precise next step and end); at <code>stop_context</code> (1.4× that) it stops the agent. A fresh agent carries on from the log.</li>
       <li><b>Unfinished work</b> goes back to open with a back-off of 2<sup>n</sup> minutes, at most an hour; after <code>max_tries</code> (four) it goes on hold and the conductor hears.</li>
@@ -380,6 +381,7 @@ a reader never sees half a record. It lives in the git common dir, so every work
   <tr><td><code>locks/</code>, <code>files.lock</code></td><td>who owns which file or directory</td><td>save, landing releases them</td></tr>
   <tr><td><code>msgs/</code>, <code>questions/</code>, <code>seen/</code></td><td>numbered messages and questions, a read cursor per reader</td><td>msg, ask, answer, inbox</td></tr>
   <tr><td><code>alive/&lt;id&gt;</code></td><td>when a ticket's agent was last heard from; stale after 20 minutes by default</td><td>every command run from a worktree</td></tr>
+  <tr><td><code>starting/&lt;id&gt;</code></td><td>the pid of the process starting a ticket, from claim until its builder runs</td><td>start, the daemon</td></tr>
   <tr><td><code>jobs/</code>, <code>runs/&lt;id&gt;/</code></td><td>detached jobs with logs and exit codes; each check's output</td><td>run, done</td></tr>
   <tr><td><code>waits/</code></td><td>live waits, for deadlock detection</td><td>wait</td></tr>
   <tr><td><code>agents/</code></td><td>each headless agent: pid, role, ticket, context size, cost, stream log</td><td>supervisor</td></tr>

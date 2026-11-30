@@ -103,7 +103,8 @@ runs. `doctor` checks the machine's setup and, inside a repository, what crashed
 builder lanes (three by default), starts a reviewer when the review queue has work, and starts a coordinator
 shift only when there are messages or questions for the conductor, and never while a conductor session of the
 owner's is active. Each agent writes its stream to a log file, so it outlives a daemon restart and the next
-daemon adopts it. The loop reads each log as it grows: at `max_context` it sends `WRAP UP`, at `stop_context` (1.4 times that) it
+daemon adopts it. On SIGTERM (a deploy) the daemon finishes its tick before it exits; a ticket whose start was
+cut off anyway (see `starting/<id>`) counts as never heard from and is started again in the next free lane. The loop reads each log as it grows: at `max_context` it sends `WRAP UP`, at `stop_context` (1.4 times that) it
 stops the agent. Unfinished work goes back with a back-off, and on hold after `max_tries` (four).
 
 [stuck.go](stuck.go) is the watcher for stuck work: three plain rules on building tickets every 30
@@ -150,6 +151,7 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `locks/`, `files.lock` | who owns which file or directory |
 | `msgs/`, `questions/`, `seen/` | numbered messages and questions, and a read cursor for each reader |
 | `alive/<id>` | when a ticket's agent was last heard from |
+| `starting/<id>` | the pid of the process starting a ticket, from claim until its builder runs |
 | `jobs/`, `runs/<id>/` | detached jobs with their logs and exit codes; each check's output |
 | `waits/` | live waits, for deadlock detection |
 | `agents/` | each agent the daemon started: role, ticket, context size, cost, stream log |

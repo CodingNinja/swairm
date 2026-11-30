@@ -52,6 +52,12 @@ What changed in each release of swairm. Newest first.
 
 ### Fixed
 
+- **A restart no longer strands a ticket it was starting.** A daemon restarted (by a deploy) between marking a
+  ticket building and starting its builder left it building with nobody on it for `stale_minutes` (20), while the
+  board said only "no daemon agent on it". The process starting a ticket now marks it until the builder runs; a
+  ticket whose mark names a process that is gone, or that is building with no worktree, is started again in the
+  next free lane, and the board says its start was cut off. On SIGTERM the daemon finishes what it is doing
+  before it exits, so a deploy no longer cuts a start off.
 - **Undo on an urgent ticket works.** Taking urgent off, on the board or with `urgent=false`, answered as done
   while the ticket stayed urgent, so every other start stayed paused. A count of refused `done`s also stayed
   after the checks passed.

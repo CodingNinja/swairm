@@ -381,7 +381,10 @@ func (s *supervisor) fill() bool {
 			break
 		}
 		var b bytes.Buffer
-		Run(&Env{Out: &b, Cwd: s.r.Main, As: "main"}, []string{"start", "--next"})
+		if quitting.Load() {
+			break // a restart is waiting: start nothing more (the next daemon carries on)
+		}
+		Run(&Env{Out: &b, Cwd: s.r.Main, As: "main", holdStart: true}, []string{"start", "--next"})
 		// The card starts at the result line; a banner line may come before it.
 		out, f := b.String(), []string(nil)
 		for i, l := range strings.SplitAfter(out, "\n") {
@@ -544,6 +547,11 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 		return nil
 	}
 	c.Stdout, c.Stderr = logf, logf
+	if role == "builder" && ticket != "" {
+		// From here the builder is its own record. Dropped before it starts, never after: a restart between would
+		// leave a running builder whose ticket looks cut off, and a second builder would be put on it.
+		s.r.unmarkStart(ticket)
+	}
 	detach(c)
 	if err := c.Start(); err != nil {
 		logf.Close()

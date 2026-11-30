@@ -16,6 +16,8 @@ type Env struct {
 	In  io.Reader // stdin; nil means os.Stdin (tests set it)
 	Cwd string
 	As  string // identity: a ticket id, a role, or "human"
+	// holdStart: start leaves its start mark for the caller to drop once the builder runs (the daemon's fill).
+	holdStart bool
 }
 
 func (e *Env) in() io.Reader {

@@ -1292,6 +1292,7 @@ function tileInner(t,m,rev,quiet){
   else if(t.agent&&t.doing)now=`<div class="now${fresh?' typing':''}"><span class="tn">${esc(t.tool||'says')}</span><span class="nt" title="${esc(t.tool?t.doing:plain(t.doing))}">${t.tool?esc(t.doing):mdInline(t.doing)}</span><span class="age" ${quiet?'title="quiet this long"':''} data-since="${esc(t.doing_at)}"></span></div>`;
   else if(rev)now=`<div class="now"><span class="tn">review</span><span class="nt">${esc(rev.name)}: ${rev.doing?say(rev.tool,rev.doing):'reviewing the queue'}</span></div>`;
   else if(t.state==='review')now='<div class="now held"><span class="tn">queue</span><span class="nt">waiting for a reviewer</span></div>';
+  else if(t.cut)now='<div class="now held"><span class="tn">—</span><span class="nt">its start was cut off (a restart): it starts again in the next free lane</span></div>';
   else now=`<div class="now held"><span class="tn">—</span><span class="nt">no daemon agent on it${t.heard?' · heard '+esc(t.heard)+' ago':''}</span></div>`;
   const L=limits(t),k=n=>Math.round(n/1000)+'k';
   const flag=L.level?`<div class="flag ${L.level===2?'bad':'warn'}">${L.why.map(w=>`<span>⚠ ${esc(w)}</span>`).join('')}</div>`:'';

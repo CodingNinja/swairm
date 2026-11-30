@@ -384,6 +384,7 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 			t.Started = time.Now()
 		}
 		r.touch(id)
+		r.markStart(id)
 		return nil
 	})
 	if errors.Is(err, errBusy) {
@@ -407,8 +408,12 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 		}
 		if gerr != nil {
 			r.update(id, func(t *Ticket) error { t.State = Open; return nil })
+			r.unmarkStart(id)
 			return e.fail(gerr)
 		}
+	}
+	if !e.holdStart {
+		r.unmarkStart(id)
 	}
 	r.event("START %s %s", id, mode)
 	r.card(e, t, mode, idx)
@@ -471,7 +476,7 @@ func (r *Repo) claimNext() (string, error) {
 			return fmt.Errorf("NONE ready (%d waiting on deps, %d on files a building ticket owns, %d building)", waiting, onFiles, building)
 		}
 		id = best.ID
-		_, err := r.update(id, func(t *Ticket) error { t.State = Building; r.touch(id); return nil })
+		_, err := r.update(id, func(t *Ticket) error { t.State = Building; r.touch(id); r.markStart(id); return nil })
 		return err
 	})
 	return id, err

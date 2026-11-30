@@ -147,13 +147,37 @@ func (r *Repo) touch(id string) {
 	}
 }
 
-// heard returns how long ago the ticket's agent was last heard from (a large value if never).
+// heard returns how long ago the ticket's agent was last heard from (a large value if never). A start that was
+// cut off counts as never: nobody is building the ticket, whatever its heartbeat says, so it is taken at once.
 func (r *Repo) heard(id string) time.Duration {
+	if r.startCut(id) {
+		return 1000 * time.Hour
+	}
 	st, err := os.Stat(r.p("alive", id))
 	if err != nil {
 		return 1000 * time.Hour
 	}
 	return time.Since(st.ModTime())
+}
+
+// markStart notes, while a ticket is being claimed, which process is starting it: from marking it building until
+// its builder runs (the worktree checkout between can take a while on a big repository).
+func (r *Repo) markStart(id string) {
+	os.MkdirAll(r.p("starting"), 0o755)
+	os.WriteFile(r.p("starting", id), []byte(strconv.Itoa(os.Getpid())), 0o644)
+}
+
+func (r *Repo) unmarkStart(id string) { os.Remove(r.p("starting", id)) }
+
+// startCut: a building ticket's start never finished, because the process starting it (the daemon, restarted by
+// a deploy, or a swairm start) was killed between marking it building and starting its builder. Either its start
+// mark names a process that is gone, or it has no mark and no worktree (a builder always has one).
+func (r *Repo) startCut(id string) bool {
+	if b, err := os.ReadFile(r.p("starting", id)); err == nil {
+		pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+		return pid > 0 && !alive(pid)
+	}
+	return !fileExists(r.WorktreePath(id))
 }
 
 func (r *Repo) stale() time.Duration {

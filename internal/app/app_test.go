@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -246,6 +247,69 @@ func TestStaleClaimIsResumed(t *testing.T) {
 	must(t, "half done; next: finish s.txt", out, 0)
 }
 
+// A start cut off between marking the ticket building and starting its builder (the daemon restarted by a deploy
+// mid checkout) leaves a fresh heartbeat and nobody on the ticket. It is taken again at once, not after
+// stale_minutes; a start still in progress is not.
+func TestCutStartIsResumedAtOnce(t *testing.T) {
+	d := newRepo(t, "")
+	for _, id := range []string{"ok", "dead", "old", "live", "next", "late", "fresh"} {
+		sw(t, d, "", "ticket", "new", "--id", id, "--title", id, "--scope", id+".txt")
+	}
+	r, _ := openRepo(d)
+	gone := exec.Command("true")
+	gone.Run()
+	deadPid := gone.Process.Pid
+	cut := func(id string, pid int) { // building, just heard from, no worktree; pid 0: no mark (an older binary)
+		r.update(id, func(t *Ticket) error { t.State = Building; return nil })
+		r.touch(id)
+		if pid != 0 {
+			write(t, r.p("starting", id), fmt.Sprint(pid))
+		}
+	}
+
+	out, c := sw(t, d, "", "start", "ok")
+	must(t, "STARTED ok", out, c)
+	if fileExists(r.p("starting", "ok")) || r.heard("ok") > time.Minute {
+		t.Fatal("a finished start drops its mark and the ticket counts as heard from")
+	}
+
+	cut("dead", deadPid)
+	out, c = sw(t, d, "", "start", "dead")
+	must(t, "STARTED dead", out, c)
+	cut("old", 0)
+	out, c = sw(t, d, "", "start", "old")
+	must(t, "STARTED old", out, c)
+
+	cut("live", os.Getpid()) // the process starting it is still at work
+	out, c = sw(t, d, "", "start", "live")
+	must(t, "BUSY live", out, c)
+
+	// Killed after the worktree was made, before the builder ran: resumed ahead of new work.
+	sw(t, d, "", "start", "late")
+	write(t, r.p("starting", "late"), fmt.Sprint(deadPid))
+	out, c = sw(t, d, "", "start", "--next")
+	must(t, "RESUMING late", out, c)
+
+	// The daemon holds the mark until its builder runs.
+	var b bytes.Buffer
+	Run(&Env{Out: &b, Cwd: d, As: "main", holdStart: true}, []string{"start", "next"})
+	must(t, "STARTED next", b.String(), 0)
+	if !fileExists(r.p("starting", "next")) || r.heard("next") > time.Minute {
+		t.Fatal("a held mark of a live process: started, not cut off")
+	}
+
+	cut("fresh", deadPid)
+	var fresh boardTicket
+	for _, bt := range r.boardState().Tickets {
+		if bt.ID == "fresh" {
+			fresh = bt
+		}
+	}
+	if !fresh.Cut || !fresh.Stale {
+		t.Fatalf("the board shows a cut-off start: %+v", fresh)
+	}
+}
+
 func TestNextPicksReadyByPriority(t *testing.T) {
 	d := newRepo(t, "")
 	sw(t, d, "", "ticket", "new", "--id", "low", "--title", "low", "--priority", "3")
@@ -472,6 +536,9 @@ func TestDaemonBuildsAndBoardAnswers(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+	if fileExists(r.p("starting", "d1")) {
+		t.Fatal("the daemon drops a ticket's start mark once its builder runs")
+	}
 	var info daemonInfo
 	readJSON(daemonFile(), &info)
 	base := fmt.Sprintf("http://127.0.0.1:%d", info.Port)
@@ -606,6 +673,26 @@ func TestBoardStateIsSharedAndFresh(t *testing.T) {
 }
 
 // The daemon and the builders it starts do work the owner asked for: launchd must not run them as background work.
+// A deploy restarts the daemon with SIGTERM: it finishes its tick and exits, instead of dying mid start.
+func TestDaemonExitsCleanlyOnSigterm(t *testing.T) {
+	c := exec.Command(os.Getenv("SWAIRM_SELF"), "daemon")
+	c.Env = append(os.Environ(), "SWAIRM_HOME="+t.TempDir(), "SWAIRM_PORT=0")
+	out, _ := c.StdoutPipe()
+	c.Stderr = c.Stdout
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 4096)
+	n, _ := out.Read(buf) // its DAEMON line: up and looping
+	c.Process.Signal(syscall.SIGTERM)
+	rest, _ := io.ReadAll(out)
+	err := c.Wait()
+	log := string(buf[:n]) + string(rest)
+	if err != nil || !strings.Contains(log, "exits for a restart") {
+		t.Fatalf("want a clean exit on SIGTERM, got %v:\n%s", err, log)
+	}
+}
+
 func TestDaemonJobIsNotBackground(t *testing.T) {
 	if p := launchPlist("/x/swairm"); !strings.Contains(p, "<key>ProcessType</key><string>Standard</string>") {
 		t.Fatalf("the launchd job must be ProcessType Standard:\n%s", p)
