@@ -751,6 +751,42 @@ func TestDaemonExitsCleanlyOnSigterm(t *testing.T) {
 	}
 }
 
+// A deploy restarts the daemon from whichever swairm command runs next, often an agent's. The daemon must not keep
+// that agent's identity (the board refused the owner's focus as the agent's) or its project's PATH.
+func TestDaemonForgetsTheAgentThatStartedIt(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	d := newRepo(t, `{"conduct": false}`)
+	sw(t, d, "", "ticket", "new", "--id", "f1", "--title", "focus me")
+	r, _ := openRepo(d)
+	r.register()
+	sep := string(os.PathListSeparator)
+	t.Setenv("PATH", r.p("bin")+sep+filepath.Join(r.Main, ".venv", "bin")+sep+os.Getenv("PATH"))
+	t.Setenv("SWAIRM_AGENT", "builder-f9-1")
+	t.Setenv("SWAIRM_AS", "f9")
+	for _, kv := range daemonEnv() {
+		if strings.HasPrefix(kv, "SWAIRM_AGENT=") || strings.HasPrefix(kv, "SWAIRM_AS=") || strings.HasPrefix(kv, "PATH=") && strings.Contains(kv, r.Main) {
+			t.Fatalf("the daemon's environment keeps %s", kv)
+		}
+	}
+	if p := launchPlist("/x/swairm"); strings.Contains(p, r.Main) || !strings.Contains(p, "<key>PATH</key>") {
+		t.Fatalf("the launchd job keeps the repository's PATH:\n%s", p)
+	}
+	forgetAgent()
+	srv := httptest.NewServer(boardHandler())
+	defer srv.Close()
+	req, _ := http.NewRequest("POST", srv.URL+"/api/focus", strings.NewReader(fmt.Sprintf(`{"repo":%q,"terms":["id:f1"]}`, r.Name())))
+	req.Header.Set("X-Swairm", "1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("the owner's focus from the board: %d %s", resp.StatusCode, b)
+	}
+}
+
 func TestDaemonJobIsNotBackground(t *testing.T) {
 	if p := launchPlist("/x/swairm"); !strings.Contains(p, "<key>ProcessType</key><string>Standard</string>") {
 		t.Fatalf("the launchd job must be ProcessType Standard:\n%s", p)

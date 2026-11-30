@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -77,12 +79,69 @@ func startDaemon(restart bool) {
 	}
 }
 
+// agentVars make a process one agent's (conduct.go sets them on each agent it starts). The daemon serves the
+// owner's board for every repository, so it keeps none of them, whoever's swairm command started it: a deploy
+// restarts it from the next command, often an agent's, and the board then refused every owner action.
+var agentVars = append([]string{"SWAIRM_AGENT", "SWAIRM_AS"}, slices.Sorted(maps.Keys(bashTimeouts))...)
+
+// machinePath is path without the directories inside a registered repository (a project's .venv/bin, the agents'
+// swairm link in its .git/swarm/bin): the daemon runs every repository's agents, gates and jobs, and one
+// project's tools must not come first for another's.
+func machinePath(path string) string {
+	repos := registeredRepos()
+	var keep []string
+	for _, d := range filepath.SplitList(path) {
+		if !slices.ContainsFunc(slices.Collect(maps.Keys(repos)), func(m string) bool {
+			return d == m || strings.HasPrefix(d, m+string(filepath.Separator))
+		}) {
+			keep = append(keep, d)
+		}
+	}
+	return strings.Join(keep, string(os.PathListSeparator))
+}
+
+// daemonEnv is this process's environment as the daemon's: no agent's identity, no repository's PATH.
+func daemonEnv() []string {
+	var out []string
+	for _, kv := range os.Environ() {
+		k, v, _ := strings.Cut(kv, "=")
+		switch {
+		case slices.Contains(agentVars, k):
+		case k == "PATH":
+			out = append(out, "PATH="+machinePath(v))
+		default:
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
+// forgetAgent makes the running daemon's own environment daemonEnv, however it was started.
+func forgetAgent() {
+	for _, k := range agentVars {
+		os.Unsetenv(k)
+	}
+	os.Setenv("PATH", machinePath(os.Getenv("PATH")))
+}
+
 func launchDaemon(restart bool) {
 	exe := selfPath()
 	if runtime.GOOS == "darwin" {
 		plist := filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", launchLabel()+".plist")
 		want := launchPlist(exe)
 		old, _ := os.ReadFile(plist)
+		if os.Getenv("SWAIRM_AGENT") != "" && len(old) > 0 {
+			want = string(old) // an agent restarts the owner's job as it is; it never writes its own settings into it
+		}
+		// A daemon launchd did not start (the fallback below) holds the lock, and launchd's own then exits at once,
+		// again every 10 seconds: stop it first, so the restart is launchd's.
+		var d daemonInfo
+		if restart && readJSON(daemonFile(), &d) == nil && alive(d.Pid) && !launchdRuns(d.Pid) {
+			stopPid(d.Pid)
+			for end := time.Now().Add(5 * time.Second); alive(d.Pid) && time.Now().Before(end); {
+				time.Sleep(100 * time.Millisecond)
+			}
+		}
 		if err := os.WriteFile(plist, []byte(want), 0o644); err == nil {
 			uid := fmt.Sprint(os.Getuid())
 			// kickstart restarts the job as launchd loaded it: a changed job file only takes effect when loaded again.
@@ -113,11 +172,17 @@ func launchDaemon(restart bool) {
 	}
 	log, _ := os.OpenFile(filepath.Join(machineHome(), "daemon.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	c := exec.Command(exe, "daemon")
-	c.Stdout, c.Stderr = log, log
+	c.Stdout, c.Stderr, c.Env, c.Dir = log, log, daemonEnv(), machineHome()
 	detach(c)
 	if c.Start() == nil {
 		go c.Wait()
 	}
+}
+
+// launchdRuns is whether pid is the process launchd runs for the daemon's job.
+func launchdRuns(pid int) bool {
+	out, _ := exec.Command("launchctl", "print", fmt.Sprintf("gui/%d/%s", os.Getuid(), launchLabel())).Output()
+	return strings.Contains(string(out), fmt.Sprintf("\n\tpid = %d\n", pid))
 }
 
 // launchPlist is the launchd job. ProcessType is Standard, never Background: the daemon serves the board and
@@ -129,7 +194,11 @@ func launchPlist(exe string) string {
 	}
 	env := ""
 	for _, k := range []string{"PATH", "HOME", "SWAIRM_HOME", "SWAIRM_PORT"} {
-		if v := os.Getenv(k); v != "" {
+		v := os.Getenv(k)
+		if k == "PATH" {
+			v = machinePath(v)
+		}
+		if v != "" {
 			env += fmt.Sprintf("<key>%s</key><string>%s</string>", k, esc(v))
 		}
 	}
@@ -175,6 +244,7 @@ func cmdDaemon(e *Env, args []string) int {
 		}
 		return e.usage("daemon [--status | --stop]")
 	}
+	forgetAgent()
 	stop := make(chan struct{})
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, os.Interrupt)

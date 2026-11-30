@@ -126,7 +126,9 @@ seconds, and a short investigator agent only for a ticket that trips one.
 ### The daemon and the install
 
 [daemon.go](daemon.go) is the machine daemon: a launchd agent on macOS, a detached process on Linux.
-Any swairm command starts it, and restarts it when the binary is newer. [install.go](install.go) is
+Any swairm command starts it, and restarts it when the binary is newer. Whoever's command that is, often an
+agent's, the daemon keeps no agent's identity and no directory inside a registered repository on its PATH
+(`daemonEnv`), and an agent's command restarts launchd's job as it is, never rewriting it. [install.go](install.go) is
 `swairm install`: it writes the Claude Code skill from [skill.md](skill.md) and registers the daemon.
 The macOS package runs it for the logged-in user ([postinstall](../../packaging/scripts/postinstall)).
 

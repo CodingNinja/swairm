@@ -4,6 +4,15 @@ What changed in each release of swairm. Newest first.
 
 ## Unreleased
 
+## 0.8.1 (2026-12-01)
+
+### Fixed
+
+- **The board refused the owner's focus** ("focus is the owner's to set") after an update. A new version restarts
+  the daemon from the next swairm command, often an agent's, and the daemon kept that agent's identity. It now
+  keeps no agent's identity and no directory inside a project on its PATH, and an agent restarts launchd's job
+  as it is. A daemon launchd did not start is stopped on a restart, so launchd's own runs.
+
 ## 0.8.0 (2026-12-01)
 
 ### Added
