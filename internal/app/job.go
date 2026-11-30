@@ -22,9 +22,11 @@ type Job struct {
 	Repo    string    `json:"repo,omitempty"`
 	Queued  string    `json:"queued,omitempty"` // while it waits for a heavy slot: its place in line
 	Urgent  bool      `json:"urgent,omitempty"` // a red base's fix or gate run: first in its repository's line
+	Alone   string    `json:"alone,omitempty"`  // its heavy_alone word: no other job of its repository with that word runs beside it
 	Log     string    `json:"log"`
 	Pid     int       `json:"pid,omitempty"`
 	Started time.Time `json:"started"`
+	Ran     time.Time `json:"ran,omitzero"` // when its command started: after any wait for a heavy slot
 	Ended   time.Time `json:"ended,omitzero"`
 	Exit    int       `json:"exit"`
 }
@@ -55,13 +57,14 @@ func selfPath() string {
 
 var nameRe = strings.NewReplacer("/", "-", " ", "-", ":", "-")
 
-// startJob starts argv detached, or returns the job of that name if it is still running.
-func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, owner string, env ...string) (Job, error) {
+// startJob starts argv detached, or returns the job of that name if it is still running. alone is the job's
+// heavy_alone word ("" for none): such a job is heavy, and waits while another with the same word runs.
+func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, alone, owner string, env ...string) (Job, error) {
 	name = nameRe.Replace(name)
 	if j, err := r.job(name); err == nil && j.running() {
 		return j, nil
 	}
-	j := Job{Name: name, Argv: argv, Dir: dir, Env: env, Heavy: heavy, Owner: owner, Repo: r.Name(),
+	j := Job{Name: name, Argv: argv, Dir: dir, Env: env, Heavy: heavy || alone != "", Alone: alone, Owner: owner, Repo: r.Name(),
 		Log: r.p("jobs", name+".log"), Started: time.Now(), Exit: -1, Urgent: r.urgentOwner(owner)}
 	if err := writeJSON(r.jobFile(name), j); err != nil {
 		return j, err
@@ -138,7 +141,7 @@ func cmdJobChild(args []string) int {
 	j.Pid = os.Getpid()
 	writeJSON(f, j)
 	if j.Heavy {
-		slot := takeSlot(heavySlots, j.Repo, j.Name, j.Urgent, func(q string) {
+		slot := takeSlot(heavySlots, j.Repo, j.Name, j.Alone, j.Urgent, func(q string) {
 			j.Queued = q
 			writeJSON(f, j)
 			if q != "" {
@@ -147,6 +150,8 @@ func cmdJobChild(args []string) int {
 		})
 		defer slot.Close()
 	}
+	j.Queued, j.Ran = "", time.Now()
+	writeJSON(f, j)
 	c := exec.Command(j.Argv[0], j.Argv[1:]...)
 	c.Dir = j.Dir
 	c.Env = append(os.Environ(), j.Env...)
@@ -176,13 +181,14 @@ type slotInfo struct {
 	Pid    int       `json:"pid"`
 	Since  time.Time `json:"since"`
 	Urgent bool      `json:"urgent,omitempty"`
+	Alone  string    `json:"alone,omitempty"` // its repository's heavy_alone word, if its command has one
 }
 
 // takeSlot blocks until this job may have one of n slots; note is called when its place in line changes.
-func takeSlot(n int, repo, job string, urgent bool, note func(string)) *os.File {
+func takeSlot(n int, repo, job, alone string, urgent bool, note func(string)) *os.File {
 	dir := filepath.Join(machineHome(), "slots")
 	os.MkdirAll(filepath.Join(dir, "queue"), 0o755)
-	me := slotInfo{Repo: repo, Job: job, Pid: os.Getpid(), Since: time.Now(), Urgent: urgent}
+	me := slotInfo{Repo: repo, Job: job, Pid: os.Getpid(), Since: time.Now(), Urgent: urgent, Alone: alone}
 	ticket := filepath.Join(dir, "queue", fmt.Sprintf("%020d-%d.json", me.Since.UnixNano(), me.Pid))
 	writeJSON(ticket, me)
 	defer os.Remove(ticket)
@@ -211,6 +217,7 @@ func takeSlot(n int, repo, job string, urgent bool, note func(string)) *os.File 
 // slotTurn decides, under the queue lock, whether me is next and a slot is free; else it says where me stands.
 func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) {
 	held := map[string]int{}
+	alone := map[[2]string]string{} // repository and heavy_alone word: the running job that has it
 	var free []*os.File
 	var freeAt []int
 	inUse := 0
@@ -223,6 +230,9 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 		var h slotInfo
 		readJSON(filepath.Join(dir, fmt.Sprintf("slot-%d.json", i)), &h)
 		held[h.Repo]++
+		if h.Alone != "" {
+			alone[[2]string{h.Repo, h.Alone}] = h.Job
+		}
 	}
 	closeAll := func(keep int) {
 		for i, f := range free {
@@ -249,11 +259,23 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 		}
 		return line[i].Urgent && !line[j].Urgent
 	})
-	pos := -1
-	for i, w := range line {
-		if w.Pid == me.Pid && w.Since.Equal(me.Since) {
-			pos = i
+	// A job whose heavy_alone word a running job of its repository has stands aside until that one ends: the same
+	// command on the same data never runs twice at once (two copies of one large build once filled the machine's
+	// swap and every agent crawled). The others in line pass it.
+	pos, behind := -1, ""
+	var may []slotInfo
+	for _, w := range line {
+		mine := w.Pid == me.Pid && w.Since.Equal(me.Since)
+		if j, ok := alone[[2]string{w.Repo, w.Alone}]; ok && w.Alone != "" {
+			if mine {
+				behind = j
+			}
+			continue
 		}
+		if mine {
+			pos = len(may)
+		}
+		may = append(may, w)
 	}
 	if pos == 0 && len(free) > 0 {
 		me.Since = time.Now()
@@ -271,6 +293,9 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 	}
 	sort.Strings(who)
 	use := fmt.Sprintf("%d of %d in use (%s)", inUse, n, strings.Join(who, ", "))
+	if behind != "" {
+		return nil, fmt.Sprintf("after job:%s, one %q job at a time (heavy_alone); %s", behind, me.Alone, use)
+	}
 	if pos < 0 {
 		return nil, use
 	}
@@ -416,7 +441,8 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 	if t, err := r.load(who); err == nil {
 		env = append(env, checkEnv(t)...)
 	}
-	j, err := r.startJob(name, []string{"bash", "-c", jobScript(cmd)}, e.Cwd, heavy, who, env...)
+	script := jobScript(cmd)
+	j, err := r.startJob(name, []string{"bash", "-c", script}, e.Cwd, heavy, aloneWord(r.Cfg, script), who, env...)
 	if err != nil {
 		return e.fail(err)
 	}

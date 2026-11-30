@@ -314,8 +314,9 @@ acceptance lines (each a sentence and, ideally, a command that proves it), and a
     <h3>Jobs and heavy slots <span class="tag">job.go</span></h3>
     <p><code>run -- cmd</code> starts a detached process with its output in a log, so it survives the agent's tool call.
     <code>--heavy</code> takes one of a few machine-wide slots, so ten builds don't thrash the machine. Slots are file locks
-    (a dead job frees its slot) and are shared fairly: every active repo is guaranteed one, and a free slot goes to the repo
-    holding the fewest.</p>
+    (a dead job frees its slot) and are shared fairly: a free slot goes to the waiting repo holding the fewest. A repo's
+    <code>heavy_alone</code> words name commands that work on data outside their worktree: jobs whose command has the same word
+    run one at a time, the later one standing aside while others pass it.</p>
   </div>
   <div class="card">
     <h3>Status, board, doctor <span class="tag">status.go</span> <span class="tag">board.go</span> <span class="tag">gate.go</span></h3>
@@ -336,7 +337,10 @@ acceptance lines (each a sentence and, ideally, a command that proves it), and a
       <li><b>starts a reviewer</b> when the review queue changed, or every 15 minutes while it has work;</li>
       <li><b>starts a coordinator shift</b> only when there are unread messages or questions for the conductor, and never while the
       owner's own conductor session is active (two answers to the same question once disagreed);</li>
-      <li><b>reports deadlocks</b>, once per ring, to the conductor and to each ticket in it.</li>
+      <li><b>reports deadlocks</b>, once per ring, to the conductor and to each ticket in it;</li>
+      <li><b>watches for stuck work</b> <span class="tag">stuck.go</span>: three plain rules on building tickets (a job running 30 minutes, a wait of
+      30 minutes, nothing saved for 60). Only for a ticket that trips one does it start a short investigator agent, which may
+      stop a job or message the builder and ends with <code>fixed:</code> or <code>not fixed:</code>; the owner is notified of the latter.</li>
     </ul>
   </div>
   <div class="card">
@@ -371,7 +375,7 @@ a reader never sees half a record. It lives in the git common dir, so every work
 </table>
 </div>
 <p class="small" style="margin-top:8px">Settings are optional, in <code>swairm.json</code> in the main checkout (committed by the team):
-<code>base</code>, <code>gate</code>, <code>gate_at</code>, <code>heavy_checks</code>, <code>stale_minutes</code>, <code>shared</code>,
+<code>base</code>, <code>gate</code>, <code>gate_at</code>, <code>heavy_checks</code>, <code>heavy_alone</code>, <code>stale_minutes</code>, <code>stuck</code>, <code>shared</code>,
 <code>env</code>, <code>lanes</code>, <code>max_context</code>, <code>agent_models</code>, <code>conduct</code>, <code>notify</code>,
 <code>brief_common</code>, <code>know_cmd</code>.</p>
 
@@ -415,11 +419,12 @@ anything (system prompt, global CLAUDE.md, skill and MCP listings). Trimming wha
   <tr><th>File in <code>internal/app/</code></th><th class="n">Lines</th><th>What it does</th></tr>
   <tr><td><code>work.go</code></td><td class="n">962</td><td>start, save, done, review, bounce; file ownership and locks; landing; ports</td></tr>
   <tr><td><code>ticket.go</code></td><td class="n">700</td><td>the ticket record, states, the ticket forms, ticket new/import/list/show/set/export</td></tr>
-  <tr><td><code>conduct.go</code></td><td class="n">621</td><td>the supervisor: lanes, reviewer, coordinator shifts, context limits, reaping, adoption</td></tr>
-  <tr><td><code>job.go</code></td><td class="n">438</td><td>detached jobs, fair heavy slots, the checks' cut-down environment</td></tr>
+  <tr><td><code>conduct.go</code></td><td class="n">884</td><td>the supervisor: lanes, reviewer, coordinator shifts, context limits, reaping, adoption</td></tr>
+  <tr><td><code>job.go</code></td><td class="n">500</td><td>detached jobs, fair heavy slots, one-at-a-time jobs, the checks' cut-down environment</td></tr>
+  <tr><td><code>stuck.go</code></td><td class="n">375</td><td>the watcher for stuck work, the investigator's brief and what becomes of its answer</td></tr>
   <tr><td><code>board.go</code> + <code>board.html</code></td><td class="n">329</td><td>the machine-wide board and its JSON state</td></tr>
   <tr><td><code>talk.go</code></td><td class="n">296</td><td>messages, questions, answers, inbox, the banner, notifications</td></tr>
-  <tr><td><code>wait.go</code></td><td class="n">259</td><td>blocking waits and deadlock detection</td></tr>
+  <tr><td><code>wait.go</code></td><td class="n">322</td><td>blocking waits and deadlock detection</td></tr>
   <tr><td><code>daemon.go</code></td><td class="n">254</td><td>the launchd agent, start on demand, restart on a newer binary</td></tr>
   <tr><td><code>gate.go</code></td><td class="n">231</td><td>the batch gate and doctor</td></tr>
   <tr><td><code>store.go</code></td><td class="n">216</td><td>finding the repo and state dir, atomic JSON, sequences, heartbeats, the machine registry</td></tr>

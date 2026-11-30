@@ -1051,16 +1051,16 @@ function tileInner(t,m,rev,quiet){
   const foot=`<div class="tfoot">${stats?`<div class="tstats">${stats}</div>`:''}<div class="tbar">${urgentBtn(t,el)}<span class="fb go">${t.agent||rev?'Watch the agent':'Open the ticket'}<i aria-hidden="true">›</i></span></div></div>`;
   return `<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${ph}${now}${relay(t)}${flag}${foot}`;
 }
-// usage: the running agent's CPU and memory over the last ten minutes (its whole process group: tests and builds
-// it started count too), as two stats: the latest value over a small chart, a dot on its newest point.
+// usage: the running agent's CPU and memory over the last ten minutes (everything it started and its ticket's
+// running jobs: tests, builds and swairm run jobs count too), as two stats: the latest value over a small chart, a dot on its newest point.
 function usage(t,stat){
   const C=t.cpu||[],M=t.mem||[];if(!C.length)return '';
   const line=(v,top)=>{if(v.length<2)return '';const w=100,h=14,pad=2,mx=Math.max(top,...v),x=i=>(i*w/(v.length-1)).toFixed(1),y=n=>pad+(h-2*pad)*(1-n/mx);
     const p=v.map((n,i)=>`${x(i)},${y(n).toFixed(1)}`).join(' ');
     return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polygon class="ar" points="0,${h} ${p} ${w},${h}"/><polyline class="ln" points="${p}"/></svg><span class="dot" style="top:${(100*y(v[v.length-1])/h).toFixed(0)}%"></span>`};
   const c=C[C.length-1],m=M[M.length-1]||0,mb=m>=1024?(m/1024).toFixed(1)+' GB':m+' MB',mins=Math.max(1,Math.round(C.length/4));
-  return stat('CPU',c+'%',line(C,100),`CPU of this agent and everything it started (tests, builds): ${c}% now, 100% is one full core. Last ${mins} min.`)+
-    stat('Memory',mb,line(M,1),`Memory of this agent and everything it started: ${mb} now. Last ${mins} min.`);
+  return stat('CPU',c+'%',line(C,100),`CPU of this agent, everything it started and its ticket's running jobs (tests, builds, swairm run): ${c}% now, 100% is one full core. Last ${mins} min.`)+
+    stat('Memory',mb,line(M,1),`Memory of this agent, everything it started and its ticket's running jobs: ${mb} now. Last ${mins} min.`);
 }
 // urgentBtn: a ticket running over half an hour gets a button in its card's footer, beside Watch the agent, to push
 // it through; shorter ones have it in the agent transcript panel (and on the board's card).

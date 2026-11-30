@@ -19,7 +19,16 @@ gate_rerun     how a red gate's fix ticket reruns only the failed tests, one rul
                match: a pattern with one group, applied to each gate log line (colours stripped); run: {tests} is
                replaced by the quoted tests it found
 heavy_checks   words that make a check heavy, so it waits for one of the machine's heavy slots
+heavy_alone    words: jobs and checks whose command has the same one are heavy and run one at a time here (for a
+               command that works on data outside its worktree, so two copies would share it)
 stale_minutes  a builder not heard from this long can be taken over (default 20)
+stuck          when the daemon takes a building ticket for stuck, in minutes (-1: never):
+               {"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "^(preview|dev-.*)$"}
+               job: a job of its has run this long (servers: a pattern for job names meant to run for hours);
+               save: nothing saved, with no job or wait running; wait: a wait, except for a landing or a job.
+               A short investigator agent (agent_models.investigator) looks at each ticket, stops a wasted,
+               duplicate or hung job or tells the builder; the owner is notified of what it cannot fix, and of a
+               wait for an answer at once. again: the same thing is not looked at again this long
 notify         command run for a question to the owner; $TITLE $MESSAGE $URL are set
 shared         globs never locked (lockfiles, generated files)
 board_port     the board's port (default 8770)
@@ -45,7 +54,9 @@ type Config struct {
 	// ticket checks with the rules' commands instead of the whole gate.
 	GateRerun    map[string]RerunRule `json:"gate_rerun"`
 	HeavyChecks  []string             `json:"heavy_checks"`  // words that make a ticket's check heavy (it waits for a heavy slot); the repo's own, none built in
+	HeavyAlone   []string             `json:"heavy_alone"`   // words: jobs whose command has the same one are heavy and never run together in this repository
 	StaleMinutes int                  `json:"stale_minutes"` // a builder not heard from for this long can be taken over (default 20)
+	Stuck        StuckCfg             `json:"stuck"`         // the watcher's limits (see stuck.go)
 	Notify       string               `json:"notify"`        // command run for a question to the human; $TITLE $MESSAGE $URL set
 	Shared       []string             `json:"shared"`        // globs never locked (lockfiles, generated files)
 	BoardPort    int                  `json:"board_port"`    // default 8770
@@ -124,6 +135,7 @@ func loadConfig(main string) Config {
 	if c.StaleMinutes <= 0 {
 		c.StaleMinutes = 20
 	}
+	c.Stuck.defaults()
 	if c.Agent == "" {
 		c.Agent = os.Getenv("SWAIRM_AGENT_CMD")
 	}
@@ -179,4 +191,24 @@ func checksHeavy(cfg Config, checks Checks) bool {
 		}
 	}
 	return false
+}
+
+// aloneWord is the first of the repository's heavy_alone words in a command, "" when it has none.
+func aloneWord(cfg Config, cmd string) string {
+	for _, w := range cfg.HeavyAlone {
+		if w != "" && strings.Contains(cmd, w) {
+			return w
+		}
+	}
+	return ""
+}
+
+// checksAlone is the first heavy_alone word in a ticket's checks: they run as one job.
+func checksAlone(cfg Config, checks Checks) string {
+	for _, c := range checks {
+		if w := aloneWord(cfg, c.Run); w != "" {
+			return w
+		}
+	}
+	return ""
 }

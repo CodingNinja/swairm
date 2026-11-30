@@ -44,11 +44,26 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 		}
 	}
 	// Recorded while it waits, so status, the board and the daemon (deadlocks) can see who waits on what.
+	timedOut := false
 	if who != "main" {
 		os.MkdirAll(r.p("waits"), 0o755)
 		wf := r.p("waits", who+".json")
-		writeJSON(wf, waitRec{Who: who, Conds: conds, Since: time.Now(), Pid: os.Getpid()})
-		defer os.Remove(wf)
+		rec := waitRec{Who: who, Conds: conds, Since: time.Now(), Pid: os.Getpid()}
+		// The same wait asked again after its deadline is one wait: it keeps the time it first began, so status and
+		// the watcher see 40 minutes, not a new wait every 9.
+		var old waitRec
+		if readJSON(wf, &old) == nil && old.bridges() && slices.Equal(old.Conds, conds) {
+			rec.Since = old.Since
+		}
+		writeJSON(wf, rec)
+		defer func() {
+			if timedOut {
+				rec.Until = time.Now()
+				writeJSON(wf, rec)
+			} else {
+				os.Remove(wf)
+			}
+		}()
 		defer r.conductorSeen(who) // the ten minutes it has to act start when the wait returns
 	}
 	// ticket:ID fires on any change of state from now.
@@ -90,6 +105,7 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 			return 0
 		}
 		if time.Now().After(deadline) {
+			timedOut = true
 			e.say("RUNNING nothing yet after %s%s: run the same wait again", ago(time.Duration(forMin*float64(time.Minute))), r.jobsNote(conds))
 			return 0
 		}
@@ -188,7 +204,17 @@ type waitRec struct {
 	Conds []string  `json:"conds"`
 	Since time.Time `json:"since"`
 	Pid   int       `json:"pid"`
+	Until time.Time `json:"until,omitzero"` // when it ended at its deadline with nothing yet
 }
+
+// waitBridge: how long after a wait's deadline the same wait, asked again, still counts as one.
+const waitBridge = 5 * time.Minute
+
+// over: nobody waits on this record any more (its process went, or it ended at its deadline).
+func (w waitRec) over() bool { return !w.Until.IsZero() || !alive(w.Pid) }
+
+// bridges: the wait ended at its deadline a moment ago, so its record is kept for the agent to ask again.
+func (w waitRec) bridges() bool { return !w.Until.IsZero() && time.Since(w.Until) < waitBridge }
 
 // waiting lists the live waits: who waits, on which ticket (for free: the file's owner, for landed: the ticket).
 type waitEdge struct {
@@ -203,8 +229,10 @@ func (r *Repo) waiting() []waitEdge {
 		if readJSON(f, &w) != nil {
 			continue
 		}
-		if !alive(w.Pid) {
-			os.Remove(f)
+		if w.over() {
+			if !w.bridges() {
+				os.Remove(f)
+			}
 			continue
 		}
 		for _, c := range w.Conds {

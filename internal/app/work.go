@@ -632,9 +632,11 @@ func (r *Repo) commit(e *Env, t *Ticket, note string) (bool, bool) {
 		// Locks follow what the branch changes now: a change undone in this commit gives its file back.
 		r.claimFiles(t.ID, lines(mustGit(wt, "diff", "--name-only", r.Cfg.Base+"...HEAD")))
 	}
-	if note != "" {
+	if note != "" || committed { // a save without a note still counts as heard: the ticket's time of last change moves
 		r.update(t.ID, func(t *Ticket) error {
-			t.Log = append(t.Log, Note{At: time.Now(), Text: note})
+			if note != "" {
+				t.Log = append(t.Log, Note{At: time.Now(), Text: note})
+			}
 			return nil
 		})
 	}
@@ -687,7 +689,7 @@ func cmdDone(e *Env, r *Repo, args []string) int {
 		if d := droppedOptions(); len(d) > 0 {
 			e.say(droppedNote, strings.Join(d, ", "), "checks")
 		}
-		j, err := r.startJob(name, []string{self, "--as", t.ID, "_checks", t.ID, head}, wt, checksHeavy(r.Cfg, t.Accept), t.ID)
+		j, err := r.startJob(name, []string{self, "--as", t.ID, "_checks", t.ID, head}, wt, checksHeavy(r.Cfg, t.Accept), checksAlone(r.Cfg, t.Accept), t.ID)
 		if err != nil {
 			return e.fail(err)
 		}

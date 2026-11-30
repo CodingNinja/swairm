@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -104,6 +105,14 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 	}
 	if len(stuck) > 0 {
 		e.say("STUCK %s", strings.Join(stuck, " | "))
+	}
+	if l := r.suspectLine(time.Now()); l != "" {
+		e.say("SUSPECT %s", l)
+	}
+	if p := r.Cfg.Stuck.Servers; p != "" {
+		if _, err := regexp.Compile(p); err != nil {
+			e.say("stuck.servers is not a usable pattern (%v): no job counts as a server", err)
+		}
 	}
 	var ws []string
 	for _, w := range r.waiting() {

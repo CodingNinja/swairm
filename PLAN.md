@@ -70,7 +70,9 @@ default, never blocks.
 (default 9 minutes, under the tool timeout) passes, then prints one line. `run [--heavy] [--name N] -- cmd` runs
 a command with its output to a log, prints the tail and exit code; past the deadline it leaves the command
 running and says `RUNNING job:N`. `--heavy` takes one of a few machine-wide slots so ten builds do not thrash the
-machine.
+machine. A repository's `heavy_alone` words name commands that work on data outside their worktree: jobs and
+checks whose command has the same word are heavy and run one at a time there, the later one waiting for the first.
+A wait asked again after its deadline keeps the time it first began.
 
 **Seeing it:** `status` (one screen: counts, who is building what and how long since they were heard from, open
 questions, base red or green, stale claims) · `board` (one web page for every repo on the machine, milestone
@@ -96,7 +98,17 @@ for it. Every agent is a fresh headless `claude -p` session; the loop reads each
 stream and sends `WRAP UP` at `max_context` (150k), stopping it at 1.4x. An agent that ends without finishing
 puts its ticket back with a back-off (on hold after four tries); an agent that dies within a minute pauses
 launching (usage limits). Agent cost is recorded per ticket. The session the owner talks to is then only a
-front end. A fresh claude agent loads only the tools it uses (`agent_tools`, default Bash, Read, Edit, Write) and no MCP
+front end.
+
+**Stuck work:** a builder blocked in `run`, `done` or `wait` is heard from every second, so it never goes stale.
+Every 30 seconds the loop checks three plain rules on building tickets (no model): a job of the ticket has run 30
+minutes (not counting its wait for a heavy slot, and never a job whose name matches `stuck.servers`); the ticket
+has waited 30 minutes (waits for a landing or a job do not count); nothing was saved for 60 minutes with no job or
+wait running. For a ticket that trips one, the loop starts a short investigator agent (one tool, a small model,
+`agent_models.investigator`): it may only stop a useless, duplicate or hung job (`run --stop`) or message the
+builder, and ends with `fixed: ...` or `not fixed: ...`. The owner is notified of what was not fixed, and of a
+wait for an answer at once (no agent). What was looked at is left alone for two hours; `status` shows it as
+`SUSPECT`. At most three investigators run at once, each stopped after 15 minutes. A fresh claude agent loads only the tools it uses (`agent_tools`, default Bash, Read, Edit, Write) and no MCP
 servers (`agent_mcp`), and has the git status snapshot and auto memory off: about 38k tokens at the first call
 became about 8k. Left (about 9k): the system prompt, CLAUDE.md files, the skills list and SessionStart hooks.
 
@@ -108,8 +120,9 @@ landing hit them.
 (rules by a name you pick: `{"unit": {"match": "^FAILED (\\S+)", "run": "runtests {tests}"}}`; on the gate log, colours stripped,
 each line `match` fits is one failed test, its one group's text, once each in order; the fix ticket's check is `run`
 with `{tests}` replaced by the quoted tests, one check per rule that found any, rules in name order; a plain string
-value has no `match` and is ignored, status says so; one line per test in the log), `heavy_checks`,
-`stale_minutes`, `agent_tools` (list; the tools a claude agent loads, default Bash, Read, Edit, Write), `agent_mcp`
+value has no `match` and is ignored, status says so; one line per test in the log), `heavy_checks`, `heavy_alone`,
+`stale_minutes`, `stuck` (`{"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "<pattern>"}`, minutes, -1
+turns a rule off), `agent_tools` (list; the tools a claude agent loads, default Bash, Read, Edit, Write), `agent_mcp`
 (true leaves MCP servers on for agents; costs about 13k tokens a call), `notify` (command), `ports_per_ticket`, `env` (variables for every check, the gate and every job; checks and the gate take nothing else from the
 caller's environment but PATH, HOME and the like).
 

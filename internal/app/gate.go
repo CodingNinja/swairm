@@ -79,7 +79,7 @@ func (r *Repo) gateByTime() {
 	if r.Cfg.Gate == "" || g.Running() || !gateDue(g, r.Cfg.GateAt, time.Now()) {
 		return
 	}
-	r.startJob("gate", []string{selfPath(), "--as", "gate", "gate"}, r.Main, true, "gate")
+	r.startJob("gate", []string{selfPath(), "--as", "gate", "gate"}, r.Main, true, aloneWord(r.Cfg, r.Cfg.Gate), "gate")
 }
 
 // gateParts splits a command on &&, ||, ; and | into its commands, trimmed, without the ones that only change

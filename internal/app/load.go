@@ -197,25 +197,130 @@ func orDash(s string) string {
 	return s
 }
 
-// groupUsage is the CPU (percent of one core) and resident memory (MB) of each process group: an agent runs in its
-// own session, so its group holds everything it started (tests, builds). One ps call; nil where ps cannot run.
-func groupUsage() map[int][2]int {
-	b, err := exec.Command("ps", "-A", "-o", "pgid=,pcpu=,rss=").Output()
+// procTable is one ps snapshot: every process with its parent, its process group, CPU and resident memory.
+type procTable struct {
+	cpu, rss map[int]float64 // percent of one core; kilobytes
+	kids     map[int][]int   // by parent
+	group    map[int][]int   // by process group
+}
+
+// readProcs takes the snapshot with one ps call; nil where ps cannot run.
+func readProcs() *procTable {
+	b, err := exec.Command("ps", "-A", "-o", "pid=,ppid=,pgid=,pcpu=,rss=").Output()
 	if err != nil {
 		return nil
 	}
-	sum := map[int][2]float64{}
-	for _, l := range strings.Split(string(b), "\n") {
-		var g int
+	return parseProcs(string(b))
+}
+
+func parseProcs(out string) *procTable {
+	p := &procTable{cpu: map[int]float64{}, rss: map[int]float64{}, kids: map[int][]int{}, group: map[int][]int{}}
+	for _, l := range strings.Split(out, "\n") {
+		var pid, ppid, pgid int
 		var cpu, rss float64
-		if n, _ := fmt.Sscan(l, &g, &cpu, &rss); n == 3 {
-			u := sum[g]
-			sum[g] = [2]float64{u[0] + cpu, u[1] + rss}
+		if n, _ := fmt.Sscan(l, &pid, &ppid, &pgid, &cpu, &rss); n == 5 {
+			p.cpu[pid], p.rss[pid] = cpu, rss
+			p.kids[ppid] = append(p.kids[ppid], pid)
+			p.group[pgid] = append(p.group[pgid], pid)
 		}
 	}
-	out := make(map[int][2]int, len(sum))
-	for g, u := range sum {
-		out[g] = [2]int{int(u[0] + .5), int(u[1]/1024 + .5)}
+	return p
+}
+
+// usage is the CPU (percent of one core) and resident memory (MB) of the roots and everything under them, each
+// process once: every root's process group and all their descendants. A process group alone is not enough: an
+// agent's shell commands each run in a group of their own, and a swairm job is detached into its own session, so
+// an agent's group held only the agent (a builder's card showed a few hundred MB beside its 3 GB build).
+// ok is false when none of the roots is running.
+func (p *procTable) usage(roots ...int) (cpu, mb int, ok bool) {
+	if p == nil {
+		return 0, 0, false
+	}
+	seen := map[int]bool{}
+	var c, r float64
+	var walk func(pid int)
+	walk = func(pid int) {
+		if seen[pid] {
+			return
+		}
+		seen[pid] = true
+		if _, there := p.cpu[pid]; there {
+			ok = true
+			c, r = c+p.cpu[pid], r+p.rss[pid]
+		}
+		for _, k := range p.kids[pid] {
+			walk(k)
+		}
+	}
+	for _, root := range roots {
+		if root <= 1 {
+			continue
+		}
+		walk(root)
+		for _, m := range p.group[root] {
+			walk(m)
+		}
+	}
+	return int(c + .5), int(r/1024 + .5), ok
+}
+
+// jobRoots are the pids of the repository's running jobs by owner (a ticket or a role).
+func (r *Repo) jobRoots() map[string][]int {
+	out := map[string][]int{}
+	for _, f := range listJSON(r.p("jobs")) {
+		var j Job
+		if readJSON(f, &j) == nil && j.running() && j.Owner != "" {
+			out[j.Owner] = append(out[j.Owner], j.Pid)
+		}
 	}
 	return out
+}
+
+// machineLine is the machine's state in one line for whoever looks at stuck work: load, swap in use and, where the
+// kernel says it (macOS), whether memory is short. A full swap with a high load is a machine that thrashes.
+func machineLine() string {
+	var parts []string
+	if l, ok := machineLoad(); ok {
+		parts = append(parts, fmt.Sprintf("load %.0f on %d cores", l.L1, l.Cores))
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		b, _ := exec.Command("sysctl", "-n", "vm.swapusage").Output() // "total = 8192.00M  used = 6514.06M  free = ..."
+		var total, used float64
+		f := strings.Fields(string(b))
+		for i := 0; i+2 < len(f); i++ {
+			switch f[i] {
+			case "total":
+				fmt.Sscan(strings.TrimRight(f[i+2], "MG"), &total)
+			case "used":
+				fmt.Sscan(strings.TrimRight(f[i+2], "MG"), &used)
+			}
+		}
+		if total > 0 {
+			parts = append(parts, fmt.Sprintf("swap %.0f of %.0f MB used", used, total))
+		}
+		b, _ = exec.Command("sysctl", "-n", "kern.memorystatus_vm_pressure_level").Output()
+		switch strings.TrimSpace(string(b)) {
+		case "2":
+			parts = append(parts, "memory pressure: warning")
+		case "4":
+			parts = append(parts, "memory pressure: critical")
+		}
+	case "linux":
+		var total, free int
+		for _, l := range strings.Split(readFile("/proc/meminfo"), "\n") {
+			if v, ok := strings.CutPrefix(l, "SwapTotal:"); ok {
+				fmt.Sscan(v, &total)
+			} else if v, ok := strings.CutPrefix(l, "SwapFree:"); ok {
+				fmt.Sscan(v, &free)
+			}
+		}
+		if total > 0 {
+			parts = append(parts, fmt.Sprintf("swap %d of %d MB used", (total-free)/1024, total/1024))
+		}
+	}
+	if len(parts) == 0 {
+		return "unknown"
+	}
+	return strings.Join(parts, "; ")
 }

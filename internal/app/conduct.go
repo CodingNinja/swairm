@@ -24,6 +24,7 @@ type Agent struct {
 	Name    string    `json:"name"`
 	Role    string    `json:"role"`
 	Ticket  string    `json:"ticket,omitempty"`
+	About   string    `json:"about,omitempty"` // an investigator's: the ticket it looks at (never its own to build)
 	Pid     int       `json:"pid"`
 	Started time.Time `json:"started"`
 	Ended   time.Time `json:"ended,omitzero"`
@@ -34,7 +35,7 @@ type Agent struct {
 	Log     string    `json:"log"`
 	Warned  bool      `json:"warned,omitempty"`
 	Result  string    `json:"result,omitempty"`
-	CPU     []int     `json:"cpu,omitempty"` // recent samples, oldest first: percent of one core, its whole process group
+	CPU     []int     `json:"cpu,omitempty"` // recent samples, oldest first: percent of one core; everything it started and its ticket's running jobs
 	Mem     []int     `json:"mem,omitempty"` // the same samples' resident memory, MB
 }
 
@@ -211,13 +212,15 @@ func newSupervisor(r *Repo, e *Env, lanes int) (*supervisor, error) {
 func (s *supervisor) tick(stopping bool) bool {
 	s.reap()
 	launched := false
-	if !stopping && time.Now().After(s.pauseUntil) && s.online() {
+	can := !stopping && time.Now().After(s.pauseUntil) && s.online()
+	if can {
 		launched = s.fill()
 	}
 	s.watch()
 	if time.Since(s.lastRing) > 30*time.Second {
 		s.lastRing = time.Now()
 		s.reportDeadlocks()
+		s.watchStuck(time.Now(), can)
 		s.removeLandedWorktrees()
 		s.r.gateByTime()
 	}
@@ -452,7 +455,7 @@ func (r *Repo) conductorSeen(who string) {
 // once gave the opposite answer. A session that goes quiet for ten minutes is covered by shifts again.
 func (r *Repo) conductorLive() bool {
 	var w waitRec
-	if readJSON(r.p("waits", "conductor.json"), &w) == nil && alive(w.Pid) {
+	if readJSON(r.p("waits", "conductor.json"), &w) == nil && !w.over() {
 		return true
 	}
 	st, err := os.Stat(r.p("conductor.seen"))
@@ -484,8 +487,8 @@ func roleText(role string) string {
 // launch starts an agent. role is its standing instructions, task what to do now. A Claude agent gets role (with
 // agentRule and the hook rule) as an addition to its system prompt: there it outranks loose instructions from the
 // machine, and it survives a compaction that summarises the first user message. Another agent command gets both
-// as its prompt.
-func (s *supervisor) launch(role, ticket, dir, system, task, as string) {
+// as its prompt. An investigator gets one tool and no hook: it reads no messages and edits nothing. nil: not started.
+func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 	n, _ := s.r.next("agent")
 	name := fmt.Sprintf("%s-%d", role, n)
 	if ticket != "" {
@@ -501,16 +504,23 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) {
 		who = ticket
 	}
 	prompt, extra := system+"\n\n"+task, []string(nil)
+	tools, look := s.r.Cfg.AgentTools, role == "investigator"
 	if isClaude(s.r.Cfg.Agent) {
 		sys := agentRule + "\n\n" + system
-		if who != "" {
+		if look {
+			sys, tools = system, []string{"Bash"}
+			if model == "" {
+				model = "sonnet" // a short, narrow look: not the model the builders need
+			}
+		}
+		if who != "" && !look {
 			sys += "\n\n" + hookRule
 			extra = []string{"--settings", hookSettings(dir, who, name, role == "builder" && ticket != "")}
 		} else {
 			b, _ := json.Marshal(map[string]any{"env": agentShellEnv})
 			extra = []string{"--settings", string(b)}
 		}
-		extra = append(extra, "--tools", strings.Join(s.r.Cfg.AgentTools, ","))
+		extra = append(extra, "--tools", strings.Join(tools, ","))
 		if !s.r.Cfg.AgentMCP {
 			extra = append(extra, "--strict-mcp-config")
 		}
@@ -530,7 +540,7 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) {
 	logf, err := os.OpenFile(a.Log, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		s.e.say("ERROR %v", err)
-		return
+		return nil
 	}
 	c.Stdout, c.Stderr = logf, logf
 	detach(c)
@@ -541,7 +551,7 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) {
 		if ticket != "" {
 			s.r.update(ticket, func(t *Ticket) error { t.State = Open; return nil })
 		}
-		return
+		return nil
 	}
 	logf.Close() // the agent has its own copy
 	a.Pid = c.Process.Pid
@@ -556,6 +566,7 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) {
 		x.mu.Unlock()
 		close(x.done)
 	}()
+	return a
 }
 
 // readLog takes the agent's new stream-json lines: context size from assistant turns, cost and result at the end.
@@ -690,16 +701,21 @@ func (s *supervisor) pause() {
 
 // watch keeps running builders' heartbeats and enforces the context limit: a message first, then a stop.
 func (s *supervisor) watch() {
-	var use map[int][2]int
+	var procs *procTable
+	var jobs map[string][]int
 	if len(s.agents) > 0 && time.Since(s.lastUsage) >= usageEvery {
-		s.lastUsage, use = time.Now(), groupUsage()
+		s.lastUsage, procs, jobs = time.Now(), readProcs(), s.r.jobRoots()
 	}
 	for _, x := range s.agents {
 		x.mu.Lock()
 		x.readLog()
-		if u, ok := use[x.a.Pid]; ok {
-			x.a.CPU = append(x.a.CPU, u[0])[max(0, len(x.a.CPU)+1-usageKeep):]
-			x.a.Mem = append(x.a.Mem, u[1])[max(0, len(x.a.Mem)+1-usageKeep):]
+		who := x.a.Ticket // the jobs it runs belong to its ticket, or to its role
+		if who == "" {
+			who = x.a.Role
+		}
+		if cpu, mb, ok := procs.usage(append([]int{x.a.Pid}, jobs[who]...)...); ok {
+			x.a.CPU = append(x.a.CPU, cpu)[max(0, len(x.a.CPU)+1-usageKeep):]
+			x.a.Mem = append(x.a.Mem, mb)[max(0, len(x.a.Mem)+1-usageKeep):]
 		}
 		s.watchOne(x)
 		x.mu.Unlock()
@@ -726,6 +742,10 @@ func (s *supervisor) watchOne(x *running) {
 			s.e.say("STOPPING %s at %dk context", a.Name, a.Context/1000)
 			stopPid(a.Pid)
 			s.r.alertOnce("ctx-"+a.Name, "Swarm stopped an agent", fmt.Sprintf("%s ignored WRAP UP and was stopped at %dk context%s", a.Name, a.Context/1000, onTicket(a)))
+		}
+		if a.Role == "investigator" && time.Since(a.Started) > investigatorMax {
+			s.e.say("STOPPING %s: no answer in %s", a.Name, ago(investigatorMax))
+			stopPid(a.Pid)
 		}
 		if a.Ticket != "" {
 			if x.prior < 0 { // the tokens its ticket's earlier agents used, read once
@@ -785,6 +805,9 @@ func (s *supervisor) reap() {
 			s.pause() // most likely a usage limit or a broken agent command
 		} else if a.Exit == 0 {
 			s.pauseFor = 5 * time.Minute
+		}
+		if a.Role == "investigator" {
+			s.investigated(a, offline || quick)
 		}
 		if a.Ticket == "" {
 			continue
