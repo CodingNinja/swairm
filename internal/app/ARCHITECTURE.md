@@ -134,11 +134,15 @@ Mac's on-device model, through a small helper ([summarize.swift](summarize.swift
 with no description of its own, from its name and its tickets' titles, into the epic's record (`brief_by: "ai"`),
 and writes it again when those change.
 [usage.go](usage.go) samples the machine's CPU and memory every 15 seconds in the daemon, with each
-repository's share and every repository's together, for the header's machine pill (`GET /api/usage`). A share is
+repository's share and every repository's together, for the header's machine pill (`GET /api/usage`).
+[hoststat.go](hoststat.go) measures them as Activity Monitor does: a process's CPU from its CPU time since an
+earlier snapshot, and on macOS each process's footprint and the machine's CPU from one `top` that runs for the
+daemon's life (decision 0036). Every view shares one snapshot (`machineProcs`). A share is
 the repository's live agents, what they started and its running jobs, then every other process whose working
 directory is inside the repository's folder, with what that started (read with one `lsof` call on macOS, from
 `/proc` on Linux): a process whose parent has ended is under no agent or job. It also keeps what makes up each
-share in the latest sample (one row per agent, job or program, each process counted once); the last ten minutes
+share in the latest sample (one row per agent, job or program, each process counted once, an agent's detached
+jobs in its row); the last ten minutes
 are kept in memory only.
 [quota.go](quota.go) reads how much of the Claude plan's weekly limit is used every 10 minutes, with Claude Code's
 own login (never refreshed here), for the same pill (decision 0034).

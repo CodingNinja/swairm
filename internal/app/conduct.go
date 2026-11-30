@@ -719,7 +719,7 @@ func (s *supervisor) watch() {
 	var procs *procTable
 	var jobs map[string][]int
 	if len(s.agents) > 0 && time.Since(s.lastUsage) >= usageEvery {
-		s.lastUsage, procs, jobs = time.Now(), readProcs(), s.r.jobRoots()
+		s.lastUsage, procs, jobs = time.Now(), machineProcs(time.Time{}), s.r.jobRoots()
 	}
 	for _, x := range s.agents {
 		x.mu.Lock()

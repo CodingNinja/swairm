@@ -123,8 +123,10 @@ the work in progress, live; every agent links to its transcript, read from Claud
 command that resumes it; a Jobs view of every running job with how long it has run, its CPU, memory, heavy slot and
 when it last wrote output, sortable, for one repository or all; one machine pill in the header with CPU, memory,
 jobs, builders and the week: CPU and memory over ten minutes, the machine's against the project's (or every
-project's), each opening a table of what makes up the project's share: its agents and jobs, and every other
-program running in its folder, such as the owner's own sessions and a build left running; how many builders run
+project's), measured as Activity Monitor measures them
+([decision 0036](decisions/0036-cpu-and-memory-are-measured-as-activity-monitor-measures-them.md)), each opening a
+table of what makes up the project's share: its agents, each with the jobs it started, its other jobs, and every
+other program running in its folder, such as the owner's own sessions and a build left running; how many builders run
 of how many may, with a stepper; how much of the Claude plan's weekly limit is left, read every 10 minutes
 ([decision 0034](decisions/0034-the-week-meter-reads-claude-codes-login.md)); every view, filter, transcript and
 menu it opens is a history entry, so Back works; a card opens its ticket in a side sheet: all of it, its actions, and

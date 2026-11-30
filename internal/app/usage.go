@@ -17,8 +17,9 @@ import (
 	"time"
 )
 
-// The header's machine meter: every usageEvery the daemon takes one ps snapshot and records the whole machine's
-// CPU and memory, each repository's share and every repository's together. A repository's share is its live
+// The header's machine meter: every usageEvery the daemon takes one snapshot of the machine's processes, measured
+// as Activity Monitor measures them (hoststat.go), and records the whole machine's CPU and memory, each
+// repository's share and every repository's together. A repository's share is its live
 // agents, everything they started and its running jobs, then every other program working inside its folder with
 // what that started: the owner's own sessions and terminals, editor helpers, a build a hook left running, a
 // browser a test left behind. The agents' and jobs' process trees alone left those out (a process whose parent
@@ -26,10 +27,11 @@ import (
 // Both come from the same snapshot, so a project's line never rises above the machine's. The last usageKeep
 // samples are kept in memory: a restarted daemon starts a fresh chart. The latest sample also keeps what makes up
 // each share, one row per agent, job or program, each process counted once, so the rows add up to the share the
-// header shows.
+// header shows. An agent's row is everything it runs: its processes, and the jobs it started for its ticket, which
+// run detached and so are in no agent's tree; a job whose agent has gone has a row of its own.
 
 type usageSample struct {
-	SysCPU int               // every process's CPU, percent of one core (1000 is ten busy cores)
+	SysCPU int               // the machine's CPU in use, percent of one core (1000 is ten busy cores)
 	SysMB  int               // memory in use: app memory, wired and compressed, as Activity Monitor counts it
 	Repo   map[string][2]int // by repository name, and allRepos for every one: CPU (percent of one core), MB
 }
@@ -50,12 +52,14 @@ type usagePart struct {
 	CPU   int    `json:"cpu"` // percent of one core
 	MB    int    `json:"mb"`
 	Procs int    `json:"procs"`
+	Jobs  int    `json:"jobs,omitempty"` // an agent's: the detached jobs counted in its row
 }
 
 var (
 	usageMu    sync.Mutex
 	usageHist  []usageSample
 	usageParts map[string][]usagePart // the latest sample's rows, by repository name and allRepos
+	usageFoot  bool                   // the latest sample's memory is footprints, as Activity Monitor counts it
 )
 
 // usageLoop samples until stop is closed.
@@ -74,7 +78,7 @@ func usageLoop(stop chan struct{}) {
 }
 
 func sampleUsage() {
-	p := readProcs()
+	p := machineProcs(time.Time{})
 	if p == nil {
 		return
 	}
@@ -198,7 +202,7 @@ type usageRows struct {
 	cpu, kb []float64
 }
 
-func (u *usageRows) add(repo string, rt usageRoot, cpu, kb float64, procs int) {
+func (u *usageRows) add(repo string, rt usageRoot, cpu, kb float64, procs, jobs int) {
 	k := usagePart{Repo: repo, Kind: rt.Kind, Name: rt.Name, For: rt.For}
 	i, ok := u.at[k]
 	if !ok {
@@ -208,7 +212,7 @@ func (u *usageRows) add(repo string, rt usageRoot, cpu, kb float64, procs int) {
 		i, u.at[k] = len(u.rows), len(u.rows)
 		u.rows, u.cpu, u.kb = append(u.rows, k), append(u.cpu, 0), append(u.kb, 0)
 	}
-	u.cpu[i], u.kb[i], u.rows[i].Procs = u.cpu[i]+cpu, u.kb[i]+kb, u.rows[i].Procs+procs
+	u.cpu[i], u.kb[i], u.rows[i].Procs, u.rows[i].Jobs = u.cpu[i]+cpu, u.kb[i]+kb, u.rows[i].Procs+procs, u.rows[i].Jobs+jobs
 }
 
 func (u *usageRows) sum() (rows []usagePart, cpu, mb int) {
@@ -221,15 +225,19 @@ func (u *usageRows) sum() (rows []usagePart, cpu, mb int) {
 
 // recordUsage adds one sample: roots are each repository's agents, jobs and programs, whose descendants count
 // too. Agents come first, so a job an agent started counts in the agent's row, and programs last, so one an
-// agent or a job started counts there.
+// agent or a job started counts there. A detached job counts in the row of the agent working for the same ticket
+// or role. The machine's CPU is the kernel's figure, or every process's where that is not known, and never less
+// than every process's.
 func recordUsage(p *procTable, sysMB int, roots map[string][]usageRoot) {
 	s := usageSample{SysMB: sysMB, Repo: map[string][2]int{}}
+	var procs float64
 	for _, c := range p.cpu {
-		s.SysCPU += int(c + .5)
+		procs += c
 	}
-	if sysMB <= 0 { // where it cannot be read, every process's resident memory stands in
+	s.SysCPU = int(max(p.busy, procs) + .5)
+	if sysMB <= 0 { // where it cannot be read, every process's memory stands in
 		var kb float64
-		for _, r := range p.rss {
+		for _, r := range p.kb {
 			kb += r
 		}
 		s.SysMB = int(kb / 1024)
@@ -240,14 +248,24 @@ func recordUsage(p *procTable, sysMB int, roots map[string][]usageRoot) {
 	for _, name := range slices.Sorted(maps.Keys(roots)) {
 		mine := map[int]bool{}
 		var rows usageRows
+		agent := map[string]usageRoot{} // by the ticket or role it works for
 		for _, rt := range roots[name] {
+			if _, ok := agent[rt.For]; rt.Kind == "agent" && rt.For != "" && !ok {
+				agent[rt.For] = rt
+			}
+		}
+		for _, rt := range roots[name] {
+			row, jobs := rt, 0
+			if a, ok := agent[rt.For]; ok && rt.Kind == "job" {
+				row, jobs = a, 1
+			}
 			c, k, n, ok := p.tree(mine, rt.Pid)
 			if !ok {
 				continue
 			}
-			rows.add("", rt, c, k, n)
+			rows.add("", row, c, k, n, jobs)
 			if c, k, n, ok := p.tree(everyone, rt.Pid); ok {
-				all.add(name, rt, c, k, n)
+				all.add(name, row, c, k, n, jobs)
 			}
 		}
 		rs, cpu, mb := rows.sum()
@@ -257,7 +275,7 @@ func recordUsage(p *procTable, sysMB int, roots map[string][]usageRoot) {
 	s.Repo[allRepos], parts[allRepos] = [2]int{cpu, mb}, rs
 	usageMu.Lock()
 	usageHist = append(usageHist, s)[max(0, len(usageHist)+1-usageKeep):]
-	usageParts = parts
+	usageParts, usageFoot = parts, p.foot
 	usageMu.Unlock()
 }
 
@@ -286,9 +304,10 @@ type usageView struct {
 	CPU    []int       `json:"cpu"`     // the repository's (or every repository's) share, same scale
 	SysMem []int       `json:"sys_mem"` // percent of physical memory
 	Mem    []int       `json:"mem"`
-	Now    [4]int      `json:"now"`             // the latest: machine CPU and the share (percent of one core), machine MB and the share's
-	Parts  []usagePart `json:"parts"`           // what makes up the latest share
-	Quota  *planQuota  `json:"quota,omitempty"` // the Claude plan's limits (quota.go)
+	Now    [4]int      `json:"now"`                 // the latest: machine CPU and the share (percent of one core), machine MB and the share's
+	Parts  []usagePart `json:"parts"`               // what makes up the latest share
+	Quota  *planQuota  `json:"quota,omitempty"`     // the Claude plan's limits (quota.go)
+	Foot   bool        `json:"footprint,omitempty"` // memory is footprints, as Activity Monitor counts it, not resident memory
 }
 
 func usageFor(repo string) usageView {
@@ -310,7 +329,7 @@ func usageFor(repo string) usageView {
 		v.Mem = append(v.Mem, pct(min(mine[1], max(s.SysMB, mine[1])), v.MemMB))
 		v.Now = [4]int{s.SysCPU, min(mine[0], s.SysCPU), s.SysMB, mine[1]}
 	}
-	v.Parts = append(v.Parts, usageParts[repo]...)
+	v.Parts, v.Foot = append(v.Parts, usageParts[repo]...), usageFoot
 	v.Quota = quotaView()
 	return v
 }

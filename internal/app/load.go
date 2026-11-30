@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -253,21 +254,29 @@ func orDash(s string) string {
 	return s
 }
 
-// procTable is one ps snapshot: every process with its parent, its process group, CPU and resident memory.
+// procTable is one ps snapshot: every process with its parent, its process group, its CPU and its memory.
 type procTable struct {
-	cpu, rss map[int]float64 // percent of one core; kilobytes
-	parent   map[int]int
-	kids     map[int][]int // by parent
-	group    map[int][]int // by process group
+	cpu, kb map[int]float64 // percent of one core; kilobytes
+	parent  map[int]int
+	kids    map[int][]int   // by parent
+	group   map[int][]int   // by process group
+	time    map[int]float64 // CPU seconds used since it started, where ps was asked
+	age     map[int]float64 // seconds since it started
+	busy    float64         // the whole machine's CPU in use, percent of one core, from the kernel; 0 when unknown
+	foot    bool            // kb is each process's footprint, as Activity Monitor counts it, not its resident memory
+	at      time.Time
 }
 
-// readProcs takes the snapshot with one ps call; nil where ps cannot run.
+// psCols are the columns a snapshot reads; a command line, where one is wanted, comes after them.
+const psCols = "pid=,ppid=,pgid=,pcpu=,rss=,time=,etime="
+
+// readProcs takes the snapshot with one ps call and measures it (measure); nil where ps cannot run.
 func readProcs() *procTable {
-	b, err := exec.Command("ps", "-A", "-o", "pid=,ppid=,pgid=,pcpu=,rss=").Output()
+	b, err := exec.Command("ps", "-A", "-o", psCols).Output()
 	if err != nil {
 		return nil
 	}
-	return parseProcs(string(b))
+	return measure(parseProcs(string(b)), time.Now())
 }
 
 var (
@@ -333,21 +342,57 @@ func machineMemMB() int {
 	return memMB
 }
 
+// parseProcs reads ps lines of pid, ppid, pgid, %cpu and resident KB, then, where ps printed them, the CPU time
+// and the time since the process started.
 func parseProcs(out string) *procTable {
-	p := &procTable{cpu: map[int]float64{}, rss: map[int]float64{}, parent: map[int]int{}, kids: map[int][]int{}, group: map[int][]int{}}
+	p := &procTable{cpu: map[int]float64{}, kb: map[int]float64{}, parent: map[int]int{}, kids: map[int][]int{},
+		group: map[int][]int{}, time: map[int]float64{}, age: map[int]float64{}}
 	for _, l := range strings.Split(out, "\n") {
 		var pid, ppid, pgid int
 		var cpu, rss float64
 		if n, _ := fmt.Sscan(l, &pid, &ppid, &pgid, &cpu, &rss); n == 5 {
-			p.cpu[pid], p.rss[pid], p.parent[pid] = cpu, rss, ppid
+			p.cpu[pid], p.kb[pid], p.parent[pid] = cpu, rss, ppid
 			p.kids[ppid] = append(p.kids[ppid], pid)
 			p.group[pgid] = append(p.group[pgid], pid)
+			if f := strings.Fields(l); len(f) >= 7 {
+				t, ok := psSecs(f[5])
+				a, ok2 := psSecs(f[6])
+				if ok && ok2 {
+					p.time[pid], p.age[pid] = t, a
+				}
+			}
 		}
 	}
 	return p
 }
 
-// usage is the CPU (percent of one core) and resident memory (MB) of the roots and everything under them, each
+// psSecs reads a ps duration, [days-][hours:]minutes:seconds[.hundredths]: macOS prints CPU time as minutes and
+// seconds (294:47.10), Linux with hours (01:02:03).
+func psSecs(s string) (float64, bool) {
+	var days float64
+	if d, rest, ok := strings.Cut(s, "-"); ok {
+		n, err := strconv.Atoi(d)
+		if err != nil || n < 0 {
+			return 0, false
+		}
+		days, s = float64(n), rest
+	}
+	parts := strings.Split(s, ":")
+	if len(parts) < 2 || len(parts) > 3 {
+		return 0, false
+	}
+	var v float64
+	for _, x := range parts {
+		f, err := strconv.ParseFloat(x, 64)
+		if err != nil || f < 0 {
+			return 0, false
+		}
+		v = v*60 + f
+	}
+	return days*86400 + v, true
+}
+
+// usage is the CPU (percent of one core) and memory (MB) of the roots and everything under them, each
 // process once: every root's process group and all their descendants. A process group alone is not enough: an
 // agent's shell commands each run in a group of their own, and a swairm job is detached into its own session, so
 // an agent's group held only the agent (a builder's card showed a few hundred MB beside its 3 GB build).
@@ -380,7 +425,7 @@ func (p *procTable) tree(seen map[int]bool, root int) (cpu, kb float64, n int, o
 		seen[pid] = true
 		if _, there := p.cpu[pid]; there {
 			ok, n = true, n+1
-			cpu, kb = cpu+p.cpu[pid], kb+p.rss[pid]
+			cpu, kb = cpu+p.cpu[pid], kb+p.kb[pid]
 		}
 		for _, k := range p.kids[pid] {
 			walk(k)

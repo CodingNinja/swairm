@@ -337,14 +337,17 @@ type cmdProcs struct {
 }
 
 func readCmdProcs() *cmdProcs {
-	b, err := exec.Command("ps", "-A", "-ww", "-o", "pid=,ppid=,pgid=,pcpu=,rss=,command=").Output()
+	b, err := exec.Command("ps", "-A", "-ww", "-o", psCols+",command=").Output()
 	if err != nil {
 		return nil
 	}
-	return parseCmdProcs(string(b))
+	p := parseCmdProcs(string(b))
+	measure(p.procTable, time.Now())
+	return p
 }
 
-// parseCmdProcs reads ps lines of pid, ppid, pgid, CPU, resident KB and the command line. ps prints a newline
+// parseCmdProcs reads ps lines of pid, ppid, pgid, CPU, resident KB, the CPU and elapsed times where ps printed
+// them, and the command line. ps prints a newline
 // inside an argument escaped, so each process is one line.
 func parseCmdProcs(out string) *cmdProcs {
 	p := &cmdProcs{procTable: parseProcs(out), cmd: map[int]string{}}
@@ -354,7 +357,13 @@ func parseCmdProcs(out string) *cmdProcs {
 			continue
 		}
 		if pid, err := strconv.Atoi(f[0]); err == nil {
-			p.cmd[pid] = strings.Join(f[5:], " ")
+			at := 5
+			if _, timed := p.time[pid]; timed {
+				at = 7
+			}
+			if len(f) > at {
+				p.cmd[pid] = strings.Join(f[at:], " ")
+			}
 		}
 	}
 	return p

@@ -28,6 +28,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0010 Agents hand over at 150k context](0010-agents-hand-over-at-150k-context.md)
 - [0019 Agents load only the tools they use](0019-agents-load-only-the-tools-they-use.md)
 - [0034 The Week meter reads Claude Code's own login](0034-the-week-meter-reads-claude-codes-login.md)
+- [0036 CPU and memory are measured as Activity Monitor measures them](0036-cpu-and-memory-are-measured-as-activity-monitor-measures-them.md)
 
 ## Building and landing a ticket
 

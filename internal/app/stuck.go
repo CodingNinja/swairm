@@ -108,7 +108,7 @@ func (r *Repo) suspects(now time.Time) []suspect {
 		}
 		why += " running " + ago(d)
 		if procs == nil {
-			if procs = readProcs(); procs == nil {
+			if procs = machineProcs(time.Time{}); procs == nil {
 				procs = parseProcs("")
 			}
 		}
