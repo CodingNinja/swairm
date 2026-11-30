@@ -16,6 +16,18 @@ What changed in each release of swairm. Newest first.
   it waits for the new run.
 - `swairm jobs` prints each job's CPU and memory; `swairm jobs --all` lists every repository's jobs.
 
+### Changed
+
+- **The board's header is redesigned.** It was one run of text that wrapped where the window ended.
+  - First row: the project and the Plan/Build switch on the left. On the right, the base's gate as one control
+    (its state, the fix ticket and how far that ticket is, and Run gate now), then how many builders run, a
+    stepper for the lanes, and Stop. The gate control shows in Build too, and no longer in Build's summary.
+  - Second row (Plan only): the views as tabs, and how far the project is: a bar of every ticket by state, with
+    the counts beside it.
+  - An urgent ticket gets a strip of its own under the header: which tickets start, and that other work is paused.
+  - In a narrow window the gate and the counts take rows of their own. The page has a tab icon.
+  - What Run gate now answered shows beside the gate for ten seconds; it used to stay until the page was reloaded.
+
 ### Fixed
 
 - `heavy_alone` never applies to a server, a job whose name `stuck.servers` matches. In 0.3.0 a long-running

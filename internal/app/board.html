@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Swairm</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b5bdb'/%3E%3Ccircle cx='10' cy='11' r='3' fill='%23fff'/%3E%3Ccircle cx='22' cy='11' r='3' fill='%23fff'/%3E%3Ccircle cx='16' cy='21' r='3' fill='%23fff'/%3E%3Ccircle cx='8' cy='23' r='2' fill='%23fff' opacity='.6'/%3E%3Ccircle cx='24' cy='23' r='2' fill='%23fff' opacity='.6'/%3E%3C/svg%3E">
 <style>
 /* One board for every repository on this Mac. Views: Board (columns by milestone), Map (dependencies),
    Timeline (forecast), Insights, Jobs (what runs now). State colours are shared by every view. */
@@ -11,22 +12,63 @@
   --mono:ui-monospace,SFMono-Regular,Menlo,monospace}
 @media (prefers-color-scheme:dark){:root{--bg:#111418;--panel:#1a1f26;--ink:#e6e9ef;--muted:#98a2b3;--line:#2a313b;--accent:#748ffc;--rev:#da77f2;--chip:#232a34;--wait:#5c6675;--warn:#ffa94d;--ok:#51cf66;--bad:#ff6b6b}}
 [hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
-header{position:sticky;top:0;z-index:3;background:var(--panel);border-bottom:1px solid var(--line);padding:8px 18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-h1{font-size:15px;margin:0}select,button,input{font:inherit;color:inherit}
+/* The header. First row: where you are (project, Plan or Build) on the left; the base's gate and the lanes, each
+   with its control, on the right. Second row (Plan only): the views, and how far the project is. A third strip
+   appears only while a ticket is urgent. Colour is kept for state: a dot, the gate, the progress bar. */
+header{position:sticky;top:0;z-index:3;background:color-mix(in srgb,var(--panel) 88%,transparent);-webkit-backdrop-filter:saturate(1.8) blur(18px);backdrop-filter:saturate(1.8) blur(18px);border-bottom:1px solid var(--line)}
+.hd-main{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;min-height:56px;padding:10px 18px}
+h1{display:flex;align-items:center;gap:9px;margin:0;font-size:15px;font-weight:650;letter-spacing:-.015em}h1 svg{flex:none;width:22px;height:22px}h1 rect{fill:var(--accent)}
+.crumb{color:var(--wait);font-size:20px;font-weight:200;line-height:1;margin-left:2px;user-select:none}
+.hd-sys{display:flex;align-items:center;justify-content:flex-end;gap:8px 14px;flex-wrap:wrap;margin-left:auto}
+.hd-sub{display:flex;align-items:stretch;gap:0 28px;flex-wrap:wrap;padding:0 18px}
+.hd-alert{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;padding:7px 18px;border-top:1px solid color-mix(in srgb,var(--bad) 22%,var(--line));background:color-mix(in srgb,var(--bad) 7%,transparent);font-size:12.5px}
+.hd-alert .ul{display:inline-flex;align-items:center;gap:6px;color:var(--bad);font-weight:650;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.hd-alert .ul i{width:7px;height:7px;border-radius:50%;background:var(--bad)}.hd-alert .mono{font-weight:600}
+/* Narrower windows: first the gate's detail and the progress bar go (each stays in a tooltip), then the state and
+   the counts take rows of their own, lined up on the left. */
+@media (min-width:1120px) and (max-width:1399px){.gatec .gd{display:none}}
+@media (min-width:1120px) and (max-width:1319px){.stats .prog .seg{display:none}}
+@media (max-width:1119px){.hd-sys,.stats{flex-basis:100%;margin-left:0;justify-content:flex-start}.lanes{justify-content:flex-start}.stats{min-height:0;padding:4px 0 12px}.stats .spend{padding-left:0;border-left:0}.views{gap:20px}}
+select,button,input{font:inherit;color:inherit}
 select,input[type=text],input[type=number]{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
 input[type=number]{width:64px}
 button{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:4px 10px;cursor:pointer}button:disabled{opacity:.5;cursor:default}
 button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}button.ghost:hover{border-color:var(--accent)}
 button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.tabs{display:flex;gap:2px;background:var(--chip);border-radius:8px;padding:2px}
-.tabs button{background:transparent;color:var(--muted);padding:3px 12px}.tabs button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
-.tabs .n{margin-left:5px;font-size:11px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}.tabs .n:empty{display:none}
-.stats{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted)}.stats b{color:var(--ink)}
-.lanes{display:flex;gap:6px;align-items:center;color:var(--muted)}.lanes b{color:var(--ink);min-width:1.4em;text-align:center;font-variant-numeric:tabular-nums}
-.lanes button.ghost{padding:2px 9px}
+/* The Plan views: plain words on the header's bottom edge, the open one underlined. */
+.views{display:flex;gap:24px;margin-bottom:-1px}
+.views button{position:relative;display:flex;align-items:center;gap:6px;height:42px;padding:0 1px;background:none;border-radius:6px 6px 0 0;color:var(--muted);font-weight:500;transition:color .15s}
+.views button:hover{color:var(--ink)}.views button.on{color:var(--ink)}
+.views button.on::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px 2px 0 0;background:var(--ink)}
+.views .n{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:17px;padding:0 5px;border-radius:9px;background:var(--chip);color:var(--muted);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}.views .n:empty{display:none}
+/* How far the project is: the bar is every ticket by state, and the dots beside the counts are its legend. */
+.stats{display:flex;align-items:center;gap:4px 18px;flex-wrap:wrap;margin-left:auto;min-height:42px;padding:8px 0;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}.stats b{color:var(--ink);font-weight:600}
+.stats .prog{display:flex;align-items:center;gap:10px}.stats .prog .seg{width:140px;height:6px;gap:1px;border-radius:3px}
+.stats .ct{display:inline-flex;align-items:center;gap:6px}.stats .ct i{flex:none;width:7px;height:7px;border-radius:50%}
+.stats .ct .s-building{background:var(--accent)}.stats .ct .s-review{background:var(--rev)}.stats .ct .s-ready{background:color-mix(in srgb,var(--ok) 45%,var(--panel))}.stats .ct .s-waiting{background:var(--wait);opacity:.55}
+.stats .spend{padding-left:18px;border-left:1px solid var(--line)}
+/* Header controls share one height and corner. The gate: the base's state and the button that re-tests it, as
+   one piece. The lanes: how many builders run, a stepper for how many may, and Stop. */
+.gatec{display:inline-flex;align-items:stretch;height:30px;border:1px solid var(--gl,var(--line));border-radius:8px;background:var(--panel);white-space:nowrap;overflow:hidden}
+.gatec .gs{display:flex;align-items:center;gap:7px;padding:0 11px;color:var(--muted)}.gatec .gs b{color:var(--ink);font-weight:600}
+.gatec .gs i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--wait)}.gatec .spin{width:10px;height:10px;border-width:1.5px}
+.gatec.ok .gs i{background:var(--ok)}.gatec.bad .gs i{background:var(--bad)}.gatec.bad .gs b{color:var(--bad)}
+.gatec.bad{--gl:color-mix(in srgb,var(--bad) 32%,var(--line));background:color-mix(in srgb,var(--bad) 6%,var(--panel))}
+.gatec button{background:none;color:var(--ink);font-weight:500;border-left:1px solid var(--gl,var(--line));border-radius:0;padding:0 12px;transition:background .15s}
+.gatec button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}.gatec button:focus-visible{outline-offset:-2px}
+#gatemsg{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gatemsg:empty{display:none}
+.lanes{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;justify-content:flex-end;color:var(--muted);white-space:nowrap}
+.lanes .run{display:inline-flex;align-items:center;gap:8px}.lanes .run .livedot.off{background:var(--wait);animation:none}
+.stepper{display:inline-flex;align-items:stretch;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden}
+.stepper button{width:30px;padding:0;background:none;color:var(--ink);border-radius:0;font-size:16px;line-height:1;transition:background .15s}
+.stepper button:hover:not(:disabled){background:var(--chip)}.stepper button:focus-visible{outline-offset:-2px}
+.stepper .v{display:flex;align-items:center;justify-content:center;gap:5px;min-width:74px;padding:0 10px;border-inline:1px solid var(--line)}
+.stepper .v b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+#gate{display:inline-flex;align-items:center;gap:10px;min-width:0}
+.lanes .hb{height:30px;padding:0 13px;border-radius:8px;font-weight:500}.lanes button.ghost.hb{background:var(--panel)}
 .pj{position:relative}
-.pjb{display:flex;align-items:center;gap:8px;font:600 13.5px inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:5px 10px 5px 9px;cursor:pointer;max-width:260px}
-.pjb:hover,.pjb[aria-expanded=true]{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.pjb{display:flex;align-items:center;gap:8px;height:30px;font:600 14px inherit;font-family:inherit;letter-spacing:-.005em;color:var(--ink);background:none;border-radius:8px;padding:0 9px;cursor:pointer;max-width:280px;transition:background .15s}
+.pjb:hover,.pjb[aria-expanded=true]{background:var(--chip)}
 .pjb .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pjb svg{flex:none;width:10px;height:10px;fill:none;stroke:var(--muted);stroke-width:1.8}
 .pdot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--wait)}.pdot.on{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 20%,transparent)}
 .pdot.all{border-radius:2px;background:none;width:10px;height:10px;background-image:radial-gradient(circle,var(--accent) 1.6px,transparent 1.8px);background-size:5px 5px}
@@ -175,13 +217,13 @@ table.jt tr.jlog .jlh{display:flex;gap:10px;align-items:baseline;font-size:11.5p
 .jmsg{margin:-6px 0 10px;font-size:12.5px}
 a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{color:var(--accent)}a.hstat:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 /* Plan / Build: the big switch at the top */
-.mode{position:relative;display:grid;grid-template-columns:1fr 1fr;background:var(--chip);border-radius:999px;padding:3px;box-shadow:inset 0 1px 2px rgba(0,0,0,.08)}
-.mode .thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:999px;background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.18);transition:transform .3s cubic-bezier(.3,.7,.2,1),background .3s}
+.mode{position:relative;display:grid;grid-template-columns:1fr 1fr;margin-left:10px;background:var(--chip);border-radius:999px;padding:3px;box-shadow:inset 0 1px 2px rgba(0,0,0,.06)}
+.mode .thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:999px;background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.16),0 0 0 .5px rgba(0,0,0,.05);transition:transform .3s cubic-bezier(.3,.7,.2,1),background .3s}
 .mode.build .thumb{transform:translateX(100%);background:linear-gradient(135deg,var(--accent),var(--rev))}
-.mode button{position:relative;z-index:1;background:transparent;color:var(--muted);font-weight:650;font-size:14px;padding:6px 20px;border-radius:999px;display:flex;gap:7px;align-items:center;justify-content:center;transition:color .3s}
+.mode button{position:relative;z-index:1;background:transparent;color:var(--muted);font-weight:600;font-size:13.5px;height:26px;padding:0 16px;border-radius:999px;display:flex;gap:7px;align-items:center;justify-content:center;transition:color .3s}
 .mode button.on{color:var(--ink)}.mode.build button.on{color:#fff}
-.mode svg{width:14px;height:14px;fill:currentColor}
-.mode .n{font-size:11px;font-weight:700;min-width:18px;padding:0 6px;border-radius:9px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.mode svg{width:13px;height:13px;fill:currentColor}
+.mode .n{font-size:11px;font-weight:700;min-width:18px;padding:0 6px;border-radius:9px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);font-variant-numeric:tabular-nums}
 .mode.build .n{background:rgba(255,255,255,.25);color:#fff}.mode .n:empty{display:none}
 .livedot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
 @media (prefers-reduced-motion:no-preference){.livedot{animation:pulse 2s ease-out infinite;animation-delay:var(--p,0s)}}
@@ -389,16 +431,21 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
 </head>
 <body>
 <header>
-  <h1>Swairm</h1>
+ <div class="hd-main">
+  <h1><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><circle cx="10" cy="11" r="3" fill="#fff"/><circle cx="22" cy="11" r="3" fill="#fff"/><circle cx="16" cy="21" r="3" fill="#fff"/><circle cx="8" cy="23" r="2" fill="#fff" opacity=".6"/><circle cx="24" cy="23" r="2" fill="#fff" opacity=".6"/></svg>Swairm</h1>
+  <span class="crumb" aria-hidden="true">/</span>
+  <div class="pj" id="pj"><button type="button" class="pjb" id="pjb" aria-haspopup="listbox" aria-expanded="false" title="Switch project"></button><div class="pjm" id="pjm" role="listbox" hidden></div></div>
   <div class="mode" id="mode" role="group" aria-label="Mode"><span class="thumb"></span>
     <button data-mode="plan" title="Plan: every ticket, the map, the timeline and insights"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg>Plan</button>
     <button data-mode="build" title="Build: what the agents are building right now, live"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 0 2 9h5l-1.5 7L14 6.5H9z"/></svg>Build<span class="n" id="moden"></span></button>
   </div>
-  <div class="pj" id="pj"><button type="button" class="pjb" id="pjb" aria-haspopup="listbox" aria-expanded="false" title="Switch project"></button><div class="pjm" id="pjm" role="listbox" hidden></div></div>
-  <nav class="tabs" id="tabs"><button data-v="features">Features</button><button data-v="board">Board</button><button data-v="map">Map</button><button data-v="timeline">Timeline</button><button data-v="insights">Insights</button><button data-v="jobs" title="Every running job: how long it has run, its CPU and memory">Jobs<span class="n" id="jobsn"></span></button></nav>
+  <div class="hd-sys"><span id="gate" hidden></span><div class="lanes" id="lanes"></div></div>
+ </div>
+ <div class="hd-sub" id="hdsub">
+  <nav class="views" id="tabs" aria-label="Views"><button data-v="features">Features</button><button data-v="board">Board</button><button data-v="map">Map</button><button data-v="timeline">Timeline</button><button data-v="insights">Insights</button><button data-v="jobs" title="Every running job: how long it has run, its CPU and memory">Jobs<span class="n" id="jobsn"></span></button></nav>
   <div class="stats" id="stats"></div>
-  <span style="flex:1"></span>
-  <div class="lanes" id="lanes"></div>
+ </div>
+ <div class="hd-alert" id="urgent" role="status" hidden></div>
 </header>
 <div class="toolbar" id="toolbar">
   <select id="msf" title="Milestone"><option value="">All milestones</option></select>
@@ -480,7 +527,7 @@ async function load(){
   try{
     const r=await fetch('/api/state?repo='+encodeURIComponent(want),{signal:ctl.signal}); const txt=await r.text();
     if(want===repo&&txt!==lastJSON){lastJSON=txt; st=JSON.parse(txt); M=null; $('main').classList.toggle('switching',false); render()}
-  }catch(e){if(e.name!=='AbortError')$('#stats').innerHTML='<span class="pill bad">daemon not reachable, retrying…</span>'}
+  }catch(e){if(e.name!=='AbortError')setH($('#stats'),'<span class="pill bad">daemon not reachable, retrying…</span>')}
   loading=false; ctl=null;
   if(again){again=false;load()}
 }
@@ -558,22 +605,30 @@ function model(){
 }
 
 /* ---------- header: stats and the lanes control ---------- */
+// setH writes an element's HTML only when it changed, so a control keeps its hover, its focus and its animation
+// from one poll to the next.
+function setH(el,h){if(el._h!==h){el._h=h;el.innerHTML=h}}
 function renderHead(){
-  $('#pjb').innerHTML=`<span class="pdot${st.repo==='*'?' all':st.conduct?' on':''}"></span><span class="nm">${st.repo==='*'?'All projects':esc(st.repo||'No project')}</span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>`;
-  const T=st.tickets||[], cnt=s=>T.filter(t=>t.state===s).length;
-  const gate=gateHTML();
-  $('#moden').textContent=cnt('building')+cnt('review')||'';
+  setH($('#pjb'),`<span class="pdot${st.repo==='*'?' all':st.conduct?' on':''}"></span><span class="nm">${st.repo==='*'?'All projects':esc(st.repo||'No project')}</span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>`);
+  const T=st.tickets||[], c={};for(const [k] of FS)c[k]=T.filter(t=>t.state===k).length;
+  const n=FS.reduce((a,[k])=>a+c[k],0), ct=(k,v,l)=>`<span class="ct"><i class="s-${k}"></i><span><b>${v}</b> ${l}</span></span>`;
+  $('#moden').textContent=c.building+c.review||'';
   $('#jobsn').textContent=(st.jobs||[]).length||'';
-  $('#stats').innerHTML=`<span><b>${cnt('landed')}</b>/${T.length} landed</span><span><b>${cnt('building')}</b> building</span><span><b>${cnt('ready')}</b> ready</span><span><b>${cnt('review')}</b> review</span><span><b>${cnt('waiting')+cnt('hold')}</b> backlog</span>${gate}<span>$${(st.cost||0).toFixed(2)}</span>${staleSt()?`<span class="pill warn" title="The daemon is rebuilding this project's state; this is what it was then">as of ${ago(st.now)} ago · refreshing…</span>`:''}`;
-  const builders=(st.agents||[]).filter(a=>a.role==='builder').length, on=st.conduct, lanes=pendingLanes??st.lanes;
-  let note=`${builders} builder${builders===1?'':'s'} running`;
-  if(on&&builders>lanes)note+=` · ${builders-lanes} stop${builders-lanes===1?'s':''} after finishing ${builders-lanes===1?'its ticket':'their tickets'}`;
-  if(!on&&builders)note=`stopping · ${builders} finishing their tickets`;
-  const U=st.urgent||[];
-  if(on&&U.length)note=`<span class="pill bad" title="Only urgent tickets (and what they wait for) start, one at a time; running builders finish their tickets. Lanes come back when they land.">urgent</span> only ${U.map(id=>`<a class="link" data-board="${esc(id)}">${esc(id)}</a>`).join(', ')} start${U.length===1?'s':''}; other work paused · ${builders} running`;
-  $('#lanes').innerHTML=on?`<span>Agents</span><button class="ghost" id="ldn" title="One lane fewer: a builder stops after its ticket" ${lanes<=1?'disabled':''}>−</button><b>${lanes}</b><span title="${st.repo==='*'?'Change it here and every project runs this many lanes':''}">lanes${st.repo==='*'?(st.on<st.of?` · ${st.on} of ${st.of} projects on`:' in every project'):''}</span><button class="ghost" id="lup" title="One lane more: the daemon starts another builder" ${lanes>=20?'disabled':''}>+</button><button class="ghost" id="loff" title="Start no new agents; running ones finish">Stop</button><span class="muted">${note}</span>`
-    :`<span class="pill">agents off</span><button id="lon">Start ${opts().lanes} lanes${st.repo==='*'?' in every project':''}</button>${builders?`<span class="muted">${note}</span>`:''}`;
-  const setL=n=>{pendingLanes=n;renderHead();clearTimeout(setL.t);setL.t=setTimeout(()=>post('/api/lanes',{repo:st.repo,lanes:n}).catch(e=>{$('#lanes').insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(e.message)}</span>`)}).finally(()=>{pendingLanes=null}),450)};
+  setH($('#stats'),`<span class="prog">${n?segBar(c,n,false,`${c.landed} of ${T.length} tickets landed`):''}<span><b>${c.landed}</b>/${T.length} landed</span></span>${ct('review',c.review,'review')}${ct('building',c.building,'building')}${ct('ready',c.ready,'ready')}${ct('waiting',c.waiting+c.hold,'backlog')}<span class="spend"><b>$${(st.cost||0).toFixed(2)}</b> spent</span>${staleSt()?`<span class="pill warn" title="The daemon is rebuilding this project's state; this is what it was then">as of ${ago(st.now)} ago · refreshing…</span>`:''}`);
+  const gh=gateHTML();$('#gate').hidden=!gh;setH($('#gate'),gh);
+  const builders=(st.agents||[]).filter(a=>a.role==='builder').length, on=st.conduct, lanes=pendingLanes??st.lanes, all=st.repo==='*', over=builders-lanes;
+  const theirs=k=>k===1?'its ticket':'their tickets';
+  let note=on?`${builders} builder${builders===1?'':'s'} running`:builders?`Agents off · ${builders} finishing ${theirs(builders)}`:'Agents off';
+  if(on&&over>0)note+=` · ${over} stop${over===1?'s':''} after ${theirs(over)}`;
+  if(on&&all&&st.on<st.of)note+=` · ${st.on} of ${st.of} projects on`;
+  const run=`<span class="run"><span class="livedot${builders?'':' off'}"></span>${note}</span>`;
+  setH($('#lanes'),on?`${run}<span class="stepper" role="group" aria-label="Lanes"><button id="ldn" aria-label="One lane fewer" title="One lane fewer: a builder stops after its ticket" ${lanes<=1?'disabled':''}>−</button><span class="v" title="${all?'Change it here and every project runs this many lanes':'How many builders may run at once'}"><b>${lanes}</b>lane${lanes===1?'':'s'}${all?' each':''}</span><button id="lup" aria-label="One lane more" title="One lane more: the daemon starts another builder" ${lanes>=20?'disabled':''}>+</button></span><button class="ghost hb" id="loff" title="Start no new agents; running ones finish">Stop</button>`
+    :`${run}<button class="hb" id="lon">Start ${opts().lanes} lanes${all?' in every project':''}</button>`);
+  // An urgent ticket holds every other start, so it gets a strip of its own under the header.
+  const U=on?st.urgent||[]:[], one=U.length===1;
+  $('#urgent').hidden=!U.length;
+  if(U.length)setH($('#urgent'),`<span class="ul"><i></i>Urgent</span><span title="Only urgent tickets and what they wait for start, one at a time. Lanes come back when they land.">Only ${U.map(id=>`<a class="link mono" data-board="${esc(id)}">${esc(id)}</a>`).join(', ')} start${one?'s':', one at a time'}. Other work is paused until ${one?'it lands':'they land'}.</span><span class="muted">Running builders finish their tickets first.</span>`);
+  const setL=n=>{pendingLanes=n;renderHead();clearTimeout(setL.t);setL.t=setTimeout(()=>post('/api/lanes',{repo:st.repo,lanes:n}).catch(e=>{$('#lanes')._h=null;$('#lanes').insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(e.message)}</span>`)}).finally(()=>{pendingLanes=null}),450)};
   $('#lup')&&($('#lup').onclick=()=>setL(Math.min(20,lanes+1)));
   $('#ldn')&&($('#ldn').onclick=()=>setL(Math.max(1,lanes-1)));
   $('#loff')&&($('#loff').onclick=()=>post('/api/lanes',{repo:st.repo,lanes:0}));
@@ -585,8 +640,8 @@ function renderToolbar(){
   const b=mode==='build';
   $('#mode').classList.toggle('build',b);
   document.querySelectorAll('#mode [data-mode]').forEach(x=>{x.classList.toggle('on',x.dataset.mode===mode);x.setAttribute('aria-pressed',x.dataset.mode===mode)});
-  $('#tabs').hidden=b;$('#toolbar').hidden=b||view==='jobs';$('#stats').hidden=b;
-  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
+  $('#hdsub').hidden=b;$('#toolbar').hidden=b||view==='jobs';
+  document.querySelectorAll('#tabs button').forEach(b=>{b.classList.toggle('on',b.dataset.v===view);b.setAttribute('aria-current',b.dataset.v===view?'page':'false')});
   const fc=view==='timeline'||view==='insights';
   document.querySelectorAll('#toolbar [data-for]').forEach(e=>e.hidden=!(e.dataset.for===view||e.dataset.for==='fc'&&fc));
   $('#msf').hidden=!(view==='board'||view==='map'||view==='features');
@@ -1065,17 +1120,19 @@ const phaseOf=t=>t.state==='review'?3:/job:check|swairm done/.test((t.waiting||'
 // Looping animations all divide 4 s; an element made now with this delay is in step with every other one.
 const loopDelay=()=>-(Date.now()%4000)+'ms';
 let built=false;
+// The gate in the header: the base's state and the button that tests it again, as one control. A red base names
+// its fix ticket and how far that ticket is. What pressing the button answered shows beside it for ten seconds.
 function gateHTML(){
   const g=st.gate||{};
   if(!st.gate_on)return '';
-  const fixed=g.state==='red'&&g.fix_ticket&&(st.tickets||[]).some(t=>t.id===g.fix_ticket&&t.state==='landed');
-  const pill=g.pid?'<span class="pill">gate running</span>':g.state==='red'?`<span class="pill bad">${fixed?`base red · ${esc(g.fix_ticket)} landed · not re-tested`:`base red · ${esc(g.fix_ticket||'')}`}</span>`:g.state==='green'?'<span class="pill ok">base green</span>':'<span class="pill">gate not run</span>';
-  return pill+`<button class="ghost" id="rungate" title="Run the full gate on the base now" ${g.pid?'disabled':''}>${g.pid?'Gate running':'Run gate now'}</button><span class="muted" id="gatemsg">${esc(gateMsg)}</span>`;
+  const ft=g.fix_ticket&&(st.tickets||[]).find(t=>t.id===g.fix_ticket), fl=!ft?'':ft.state==='landed'?'landed · not re-tested':(FS.find(([k])=>k===ft.state)||[0,ft.state])[1];
+  const [cls,name,more]=g.pid?['','Gate running','']:g.state==='red'?['bad','Base red',[esc(g.fix_ticket||''),esc(fl)].filter(Boolean).join(' ')]:g.state==='green'?['ok','Base green','']:['','Gate not run',''];
+  return `<span class="muted" id="gatemsg" title="${esc(gateMsg)}">${esc(gateMsg)}</span><span class="gatec ${cls}"><span class="gs" title="${name}${more?': '+more:''}">${g.pid?'<span class="spin"></span>':'<i></i>'}<b>${name}</b>${more?`<span class="gd">${more}</span>`:''}</span>${g.pid?'':'<button id="rungate" title="Run the full gate on the base now">Run gate now</button>'}</span>`;
 }
 let gateMsg='';
 async function runGate(){
   try{gateMsg=((await post('/api/gate',{repo:st.repo})).out||'').trim()}catch(e){gateMsg=e.message}
-  const m=$('#gatemsg');if(m)m.textContent=gateMsg;
+  renderHead();clearTimeout(runGate.t);runGate.t=setTimeout(()=>{gateMsg='';if(st)renderHead()},10000);
 }
 function renderBuild(){
   const T=st.tickets||[], m=model(), agents=st.agents||[];
@@ -1090,7 +1147,7 @@ function renderBuild(){
     <div class="hstat"><b>${nb}</b><span>building</span></div><div class="hstat"><b>${act.length-nb}</b><span>in review</span></div>
     ${st.conduct?`<div class="hstat"><b>${free}</b><span>of ${st.lanes} lane${st.lanes===1?'':'s'} free</span></div>`:'<div class="hstat"><b>off</b><span>agents</span></div>'}
     <div class="hstat"><b>${ready.length}</b><span>ready</span></div>
-    <a class="hstat" href="#jobs" title="See every running job: how long it has run, its CPU and memory"><b>${(st.jobs||[]).length}</b><span>job${(st.jobs||[]).length===1?'':'s'} running ›</span></a>${gateHTML()}<span class="hsp"></span>
+    <a class="hstat" href="#jobs" title="See every running job: how long it has run, its CPU and memory"><b>${(st.jobs||[]).length}</b><span>job${(st.jobs||[]).length===1?'':'s'} running ›</span></a><span class="hsp"></span>
     <div class="hstat"><b>${today}</b><span>landed today</span></div>
     <div class="hstat"><b>${m.F.end.size?when(m.now,m.F.span):'—'}</b><span>all landed (forecast)</span></div>
     <div class="hstat"><b>$${(st.cost||0).toFixed(2)}</b><span>spent</span></div>`;
@@ -1696,7 +1753,7 @@ $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)setView(b.dataset
 $('#mode').onclick=e=>{const b=e.target.closest('[data-mode]');if(b&&b.dataset.mode!==mode)setMode(b.dataset.mode)};
 document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='b'&&mode!=='build')setMode('build');else if(e.key==='p'&&mode!=='plan')setMode('plan')});
 window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(v==='build'){if(mode!=='build')setMode('build')}else if(VIEWS.includes(v)&&(v!==view||mode!=='plan'))setView(v)});
-function switchRepo(name){if(st&&name===st.repo)return;repo=name;if(ctl)ctl.abort();$('main').classList.toggle('switching',true);$('#stats').innerHTML=`<span class="muted">Loading ${repo==='*'?'all projects':esc(repo)}…</span>`;F.clear();fmore.clear();LS.set('swairm.repo',repo);collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));sel=null;tlOpen=null;closeAgent();built=false;$('#tiles').innerHTML='';history.replaceState(null,'',pageURL());lastJSON='';load()}
+function switchRepo(name){if(st&&name===st.repo)return;repo=name;if(ctl)ctl.abort();$('main').classList.toggle('switching',true);setH($('#stats'),`<span class="muted">Loading ${repo==='*'?'all projects':esc(repo)}…</span>`);F.clear();fmore.clear();LS.set('swairm.repo',repo);collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));sel=null;tlOpen=null;closeAgent();built=false;$('#tiles').innerHTML='';history.replaceState(null,'',pageURL());lastJSON='';load()}
 // The project menu: All projects first (one board over every project; lanes set there go to every project), then
 // each project with its lanes and work. Arrow keys move, Enter opens, Escape closes; a filter shows past six.
 let PJ=null,pjAct=0,pjRows=[];
