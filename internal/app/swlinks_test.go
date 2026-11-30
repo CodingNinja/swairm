@@ -103,3 +103,39 @@ func TestDoingKeepsSwairmCommands(t *testing.T) {
 		t.Fatalf("a Read carried one: %q", cmd)
 	}
 }
+
+// A job's description links its URLs: bare ones and markdown's autolinks in angle brackets, whose brackets go.
+// mdInline is lifted out of the page and run with node, as above.
+func TestBoardMarkdownLinksURLs(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	page := string(boardHTML)
+	i, j := strings.Index(page, "// A URL: bare"), strings.Index(page, "function mdBlocks")
+	esc := regexp.MustCompile(`esc=s=>[^\n]*\]\)\);`).FindString(page)
+	if i < 0 || j < i || esc == "" {
+		t.Fatal("mdInline, MD_URL or esc not found in board.html")
+	}
+	cases := map[string]string{
+		`Endpoint: <http://127.0.0.1:8601>`:      `Endpoint: <a href="http://127.0.0.1:8601" target="_blank" rel="noreferrer">http://127.0.0.1:8601</a>`,
+		`Desk: <https://127.0.0.1:8444/#/desk>.`: `Desk: <a href="https://127.0.0.1:8444/#/desk" target="_blank" rel="noreferrer">https://127.0.0.1:8444/#/desk</a>.`,
+		`see https://a.b/c?x=1&y=2, then`:        `see <a href="https://a.b/c?x=1&amp;y=2" target="_blank" rel="noreferrer">https://a.b/c?x=1&amp;y=2</a>, then`,
+		`bare 127.0.0.1:8601/api.`:               `bare <a href="http://127.0.0.1:8601/api" target="_blank" rel="noreferrer">127.0.0.1:8601/api</a>.`,
+		`a <b> tag`:                              `a &lt;b&gt; tag`,
+	}
+	in, _ := json.Marshal(cases)
+	script := "const " + esc + "\n" + page[i:j] + `
+const c=JSON.parse(process.argv[1]);console.log(JSON.stringify(Object.fromEntries(Object.keys(c).map(k=>[k,mdInline(k)]))));`
+	out, err := exec.Command(node, "-e", script, "--", string(in)).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	var got map[string]string
+	json.Unmarshal(out, &got)
+	for k, want := range cases {
+		if got[k] != want {
+			t.Errorf("%q:\n got %s\nwant %s", k, got[k], want)
+		}
+	}
+}

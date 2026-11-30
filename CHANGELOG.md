@@ -4,6 +4,11 @@ What changed in each release of swairm. Newest first.
 
 ## Unreleased
 
+### Fixed
+
+- **Links in angle brackets.** A URL written as markdown's autolink, `<http://127.0.0.1:8601>`, in a job's
+  description is a link now, without its brackets; it was shown as plain text.
+
 ## 0.8.1 (2026-12-01)
 
 ### Fixed

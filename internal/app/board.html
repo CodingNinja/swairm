@@ -2209,14 +2209,15 @@ function describeCommand(command){
 
 // Markdown, the subset agents write (GitHub-flavoured). Bare links become links too: http(s) URLs, www. names, and
 // local servers (localhost, 127.0.0.1, 0.0.0.0 or [::1] with a port), less any punctuation that ends a sentence.
-const MD_URL=/(^|[\s(])((?:https?:\/\/|www\.)[^\s<)]+|(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d{2,5}(?:\/[^\s<)]*)?)/g;
+// A URL: bare, or in angle brackets as markdown's autolink <https://...> (escaped by then to &lt;...&gt;).
+const MD_URL=/(^|[\s(]|&lt;)((?:https?:\/\/|www\.)(?:(?!&[lg]t;)[^\s<)])+|(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d{2,5}(?:\/(?:(?!&[lg]t;)[^\s<)])*)?)(&gt;)?/g;
 function mdInline(s){
   const codes=[];
   let t=esc(s).replace(/`([^`]+)`/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000'});
   t=t.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g,'$1<i>$2</i>')
     .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noreferrer">$1</a>')
-    .replace(MD_URL,(m,pre,u)=>{const end=u.match(/[.,;:!?'"]+$/)?.[0]||'',url=u.slice(0,u.length-end.length);
-      return `${pre}<a href="${/^https?:/.test(url)?url:/^www\./.test(url)?'https://'+url:'http://'+url}" target="_blank" rel="noreferrer">${url}</a>${end}`});
+    .replace(MD_URL,(m,pre,u,close)=>{const auto=pre==='&lt;'&&!!close,end=auto?'':u.match(/[.,;:!?'"]+$/)?.[0]||'',url=u.slice(0,u.length-end.length);
+      return `${auto?'':pre}<a href="${/^https?:/.test(url)?url:/^www\./.test(url)?'https://'+url:'http://'+url}" target="_blank" rel="noreferrer">${url}</a>${end}${auto?'':close||''}`});
   return t.replace(/\u0000(\d+)\u0000/g,(m,n)=>'<code>'+codes[n]+'</code>');
 }
 function mdBlocks(src){
