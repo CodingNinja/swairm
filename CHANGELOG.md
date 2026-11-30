@@ -28,7 +28,8 @@ What changed in each release of swairm. Newest first.
   minutes, the machine's against the project's (or all of swairm's); clicking either opens a table of what makes
   up the project's share, one row per agent or job with its processes, CPU and memory, adding up to the number in
   the pill, and the rest of the machine beside it. Header menus now hang from the part that opened them as one
-  joined panel, without a pointer, and do not dim the page. The daemon samples the machine every 15 seconds for
+  joined panel, without a pointer, and do not dim the page. With one open, a click on another part opens that
+  part's at once. The daemon samples the machine every 15 seconds for
   it (`GET /api/usage`); memory in use is counted as Activity Monitor counts it.
 - **Jobs view.** The board's header has a Jobs button with the number running. It opens a menu under the button,
   in Plan and in Build (also the `j` key, Build's jobs count and a `#jobs` address; a click beside it, its x or

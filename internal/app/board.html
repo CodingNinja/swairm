@@ -671,7 +671,7 @@ function renderUsed(){
   setH($('#v-used'),sum+`<div class="jobs"><table class="t ut"><thead><tr><th>Agent or job</th>${all?'<th>Project</th>':''}<th title="An agent’s ticket or role; the ticket or role that started a job">For</th><th class="num" title="The process and everything under it">Processes</th><th class="num"${cpu?' aria-sort="descending"':''} title="100% is one full core">CPU</th><th class="num"${cpu?'':' aria-sort="descending"'} title="Memory in RAM now (resident)">Memory</th></tr></thead><tbody>${rows}</tbody>
     <tfoot><tr><td colspan="${span}">${who}</td><td class="num">${tn}</td><td class="num">${tc}%</td><td class="num">${fmtMB(tm)}</td></tr><tr class="rest"><td colspan="${span+1}">Everything else on this machine</td><td class="num">${Math.max(0,sc-mc)}%</td><td class="num">${fmtMB(Math.max(0,sm-mm))}</td></tr></tfoot></table></div>`);
 }
-popInit($('#used'));$('#used').addEventListener('close',()=>{uOn=''});
+popInit($('#used'));$('#used').addEventListener('close',e=>{if(!e.target.open)uOn=''});
 $('#cpub').onclick=()=>openUsed('cpu');$('#memb').onclick=()=>openUsed('mem');
 $('#used').addEventListener('click',e=>{if(e.target.closest('[data-agent],[data-pjgo]'))$('#used').close();else if(e.target.closest('[data-ujob]')){$('#used').close();openJobs()}});
 // A narrow window has no room in the header for the gate: it moves to a card at the end of the page, and back when
@@ -1216,17 +1216,20 @@ function popPlace(d){const b=d.open&&$(d._sel);if(!b)return;
   const l=r.left+parseFloat(cs.borderLeftWidth), rt=r.right-parseFloat(cs.borderRightWidth); // the part inside its borders
   const tx=Math.max(0,l-x-1), tw=Math.max(0,Math.min(w-2,rt-x-1)-tx);
   for(const [k,v] of [['--px',x],['--py',R.bottom-1],['--tx',tx],['--tw',tw],['--rtl',tx<13||Math.abs(x-R.left)<16?0:14],['--rtr',tx+tw>w-16||Math.abs(x+w-R.right)<16?0:14]])d.style.setProperty(k,Math.round(v)+'px')}
-function popOpen(d,sel){if(d.open)return;d._sel=sel;$(sel)?.setAttribute('aria-expanded','true');d.showModal();popPlace(d)}
+function popOpen(d,sel){if(d.open)return;d._sel=sel;document.querySelectorAll('header [aria-haspopup=dialog][aria-expanded=true]').forEach(b=>b.setAttribute('aria-expanded','false'));$(sel)?.setAttribute('aria-expanded','true');d.showModal();popPlace(d)}
+// A click beside it on another header menu's button (CPU while Jobs is open) closes it and opens that one, as a tab
+// does: one click, not one to close and one to open. A click on its own button only closes it.
 function popInit(d){let down=false;d.addEventListener('mousedown',e=>{down=e.target===d});
-  d.addEventListener('click',e=>{if(down&&e.target===d||e.target.closest('.pop-x'))d.close()});
-  d.addEventListener('close',()=>$(d._sel)?.setAttribute('aria-expanded','false'))}
+  d.addEventListener('click',e=>{if(e.target.closest('.pop-x')){d.close();return}if(!down||e.target!==d)return;
+    d.close();const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('header [aria-haspopup=dialog]');if(b&&b!==$(d._sel))b.click()});
+  d.addEventListener('close',()=>{if(!d.open)$(d._sel)?.setAttribute('aria-expanded','false')})} // a close event comes after the switch may have reopened it
 const popUp=()=>document.querySelector('dialog.pop[open]');
 window.addEventListener('resize',()=>document.querySelectorAll('dialog.pop[open]').forEach(popPlace));
 function openJobs(){if(jobsOn||popUp())return;if(!st||!st.repo){jobsWant=!st;return}jobsOn=true;renderJobs();popOpen($('#jobsd'),'#jobsb');history.replaceState(null,'',pageURL());pullLogs()}
 function jobsOff(){if(!jobsOn)return false;jobsOn=false;if($('#jobsd').open)$('#jobsd').close();return true}
 function closeJobs(){if(jobsOff())history.replaceState(null,'',pageURL())}
 popInit($('#jobsd'));$('#jobsb').onclick=openJobs;
-$('#jobsd').addEventListener('close',closeJobs); // however it was closed
+$('#jobsd').addEventListener('close',e=>{if(!e.target.open)closeJobs()}); // however it was closed
 const JL=new Map(); // "repo/name" -> the open log's last text
 const jkey=j=>(j.repo||st.repo)+'/'+j.name, jsplit=k=>{const i=k.indexOf('/');return [k.slice(0,i),k.slice(i+1)]};
 // An open log follows its job every 2 s while the Jobs menu is open; it stays at the bottom unless scrolled up.
@@ -1348,7 +1351,7 @@ async function setGateMode(mode,row){
   if(gmOn)renderGateMode();
 }
 popInit($('#gmoded'));
-$('#gmoded').addEventListener('close',()=>{gmOn=false;if(st)renderHead()});
+$('#gmoded').addEventListener('close',e=>{if(e.target.open)return;gmOn=false;if(st)renderHead()});
 $('#gmoded').addEventListener('change',e=>{const row=e.target.closest('.gmo');if(row)setGateMode(row.querySelector('input[name=gm]').value,row)});
 function renderBuild(){
   const T=st.tickets||[], m=model(), agents=st.agents||[];

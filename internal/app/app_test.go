@@ -55,7 +55,35 @@ func newRepo(t *testing.T, cfg string) string {
 		git(d, "add", "swairm.json")
 		git(d, "commit", "-q", "-m", "cfg")
 	}
+	t.Cleanup(func() { jobsEnded(t, d) }) // runs before the TempDir is removed: cleanups run last first
 	return d
+}
+
+// jobsEnded waits for every job started in the repository to end. A job (a gate run, a swairm run --bg) runs
+// detached and was still writing into the repository while the test's TempDir was removed, so a slow machine
+// failed the test with "directory not empty" though every check had passed. Its runner writes Ended last; a
+// stopped one is gone.
+func jobsEnded(t *testing.T, dir string) {
+	r, err := openRepoQuiet(dir)
+	if err != nil {
+		return
+	}
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		var left []string
+		for _, f := range listJSON(r.p("jobs")) {
+			var j Job
+			if readJSON(f, &j) == nil && j.running() && j.Pid != os.Getpid() { // a test fakes a live job with its own pid
+				left = append(left, j.Name)
+			}
+		}
+		if len(left) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("jobs still running 30 s after the test: %v", left)
+			return
+		}
+	}
 }
 
 // sw runs one swairm command in dir as who ("" = by location) and returns its output and exit code.
