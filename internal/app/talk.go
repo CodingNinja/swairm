@@ -204,7 +204,7 @@ func cmdMsg(e *Env, r *Repo, who string, args []string) int {
 		return e.fail(err)
 	}
 	if to == "human" {
-		r.notify(who, "Swarm message from "+who, m.Text)
+		r.notify("message", who, "Swarm message from "+who, m.Text)
 	}
 	if fileExists(r.ticketFile(m.To)) {
 		r.dateMsg(m.To, who, m.Text)

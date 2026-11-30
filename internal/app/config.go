@@ -49,6 +49,11 @@ stuck          when the daemon takes a building ticket for stuck, in minutes (-1
                wait for an answer at once. again: the same thing is not looked at again this long;
                investigators: at most this many at once; investigator_minutes: one is stopped after this long
 notify         command run for a question, message or alert for the owner instead of Herald; $TITLE $MESSAGE $URL are set
+notify_tags    the notifications sent, by tag (default question, message, alert, look): one is sent when a rule
+               matches it and no "-" rule does; "a+b" needs both tags. Tags: all; question, message, alert, event,
+               job or wait; look (it has a sound) or routine; the event: created, started, review, landed,
+               bounced, hold, stuck, stopped, waiting, job-started, job-failed, ...; for a ticket: ticket, p1 to
+               p3, urgent; else role. ["all"] sends everything, [] nothing; e.g. ["question", "alert", "p1", "-job"]
 shared         globs never locked (lockfiles, generated files)
 dir_lock_at    a ticket that changes this many files in one directory locks the directory (default 6)
 agent          the agent command (default claude)
@@ -94,6 +99,7 @@ type Config struct {
 	StaleMinutes int                  `json:"stale_minutes"` // a builder not heard from for this long can be taken over (default 20)
 	Stuck        StuckCfg             `json:"stuck"`         // the watcher's limits (see stuck.go)
 	Notify       string               `json:"notify"`        // command run for a question, message or alert for the human, instead of Herald; $TITLE $MESSAGE $URL set
+	NotifyTags   []string             `json:"notify_tags"`   // which notifications are sent, by their tags (see notify.go, wants)
 	Shared       []string             `json:"shared"`        // globs never locked (lockfiles, generated files)
 	DirLockAt    int                  `json:"dir_lock_at"`   // this many changed files in one directory lock the directory (default 6)
 
@@ -193,6 +199,9 @@ func loadConfig(main string) Config {
 	}
 	if c.HeavyChecks == nil {
 		c.HeavyChecks = defaultHeavyChecks
+	}
+	if c.NotifyTags == nil {
+		c.NotifyTags = defaultNotifyTags
 	}
 	c.Stuck.defaults()
 	if c.Agent == "" {

@@ -4,7 +4,8 @@ date: 2026-12-01
 
 # Notifications go through Herald, and a question is answered from one
 
-Status: Accepted. Its threads for questions, messages and alerts are superseded by ADR-0038.
+Status: Accepted. Its threads for questions, messages and alerts are superseded by ADR-0038; which notifications are
+sent, by ADR-0039 (by default, no routine events).
 
 Supersedes the notifier named in ADR-0013 and ADR-0023 (terminal-notifier).
 

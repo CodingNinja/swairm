@@ -106,7 +106,9 @@ of its output. A question to `human` notifies the owner through Herald, who can 
 end and new wait is a notification in its ticket's thread, routine ones silent
 ([decision 0037](decisions/0037-notifications-go-through-herald-and-a-question-is-answered-from-one.md)). A
 ticket's questions, messages and alerts are in its thread too, each told once
-([decision 0038](decisions/0038-a-ticket-is-one-notification-thread-each-event-told-once.md)).
+([decision 0038](decisions/0038-a-ticket-is-one-notification-thread-each-event-told-once.md)). `notify_tags` picks
+the notifications sent by tag; by default questions, messages, alerts and what needs a look
+([decision 0039](decisions/0039-the-owner-picks-notifications-by-tag.md)).
 
 **Waiting and long commands:** `wait [--for MIN] <cond>...` blocks inside the binary (no tokens) until one of
 `landed:<id>`, `ticket:<id>`, `answer:<n>`, `msg`, `question:<role>`, `job:<name>`, `ready` happens, or the deadline

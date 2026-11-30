@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +21,8 @@ import (
 // that orders it in the stack and a level: routine ones arrive silently, the ones that need a look with a sound
 // (dateNotes). Everything about one ticket or role is one thread, as Messages keeps a conversation: its events, and
 // its questions, messages and alerts for the owner too, each told once (noteTold); what is about no ticket or role
-// is in the repository's thread. A question for the owner is an input notification: a reply box, Yes and No when it is a yes-or-no question, and a button for the asker's default.
+// is in the repository's thread. Each notification has tags, and notify_tags picks the ones sent (decision 0039;
+// noteTags, wants). A question for the owner is an input notification: a reply box, Yes and No when it is a yes-or-no question, and a button for the asker's default.
 // What the owner types or picks is the answer. A small swairm process (notify-reply) waits for it, since Herald
 // blocks until the owner responds. When the question is answered anywhere else, by the owner on the board or in
 // a terminal, or by a coordinator shift, the notification is withdrawn; unanswered, it goes after
@@ -30,6 +32,56 @@ const (
 	questionNoteSecs = 12 * 60 * 60
 	useDefault       = "Use your default"
 )
+
+// defaultNotifyTags are the notifications sent when notify_tags is not set: what is for the owner and what needs a
+// look, no routine events.
+var defaultNotifyTags = []string{"question", "message", "alert", "look"}
+
+// noteTags are one notification's tags, which notify_tags picks by: all; its kind (question, message, alert, event,
+// job, wait); look when it needs a look, else routine; its event, if any, with "-" for spaces (job-failed); and
+// for a ticket ticket, p1 to p3 and urgent, for a role role. t is id's ticket when it is loaded already.
+func (r *Repo) noteTags(kind, event string, look bool, id string, t *Ticket) []string {
+	tags := []string{"all", kind, map[bool]string{true: "look", false: "routine"}[look]}
+	if event != "" {
+		tags = append(tags, strings.ReplaceAll(event, " ", "-"))
+	}
+	switch {
+	case id == "":
+	case !fileExists(r.ticketFile(id)):
+		tags = append(tags, "role")
+	default:
+		if t == nil {
+			t, _ = r.load(id)
+		}
+		tags = append(tags, "ticket")
+		if t != nil {
+			tags = append(tags, fmt.Sprintf("p%d", prio(t)))
+			if t.Urgent {
+				tags = append(tags, "urgent")
+			}
+		}
+	}
+	return tags
+}
+
+// wants is whether a notification with these tags is sent: a notify_tags rule matches it and no "-" rule does. A
+// rule is a tag, or tags joined by "+" that must all be there.
+func (r *Repo) wants(tags []string) bool {
+	send := false
+	for _, rule := range r.Cfg.NotifyTags {
+		rule = strings.ToLower(strings.TrimSpace(rule))
+		not := strings.HasPrefix(rule, "-")
+		rule = strings.TrimPrefix(rule, "-")
+		if rule == "" || slices.ContainsFunc(strings.Split(rule, "+"), func(p string) bool { return !slices.Contains(tags, p) }) {
+			continue
+		}
+		if not {
+			return false
+		}
+		send = true
+	}
+	return send
+}
 
 // heraldPath is the herald command, "" when it is not installed.
 var heraldPath = func() string {
@@ -118,6 +170,13 @@ func (r *Repo) announce(t *Ticket, events []Dated) {
 		if !ok {
 			k.Say, k.Rel, k.Level = d.What, .2, "passive"
 		}
+		kind := map[bool]string{true: "job", false: "event"}[strings.HasPrefix(d.What, "job ")]
+		if d.What == "waiting" {
+			kind = "wait"
+		}
+		if !r.wants(r.noteTags(kind, d.What, k.Level != "passive", t.ID, t)) {
+			continue
+		}
 		msg := cmp.Or(d.Note, k.Say)
 		if d.By != "" && d.By != "swairm" {
 			msg += " (" + d.By + ")"
@@ -136,17 +195,17 @@ func (r *Repo) herald(h string, n heraldNote) {
 	}
 }
 
-// notify tells the owner, without blocking, of a message or an alert about id, a ticket or a role ("" for none), in
-// its thread.
-func (r *Repo) notify(id, title, message string) { r.tellOwner(id, title, message, nil) }
+// notify tells the owner, without blocking, of a message or an alert (kind) about id, a ticket or a role ("" for
+// none), in its thread.
+func (r *Repo) notify(kind, id, title, message string) { r.tellOwner(kind, id, title, message, nil) }
 
 // notifyQuestion tells the owner of question q, which they can answer from the notification.
 func (r *Repo) notifyQuestion(q Question) {
-	r.tellOwner(q.From, "Swarm question from "+q.From, q.Text, &q)
+	r.tellOwner("question", q.From, "Swarm question from "+q.From, q.Text, &q)
 }
 
-func (r *Repo) tellOwner(id, title, message string, q *Question) {
-	if os.Getenv("SWAIRM_NO_NOTIFY") != "" {
+func (r *Repo) tellOwner(kind, id, title, message string, q *Question) {
+	if os.Getenv("SWAIRM_NO_NOTIFY") != "" || !r.wants(r.noteTags(kind, "", true, id, nil)) {
 		return
 	}
 	url := r.boardURL()

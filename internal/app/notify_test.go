@@ -35,6 +35,44 @@ func TestYesNo(t *testing.T) {
 	}
 }
 
+// notify_tags picks the notifications sent by their tags: the default, "a+b", "-tag", all and none.
+func TestNotifyTags(t *testing.T) {
+	d := newRepo(t, `{"conduct": false}`)
+	r, _ := openRepo(d)
+	write(t, filepath.Join(d, "imp.json"), `[{"id": "a1", "title": "A", "brief": "b", "priority": 1}, {"id": "b3", "title": "B", "brief": "b", "priority": 3}]`)
+	sw(t, d, "", "ticket", "import", filepath.Join(d, "imp.json"))
+	type note struct {
+		kind, event string
+		look        bool
+		id          string
+	}
+	created1, landed3, job1, q3 := note{"event", "created", false, "a1"}, note{"event", "landed", true, "b3"},
+		note{"job", "job started", false, "a1"}, note{"question", "", true, "b3"}
+	alertRole := note{"alert", "", true, "conductor"}
+	for _, c := range []struct {
+		rules       []string
+		sent, muted []note
+	}{
+		{nil, []note{landed3, q3, alertRole}, []note{created1, job1}},
+		{[]string{"all"}, []note{created1, landed3, job1, q3, alertRole}, nil},
+		{[]string{}, nil, []note{landed3, q3}},
+		{[]string{"question", "p1", "-job"}, []note{created1, q3}, []note{job1, landed3, alertRole}},
+		{[]string{"p3+landed", "role"}, []note{landed3, alertRole}, []note{created1, q3}},
+		{[]string{"look", "-p3"}, []note{alertRole}, []note{landed3, q3}},
+	} {
+		r.Cfg = loadConfig(d)
+		if c.rules != nil {
+			r.Cfg.NotifyTags = c.rules
+		}
+		for _, n := range append(c.sent, c.muted...) {
+			want := slices.Contains(c.sent, n)
+			if got := r.wants(r.noteTags(n.kind, n.event, n.look, n.id, nil)); got != want {
+				t.Errorf("notify_tags %q: %+v sent = %v, want %v (tags %v)", c.rules, n, got, want, r.noteTags(n.kind, n.event, n.look, n.id, nil))
+			}
+		}
+	}
+}
+
 func TestHeraldAnswer(t *testing.T) {
 	q := Question{N: 3, Text: "Should I skip it?", Default: "skip it"}
 	for out, want := range map[string]string{
@@ -87,7 +125,7 @@ func TestHeraldNotifications(t *testing.T) {
 		}
 	}
 
-	d := newRepo(t, `{"conduct": false}`)
+	d := newRepo(t, `{"conduct": false, "notify_tags": ["all"]}`)
 	r, _ := openRepo(d)
 	write(t, filepath.Join(dir, "reply"), `{"activationType":"actionClicked","activationValue":"Yes"}`)
 	out, _ := sw(t, d, "", "ask", "human", "Should I skip the flaky test?", "--default", "skip it")

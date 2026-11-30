@@ -906,5 +906,5 @@ func (r *Repo) alertOnce(key, id, title, message string) {
 	}
 	f.Close()
 	r.event("ALERT %s", message)
-	r.notify(id, title, message)
+	r.notify("alert", id, title, message)
 }
