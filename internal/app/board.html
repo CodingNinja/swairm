@@ -265,6 +265,9 @@ table.t th{color:var(--muted);font-weight:500;font-size:11px;text-transform:uppe
 .tile.free .free-t{color:var(--ink);font-weight:600;max-width:90%}
 .tile.empty{cursor:default;grid-column:1/-1;align-items:center;text-align:center;padding:44px 20px;gap:8px;color:var(--muted)}.tile.empty:hover{transform:none;box-shadow:none}
 .tile.empty b{color:var(--ink);font-size:16px}
+/* Urgent cards come first under their own heading; a rule and a second heading set the rest apart below them. */
+.tsec{grid-column:1/-1}.tsec h2{display:flex;align-items:center;gap:6px;margin:0}.tsec.u h2{color:var(--bad)}
+.tsec.rest{margin-top:6px;padding-top:14px;border-top:1px solid var(--line)}
 .tile .stamp{position:absolute;inset:0;border-radius:inherit;display:flex;gap:8px;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:var(--ok);background:color-mix(in srgb,var(--panel) 80%,transparent);backdrop-filter:blur(2px)}
 .tile .stamp span{width:34px;height:34px;border-radius:50%;background:var(--ok);color:#fff;display:flex;align-items:center;justify-content:center}
 .rail .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px}
@@ -1003,11 +1006,14 @@ function renderBuild(){
     <div class="hstat"><b>$${(st.cost||0).toFixed(2)}</b><span>spent</span></div>`;
   const crew=agents.filter(a=>!a.ticket);
   $('#crew').innerHTML=crew.length?'<span class="muted">Also running</span>'+crew.map(a=>`<button class="crewc" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><span class="livedot"></span><b>${esc(a.role)}</b><span class="muted">${a.doing?say(a.tool,a.doing):'starting'}</span></button>`).join(''):'';
-  const items=act.map(t=>{const rev=t.state==='review'&&!t.agent&&agents.find(a=>a.role==='reviewer');const ag=t.agent||(rev?rev.name:'');
+  const tiles=act.map(t=>{const rev=t.state==='review'&&!t.agent&&agents.find(a=>a.role==='reviewer');const ag=t.agent||(rev?rev.name:'');
     const quiet=!!t.agent&&!t.waiting&&(t.stale||(t.doing_at&&Date.now()-Date.parse(t.doing_at)>10*60e3));
-    return {key:t.id,agent:ag,board:ag?'':t.id,cls:`tile s-${t.state}${stackCls(t)}${quiet?' quiet':t.waiting||!ag?' held':''}${ag&&!t.waiting?' live':''}${['',' att-warn',' att-bad'][limits(t).level]}`,html:tileInner(t,m,rev,quiet)}});
-  ready.slice(0,free).forEach((t,i)=>items.push({key:'free'+i,cls:'tile free',html:freeInner(t)}));
-  for(let i=Math.min(free,ready.length);i<free;i++)items.push({key:'free'+i,cls:'tile free',html:freeInner(null)});
+    return {key:t.id,u:!!urgentTag(t),agent:ag,board:ag?'':t.id,cls:`tile s-${t.state}${stackCls(t)}${quiet?' quiet':t.waiting||!ag?' held':''}${ag&&!t.waiting?' live':''}${['',' att-warn',' att-bad'][limits(t).level]}`,html:tileInner(t,m,rev,quiet)}});
+  // Urgent cards come first under their own heading; a rule and a second heading set the rest apart below them.
+  const sec=(key,cls,html)=>({key,sec:1,cls:'tsec '+cls,html:`<h2>${html}</h2>`}), urg=tiles.filter(x=>x.u), rest=tiles.filter(x=>!x.u);
+  ready.slice(0,free).forEach((t,i)=>rest.push({key:'free'+i,cls:'tile free',html:freeInner(t)}));
+  for(let i=Math.min(free,ready.length);i<free;i++)rest.push({key:'free'+i,cls:'tile free',html:freeInner(null)});
+  const items=urg.length?[sec('#urgent','u',UP2+'Urgent'),...urg,...(rest.length?[sec('#other','rest','Other')]:[]),...rest]:rest;
   if(!items.length){
     const w=m.U.filter(t=>t.state==='waiting').length,h=m.U.filter(t=>t.state==='hold').length;
     items.push({key:'empty',cls:'tile empty',html:!st.conduct?`<b>Agents are off for this repository.</b><div>Nothing is being built. ${ready.length?`${ready.length} ticket${ready.length===1?' is':'s are'} ready.`:''}</div><div><a class="btnl" data-lanes="${opts().lanes}">Start ${opts().lanes} lanes</a></div>`
@@ -1095,7 +1101,7 @@ function reconcile(box,items){
   let prev=null;
   items.forEach((it,i)=>{
     let el=have.get(it.key);
-    if(!el){el=document.createElement('div');el.dataset.key=it.key;el.tabIndex=0;el.style.setProperty('--d',loopDelay());el._enter=true;
+    if(!el){el=document.createElement('div');el.dataset.key=it.key;if(!it.sec)el.tabIndex=0;el.style.setProperty('--d',loopDelay());el._enter=!it.sec;
       if(!built)el.style.animationDelay=Math.min(i,12)*45+'ms';
       el.addEventListener('animationend',ev=>{if(ev.target===el&&ev.animationName==='rise'){el._enter=false;el.classList.remove('enter')}})}
     have.delete(it.key);
