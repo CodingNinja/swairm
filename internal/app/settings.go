@@ -18,6 +18,7 @@ type settingType struct {
 	Elem    *settingType   `json:"elem,omitempty"`    // map: its values' type
 	Fields  []settingField `json:"fields,omitempty"`  // object: its parts
 	Keys    []string       `json:"keys,omitempty"`    // map: the keys swairm knows
+	Checks  []notifyTag    `json:"checks,omitempty"`  // checks: the boxes, each with its group and what it means
 }
 
 type settingField struct {
@@ -44,6 +45,8 @@ type settingsView struct {
 var (
 	settingChoices = map[string][]string{"merge_strategy": mergeStrategies, "gate_mode": gateModes}
 	settingKeys    = map[string][]string{"agent_models": {"builder", "reviewer", "conductor", "investigator"}}
+	// settingChecks: a list setting edited as boxes to tick, and the only values it takes.
+	settingChecks = map[string][]notifyTag{"notify_tags": notifyTags}
 )
 
 func typeOfSetting(t reflect.Type) settingType {
@@ -136,6 +139,9 @@ func settingsOf(r *Repo) settingsView {
 		}
 		t := typeOfSetting(s.typ)
 		t.Choices, t.Keys = settingChoices[s.key], settingKeys[s.key]
+		if c, ok := settingChecks[s.key]; ok {
+			t.Kind, t.Checks = "checks", c
+		}
 		sv := settingView{Key: s.key, Machine: s.machine, Help: help[s.key], Type: t, Value: eff[s.key]}
 		if s.machine {
 			sv.Raw = mraw[s.key]

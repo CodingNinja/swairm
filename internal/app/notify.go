@@ -22,8 +22,7 @@ import (
 // that orders it in the stack and a level: routine ones arrive silently, the ones that need a look with a sound
 // (dateNotes). Everything about one ticket or role is one thread, as Messages keeps a conversation: its events, and
 // its questions, messages and alerts for the owner too, each told once (noteTold); what is about no ticket or role
-// is in the repository's thread. Each notification has tags, and notify_tags picks the ones sent (decision 0039;
-// noteTags, wants). A question for the owner is an input notification: a reply box, Yes and No when it is a yes-or-no question, and a button for the asker's default.
+// is in the repository's thread. The owner ticks what they want sent in notify_tags (decision 0041; sends). A question for the owner is an input notification: a reply box, Yes and No when it is a yes-or-no question, and a button for the asker's default.
 // What the owner types or picks is the answer. A small swairm process (notify-reply) waits for it, since Herald
 // blocks until the owner responds. When the question is answered anywhere else, by the owner on the board or in
 // a terminal, or by a coordinator shift, the notification is withdrawn; unanswered, it goes after
@@ -34,54 +33,74 @@ const (
 	useDefault       = "Use your default"
 )
 
-// defaultNotifyTags are the notifications sent when notify_tags is not set: what is for the owner and what needs a
-// look, no routine events.
-var defaultNotifyTags = []string{"question", "message", "alert", "look"}
-
-// noteTags are one notification's tags, which notify_tags picks by: all; its kind (question, message, alert, event,
-// job, wait); look when it needs a look, else routine; its event, if any, with "-" for spaces (job-failed); and
-// for a ticket ticket, p1 to p3 and urgent, for a role role. t is id's ticket when it is loaded already.
-func (r *Repo) noteTags(kind, event string, look bool, id string, t *Ticket) []string {
-	tags := []string{"all", kind, map[bool]string{true: "look", false: "routine"}[look]}
-	if event != "" {
-		tags = append(tags, strings.ReplaceAll(event, " ", "-"))
-	}
-	switch {
-	case id == "":
-	case !fileExists(r.ticketFile(id)):
-		tags = append(tags, "role")
-	default:
-		if t == nil {
-			t, _ = r.load(id)
-		}
-		tags = append(tags, "ticket")
-		if t != nil {
-			tags = append(tags, fmt.Sprintf("p%d", prio(t)))
-			if t.Urgent {
-				tags = append(tags, "urgent")
-			}
-		}
-	}
-	return tags
+// notifyTag is one box the owner can tick in notify_tags (decision 0041): what a notification is about, or a
+// ticket's priority. On: ticked by default.
+type notifyTag struct {
+	Tag   string `json:"value"`
+	Group string `json:"group"`
+	Help  string `json:"help"`
+	On    bool   `json:"on,omitempty"`
 }
 
-// wants is whether a notification with these tags is sent: a notify_tags rule matches it and no "-" rule does. A
-// rule is a tag, or tags joined by "+" that must all be there.
-func (r *Repo) wants(tags []string) bool {
-	send := false
-	for _, rule := range r.Cfg.NotifyTags {
-		rule = strings.ToLower(strings.TrimSpace(rule))
-		not := strings.HasPrefix(rule, "-")
-		rule = strings.TrimPrefix(rule, "-")
-		if rule == "" || slices.ContainsFunc(strings.Split(rule, "+"), func(p string) bool { return !slices.Contains(tags, p) }) {
-			continue
+// notifyTags are every box in notify_tags, in the order the board's Settings show them. Every event in dateNotes
+// has one, its spaces as "-" (a test keeps it complete).
+var notifyTags = []notifyTag{
+	{"question", "For you", "An agent asks you something only you can decide; answer from the notification", true},
+	{"message", "For you", "An agent sends you a message", true},
+	{"alert", "For you", "Something needs your look: a ticket waits for an answer, an investigator could not fix it, an agent was stopped or used twice its token budget", true},
+	{"p1", "Ticket priority", "About priority 1 tickets", true},
+	{"p2", "Ticket priority", "About priority 2 tickets and tickets with no priority", true},
+	{"p3", "Ticket priority", "About priority 3 tickets", true},
+	{"landed", "Tickets", "A ticket landed on the base", true},
+	{"bounced", "Tickets", "A reviewer sent a ticket back", true},
+	{"hold", "Tickets", "A ticket was put on hold", true},
+	{"stuck", "Tickets", "A ticket looks stuck", true},
+	{"stopped", "Tickets", "A ticket's agent was stopped before it finished", true},
+	{"resumed", "Tickets", "Another agent took a ticket over", true},
+	{"cancelled", "Tickets", "A ticket was cancelled", true},
+	{"created", "Tickets", "A ticket was created", false},
+	{"started", "Tickets", "A builder started a ticket", false},
+	{"review", "Tickets", "A ticket was sent for review", false},
+	{"released", "Tickets", "A ticket on hold was released", false},
+	{"reopened", "Tickets", "A landed or cancelled ticket was opened again", false},
+	{"asked", "Tickets", "A ticket's agent asked another agent a question", false},
+	{"answered", "Tickets", "A ticket's question was answered", false},
+	{"messaged", "Tickets", "A ticket's agent was sent a message", false},
+	{"investigated", "Tickets", "An investigator looked into a stuck ticket", false},
+	{"modified", "Tickets", "A ticket's title, brief or other fields changed", false},
+	{"updated", "Tickets", "A ticket, or work it waits for, became urgent or stopped being urgent", false},
+	{"focus", "Tickets", "A ticket joined or left the focus", false},
+	{"job-failed", "Jobs and waits", "A job failed", true},
+	{"job-started", "Jobs and waits", "A job started: a build, a test run, a check", false},
+	{"job-finished", "Jobs and waits", "A job finished", false},
+	{"waiting", "Jobs and waits", "A builder started waiting: for a landing, an answer, a job", false},
+}
+
+// defaultNotifyTags are the boxes ticked when notify_tags is not set.
+func defaultNotifyTags() []string {
+	var on []string
+	for _, n := range notifyTags {
+		if n.On {
+			on = append(on, n.Tag)
 		}
-		if not {
-			return false
-		}
-		send = true
 	}
-	return send
+	return on
+}
+
+// sends is whether a notification about what (a notifyTags box) on id, a ticket, a role or "", is sent: its box is
+// ticked and, for a ticket, so is the ticket's priority. t is id's ticket when it is loaded already.
+func (r *Repo) sends(what, id string, t *Ticket) bool {
+	tags := r.Cfg.NotifyTags
+	if !slices.Contains(tags, strings.ReplaceAll(what, " ", "-")) {
+		return false
+	}
+	if id == "" || !fileExists(r.ticketFile(id)) {
+		return true
+	}
+	if t == nil {
+		t, _ = r.load(id)
+	}
+	return t == nil || slices.Contains(tags, fmt.Sprintf("p%d", prio(t)))
 }
 
 // heraldPath is the herald command, "" when it is not installed.
@@ -171,11 +190,7 @@ func (r *Repo) announce(t *Ticket, events []Dated) {
 		if !ok {
 			k.Say, k.Rel, k.Level = d.What, .2, "passive"
 		}
-		kind := map[bool]string{true: "job", false: "event"}[strings.HasPrefix(d.What, "job ")]
-		if d.What == "waiting" {
-			kind = "wait"
-		}
-		if !r.wants(r.noteTags(kind, d.What, k.Level != "passive", t.ID, t)) {
+		if !r.sends(d.What, t.ID, t) {
 			continue
 		}
 		msg := cmp.Or(d.Note, k.Say)
@@ -197,17 +212,19 @@ func (r *Repo) herald(h string, n heraldNote) {
 }
 
 // notify tells the owner, without blocking, of a message or an alert (kind) about id, a ticket or a role ("" for
-// none), in its thread.
-func (r *Repo) notify(kind, id, title, message string) { r.tellOwner(kind, id, title, message, nil) }
-
-// notifyQuestion tells the owner of question q, which they can answer from the notification.
-func (r *Repo) notifyQuestion(q Question) {
-	r.tellOwner("question", q.From, "Swarm question from "+q.From, q.Text, &q)
+// none), in its thread. It is whether Herald told them, so the date of the same event need not (noteTold).
+func (r *Repo) notify(kind, id, title, message string) bool {
+	return r.tellOwner(kind, id, title, message, nil)
 }
 
-func (r *Repo) tellOwner(kind, id, title, message string, q *Question) {
-	if os.Getenv("SWAIRM_NO_NOTIFY") != "" || !r.wants(r.noteTags(kind, "", true, id, nil)) {
-		return
+// notifyQuestion tells the owner of question q, which they can answer from the notification.
+func (r *Repo) notifyQuestion(q Question) bool {
+	return r.tellOwner("question", q.From, "Swarm question from "+q.From, q.Text, &q)
+}
+
+func (r *Repo) tellOwner(kind, id, title, message string, q *Question) bool {
+	if os.Getenv("SWAIRM_NO_NOTIFY") != "" || !r.sends(kind, id, nil) {
+		return false
 	}
 	url := r.boardURL()
 	var c *exec.Cmd
@@ -216,10 +233,10 @@ func (r *Repo) tellOwner(kind, id, title, message string, q *Question) {
 		c = exec.Command("sh", "-c", r.Cfg.Notify)
 		c.Env = append(os.Environ(), "TITLE="+title, "MESSAGE="+message, "URL="+url)
 	case h == "":
-		return // no notifier: doctor says how to get one
+		return false // no notifier: doctor says how to get one
 	case q != nil:
 		startReply(r, q.N)
-		return
+		return true
 	default:
 		thread, sub := r.about(id, nil)
 		c = exec.Command(h, r.heraldArgs(heraldNote{Title: title, Subtitle: sub, Message: message, Thread: thread, Level: "active", Relevance: .9})...)
@@ -228,6 +245,7 @@ func (r *Repo) tellOwner(kind, id, title, message string, q *Question) {
 	if c.Start() == nil {
 		go c.Wait()
 	}
+	return r.Cfg.Notify == ""
 }
 
 // heraldArgs are a notification's flags; a click on it opens the repository's board. A passive one is silent.

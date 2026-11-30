@@ -35,40 +35,52 @@ func TestYesNo(t *testing.T) {
 	}
 }
 
-// notify_tags picks the notifications sent by their tags: the default, "a+b", "-tag", all and none.
+// notify_tags: a notification is sent when its kind is ticked and, for a ticket's, the ticket's priority. Every
+// event has a box, the settings window shows them, and swairm config takes no other value.
 func TestNotifyTags(t *testing.T) {
+	boxes := map[string]bool{}
+	for _, n := range notifyTags {
+		boxes[n.Tag] = true
+	}
+	for what := range dateNotes {
+		if !boxes[strings.ReplaceAll(what, " ", "-")] {
+			t.Errorf("event %q has no box in notifyTags", what)
+		}
+	}
 	d := newRepo(t, `{"conduct": false}`)
 	r, _ := openRepo(d)
-	write(t, filepath.Join(d, "imp.json"), `[{"id": "a1", "title": "A", "brief": "b", "priority": 1}, {"id": "b3", "title": "B", "brief": "b", "priority": 3}]`)
+	write(t, filepath.Join(d, "imp.json"), `[{"id": "a1", "title": "A", "brief": "b", "priority": 1}, {"id": "b3", "title": "B", "brief": "b", "priority": 3}, {"id": "c0", "title": "C", "brief": "b"}]`)
 	sw(t, d, "", "ticket", "import", filepath.Join(d, "imp.json"))
-	type note struct {
-		kind, event string
-		look        bool
-		id          string
-	}
-	created1, landed3, job1, q3 := note{"event", "created", false, "a1"}, note{"event", "landed", true, "b3"},
-		note{"job", "job started", false, "a1"}, note{"question", "", true, "b3"}
-	alertRole := note{"alert", "", true, "conductor"}
+	type note struct{ what, id string }
+	created1, landed3, job1, q3, alertRole, landed0 := note{"created", "a1"}, note{"landed", "b3"},
+		note{"job started", "a1"}, note{"question", "b3"}, note{"alert", "conductor"}, note{"landed", "c0"}
 	for _, c := range []struct {
-		rules       []string
+		ticked      []string
 		sent, muted []note
 	}{
-		{nil, []note{landed3, q3, alertRole}, []note{created1, job1}},
-		{[]string{"all"}, []note{created1, landed3, job1, q3, alertRole}, nil},
-		{[]string{}, nil, []note{landed3, q3}},
-		{[]string{"question", "p1", "-job"}, []note{created1, q3}, []note{job1, landed3, alertRole}},
-		{[]string{"p3+landed", "role"}, []note{landed3, alertRole}, []note{created1, q3}},
-		{[]string{"look", "-p3"}, []note{alertRole}, []note{landed3, q3}},
+		{nil, []note{landed3, q3, alertRole, landed0}, []note{created1, job1}},
+		{[]string{}, nil, []note{landed3, q3, alertRole}},
+		{[]string{"question", "landed", "job-started", "p1"}, []note{job1}, []note{landed3, q3, created1, alertRole, landed0}},
+		{[]string{"landed", "alert", "p2", "p3"}, []note{landed3, alertRole, landed0}, []note{created1, q3}},
 	} {
 		r.Cfg = loadConfig(d)
-		if c.rules != nil {
-			r.Cfg.NotifyTags = c.rules
+		if c.ticked != nil {
+			r.Cfg.NotifyTags = c.ticked
 		}
 		for _, n := range append(c.sent, c.muted...) {
-			want := slices.Contains(c.sent, n)
-			if got := r.wants(r.noteTags(n.kind, n.event, n.look, n.id, nil)); got != want {
-				t.Errorf("notify_tags %q: %+v sent = %v, want %v (tags %v)", c.rules, n, got, want, r.noteTags(n.kind, n.event, n.look, n.id, nil))
+			if got, want := r.sends(n.what, n.id, nil), slices.Contains(c.sent, n); got != want {
+				t.Errorf("ticked %q: %+v sent = %v, want %v", c.ticked, n, got, want)
 			}
+		}
+	}
+	if out, code := sw(t, d, "", "config", "notify_tags=question,lots"); code == 0 || !strings.Contains(out, `has no "lots"`) {
+		t.Fatalf("an unknown box was taken (exit %d): %s", code, out)
+	}
+	out, code := sw(t, d, "", "config", "notify_tags=question,p1")
+	must(t, `SET notify_tags=["question","p1"]`, out, code)
+	for _, s := range settingsOf(r).Settings {
+		if s.Key == "notify_tags" && (s.Type.Kind != "checks" || len(s.Type.Checks) != len(notifyTags)) {
+			t.Fatalf("the settings window does not show notify_tags as boxes: %+v", s.Type)
 		}
 	}
 }
@@ -167,7 +179,11 @@ func TestHeraldQuestionShownAgain(t *testing.T) {
 func TestHeraldNotifications(t *testing.T) {
 	dir, calls, seen := heraldStub(t)
 
-	d := newRepo(t, `{"conduct": false, "notify_tags": ["all"]}`)
+	var all []string
+	for _, n := range notifyTags {
+		all = append(all, `"`+n.Tag+`"`)
+	}
+	d := newRepo(t, `{"conduct": false, "notify_tags": [`+strings.Join(all, ", ")+`]}`)
 	r, _ := openRepo(d)
 	write(t, filepath.Join(dir, "reply"), `{"activationType":"actionClicked","activationValue":"Yes"}`)
 	out, _ := sw(t, d, "", "ask", "human", "Should I skip the flaky test?", "--default", "skip it")

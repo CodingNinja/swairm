@@ -190,12 +190,12 @@ func (r *Repo) noteBy(id, what, note, by string) {
 	})
 }
 
-// noteTold is noteBy for an event the owner is told of directly, a question or an alert in the ticket's thread: its
-// date is not told a second time. A repository's own notify command does not hear dates, so Herald still does.
-func (r *Repo) noteTold(id, what, note, by string) {
+// noteTold is noteBy for an event the owner may have been told of directly, a question or an alert in the ticket's
+// thread: when Herald told them (told), its date is not told a second time.
+func (r *Repo) noteTold(id, what, note, by string, told bool) {
 	r.update(id, func(t *Ticket) error {
 		t.Dates = append(t.Dates, Dated{time.Now().Truncate(time.Second), what, oneLine(note, 300), by})
-		t.quiet = r.Cfg.Notify == ""
+		t.quiet = told
 		return nil
 	})
 }

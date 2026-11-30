@@ -4,7 +4,7 @@ date: 2026-12-01
 
 # The owner picks notifications by tag
 
-Status: Accepted
+Status: Superseded by ADR-0041
 
 Changes which notifications ADR-0037 sends; ADR-0038's threads stay.
 

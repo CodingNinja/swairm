@@ -295,9 +295,9 @@ func (s *supervisor) watchStuck(now time.Time, can bool) {
 			}
 			s.r.setLooked(now, func(m map[string]looked) { m[f.Key] = looked{At: now, Result: "the owner was told"} })
 			s.r.event("SUSPECT %s %s: the owner was told", id, f.Why)
-			s.r.noteTold(id, "stuck", f.Why+": the owner was told", s.r.by())
+			told := s.r.notify("alert", id, "Swarm: "+id+" waits for an answer", id+" "+f.Why)
+			s.r.noteTold(id, "stuck", f.Why+": the owner was told", s.r.by(), told)
 			s.e.say("SUSPECT %s %s: the owner was told", id, f.Why)
-			s.r.notify("alert", id, "Swarm: "+id+" waits for an answer", id+" "+f.Why)
 		}
 		if len(rest) == 0 || looking[id] || !can || s.count("investigator") >= s.r.Cfg.Stuck.Investigators {
 			continue
@@ -354,11 +354,9 @@ func (s *supervisor) investigated(a *Agent, retry bool) {
 		return
 	}
 	s.r.event("INVESTIGATED %s by %s: %s", a.About, a.Name, res)
-	map[bool]func(string, string, string, string){true: s.r.noteBy, false: s.r.noteTold}[fixed](a.About, "investigated", res, a.Name)
+	told := !fixed && s.r.notify("alert", a.About, "Swarm: look at "+a.About, strings.TrimSpace(res[len("not fixed:"):]))
+	s.r.noteTold(a.About, "investigated", res, a.Name, told)
 	s.e.say("INVESTIGATED %s by %s: %s", a.About, a.Name, res)
-	if !fixed {
-		s.r.notify("alert", a.About, "Swarm: look at "+a.About, strings.TrimSpace(res[len("not fixed:"):]))
-	}
 }
 
 // suspectLine is status's line for what looks stuck, with what was done about each.

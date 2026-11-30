@@ -240,12 +240,9 @@ func cmdAsk(e *Env, r *Repo, who string, args []string) int {
 		return e.fail(err)
 	}
 	r.event("ASK Q%d %s>%s %s", n, who, to, q.Text)
+	told := to == "human" && r.notifyQuestion(q)
 	if fileExists(r.ticketFile(who)) {
-		note := map[bool]func(string, string, string, string){true: r.noteTold, false: r.noteBy}[to == "human"]
-		note(who, "asked", fmt.Sprintf("Q%d to %s: %s", n, to, q.Text), r.by())
-	}
-	if to == "human" {
-		r.notifyQuestion(q)
+		r.noteTold(who, "asked", fmt.Sprintf("Q%d to %s: %s", n, to, q.Text), r.by(), told)
 	}
 	if def != "" {
 		e.say("ASKED Q%d to %s%s. Go on with the default; an answer arrives as a message.", n, to, note)

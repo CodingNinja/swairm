@@ -1,0 +1,50 @@
+---
+date: 2026-12-01
+---
+
+# Notifications are picked with boxes to tick
+
+Status: Accepted
+
+Supersedes ADR-0039.
+
+## Context
+
+Decision 0039 let the owner pick notifications with tag rules: `"p1+landed"` for both, `"-job"` for never. In
+the board's Settings that was a text box of rules. The owner found it hard to use and asked for a box to tick for
+each tag, with what it is about.
+
+## Decision
+
+`notify_tags` is the list of ticked boxes, in two groups that work as filters do in a search:
+
+- **What it is about**:
+  - for you: `question`, `message`, `alert`;
+  - each ticket event: `landed`, `bounced`, `hold`, `stuck`, `stopped`, `started`, `created` and the rest;
+  - jobs and waits: `job-failed`, `job-started`, `job-finished`, `waiting`.
+- **Ticket priority**: `p1`, `p2` (also tickets with no priority), `p3`.
+
+A notification is sent when what it is about is ticked and, for a ticket's, the ticket's priority is ticked too.
+One about a role or the repository needs only its kind.
+
+- **The Settings window** shows each box with one line on what it sends, grouped. "Use default" ticks the
+  defaults again ([board.html](../internal/app/board.html), [settings.go](../internal/app/settings.go)).
+- **The list of boxes** is `notifyTags` in [notify.go](../internal/app/notify.go). Every ticket event has one, and
+  a test keeps that true. `swairm config` refuses any other value.
+- **By default** these are ticked: questions, messages, alerts, the events with a sound (landed, bounced, on hold,
+  looks stuck, stopped, taken over, cancelled, a job failing), and every priority.
+- **Told once, unless muted.** A date the owner was told of directly is muted only when that notification was
+  sent through Herald. Unticking `alert` therefore leaves `stuck` and `stopped` to tell them.
+
+## Consequences
+
+- The owner picks notifications by reading and ticking. No rule syntax to learn.
+- Everything about one priority can be turned off (untick `p3`), but not "only landings for p3". Tag rules could
+  say that; no one has needed it.
+
+## Options considered
+
+- **Keep 0039's rules, with boxes as a shortcut.** Rejected: boxes cannot show a rule like `"p1+landed"`, so the
+  window would show something other than what is set.
+- **One on/off setting per notification kind.** Rejected: around thirty settings, with no grouping or
+  descriptions in the window.

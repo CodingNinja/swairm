@@ -173,6 +173,10 @@ dialog.setd[open]{display:flex;flex-direction:column}dialog.setd::backdrop{backg
 .set-v :is(input,select,textarea):focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
 .set-obj{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 14px}
 .set-obj label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500}.set-obj input[type=number],.set-obj select{width:100%}
+.set-checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 22px}.set-checks fieldset{border:0;margin:0 0 8px;padding:0;min-width:0}
+.set-checks legend{padding:0;margin-bottom:4px;font-size:12px;font-weight:600;color:var(--muted)}
+.set-check{display:grid;grid-template-columns:auto auto 1fr;align-items:baseline;gap:0 8px;padding:3px 0;font-size:13px;cursor:pointer}
+.set-v .set-check input{width:auto;margin:0;padding:0;accent-color:var(--accent)}.set-ckv{font-size:12px}.set-ckh{color:var(--muted);font-size:12.5px;line-height:1.4}
 .set-map{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .set-kv{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr) 28px;gap:6px;width:100%;align-items:center}
 .set-kv.wide{grid-template-columns:minmax(0,140px) minmax(0,1fr) minmax(0,1fr) 28px}
@@ -1734,7 +1738,7 @@ async function setGateMode(mode,row){
 // is never hidden. The machine's settings come last.
 const SECS=[['Landing',['base','merge_strategy','shared','dir_lock_at']],['Gate',['gate','gate_mode','gate_at','gate_load','gate_every','gate_rerun']],
   ['Checks',['heavy_checks','heavy_alone','env']],['Agents',['agent','lanes','conduct','agent_models','agent_tools','agent_mcp','max_context','stop_context','max_tries','stop_blocks','pause_minutes']],
-  ['Review',['review_every','review_batch']],['Watching',['stale_minutes','stuck','conductor_away','notify','token_warn']],["Builders' card",['brief_common','know_cmd','areas']]];
+  ['Review',['review_every','review_batch']],['Watching',['stale_minutes','stuck','conductor_away','token_warn']],['Notifications',['notify_tags','notify']],["Builders' card",['brief_common','know_cmd','areas']]];
 const SETLONG=new Set(['gate','brief_common','know_cmd','notify']);
 let SET=null; // {d: the server's view, by: key -> setting, secs, sec, msg, bad, busy}
 const setVal=x=>x==null?'':Array.isArray(x)?x.join(', '):typeof x==='object'?JSON.stringify(x):String(x);
@@ -1756,12 +1760,16 @@ function setKV(s,k,v){const e=s.type.elem,inp=(attr,val,ph)=>`<input type="text"
   if(e.kind==='object'&&typeof v==='string')v={run:v};
   const vin=e.kind==='object'?e.fields.map(f=>inp(`data-mf="${esc(f.key)}" aria-label="${esc(f.key)}"`,setVal(v?.[f.key]),f.key)).join(''):inp('data-mv aria-label="value"',setVal(v),e.kind==='list'?'value, value':'value');
   return `<div class="set-kv${e.kind==='object'?' wide':''}">${inp(`data-mk aria-label="name"${s.type.keys?` list="setk-${esc(s.key)}"`:''}`,k,'name')}${vin}<button type="button" class="set-x" data-mx aria-label="Remove" title="Remove">✕</button></div>`}
+// A checks setting: a box for each value, in its groups, each saying what it means.
+function setChecks(s){const t=s.type,on=new Set(s.raw??s.value??[]);
+  return `<div class="set-checks">${[...new Set(t.checks.map(c=>c.group))].map(g=>`<fieldset><legend>${esc(g)}</legend>${t.checks.filter(c=>c.group===g).map(c=>`<label class="set-check"><input type="checkbox" data-ck="${esc(c.value)}"${on.has(c.value)?' checked':''}><span class="set-ckv mono">${esc(c.value)}</span><span class="set-ckh">${esc(c.help)}</span></label>`).join('')}</fieldset>`).join('')}</div>`}
 function setRow(s){const t=s.type,raw=s.raw??null,id='set-'+s.key;let ed;
-  if(t.kind==='object')ed=`<div class="set-obj">${t.fields.map(f=>`<label>${esc(f.key.replace(/_/g,' '))}${setInput(f.type,raw?.[f.key]??null,s.value?.[f.key],f.key,'',false)}</label>`).join('')}</div>`;
+  if(t.kind==='checks')ed=setChecks(s);
+  else if(t.kind==='object')ed=`<div class="set-obj">${t.fields.map(f=>`<label>${esc(f.key.replace(/_/g,' '))}${setInput(f.type,raw?.[f.key]??null,s.value?.[f.key],f.key,'',false)}</label>`).join('')}</div>`;
   else if(t.kind==='map')ed=`<div class="set-map">${Object.entries(raw||{}).map(([k,v])=>setKV(s,k,v)).join('')}<button type="button" class="ghost set-add" data-madd>Add</button>${t.keys?`<datalist id="setk-${esc(s.key)}">${t.keys.map(k=>`<option value="${esc(k)}">`).join('')}</datalist>`:''}</div>`;
   else ed=setInput(t,raw,s.value,'',id,SETLONG.has(s.key)||setVal(raw).length>70);
   const src=raw!=null?`<span class="pill acc">${s.machine?'set for this machine':'set in swairm.json'}</span><button type="button" class="ghost set-def" data-sdef title="Put back its default when you save">Use default</button>`:'<span class="pill">default</span>';
-  return `<div class="set-row" data-key="${esc(s.key)}"><div class="set-top"><label class="set-k"${t.kind==='object'||t.kind==='map'?'':` for="${esc(id)}"`}>${esc(s.key)}</label>${src}</div><div class="set-h">${esc(s.help||'')}</div><div class="set-v">${ed}</div></div>`}
+  return `<div class="set-row" data-key="${esc(s.key)}"><div class="set-top"><label class="set-k"${t.kind==='object'||t.kind==='map'||t.kind==='checks'?'':` for="${esc(id)}"`}>${esc(s.key)}</label>${src}</div><div class="set-h">${esc(s.help||'')}</div><div class="set-v">${ed}</div></div>`}
 // What a row changes, as swairm config key=value arguments: a part of an object by itself (stuck.job=45), a map
 // whole, key= for its default.
 function setChanges(row){const s=SET.by.get(row.dataset.key),t=s.type,k=s.key,raw=s.raw??null,out=[];
@@ -1769,6 +1777,9 @@ function setChanges(row){const s=SET.by.get(row.dataset.key),t=s.type,k=s.key,ra
   const val=(el,ty)=>{const v=el.value;if(el.validity?.badInput)throw new Error(k+': a whole number');if(v.trim()==='')return null;
     if(ty.kind==='list')return v.split(',').map(x=>x.trim()).filter(Boolean);if(ty.kind==='int')return Number(v);if(ty.kind==='bool')return v==='true';return v};
   const enc=(v,ty)=>ty.kind==='list'?JSON.stringify(v):String(v);
+  if(t.kind==='checks'){const v=[...row.querySelectorAll('[data-ck]')].filter(i=>i.checked).map(i=>i.dataset.ck),def=t.checks.filter(c=>c.on).map(c=>c.value);
+    const eq=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
+    if(eq(v,def))return raw!=null?[k+'=']:[];return raw!=null&&eq(v,raw)?[]:[k+'='+JSON.stringify(v)]}
   if(t.kind==='object'){for(const f of t.fields){const v=val(row.querySelector(`[data-p="${f.key}"]`),f.type),o=raw?.[f.key]??null;if(!same(v,o))out.push(`${k}.${f.key}=${v==null?'':enc(v,f.type)}`)}return out}
   if(t.kind==='map'){const m={};for(const r of row.querySelectorAll('.set-kv')){const n=r.querySelector('[data-mk]').value.trim();if(!n)continue;let v;
       if(t.elem.kind==='object'){v={};for(const i of r.querySelectorAll('[data-mf]'))if(i.value.trim())v[i.dataset.mf]=i.value.trim();if(!Object.keys(v).length)v=null}
@@ -1810,7 +1821,8 @@ $('#setf').addEventListener('click',e=>{
   const sb=e.target.closest('[data-ssec]');if(sb){SET.sec=+sb.dataset.ssec;$('#setn').querySelectorAll('[data-ssec]').forEach(b=>{const on=b===sb;b.classList.toggle('on',on);b.setAttribute('aria-current',on)});
     $('#setv').querySelectorAll('.set-sec').forEach(x=>x.hidden=x.dataset.sec!==sb.dataset.ssec);$('#setv').scrollTop=0;return}
   const row=e.target.closest('.set-row');if(!row)return;
-  if(e.target.closest('[data-sdef]')){row.querySelectorAll('input,select,textarea').forEach(i=>i.value='');row.querySelectorAll('.set-kv').forEach(x=>x.remove());SET.msg='';setDirty();return}
+  if(e.target.closest('[data-sdef]')){const ck=SET.by.get(row.dataset.key)?.type.checks;if(ck)row.querySelectorAll('[data-ck]').forEach(i=>i.checked=ck.some(c=>c.on&&c.value===i.dataset.ck));
+    row.querySelectorAll('input:not([type=checkbox]),select,textarea').forEach(i=>i.value='');row.querySelectorAll('.set-kv').forEach(x=>x.remove());SET.msg='';setDirty();return}
   if(e.target.closest('[data-mx]')){e.target.closest('.set-kv').remove();setDirty();return}
   if(e.target.closest('[data-madd]')){const s=SET.by.get(row.dataset.key);e.target.closest('[data-madd]').insertAdjacentHTML('beforebegin',setKV(s,'',null));row.querySelectorAll('[data-mk]')[row.querySelectorAll('[data-mk]').length-1].focus();return}});
 popInit($('#gmoded'));

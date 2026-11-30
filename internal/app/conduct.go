@@ -756,11 +756,11 @@ func (s *supervisor) watchOne(x *running) {
 		if a.Context >= s.r.Cfg.StopContext {
 			s.e.say("STOPPING %s at %dk context", a.Name, a.Context/1000)
 			stopPid(a.Pid)
+			told := s.r.alertOnce("ctx-"+a.Name, a.Ticket, "Swarm stopped an agent", fmt.Sprintf("%s ignored WRAP UP and was stopped at %dk context%s", a.Name, a.Context/1000, onTicket(a)))
 			if a.Ticket != "" && !a.Stopped {
-				s.r.note(a.Ticket, "stopped", fmt.Sprintf("%s went on past WRAP UP and was stopped at %dk context; a fresh builder carries on", a.Name, a.Context/1000))
+				s.r.noteTold(a.Ticket, "stopped", fmt.Sprintf("%s went on past WRAP UP and was stopped at %dk context; a fresh builder carries on", a.Name, a.Context/1000), s.r.by(), told)
 			}
 			a.Stopped = true
-			s.r.alertOnce("ctx-"+a.Name, a.Ticket, "Swarm stopped an agent", fmt.Sprintf("%s ignored WRAP UP and was stopped at %dk context%s", a.Name, a.Context/1000, onTicket(a)))
 		}
 		if a.Role == "investigator" && time.Since(a.Started) > s.r.investigatorMax() {
 			s.e.say("STOPPING %s: no answer in %s", a.Name, ago(s.r.investigatorMax()))
@@ -897,14 +897,14 @@ func onTicket(a *Agent) string {
 }
 
 // alertOnce tells the human once per key (a file under alerts/ marks it sent), in the thread of id, a ticket or ""
-// for none, and adds it to the events log.
-func (r *Repo) alertOnce(key, id, title, message string) {
+// for none, and adds it to the events log. It is whether Herald told them (notify).
+func (r *Repo) alertOnce(key, id, title, message string) bool {
 	os.MkdirAll(r.p("alerts"), 0o755)
 	f, err := os.OpenFile(r.p("alerts", key), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
-		return
+		return false
 	}
 	f.Close()
 	r.event("ALERT %s", message)
-	r.notify("alert", id, title, message)
+	return r.notify("alert", id, title, message)
 }
