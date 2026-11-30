@@ -111,9 +111,7 @@ func machineChecks(e *Env, fix bool, report func(string, ...any)) {
 	if _, err := exec.LookPath("claude"); err != nil {
 		e.say("WARN the claude command is not on the PATH: the daemon cannot start agents")
 	}
-	if runtime.GOOS == "darwin" {
-		if _, err := exec.LookPath("terminal-notifier"); err != nil {
-			e.say("WARN terminal-notifier is missing, so questions for you do not notify (brew install terminal-notifier)")
-		}
+	if runtime.GOOS == "darwin" && heraldPath() == "" {
+		e.say("WARN herald is missing, so nothing notifies you and questions cannot be answered from a notification (brew install mdsakalu/tap/herald)")
 	}
 }

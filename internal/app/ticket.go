@@ -405,7 +405,18 @@ func (r *Repo) save(t *Ticket) error {
 	}
 	prev, _ := r.load(t.ID)
 	t.Dates = datesAfter(prev, t, t.Updated.Truncate(time.Second), r.by())
-	return writeJSON(r.ticketFile(t.ID), t)
+	if err := writeJSON(r.ticketFile(t.ID), t); err != nil {
+		return err
+	}
+	had := 0 // the dates it was saved with: new ones are told (announce)
+	if prev != nil {
+		had = len(prev.Dates)
+		if had == 0 {
+			had = len(seedDates(prev))
+		}
+	}
+	r.announce(t, t.Dates[min(had, len(t.Dates)):])
+	return nil
 }
 
 // update reads, changes and writes one ticket under its lock.

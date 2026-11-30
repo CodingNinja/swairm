@@ -55,8 +55,8 @@ and Windows (amd64), with `SHA256SUMS`. On Linux the daemon runs as a detached p
 but has not been tested.
 
 **You need:** git, the [Claude Code](https://claude.com/claude-code) CLI (`claude`) on your PATH, and optionally
-`terminal-notifier` (`brew install terminal-notifier`), which sends you a notification when an agent has a question
-only you can answer.
+[Herald](https://github.com/mdsakalu/herald) (`brew install mdsakalu/tap/herald`), which notifies you of the swarm's
+events and of questions only you can answer, and lets you answer them from the notification.
 
 ## Use it
 

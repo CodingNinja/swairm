@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -245,7 +244,7 @@ func cmdAsk(e *Env, r *Repo, who string, args []string) int {
 		r.note(who, "asked", fmt.Sprintf("Q%d to %s: %s", n, to, q.Text))
 	}
 	if to == "human" {
-		r.notify("Swarm question from "+who, q.Text)
+		r.notifyQuestion(q)
 	}
 	if def != "" {
 		e.say("ASKED Q%d to %s%s. Go on with the default; an answer arrives as a message.", n, to, note)
@@ -301,6 +300,9 @@ func (r *Repo) answer(n int, by, text string, replace bool) (Question, error) {
 	if err != nil {
 		return q, err
 	}
+	if q.To == "human" {
+		r.withdrawQuestion(n)
+	}
 	if fileExists(r.ticketFile(q.From)) {
 		r.noteBy(q.From, "answered", fmt.Sprintf("Q%d by %s: %s", n, by, text), map[bool]string{true: "owner", false: r.by()}[by == "human"])
 	}
@@ -331,27 +333,6 @@ func cmdInbox(e *Env, r *Repo, who string, args []string) int {
 		r.shiftBanner(e)
 	}
 	return 0
-}
-
-// notify tells the human, without blocking: the configured command, else terminal-notifier on macOS.
-func (r *Repo) notify(title, message string) {
-	if os.Getenv("SWAIRM_NO_NOTIFY") != "" {
-		return
-	}
-	url := fmt.Sprintf("http://127.0.0.1:%d/?repo=%s", boardPort(), r.Name())
-	var c *exec.Cmd
-	if r.Cfg.Notify != "" {
-		c = exec.Command("sh", "-c", r.Cfg.Notify)
-	} else if p, err := exec.LookPath("terminal-notifier"); err == nil {
-		c = exec.Command(p, "-title", title, "-message", message, "-open", url, "-group", "swairm-"+r.Name(), "-sound", "default")
-	} else {
-		return
-	}
-	c.Env = append(os.Environ(), "TITLE="+title, "MESSAGE="+message, "URL="+url)
-	detach(c)
-	if c.Start() == nil {
-		go c.Wait()
-	}
 }
 
 // dateMsg adds a message someone sent about a ticket to its dates. Notes that follow a change already dated (a

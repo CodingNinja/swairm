@@ -1,0 +1,128 @@
+package app
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestYesNo(t *testing.T) {
+	for q, want := range map[string]bool{
+		"Should I skip the flaky test?":                            true,
+		"The build fails on the old runner. Can I drop it?":        true,
+		"Is it ok to rename the package or not?":                   true,
+		"Deploy now (y/n)":                                         true,
+		"Should I use the cache or rebuild?":                       false,
+		"Which port should the server use?":                        false,
+		"Proceed with the migration":                               false,
+		"What do you want: a, b or c? Do you have a preference?":   true,
+		"I renamed it. Tell me if that is wrong.":                  false,
+		"Do we keep the old API, the new one, or both?":            false,
+		"Want me to split ticket a1 into two?":                     true,
+		"is the base red because of my change?":                    true,
+		"Should the gate run nightly, or after every landing?":     false,
+		"Should I go ahead and land it, or wait for a review? Ok?": true,
+	} {
+		if got := yesNo(q); got != want {
+			t.Errorf("yesNo(%q) = %v, want %v", q, got, want)
+		}
+	}
+}
+
+func TestHeraldAnswer(t *testing.T) {
+	q := Question{N: 3, Text: "Should I skip it?", Default: "skip it"}
+	for out, want := range map[string]string{
+		`{"activationType":"replied","activationValue":null,"userText":"  keep it, fix the test "}`: "keep it, fix the test",
+		`{"activationType":"actionClicked","activationValue":"Yes","activationValueIndex":0}`:       "yes",
+		`{"activationType":"actionClicked","activationValue":"No"}`:                                 "no",
+		`{"activationType":"actionClicked","activationValue":"Use your default"}`:                   "Go with your default: skip it",
+		`{"activationType":"dismissed"}`:                                                            "",
+		`{"activationType":"timeout"}`:                                                              "",
+		`{"activationType":"replied","userText":"   "}`:                                             "",
+		`not json`: "",
+	} {
+		got, ok := heraldAnswer([]byte(out), q)
+		if got != want || ok != (want != "") {
+			t.Errorf("heraldAnswer(%s) = %q %v, want %q", out, got, ok, want)
+		}
+	}
+}
+
+// With Herald installed: a question for the owner is an input notification they answer from, withdrawn when it is
+// answered elsewhere; each ticket event and job is a notification in the ticket's thread.
+func TestHeraldNotifications(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in herald is a shell script")
+	}
+	t.Setenv("SWAIRM_NO_NOTIFY", "")
+	dir := t.TempDir()
+	calls, stub := filepath.Join(dir, "calls"), filepath.Join(dir, "herald")
+	write(t, stub, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> "+calls+"\ncase \"$*\" in *--json*) cat "+filepath.Join(dir, "reply")+";; esac\n")
+	os.Chmod(stub, 0o755)
+	oldPath, oldStart := heraldPath, startReply
+	heraldPath = func() string { return stub }
+	startReply = func(r *Repo, n int) {
+		var b bytes.Buffer
+		cmdNotifyReply(&Env{Out: &b, Cwd: r.Main}, r, []string{strconv.Itoa(n)})
+	}
+	defer func() { heraldPath, startReply = oldPath, oldStart }()
+	seen := func(want ...string) string {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			b, _ := os.ReadFile(calls)
+			for _, l := range strings.Split(string(b), "\n") {
+				if !slices.ContainsFunc(want, func(w string) bool { return !strings.Contains(l, w) }) {
+					return l
+				}
+			}
+			if time.Now().After(end) {
+				t.Fatalf("no herald call with %q in:\n%s", want, b)
+			}
+		}
+	}
+
+	d := newRepo(t, `{"conduct": false}`)
+	r, _ := openRepo(d)
+	write(t, filepath.Join(dir, "reply"), `{"activationType":"actionClicked","activationValue":"Yes"}`)
+	out, _ := sw(t, d, "", "ask", "human", "Should I skip the flaky test?", "--default", "skip it")
+	must(t, "ASKED Q1", out, 0)
+	l := seen("--id swairm-"+r.Name()+"-q1", "--reply")
+	for _, w := range []string{"--actions Yes,No,Use your default", "--level timeSensitive", "--relevance 1.00", "--json", "--thread swairm-" + r.Name()} {
+		if !strings.Contains(l, w) {
+			t.Fatalf("the question's notification lacks %q: %s", w, l)
+		}
+	}
+	var q Question
+	readJSON(r.p("questions", "000001.json"), &q)
+	if q.Answer != "yes" || q.By != "human" {
+		t.Fatalf("answered from the notification: %+v", q)
+	}
+
+	// Answered on the board or in a terminal first: the notification is withdrawn.
+	write(t, filepath.Join(dir, "reply"), `{"activationType":"timeout"}`)
+	sw(t, d, "", "ask", "human", "Which port should it use?")
+	seen("--id swairm-"+r.Name()+"-q2", "--reply")
+	if strings.Contains(seen("-q2", "--reply"), "--actions") {
+		t.Fatal("a question that is not yes or no got buttons")
+	}
+	if _, err := r.answer(2, "human", "8080", false); err != nil {
+		t.Fatal(err)
+	}
+	seen("remove --id swairm-" + r.Name() + "-q2")
+
+	// A ticket's events and its jobs, in its thread: routine ones silent, the ones to look at with a sound.
+	write(t, filepath.Join(d, "imp.json"), `[{"id": "n1", "title": "Tell the owner", "brief": "b"}]`)
+	sw(t, d, "", "ticket", "import", filepath.Join(d, "imp.json"))
+	thread := "--thread swairm-" + r.Name() + "-n1"
+	seen("n1 · Created", thread, "--level passive", "--sound none", "--relevance 0.10")
+	sw(t, d, "", "ticket", "set", "n1", "state=hold", "hold_reason=needs a decision")
+	seen("n1 · Put on hold", thread, "--level active", "--sound default", "--relevance 0.80", "needs a decision")
+	r.announceOn("n1", "job failed", "build: exit 2 after 3s")
+	seen("n1 · Job failed", thread, "--level active", "build: exit 2")
+}

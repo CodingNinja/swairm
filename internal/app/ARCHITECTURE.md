@@ -91,7 +91,9 @@ and keeps Claude Code's command timeouts long enough for it.
 ### Talking
 
 [talk.go](talk.go) holds `msg`, `ask`, `answer` and `inbox`. Messages are numbered files with a read
-cursor for each reader. A question to `human` notifies the owner. [hook.go](hook.go) is the hook the
+cursor for each reader. A question to `human` notifies the owner. [notify.go](notify.go) tells the owner through
+Herald: a question as a notification they answer from, and every ticket event, job and new wait in its ticket's
+thread (decision 0037). [hook.go](hook.go) is the hook the
 daemon gives its agents: after every tool call an agent's unread messages are added to its context.
 
 ### The gate and doctor

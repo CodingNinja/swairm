@@ -6,6 +6,8 @@ date: 2026-11-29
 
 Status: Accepted
 
+Its notifier is superseded by ADR-0037: Herald.
+
 ## Context
 
 Swairm is built and used on a Mac. The daemon, the notifications and the installer each need something from the

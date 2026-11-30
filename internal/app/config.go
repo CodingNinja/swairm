@@ -48,7 +48,7 @@ stuck          when the daemon takes a building ticket for stuck, in minutes (-1
                duplicate or hung job or tells the builder; the owner is notified of what it cannot fix, and of a
                wait for an answer at once. again: the same thing is not looked at again this long;
                investigators: at most this many at once; investigator_minutes: one is stopped after this long
-notify         command run for a question to the owner; $TITLE $MESSAGE $URL are set
+notify         command run for a question, message or alert for the owner instead of Herald; $TITLE $MESSAGE $URL are set
 shared         globs never locked (lockfiles, generated files)
 dir_lock_at    a ticket that changes this many files in one directory locks the directory (default 6)
 agent          the agent command (default claude)
@@ -93,7 +93,7 @@ type Config struct {
 	HeavyAlone   []string             `json:"heavy_alone"`   // words: jobs whose command has the same one are heavy and never run together in this repository
 	StaleMinutes int                  `json:"stale_minutes"` // a builder not heard from for this long can be taken over (default 20)
 	Stuck        StuckCfg             `json:"stuck"`         // the watcher's limits (see stuck.go)
-	Notify       string               `json:"notify"`        // command run for a question to the human; $TITLE $MESSAGE $URL set
+	Notify       string               `json:"notify"`        // command run for a question, message or alert for the human, instead of Herald; $TITLE $MESSAGE $URL set
 	Shared       []string             `json:"shared"`        // globs never locked (lockfiles, generated files)
 	DirLockAt    int                  `json:"dir_lock_at"`   // this many changed files in one directory lock the directory (default 6)
 

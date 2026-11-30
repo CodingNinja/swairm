@@ -59,6 +59,8 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 		var old waitRec
 		if readJSON(wf, &old) == nil && old.bridges() && slices.Equal(old.Conds, conds) {
 			rec.Since = old.Since
+		} else if who != "main" {
+			r.announceOn(who, "waiting", "for "+strings.Join(conds, " "))
 		}
 		writeJSON(wf, rec)
 		defer func() {

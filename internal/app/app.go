@@ -179,6 +179,8 @@ func Run(e *Env, args []string) int {
 		return cmdAsk(e, r, who, args)
 	case "answer":
 		return cmdAnswer(e, r, who, args)
+	case "notify-reply":
+		return cmdNotifyReply(e, r, args)
 	case "inbox":
 		return cmdInbox(e, r, who, args)
 	case "wait":

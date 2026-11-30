@@ -6,6 +6,8 @@ date: 2026-11-29
 
 Status: Accepted
 
+Its notifier is superseded by ADR-0037: Herald, answered from the notification.
+
 ## Context
 
 The owner kept asking "are you watching its questions?" and found there was "no senior on call". Builders stopped

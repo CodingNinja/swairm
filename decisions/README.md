@@ -45,6 +45,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0035 The board changes what a ticket asks only before it starts](0035-the-board-changes-what-a-ticket-asks-only-before-it-starts.md)
 - [0012 Landing is one squashed commit under one lock](0012-landing-is-one-squashed-commit-under-one-lock.md), superseded by 0032
 - [0013 A question goes to whoever can answer it, and the owner is notified](0013-a-question-goes-to-whoever-can-answer-it.md)
+- [0037 Notifications go through Herald, and a question is answered from one](0037-notifications-go-through-herald-and-a-question-is-answered-from-one.md)
 - [0015 A check tests only the ticket's own changes](0015-a-check-tests-only-the-tickets-own-changes.md)
 - [0021 Checks run in the repository's environment only](0021-checks-run-in-the-repositorys-environment-only.md)
 - [0022 Timing checks only warn](0022-timing-checks-only-warn.md)
