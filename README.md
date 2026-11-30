@@ -12,7 +12,7 @@ you talk to) write tickets. The daemon starts a fresh builder agent for each tic
 worktree. A ticket's work lands on your base branch only after its checks pass, and a live board in your browser
 shows all of it.
 
-[Website](https://codingninja.github.io/swairm/) · [Releases](https://github.com/CodingNinja/swairm/releases/latest) · [CI](https://github.com/CodingNinja/swairm/actions)
+[Website](https://codingninja.github.io/swairm/) · [Releases](https://github.com/CodingNinja/swairm/releases/latest) · [Changelog](CHANGELOG.md) · [CI](https://github.com/CodingNinja/swairm/actions)
 
 ## Why
 
@@ -27,6 +27,8 @@ and manager agents checking on other agents. swairm keeps coordination in the bi
 - **No manager agents.** A plain loop keeps the builder lanes full. A coordinator agent starts only when there are
   messages or questions to handle.
 - **Fresh contexts.** Each agent is told to wrap up at 150k tokens, and the next one resumes from the ticket's log.
+- **Stuck work is noticed without a model.** A plain check finds a builder blocked behind a long job or a wait; only
+  then does a short investigator agent look, and you hear about what it could not fix.
 
 ## Install
 
@@ -68,6 +70,7 @@ The session loads the swairm skill, writes the tickets and imports them. Buildin
 swairm status          # one screen: what's building, open questions, whether the base is green
 swairm board --open    # the live board for every repository on this machine (http://127.0.0.1:8770)
 swairm conduct off     # pause the agents for this repository (conduct on --lanes 4 resumes them)
+swairm ticket set m1-03 urgent=true   # push one ticket through: only it and its deps start until it lands
 ```
 
 When an agent asks something only you can decide, you get a notification. You answer it on the board or with
@@ -75,15 +78,21 @@ When an agent asks something only you can decide, you get a notification. You an
 
 ### The board
 
-One local page for every repository on the machine. It costs no tokens to look at. (Screenshots use an invented project.)
+One local page for every repository on the machine: pick a project from the menu, or **All projects** for every
+project's tickets and agents on one board. It costs no tokens to look at. (Screenshots use invented projects.)
 
 **Build** shows the work in progress: each live agent, where its ticket is between claimed and landed, what it is doing
-right now, its context and cost, and the questions waiting for you.
+right now, its context, tokens, CPU and memory (its jobs included), and the questions waiting for you.
 
 <p align="center"><img src="site/img/build.png" alt="The Build view: questions for the owner, live stats, a card per building ticket with its progress and current step, up next and just landed" width="100%"></p>
 
+**All projects** puts every project's tickets and agents on one board. The menu shows each project's lanes, work in
+progress and questions.
+
+<p align="center"><img src="site/img/projects.png" alt="All projects: the project menu with each project's lanes, work in progress and questions, over one Build view of every project's tickets" width="100%"></p>
+
 **Board** groups tickets by feature or milestone, from backlog to done. Open a card for its brief, checks, log and
-agents, and to put it on hold, message its builder or cancel it.
+every agent that worked on it, and to put it on hold, mark it urgent, message its builder or cancel it.
 
 | Board | An opened ticket |
 | --- | --- |
@@ -136,18 +145,43 @@ every worktree and never committed. `swairm ticket export` writes them out.
 
 Agents talk to each other with `msg`, `ask`, `answer` and `inbox`. `run [--heavy] -- <cmd>` runs a long command in
 the background, and `--heavy` shares a few machine-wide slots between agents, so ten builds don't run at once.
+`swairm jobs` lists what is running and who holds the slots.
+
+### Stuck work
+
+A builder blocked in `run`, `done` or `wait` is alive, so nothing looks wrong while a job hangs or a wait never
+ends. Every 30 seconds the daemon checks three plain rules on building tickets, with no model:
+
+- a job of the ticket has run 30 minutes (time queued for a heavy slot does not count);
+- the ticket has waited 30 minutes for something other than a landing or a job;
+- nothing was saved for 60 minutes, with no job or wait running.
+
+For a ticket that trips one, the daemon starts a short investigator agent with one tool and a small model. It may
+only stop a useless, duplicate or hung job (`swairm run --stop`) or message the builder, and it ends with
+`fixed: ...` or `not fixed: ...`. You are notified of what it could not fix, and of a wait for an answer at once.
+The same thing is not looked at again for two hours. `swairm status` shows these as `SUSPECT`.
 
 ### Keeping the base green
 
-Every few landings, `swairm gate` runs your full test suite on the base branch in the background. If it fails, it
-files a priority-1 fix ticket naming the landings since the last green run, and tells every agent.
+Once a day (at `gate_at`, 03:00 by default) and whenever you run `swairm gate`, the gate runs your full test suite
+on the base branch in the background. If it fails, it files a priority-1 fix ticket naming the landings since the
+last green run, and tells every agent; with `gate_rerun` the fix ticket reruns only the tests that failed.
 `swairm doctor --fix` returns stale claims to `ready` and cleans up finished worktrees.
 
 ### Settings
 
-`swairm.json` at the repository root is optional: `base`, `gate` (the full test command), `gate_every`,
-`stale_minutes`, `env`, and [a few more](PLAN.md). At most three heavy jobs (builds, test suites) run on the
-machine at once, across every repository.
+`swairm.json` at the repository root is optional; `swairm help config` lists every key. The common ones:
+
+| Key | What it sets |
+| --- | --- |
+| `base`, `gate`, `gate_at`, `gate_rerun` | the base branch, the full test command, when it runs daily, how a fix ticket reruns only failed tests |
+| `lanes`, `agent_models`, `max_context` | builders at once, a model per role, the context size at which an agent wraps up |
+| `heavy_checks` | words that make a check heavy, so it waits for a heavy slot |
+| `heavy_alone` | words: jobs and checks whose command has the same one run one at a time (for a command that works on data outside its worktree) |
+| `stuck` | the stuck-work limits in minutes: `{"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "^(preview\|dev-.*)$"}`; `servers` names jobs meant to run for hours, `-1` turns a rule off |
+| `env`, `notify` | variables for every check and job; the command that notifies you |
+
+At most three heavy jobs (builds, test suites) run on the machine at once, across every repository.
 
 ## Build from source
 

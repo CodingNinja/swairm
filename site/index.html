@@ -219,8 +219,8 @@
           <ul>
             <li>Tickets own their files and take locks, so agents never edit the same thing</li>
             <li>Work lands only after its checks pass: rebased, squashed, fast-forwarded</li>
-            <li>A gate runs the full suite every few landings and files a fix ticket if the base goes red</li>
-            <li>One daemon serves every repository on the machine and shares a few slots for heavy builds</li>
+            <li>A gate runs the full suite daily, or when you ask, and files a fix ticket if the base goes red</li>
+            <li>One daemon serves every repository on the machine and shares a few slots for heavy builds; commands that share data run one at a time</li>
           </ul>
         </div>
         <div class="pw">
@@ -253,6 +253,7 @@
             <li>A builder that tries to stop before its ticket lands is sent back to finish it</li>
             <li>Accept checks are commands; work without one goes to a reviewer agent</li>
             <li>A builder that goes quiet is taken over; a ticket four agents could not finish is put on hold to split or rewrite</li>
+            <li>A builder blocked behind a long job or a wait is noticed by a plain check; a short investigator agent stops a useless, duplicate or hung job, and you hear about what it could not fix</li>
             <li>A stuck agent asks the conductor agent first; only decisions that are yours reach you</li>
           </ul>
         </div>
@@ -264,6 +265,7 @@
             <li>Message any agent from the board, or from the terminal with <code>swairm msg</code></li>
             <li>Agents ask you only what only you can answer, as a clickable macOS notification</li>
             <li>A question with a default never blocks the build while it waits for you</li>
+            <li>Mark a ticket urgent and only it and its deps start, one at a time, until it lands</li>
           </ul>
         </div>
         <div class="pw">
@@ -271,7 +273,8 @@
           <h3>See everything, for free</h3>
           <p>A live local board for every repository on the machine. Looking at it costs no tokens.</p>
           <ul>
-            <li>Every agent's transcript, context size and spend, as it runs</li>
+            <li>Every agent's transcript, context, tokens, CPU and memory (its jobs included), as it runs</li>
+            <li>One project at a time, or every project's tickets and agents on one board</li>
             <li>Board, features, dependency map, timeline forecast and insights</li>
             <li>Hold, reprioritise or cancel a ticket, or change the number of lanes, with one click</li>
           </ul>
@@ -299,7 +302,7 @@
         </div>
         <div class="card step">
           <h3>Land only when green</h3>
-          <p><code>swairm done</code> runs the checks, then rebases, squashes and fast-forwards the base. A gate runs the full suite every few landings. If the base goes red, the gate files a priority-1 fix ticket.</p>
+          <p><code>swairm done</code> runs the checks, then rebases, squashes and fast-forwards the base. A gate runs the full suite daily, or when you ask. If the base goes red, the gate files a priority-1 fix ticket.</p>
         </div>
       </div>
     </div>
@@ -323,6 +326,10 @@
           <a href="img/agent.png"><img src="img/agent.png" loading="lazy" alt="An agent transcript: grouped steps, edits, test runs and the command running now, with a box to message the agent"></a>
           <figcaption><b>Agent transcripts.</b> Follow any agent live: messages, edits, commands and their results. Message it from the box at the bottom.</figcaption>
         </figure>
+        <figure class="shot wide">
+          <a href="img/projects.png"><img src="img/projects.png" loading="lazy" alt="All projects: the project menu with each project's lanes, work in progress and questions, over one Build view of every project's tickets"></a>
+          <figcaption><b>All projects.</b> Every project's tickets and agents on one board. The menu shows each project's lanes, work in progress and questions.</figcaption>
+        </figure>
         <figure class="shot">
           <a href="img/features.png"><img src="img/features.png" loading="lazy" alt="The Features view: progress and a forecast per epic"></a>
           <figcaption><b>Features.</b> Progress and a landing forecast for each feature.</figcaption>
@@ -344,7 +351,7 @@
           <figcaption><b>Dark mode</b> follows your system setting.</figcaption>
         </figure>
       </div>
-      <p class="caption">Screenshots of the real board with an invented project. Completed work hides after a few hours.</p>
+      <p class="caption">Screenshots of the real board with invented projects. Completed work hides after a few hours.</p>
     </div>
   </section>
 
@@ -384,10 +391,12 @@
         <tr><td><code>answer &lt;n&gt; "text"</code> · <code>inbox</code></td><td>Answer a question, or read your messages.</td></tr>
         <tr><th colspan="2">Waiting and long commands</th></tr>
         <tr><td><code>wait landed:ID|msg|job:N|…</code></td><td>Block, using no tokens, until something happens or the deadline passes.</td></tr>
-        <tr><td><code>run --heavy -- make test</code></td><td>Run a command with its output going to a log. <code>--heavy</code> shares a few machine-wide slots between agents.</td></tr>
+        <tr><td><code>run --heavy -- make test</code> · <code>jobs</code></td><td>Run a command with its output going to a log. <code>--heavy</code> shares a few machine-wide slots between agents; <code>jobs</code> lists what runs and who holds them.</td></tr>
         <tr><th colspan="2">Seeing it</th></tr>
         <tr><td><code>status</code> · <code>board</code></td><td>One screen in the terminal, or the web board.</td></tr>
         <tr><td><code>conduct on --lanes N</code> · <code>off</code></td><td>Start or stop the agents for this repository.</td></tr>
+        <tr><td><code>ticket set &lt;id&gt; urgent=true</code></td><td>Push one ticket through: only it and its deps start until it lands.</td></tr>
+        <tr><td><code>gate</code> · <code>help config</code></td><td>Run the full suite on the base now; list every <code>swairm.json</code> setting.</td></tr>
       </table>
     </div>
   </section>
@@ -414,7 +423,7 @@
 <footer>
   <div class="wrap">
     <span>swairm · Apache-2.0</span>
-    <span><a href="https://github.com/CodingNinja/swairm">github.com/CodingNinja/swairm</a></span>
+    <span><a href="https://github.com/CodingNinja/swairm/blob/master/CHANGELOG.md">Changelog</a> · <a href="https://github.com/CodingNinja/swairm">github.com/CodingNinja/swairm</a></span>
   </div>
 </footer>
 

@@ -1,0 +1,73 @@
+# Changelog
+
+What changed in each release of swairm. Newest first.
+
+## 0.3.0 (2026-11-30)
+
+### Added
+
+- **Stuck work is noticed.** A builder blocked in `swairm run`, `done` or `wait` is alive, so it never went
+  stale while its job hung or its wait never ended. The daemon now checks three plain rules on building tickets
+  every 30 seconds, with no model: a job running 30 minutes (time queued for a heavy slot does not count), a
+  wait of 30 minutes (not for a landing or a job), nothing saved for 60 minutes with no job or wait running.
+  - For a ticket that trips a rule it starts a short investigator agent (one tool, a small model, set with
+    `agent_models.investigator`). It may only stop a useless, duplicate or hung job or message the builder, and
+    ends with `fixed: ...` or `not fixed: ...`.
+  - You are notified of what was not fixed, and of a wait for an answer at once, without an agent.
+  - What was looked at is left alone for two hours. `swairm status` shows it as `SUSPECT`.
+  - The `stuck` setting changes the limits and names jobs that are meant to run for hours (`servers`).
+- **`heavy_alone`**: words in `swairm.json`. Jobs and checks whose command has the same word are heavy and run
+  one at a time in the repository, for a command that works on data outside its worktree.
+- **Urgent tickets.** Mark a ticket urgent on the board or with `swairm ticket set <id> urgent=true`: only it and
+  its deps start, one at a time, until it lands. In Build, urgent cards come first.
+- **All projects.** The board has a project menu (each project's lanes, building, review, questions, gate,
+  landed) and an All projects board with every project's tickets and agents.
+- **More on each card.** Every agent that worked on a ticket, with how each turn ended; CPU and memory charts
+  for the running agent; the markdown agents write is rendered.
+- **`swairm help config`** lists every `swairm.json` key.
+
+### Changed
+
+- A card's CPU and memory now cover the agent, everything it started and its ticket's running jobs. Before, they
+  showed only the agent's own process, so a heavy build did not appear.
+- A wait asked again after its deadline keeps the time it first began, so `status` shows how long a builder has
+  really waited.
+- A `swairm save` without a note counts as progress.
+- The planner card splits a long investigation into a notes-only ticket and small fix tickets.
+- Times under 10 hours keep their minutes (1h41).
+- `make deploy` signs the binary with the machine's code-signing identity, so macOS keeps its privacy answers
+  across rebuilds.
+
+### Fixed
+
+- swairm resolves its own path through links, so the link agents use to find it can never point at itself.
+
+### Removed
+
+- The one-time migration from the older script kit.
+
+## 0.2.0 (2026-11-30)
+
+### Changed
+
+- At most three heavy jobs run on the machine at once, whatever the load. Builders are no longer held back by
+  the machine's load.
+- A free heavy slot goes to the waiting repository that holds the fewest; none is kept for a repository that is
+  not waiting.
+- Checks queue for a heavy slot only when the repository says so (`heavy_checks`). No build tools or test
+  runners are built in.
+- A red gate's fix ticket reruns only the tests that failed, found by the repository's own `gate_rerun` patterns.
+- Daemon agents load only the tools they use (Bash, Read, Edit, Write) and no MCP servers, which cuts the
+  context each one starts with.
+- Role cards: a check tests only the ticket's own changes, and builders do not run the whole suite by hand.
+
+### Added
+
+- Board: a "Run gate now" button.
+- Website: screenshots open in a lightbox.
+
+## 0.1.0 (2026-11-30)
+
+The first public release: tickets, parallel builders in their own git worktrees, verified landing, messages and
+questions, blocking waits, jobs with machine-wide heavy slots, the daily gate, the machine daemon and its
+supervisor loop, and the live board.
