@@ -390,3 +390,38 @@ func TestOwnerRunsAWaitingJobNow(t *testing.T) {
 	must(t, "ran-board", out, 0)
 	must(t, "RAN NOW job:board by the owner (on the board)", readFile(r.p("events.log")), 0)
 }
+
+// A heavy run that must queue returns at once with the job's name instead of blocking; the job starts by itself.
+// Inside a check or another job a run still waits for its result.
+func TestRunThatMustQueueReturnsAtOnce(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	load(t, 0.1, 0.1)
+	d := newRepo(t, `{"conduct": false}`)
+	sw(t, d, "", "config", "heavy_slots=1")
+	out, _ := sw(t, d, "", "run", "--bg", "--heavy", "--name", "hog", "--", "sleep 2")
+	must(t, "STARTED job:hog", out, 0)
+	defer sw(t, d, "", "run", "--stop", "hog")
+	for i := 0; i < 200; i++ {
+		if held, _ := heavyUse(); len(held) == 1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	began := time.Now()
+	out, c := sw(t, d, "b1", "run", "--heavy", "--name", "next", "--", "echo ran-next")
+	must(t, "QUEUED job:next for a heavy slot: place 1 in line", out, c)
+	must(t, "Wait: swairm wait job:next", out, c)
+	if time.Since(began) > 5*time.Second {
+		t.Fatalf("a queued run must return at once, took %s", time.Since(began))
+	}
+	out, _ = sw(t, d, "b1", "wait", "--for", "0.2", "job:next")
+	must(t, "ran-next", out, 0)
+
+	out, _ = sw(t, d, "", "run", "--bg", "--heavy", "--name", "hog2", "--", "sleep 1")
+	must(t, "STARTED job:hog2", out, 0)
+	defer sw(t, d, "", "run", "--stop", "hog2")
+	t.Setenv("SWAIRM_CHECK", "1")
+	out, c = sw(t, d, "b1", "run", "--heavy", "--name", "inside", "--", "echo ran-inside")
+	must(t, "DONE job:inside exit 0", out, c)
+	must(t, "ran-inside", out, c)
+}

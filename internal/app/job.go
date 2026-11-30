@@ -537,7 +537,7 @@ func runShell(cmd, dir, log string, env []string) int {
 	c := exec.Command("bash", "-c", cmd)
 	c.Dir = dir
 	base, _ := verifyEnv()
-	c.Env = append(base, env...)
+	c.Env = append(append(base, env...), "SWAIRM_CHECK=1") // a `swairm run` inside waits for its result (queuedNow)
 	c.Stdout, c.Stderr = f, f
 	err = c.Run()
 	var ee *exec.ExitError
@@ -645,12 +645,38 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 		e.say("STARTED job:%s (log %s). Wait: swairm wait job:%s", j.Name, j.Log, j.Name)
 		return 0
 	}
+	if q := r.queuedNow(j); q != "" {
+		e.say("QUEUED job:%s for a heavy slot: %s. It starts by itself; do not run it again. Wait: swairm wait job:%s", j.Name, q, j.Name)
+		return 0
+	}
 	if !r.waitJob(j.Name, time.Duration(forMin*float64(time.Minute)), who) {
 		r.sayUnread(e, who)
 		e.say("RUNNING job:%s after %s (log %s). Wait: swairm wait job:%s", j.Name, ago(time.Since(j.Started)), j.Log, j.Name)
 		return 0
 	}
 	return r.sayJob(e, j.Name)
+}
+
+// queuedNow is where a heavy job just started stands in line, "" once it has a slot (or ends) within two seconds.
+// A run that must queue returns at once with the job's name instead of blocking the agent's command while it
+// waits: the owner sees which job holds the agent up and can start it now (runJobNow), and the agent may do
+// something else meanwhile. A run inside a check, the gate or another job still waits, for its result decides
+// what runs next.
+func (r *Repo) queuedNow(j Job) string {
+	if !j.Heavy || os.Getenv("SWAIRM_CHECK") != "" || os.Getenv("SWAIRM_JOB") != "" {
+		return ""
+	}
+	for i := 0; i < 40; i++ {
+		jj, err := r.job(j.Name)
+		if err != nil || !jj.Ran.IsZero() || !jj.Ended.IsZero() {
+			return ""
+		}
+		if jj.Queued != "" {
+			return jj.Queued
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return ""
 }
 
 // jobScript is the bash script for the words after `run --`. One word is a script as written

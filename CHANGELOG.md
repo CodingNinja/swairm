@@ -10,6 +10,13 @@ What changed in each release of swairm. Newest first.
   `swairm run --now <name>` does the same from the owner's own session. It starts at once and holds no slot, so the
   machine runs one heavy job more than `heavy_slots` until it ends. Agents are refused: it is the owner's call.
 
+### Changed
+
+- **A run that must queue returns at once.** `swairm run --heavy -- <cmd>` no longer blocks while the job waits
+  for a heavy slot: it prints `QUEUED job:N`, its place in line and `swairm wait job:N`. The job starts by itself.
+  You see which job holds a builder up and can start it with Run now. A `swairm run` inside a check, the gate or
+  another job still waits for its result.
+
 ## 0.9.0 (2026-12-01)
 
 ### Added
