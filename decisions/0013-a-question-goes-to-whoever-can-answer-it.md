@@ -1,10 +1,10 @@
+---
+date: 2026-11-29
+---
+
 # A question goes to whoever can answer it, and the owner is notified
 
-Date: 2026-11-29
-
-## Status
-
-Accepted
+Status: Accepted
 
 ## Context
 

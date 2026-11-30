@@ -1,10 +1,10 @@
+---
+date: 2026-11-29
+---
+
 # One daemon per machine, nothing installed into a repository
 
-Date: 2026-11-29
-
-## Status
-
-Accepted
+Status: Accepted
 
 ## Context
 

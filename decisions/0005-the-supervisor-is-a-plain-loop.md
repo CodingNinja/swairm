@@ -1,10 +1,10 @@
+---
+date: 2026-11-29
+---
+
 # The supervisor is a plain loop, not a manager agent
 
-Date: 2026-11-29
-
-## Status
-
-Accepted
+Status: Accepted
 
 ## Context
 

@@ -1,10 +1,10 @@
+---
+date: 2026-11-29
+---
+
 # Agents hand over at 150k context
 
-Date: 2026-11-29
-
-## Status
-
-Accepted
+Status: Accepted
 
 ## Context
 

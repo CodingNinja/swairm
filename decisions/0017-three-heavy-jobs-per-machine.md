@@ -1,10 +1,10 @@
+---
+date: 2026-11-30
+---
+
 # Three heavy jobs per machine, whatever the load
 
-Date: 2026-11-30
-
-## Status
-
-Accepted
+Status: Accepted
 
 ## Context
 

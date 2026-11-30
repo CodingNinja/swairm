@@ -1,10 +1,10 @@
+---
+date: 2026-11-29
+---
+
 # A feature goes in only when a real project needs it
 
-Date: 2026-11-29
-
-## Status
-
-Accepted
+Status: Accepted
 
 ## Context
 

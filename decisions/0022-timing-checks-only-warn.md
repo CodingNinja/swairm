@@ -1,10 +1,10 @@
+---
+date: 2026-11-29
+---
+
 # Timing checks only warn
 
-Date: 2026-11-29
-
-## Status
-
-Accepted
+Status: Accepted
 
 ## Context
 

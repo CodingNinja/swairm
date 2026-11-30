@@ -1,10 +1,10 @@
+---
+date: 2026-11-29
+---
+
 # One Go binary, standard library only
 
-Date: 2026-11-29
-
-## Status
-
-Accepted
+Status: Accepted
 
 ## Context
 

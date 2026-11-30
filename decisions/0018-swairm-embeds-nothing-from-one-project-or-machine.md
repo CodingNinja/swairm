@@ -1,10 +1,10 @@
+---
+date: 2026-11-30
+---
+
 # Swairm embeds nothing from one project or machine
 
-Date: 2026-11-30
-
-## Status
-
-Accepted
+Status: Accepted
 
 ## Context
 

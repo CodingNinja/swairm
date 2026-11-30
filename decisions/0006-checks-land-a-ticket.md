@@ -1,10 +1,10 @@
+---
+date: 2026-11-29
+---
+
 # Checks land a ticket; a reviewer only where no command can prove it
 
-Date: 2026-11-29
-
-## Status
-
-Accepted
+Status: Accepted
 
 ## Context
 

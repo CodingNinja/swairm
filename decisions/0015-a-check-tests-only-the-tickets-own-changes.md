@@ -1,10 +1,10 @@
+---
+date: 2026-11-30
+---
+
 # A check tests only the ticket's own changes
 
-Date: 2026-11-30
-
-## Status
-
-Accepted
+Status: Accepted
 
 ## Context
 

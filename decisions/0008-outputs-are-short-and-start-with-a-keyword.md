@@ -1,10 +1,10 @@
+---
+date: 2026-11-29
+---
+
 # Outputs are short and start with a keyword
 
-Date: 2026-11-29
-
-## Status
-
-Accepted
+Status: Accepted
 
 ## Context
 

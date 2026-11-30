@@ -1,10 +1,10 @@
+---
+date: 2026-11-29
+---
+
 # Landing is one squashed commit under one lock
 
-Date: 2026-11-29
-
-## Status
-
-Accepted
+Status: Accepted
 
 ## Context
 
