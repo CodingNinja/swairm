@@ -2,21 +2,14 @@
 
 What changed in each release of swairm. Newest first.
 
-## Unreleased
-
-### Fixed
-
-- **A long title no longer breaks the board.** A red base's fix ticket is titled with the first three landings and
-  how many more ("a,b,c and 397 more"), as is the status line; the brief keeps the whole list. On the board, every
-  ticket title wraps, a card's stops at three lines and the ticket sheet's at four (the whole title on hover).
-
 ## 0.10.1 (2026-12-01)
 
 ### Fixed
 
 - **Long ticket titles on the board.** A red base's fix ticket was titled with every landing since the base went
-  red, hundreds of ids in one line that broke the board's layout. Its title and the status line now name three and
-  how many more; the brief keeps the whole list. Every title on the board wraps.
+  red, hundreds of ids in one line that broke the board's layout. Its title and the status line now name the first
+  three and how many more ("a,b,c and 397 more"); the brief keeps the whole list. Every title on the board wraps,
+  a card's stops at three lines and the ticket sheet's at four (the whole title on hover).
 - **`swairm help`** shows `ticket new --follow-up`, `run --now` and `wait free:PATH`, which it left out.
 
 ### Docs
