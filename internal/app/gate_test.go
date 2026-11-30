@@ -34,7 +34,7 @@ func TestFixTicketRerunsOnlyFailures(t *testing.T) {
 	d := newRepo(t, `{"gate": "echo 'BROKEN t/a - boom'; test ! -f bad.txt", "gate_at": "03:00",
 	 "gate_rerun": {"mine": {"match": "^BROKEN (\\S+)", "run": "echo {tests}"}, "old": "echo {tests}"}}`)
 	out, _ := sw(t, d, "", "status")
-	must(t, `gate_rerun.old needs "match": a pattern with one group for a failed test in the gate log`, out, 0)
+	must(t, `gate_rerun.old needs "match": a pattern with one group for a failed test in the gate log, e.g. "old": {"run": "<command with {tests}>", "match": "^FAILED (\\S+)"}`, out, 0)
 	if strings.Contains(out, "gate_rerun.mine") {
 		t.Fatalf("a usable rule was reported: %q", out)
 	}

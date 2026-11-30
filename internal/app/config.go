@@ -9,6 +9,33 @@ import (
 	"time"
 )
 
+// configHelp is `swairm help config`: every swairm.json key, one line each (a test keeps it complete).
+const configHelp = `swairm.json, in the main checkout. Every key is optional.
+base           branch tickets land on (default main, else master)
+gate           the full test command, run on the base daily and on request
+gate_at        local "HH:MM" of the daily gate (default 03:00)
+gate_rerun     how a red gate's fix ticket reruns only the failed tests, one rule per test runner:
+               "pytest": {"run": "pytest {tests}", "match": "^FAILED (\\S+?)(?: - |$)"}
+               match: a pattern with one group, applied to each gate log line (colours stripped); run: {tests} is
+               replaced by the quoted tests it found
+heavy_checks   words that make a check heavy, so it waits for one of the machine's heavy slots
+stale_minutes  a builder not heard from this long can be taken over (default 20)
+notify         command run for a question to the owner; $TITLE $MESSAGE $URL are set
+shared         globs never locked (lockfiles, generated files)
+board_port     the board's port (default 8770)
+agent          the agent command (default claude)
+lanes          builders at once (default 3)
+max_context    an agent is told to wrap up at this context size (default 150000), stopped at 1.4x
+token_warn     the board flags a ticket past this many tokens, red at twice (default 5000000)
+agent_models   model per role: {"builder": "sonnet", "conductor": "...", "reviewer": "..."}; a ticket's model wins
+conduct        false: creating tickets does not turn agents on
+agent_tools    the tools a claude agent loads (default Bash, Read, Edit, Write)
+agent_mcp      true: agents keep their MCP servers
+env            variables set for every check, the gate and every swairm run job; checks get no others
+brief_common   text shown on every builder's card
+know_cmd       how builders find things in this repository, shown on the card
+areas          {"ui": ["web/**"], ...}: tags tickets on the board by where their scope lies`
+
 // Config is swairm.json in the main checkout. Every key is optional; unknown keys are ignored.
 type Config struct {
 	Base   string `json:"base"`    // base branch; default: main, else master, else the main checkout's branch

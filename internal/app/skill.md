@@ -24,6 +24,9 @@ owner can decide reaches them as a notification and on the board.
   --label L --type T` (`swairm epic list` names them). The board filters the same way with its buttons.
 - **The owner's questions:** a line `QUESTIONS for the owner` means some wait for them. Show them
   (`swairm inbox --as human`) and pass on the owner's answers with `swairm answer <n> "..."`.
+- **Push one ticket through** (only when the owner asks): `swairm ticket set <id> urgent=true`: only it and its
+  deps start, one at a time, until it lands.
+- **Settings:** `swairm help config` lists swairm.json's keys.
 - **Stop or pause agents for this repository:** `swairm conduct off` (`swairm conduct on --lanes N` to resume).
 - Run the swarm by hand only if the owner asks you to: `swairm role conductor`.
 - If your prompt gave you a ticket card, you are a builder: follow it (`swairm role builder` explains).

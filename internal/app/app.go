@@ -46,7 +46,7 @@ Run      run [--heavy] [--quiet] [--name N] [--for MIN] [--bg] -- <command>  · 
 See      status · board · role builder|reviewer|conductor|planner
 Agents   conduct on [--lanes N] | off: the machine daemon runs builders, reviewers and a coordinator (on by itself once tickets exist)
 Machine  install · uninstall · daemon [--status|--stop] · board [--open]
-Upkeep   gate · doctor [--fix]
+Upkeep   gate · doctor [--fix] · help config (swairm.json's keys)
 The owner's session needs no --as: it is a front end and never waits. <to> is a ticket, a role, all, or human.`
 
 // Main runs one swairm command and returns its exit code.
@@ -73,6 +73,10 @@ func Run(e *Env, args []string) int {
 		rest = append(rest, args[i])
 	}
 	args = rest
+	if len(args) == 2 && args[0] == "help" && args[1] == "config" {
+		e.say("%s", configHelp)
+		return 0
+	}
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		e.say("%s", help)
 		return 0
