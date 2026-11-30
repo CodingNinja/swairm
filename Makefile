@@ -38,8 +38,15 @@ release: pkg
 	cd dist/windows-amd64 && zip -q ../swairm-windows-amd64.zip swairm.exe
 	cd dist && shasum -a 256 swairm-macos.pkg swairm-*.tar.gz swairm-*.zip > SHA256SUMS
 
+# SIGN is the code-signing identity for deploy: the machine's first valid one (a Developer ID or Apple Development
+# certificate), or `make deploy SIGN=-` for none. macOS stores privacy answers (Downloads, Photos, ...) against a
+# binary's signature, and asks again on every rebuild of an unsigned one; agents' test browsers trigger those asks.
+SIGN ?= $(shell security find-identity -v -p codesigning 2>/dev/null | awk '/^ *1\)/ {print $$2; exit}')
+
 # Ship to this machine: the binary the daemon and every agent use. The next swairm command restarts the daemon.
 deploy:
 	go build $(LDFLAGS) -o $(BIN)/swairm ./cmd/swairm
+	@if [ -n "$(SIGN)" ] && [ "$(SIGN)" != "-" ]; then codesign --force -s "$(SIGN)" -i com.swairm.swairm $(BIN)/swairm; \
+	else echo "WARN deploy: no code-signing identity; macOS will ask for folder access again after each rebuild"; fi
 	cp $(BIN)/swairm $(HOME)/bin/swairm.new && mv -f $(HOME)/bin/swairm.new $(HOME)/bin/swairm
 	$(HOME)/bin/swairm doctor --fix
