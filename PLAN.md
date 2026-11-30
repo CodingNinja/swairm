@@ -11,7 +11,7 @@ once it is working in real projects. The old plan (8 milestones, 83 tickets, 22 
 signing, a website, a conformance suite against the kit) was dropped.
 
 This file is the whole scope: what swairm does. Why each choice was made is in [decisions/](decisions/README.md),
-how the code is laid out is in [internal/app/README.md](internal/app/README.md), and what is not in yet is in
+how the code is laid out is in [internal/app/ARCHITECTURE.md](internal/app/ARCHITECTURE.md), and what is not in yet is in
 [IDEAS.md](IDEAS.md).
 
 ## What the past sessions showed (3,135 transcripts, 13-28 Nov 2026)

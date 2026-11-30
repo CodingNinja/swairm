@@ -201,7 +201,7 @@ is used. The tests drive real git repositories in temporary directories. Release
 | Document | What it holds |
 | --- | --- |
 | [PLAN.md](PLAN.md) | the scope: what swairm does, and what is out of scope |
-| [internal/app/README.md](internal/app/README.md) | how it is built: the parts, the file that holds each, what is on disk |
+| [internal/app/ARCHITECTURE.md](internal/app/ARCHITECTURE.md) | how it is built: the parts, the file that holds each, what is on disk |
 | [decisions/](decisions/README.md) | why: one record per decision, with the options that were turned down |
 | [IDEAS.md](IDEAS.md) | what is not in yet, and when to look at each idea again |
 | [CHANGELOG.md](CHANGELOG.md) | what changed in each release |

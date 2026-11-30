@@ -7,7 +7,7 @@ ideas go to `IDEAS.md`.
   machine paths, test runners or build tools in code, comments, tests, role cards or pages; what a repository needs
   comes from its own `swairm.json` (its `gate`, `heavy_checks`, `gate_rerun`). Real projects are evidence only in
   tickets (`.git/swarm`, never committed): never in commit messages or any committed file, IDEAS.md included.
-- Each kind of knowledge has one place: scope in `PLAN.md`, the code's layout in `internal/app/README.md`, each
+- Each kind of knowledge has one place: scope in `PLAN.md`, the code's layout in `internal/app/ARCHITECTURE.md`, each
   decision in its own numbered file in `decisions/` (status, context, decision, consequences, options considered;
   a changed decision is a new file that supersedes the old one), each idea as one list item in `IDEAS.md` under a
   `Deferred`, `Ideas` or `Open questions` heading. A change that makes one of them wrong updates it in the same

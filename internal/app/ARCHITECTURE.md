@@ -1,4 +1,5 @@
 ---
+type: architecture
 status: current
 ---
 
