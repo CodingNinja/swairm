@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -143,12 +144,15 @@ type Ticket struct {
 
 type ticketAlias Ticket
 
+// knownFields are the ticket's own keys, read from its json tags so a new field is never missed. A key left out
+// would also be kept as an unknown one, and its old value would come back whenever the field is cleared.
 var knownFields = func() map[string]bool {
 	m := map[string]bool{}
-	for _, k := range []string{"id", "title", "milestone", "epic", "type", "labels", "priority", "deps", "scope", "read", "accept",
-		"brief", "review", "model", "state", "created", "started", "updated", "landed_at", "commit", "bounces",
-		"bounce", "hold_reason", "results_for", "results", "log", "attempts", "not_before", "cost_usd"} {
-		m[k] = true
+	rt := reflect.TypeOf(Ticket{})
+	for i := 0; i < rt.NumField(); i++ {
+		if k, _, _ := strings.Cut(rt.Field(i).Tag.Get("json"), ","); k != "" && k != "-" {
+			m[k] = true
+		}
 	}
 	return m
 }()

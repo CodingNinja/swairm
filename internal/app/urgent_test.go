@@ -2,8 +2,10 @@ package app
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -76,5 +78,50 @@ func TestUrgentStartsWhenLanesAreFull(t *testing.T) {
 	}
 	if !got["a"] || !got["u"] || got["b"] || s.count("builder") != 2 {
 		t.Fatalf("builders on %v, want a (already running) and u (urgent) only", got)
+	}
+}
+
+// Taking urgent off sticks, from the board and from the owner's session: a cleared field is not put back from the
+// copy of unknown keys a rewrite keeps. The same holds for every field of a ticket (the refused count was the
+// other one left out), and a key swairm does not know is still kept.
+func TestUrgentUndoSticks(t *testing.T) {
+	d := newRepo(t, "")
+	sw(t, d, "", "ticket", "new", "--id", "u", "--title", "urgent one")
+	sw(t, d, "", "ticket", "set", "u", "urgent=true")
+	r, _ := openRepo(d)
+	if u, _ := r.load("u"); !u.Urgent {
+		t.Fatal("not marked urgent")
+	}
+	if out, c := r.boardAct("u", "unurgent", ""); c != 0 {
+		t.Fatalf("undo on the board: %d %s", c, out)
+	}
+	if u, _ := r.load("u"); u.Urgent {
+		t.Fatal("still urgent after the board's undo")
+	}
+	if out, _ := sw(t, d, "", "status"); strings.Contains(out, "URGENT") {
+		t.Fatalf("status still says urgent: %s", out)
+	}
+	r.boardAct("u", "urgent", "")
+	sw(t, d, "", "ticket", "set", "u", "urgent=false")
+	if u, _ := r.load("u"); u.Urgent {
+		t.Fatal("still urgent after urgent=false")
+	}
+
+	r.update("u", func(t *Ticket) error {
+		t.Refused, t.RefusedOn, t.Extra["size"] = 2, "a1", json.RawMessage(`"L"`)
+		return nil
+	})
+	r.update("u", func(t *Ticket) error { t.Refused, t.RefusedOn = 0, ""; return nil })
+	u, _ := r.load("u")
+	if u.Refused != 0 || u.RefusedOn != "" {
+		t.Fatalf("a cleared refused count came back: %d %q", u.Refused, u.RefusedOn)
+	}
+	if string(u.Extra["size"]) != `"L"` {
+		t.Fatalf("an unknown key was lost on rewrite: %q", u.Extra["size"])
+	}
+	for k := range knownFields {
+		if _, ok := u.Extra[k]; ok {
+			t.Fatalf("the ticket's own key %s is kept as an unknown one", k)
+		}
 	}
 }
