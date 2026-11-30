@@ -354,6 +354,32 @@ func (r *Repo) awaitedSet(ts []*Ticket) map[string]bool {
 	return closure(ts, func(t *Ticket) bool { return on[t.ID] })
 }
 
+// lentTo is what builders lend their lanes to while they wait on another ticket that has not landed (wait
+// landed:<id>, ticket:<id>, free:<path>): those tickets and the unlanded deps they wait for, and how many builders
+// lend. A waiting builder does no work, so when every lane is busy the ticket it waits on starts beside them in its
+// place (decision 0048), rather than waiting for a lane its own waiter holds.
+func (r *Repo) lentTo(ts []*Ticket) (map[string]bool, int) {
+	idx := byID(ts)
+	on, lenders := map[string]bool{}, map[string]bool{}
+	for _, w := range r.countingWaits() {
+		if t := idx[w.Who]; t == nil || t.State != Building {
+			continue
+		}
+		for _, c := range w.Conds {
+			if k, _, _ := strings.Cut(c, ":"); k != "landed" && k != "ticket" && k != "free" {
+				continue
+			}
+			if v := r.waitTarget(w.Who, c); idx[v] != nil && idx[v].State != Landed && idx[v].State != Cancelled {
+				on[v], lenders[w.Who] = true, true
+			}
+		}
+	}
+	if len(on) == 0 {
+		return nil, 0
+	}
+	return closure(ts, func(t *Ticket) bool { return on[t.ID] }), len(lenders)
+}
+
 func ringText(ring []waitEdge) string {
 	var parts []string
 	for _, w := range ring {

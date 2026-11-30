@@ -377,7 +377,7 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 	}
 	if next {
 		var err error
-		if id, err = r.claimNext(); err != nil {
+		if id, err = r.claimNext(e.lent); err != nil {
 			e.say("%v", err)
 			return 2
 		}
@@ -476,8 +476,9 @@ func resumeWhy(r *Repo, t *Ticket) string {
 	}
 }
 
-// claimNext picks the most urgent ready ticket and marks it building, atomically.
-func (r *Repo) claimNext() (string, error) {
+// claimNext picks the most urgent ready ticket and marks it building, atomically. lent: only a ticket a waiting
+// builder lends its lane to (lentTo).
+func (r *Repo) claimNext(lent bool) (string, error) {
 	var id string
 	err := withLock(r.p("claim.lock"), func() error {
 		ts := r.all()
@@ -488,9 +489,16 @@ func (r *Repo) claimNext() (string, error) {
 		locks := r.locks(h.live)
 		o := r.startOrder(ts)
 		urg := o.urgent
+		var to map[string]bool
+		if lent {
+			to, _ = r.lentTo(ts)
+		}
 		for _, t := range ts {
 			if time.Now().Before(t.NotBefore) || len(urg) > 0 && !urg[t.ID] {
 				continue // while tickets are urgent, nothing else starts
+			}
+			if lent && !to[t.ID] {
+				continue
 			}
 			switch shown(t, idx) {
 			case "ready":
@@ -509,6 +517,9 @@ func (r *Repo) claimNext() (string, error) {
 				}
 				building++
 			}
+		}
+		if best == nil && lent {
+			return fmt.Errorf("NONE ready that a waiting builder lends its lane to")
 		}
 		if best == nil && len(urg) > 0 {
 			return fmt.Errorf("NONE: only urgent tickets start now, and none is ready (%s)", strings.Join(sortedKeys(urg), ", "))

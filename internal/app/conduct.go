@@ -373,20 +373,30 @@ func (s *supervisor) pending() bool {
 
 // fill starts what is missing: builders up to the lane count, a reviewer, a coordinator. While tickets are urgent
 // it starts only them (start --next hands out nothing else), and one at once beside full lanes when none is building.
+// Beside full lanes, a builder waiting on a ticket that has not landed lends its lane: the ticket it waits on, or
+// a dep of it, starts in its place (decision 0048; wait.go's lentTo).
 func (s *supervisor) fill() bool {
 	launched := false
+fill:
 	for {
-		if s.count("builder") >= s.lanes {
+		lent := false
+		if n := s.count("builder"); n >= s.lanes {
 			ts := s.r.all()
-			if urg := urgentSet(ts); len(urg) == 0 || s.r.buildingUrgent(ts, urg) != "" {
-				break
+			urg := urgentSet(ts)
+			_, lenders := s.r.lentTo(ts)
+			switch {
+			case len(urg) > 0 && s.r.buildingUrgent(ts, urg) == "":
+			case len(urg) == 0 && n < s.lanes+lenders:
+				lent = true
+			default:
+				break fill
 			}
 		}
 		var b bytes.Buffer
 		if quitting.Load() {
 			break // a restart is waiting: start nothing more (the next daemon carries on)
 		}
-		Run(&Env{Out: &b, Cwd: s.r.Main, As: "main", By: "swairm", holdStart: true}, []string{"start", "--next"})
+		Run(&Env{Out: &b, Cwd: s.r.Main, As: "main", By: "swairm", holdStart: true, lent: lent}, []string{"start", "--next"})
 		// The card starts at the result line; a banner line may come before it.
 		out, f := b.String(), []string(nil)
 		for i, l := range strings.SplitAfter(out, "\n") {
@@ -402,6 +412,9 @@ func (s *supervisor) fill() bool {
 		task := "Your ticket is claimed and its worktree is ready: work only there. " +
 			"Do not run swairm start again. This is its card:\n\n" + out
 		s.launch("builder", id, s.r.WorktreePath(id), roleText("builder"), task, "")
+		if lent {
+			s.r.event("LANE %s starts beside the %d full lanes: a builder waiting on it lends its lane", id, s.lanes)
+		}
 		launched = true
 	}
 	ts := s.r.all()

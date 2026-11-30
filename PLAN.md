@@ -78,7 +78,9 @@ Each `focus` adds a group to what is focused, and a ticket any group picks goes 
 its tickets have landed, `focus off <terms>` ends one sooner and `focus off` ends them all
 ([decision 0030](decisions/0030-focus-adds-a-group.md)). Urgent (`ticket set <id> urgent=true`) tickets get first pick
 of every lane and pause every other start until they land. Tickets start in this order, each with the deps it waits
-for: urgent work, a red base's fix, a ticket someone waits on, the focus, the rest. Urgent, awaited and focused work
+for: urgent work, a red base's fix, a ticket someone waits on, the focus, the rest. When every lane is busy, a
+builder waiting on a ticket that has not landed lends its lane, and the ticket it waits on starts beside the full
+lanes ([decision 0048](decisions/0048-a-waiting-builder-lends-its-lane-to-the-ticket-it-waits-on.md)). Urgent, awaited and focused work
 goes head of the longest chain first, the rest by priority
 ([decision 0033](decisions/0033-the-order-tickets-start-in.md)).
 

@@ -122,7 +122,8 @@ runs. `doctor` checks the machine's setup and, inside a repository, what crashed
 ### The supervisor
 
 [conduct.go](conduct.go) is the loop the daemon runs for each repository, with no model. It fills the
-builder lanes (three by default), starts a reviewer when the review queue has work, and starts a coordinator
+builder lanes (three by default); beside full lanes, a builder waiting on a ticket that has not landed lends its
+lane, and the ticket it waits on starts in its place (decision 0048). It starts a reviewer when the review queue has work, and starts a coordinator
 shift only when there are messages or questions for the conductor, and never while a conductor session of the
 owner's is active. Each agent writes its stream to a log file, so it outlives a daemon restart and the next
 daemon adopts it. On SIGTERM (a deploy) the daemon finishes its tick before it exits; a ticket whose start was

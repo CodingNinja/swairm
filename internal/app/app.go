@@ -20,6 +20,8 @@ type Env struct {
 	By  string // who a ticket's dates name for what this command does, when not who As says (the daemon: "swairm")
 	// holdStart: start leaves its start mark for the caller to drop once the builder runs (the daemon's fill).
 	holdStart bool
+	// lent: start --next takes only a ticket a waiting builder lends its lane to (wait.go's lentTo), beside full lanes.
+	lent bool
 }
 
 func (e *Env) in() io.Reader {
