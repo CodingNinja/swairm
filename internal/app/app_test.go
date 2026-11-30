@@ -366,6 +366,36 @@ func TestRunAndWaitJob(t *testing.T) {
 	must(t, "FAIL job:main-2 exit 3", out, c)
 }
 
+// A job's description: set when it starts or while it runs, kept when it ends and on a restart, shown on the board.
+func TestJobDescription(t *testing.T) {
+	d := newRepo(t, "")
+	r, _ := openRepo(d)
+	out, c := sw(t, d, "", "run", "--bg", "--name", "web", "--desc", "Serves the app on localhost:3000", "--", "sleep 1")
+	must(t, "STARTED job:web", out, c)
+	if j, _ := r.job("web"); j.Desc != "Serves the app on localhost:3000" {
+		t.Fatalf("desc at start: %q", j.Desc)
+	}
+	out, c = sw(t, d, "", "run", "--name", "web", "--desc", "Serves the app on **localhost:3001**")
+	must(t, "DESCRIBED job:web", out, c)
+	if b := r.boardJobs(); len(b) != 1 || b[0].Desc != "Serves the app on **localhost:3001**" {
+		t.Fatalf("the board's jobs: %+v", b)
+	}
+	sw(t, d, "", "wait", "--for", "0.2", "job:web")
+	j, _ := r.job("web")
+	if j.Ended.IsZero() || j.Desc != "Serves the app on **localhost:3001**" {
+		t.Fatalf("the description set while it ran is lost when it ends: %+v", j)
+	}
+	if _, err := r.restartJobByOwner(j); err != nil {
+		t.Fatal(err)
+	}
+	if j, _ := r.job("web"); j.Desc != "Serves the app on **localhost:3001**" {
+		t.Fatalf("a restart dropped the description: %q", j.Desc)
+	}
+	if out, c := sw(t, d, "", "run", "--name", "nojob", "--desc", "x"); c == 0 {
+		t.Fatalf("described a job that does not exist: %s", out)
+	}
+}
+
 func TestGateFilesFixTicket(t *testing.T) {
 	d := newRepo(t, `{"gate": "test ! -f bad.txt", "gate_at": "03:00"}`)
 	sw(t, d, "", "ticket", "new", "--id", "bad", "--title", "adds bad")

@@ -23,6 +23,8 @@ owner can decide reaches them as a notification and on the board.
 - **Jobs:** `swairm jobs` lists running jobs (how long, CPU, memory) and who holds the machine's heavy slots;
   `--all` lists every repository's. The board's Jobs button shows the same. Perf tests and benchmarks:
   `swairm run --quiet -- <cmd>` runs only on a quiet machine, else prints `SKIPPED` and exits 0.
+  `--desc "markdown"` says what a job is for (what it serves, its URLs); the board shows it under the job.
+  `swairm run --name N --desc "..."` sets it after it started.
 - **A group of tickets** ("everything for the web app", "the test tickets"): `swairm ticket list --epic E
   --label L --type T` (`swairm epic list` names them). The board filters the same way with its buttons.
 - **The owner's questions:** a line `QUESTIONS for the owner` means some wait for them. Show them

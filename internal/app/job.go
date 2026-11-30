@@ -20,6 +20,7 @@ type Job struct {
 	Heavy   bool      `json:"heavy,omitempty"`
 	Owner   string    `json:"owner,omitempty"`
 	Repo    string    `json:"repo,omitempty"`
+	Desc    string    `json:"desc,omitempty"`   // what it is for, in markdown (what it serves, its URLs): shown under it on the board
 	Queued  string    `json:"queued,omitempty"` // while it waits for a heavy slot: its place in line
 	Urgent  bool      `json:"urgent,omitempty"` // a red base's fix or gate run: first in its repository's line
 	Alone   string    `json:"alone,omitempty"`  // its heavy_alone word: no other job of its repository with that word runs beside it
@@ -60,8 +61,8 @@ var nameRe = strings.NewReplacer("/", "-", " ", "-", ":", "-")
 // startJob starts argv detached, or returns the job of that name if it is still running. alone is the job's
 // heavy_alone word ("" for none): such a job is heavy, and waits while another with the same word runs.
 // A server (a name stuck.servers matches) has no such word: it runs for hours beside the jobs that use the same
-// data, and would otherwise hold their place, and a heavy slot, until it is stopped.
-func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, alone, owner string, env ...string) (Job, error) {
+// data, and would otherwise hold their place, and a heavy slot, until it is stopped. desc is what it is for.
+func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, alone, owner, desc string, env ...string) (Job, error) {
 	name = nameRe.Replace(name)
 	if j, err := r.job(name); err == nil && j.running() {
 		return j, nil
@@ -69,7 +70,7 @@ func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, alon
 	if r.Cfg.Stuck.server(name) {
 		alone = ""
 	}
-	j := Job{Name: name, Argv: argv, Dir: dir, Env: env, Heavy: heavy || alone != "", Alone: alone, Owner: owner, Repo: r.Name(),
+	j := Job{Name: name, Argv: argv, Dir: dir, Env: env, Heavy: heavy || alone != "", Alone: alone, Owner: owner, Repo: r.Name(), Desc: desc,
 		Log: r.p("jobs", name+".log"), Started: time.Now(), Exit: -1, Urgent: r.urgentOwner(owner)}
 	if err := writeJSON(r.jobFile(name), j); err != nil {
 		return j, err
@@ -162,7 +163,7 @@ func (r *Repo) restartJobByOwner(j Job) (string, error) {
 			return "", fmt.Errorf("job:%s is still stopping (pid %d); try again in a moment", j.Name, j.Pid)
 		}
 	}
-	nj, err := r.startJob(j.Name, j.Argv, j.Dir, j.Heavy, j.Alone, j.Owner, j.Env...)
+	nj, err := r.startJob(j.Name, j.Argv, j.Dir, j.Heavy, j.Alone, j.Owner, j.Desc, j.Env...)
 	if err != nil {
 		return "", err
 	}
@@ -216,6 +217,30 @@ func (r *Repo) waitJob(name string, d time.Duration, owner string) bool {
 	}
 }
 
+// saveJob writes job j to its file f under the job's lock, keeping the description set while it ran (describeJob).
+func saveJob(f string, j *Job) {
+	withLock(f+".lock", func() error {
+		var cur Job
+		if readJSON(f, &cur) == nil {
+			j.Desc = cur.Desc
+		}
+		return writeJSON(f, *j)
+	})
+}
+
+// describeJob sets what job name is for, in markdown, while it runs or after; "" clears it.
+func (r *Repo) describeJob(name, desc string) error {
+	f := r.jobFile(nameRe.Replace(name))
+	return withLock(f+".lock", func() error {
+		var j Job
+		if err := readJSON(f, &j); err != nil {
+			return fmt.Errorf("no job %s", name)
+		}
+		j.Desc = strings.TrimSpace(desc)
+		return writeJSON(f, j)
+	})
+}
+
 // cmdJobChild is the detached process behind a job: take a slot if heavy, run, record the exit code.
 func cmdJobChild(args []string) int {
 	if len(args) != 1 {
@@ -227,11 +252,11 @@ func cmdJobChild(args []string) int {
 		return 1
 	}
 	j.Pid = os.Getpid()
-	writeJSON(f, j)
+	saveJob(f, &j)
 	if j.Heavy {
 		slot := takeSlot(machineConfig().HeavySlots, j.Repo, j.Name, j.Alone, j.Urgent, func(q string) {
 			j.Queued = q
-			writeJSON(f, j)
+			saveJob(f, &j)
 			if q != "" {
 				fmt.Println("swairm: waiting for a heavy slot:", q)
 			}
@@ -239,7 +264,7 @@ func cmdJobChild(args []string) int {
 		defer slot.Close()
 	}
 	j.Queued, j.Ran = "", time.Now()
-	writeJSON(f, j)
+	saveJob(f, &j)
 	c := exec.Command(j.Argv[0], j.Argv[1:]...)
 	c.Dir = j.Dir
 	c.Env = append(os.Environ(), j.Env...)
@@ -254,7 +279,7 @@ func cmdJobChild(args []string) int {
 		j.Exit = 127
 	}
 	j.Ended = time.Now()
-	writeJSON(f, j)
+	saveJob(f, &j)
 	if r, err := openRepoQuiet(j.Dir); err == nil {
 		what, how := "job finished", "exit 0"
 		if j.Exit != 0 {
@@ -486,7 +511,7 @@ func runShell(cmd, dir, log string, env []string) int {
 
 func cmdRun(e *Env, r *Repo, who string, args []string) int {
 	heavy, bg, quiet := false, false, false
-	name, stop := "", ""
+	name, stop, desc, hasDesc := "", "", "", false
 	forMin := waitMin()
 	var cmd []string
 	for i := 0; i < len(args); i++ {
@@ -503,6 +528,9 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 			quiet = true
 		case a == "--name" && i+1 < len(args):
 			name = args[i+1]
+			i++
+		case a == "--desc" && i+1 < len(args):
+			desc, hasDesc = args[i+1], true
 			i++
 		case a == "--stop" && i+1 < len(args):
 			stop = args[i+1]
@@ -526,8 +554,16 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 		e.say("STOPPED job:%s", stop)
 		return 0
 	}
+	if len(cmd) == 0 && hasDesc && name != "" { // a job's description, set or changed after it started
+		if err := r.describeJob(name, desc); err != nil {
+			return e.fail(err)
+		}
+		r.event("DESCRIBED job:%s by %s", name, who)
+		e.say("DESCRIBED job:%s", name)
+		return 0
+	}
 	if len(cmd) == 0 {
-		return e.usage("run [--heavy] [--quiet] [--name N] [--for MIN] [--bg] -- <command>   ·   run --stop N\n--quiet: only on a quiet machine (1-minute load under the core count), else SKIPPED, exit 0: for perf tests and benchmarks")
+		return e.usage("run [--heavy] [--quiet] [--name N] [--desc \"markdown\"] [--for MIN] [--bg] -- <command>   ·   run --stop N\n--quiet: only on a quiet machine (1-minute load under the core count), else SKIPPED, exit 0: for perf tests and benchmarks\n--desc: what it is for, shown under it on the board's Jobs (what it serves, its URLs); run --name N --desc \"...\" sets it after it started")
 	}
 	if name == "" {
 		n, _ := r.next("job")
@@ -545,7 +581,7 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 		env = append(env, checkEnv(t)...)
 	}
 	script := jobScript(cmd)
-	j, err := r.startJob(name, []string{"bash", "-c", script}, e.Cwd, heavy, aloneWord(r.Cfg, script), who, env...)
+	j, err := r.startJob(name, []string{"bash", "-c", script}, e.Cwd, heavy, aloneWord(r.Cfg, script), who, desc, env...)
 	if err != nil {
 		return e.fail(err)
 	}

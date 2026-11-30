@@ -800,7 +800,7 @@ func cmdDone(e *Env, r *Repo, args []string) int {
 		if d := droppedOptions(); len(d) > 0 {
 			e.say(droppedNote, strings.Join(d, ", "), "checks")
 		}
-		j, err := r.startJob(name, []string{self, "--as", t.ID, "_checks", t.ID, head}, wt, checksHeavy(r.Cfg, t.Accept), checksAlone(r.Cfg, t.Accept), t.ID)
+		j, err := r.startJob(name, []string{self, "--as", t.ID, "_checks", t.ID, head}, wt, checksHeavy(r.Cfg, t.Accept), checksAlone(r.Cfg, t.Accept), t.ID, "")
 		if err != nil {
 			return e.fail(err)
 		}

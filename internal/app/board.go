@@ -540,6 +540,34 @@ func boardHandler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"out": out})
 	})
+	// Describe a job from the board: what it is for, in markdown.
+	mux.HandleFunc("POST /api/job/desc", func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("X-Swairm") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var in struct {
+			Repo string `json:"repo"`
+			Name string `json:"name"`
+			Desc string `json:"desc"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
+			http.Error(w, "repo, name and desc are required", http.StatusBadRequest)
+			return
+		}
+		r, j, err := findJob(in.Repo, in.Name)
+		if err == nil {
+			err = r.describeJob(j.Name, in.Desc)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		r.event("DESCRIBED job:%s by the owner", j.Name)
+		forget(r)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"out": "DESCRIBED job:" + j.Name})
+	})
 	// Restart a job from the board: stop it, then start it again as it was started.
 	mux.HandleFunc("POST /api/job/restart", func(w http.ResponseWriter, req *http.Request) {
 		if req.Header.Get("X-Swairm") != "1" {
@@ -665,7 +693,7 @@ func (r *Repo) boardGate() string {
 	if j, err := r.job("gate"); (err == nil && j.running()) || r.gateState().Running() {
 		return "RUNNING gate already"
 	}
-	if _, err := r.startJob("gate", []string{selfPath(), "--as", "gate", "gate"}, r.Main, true, aloneWord(r.Cfg, r.Cfg.Gate), "gate"); err != nil {
+	if _, err := r.startJob("gate", []string{selfPath(), "--as", "gate", "gate"}, r.Main, true, aloneWord(r.Cfg, r.Cfg.Gate), "gate", ""); err != nil {
 		return "FAILED gate: " + err.Error()
 	}
 	r.event("GATE started (from the board)")

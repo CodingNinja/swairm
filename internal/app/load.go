@@ -133,6 +133,7 @@ type boardJob struct {
 	Slot    time.Time `json:"slot,omitzero"`    // when it took its heavy slot
 	Queued  string    `json:"queued,omitempty"` // while it waits for one
 	Cmd     string    `json:"cmd"`
+	Desc    string    `json:"desc,omitempty"`  // what it is for, in markdown
 	CPU     int       `json:"cpu,omitempty"`   // percent of one core: the job's process and everything under it
 	Mem     int       `json:"mem,omitempty"`   // their resident memory in MB; 0 where it cannot be read
 	Output  time.Time `json:"output,omitzero"` // when its log last grew
@@ -150,7 +151,7 @@ func (r *Repo) boardJobs() []boardJob {
 		if held == nil && j.Heavy {
 			held, _ = heavyUse()
 		}
-		b := boardJob{Name: j.Name, Owner: j.Owner, Started: j.Started, Heavy: j.Heavy, Queued: j.Queued, Cmd: strings.Join(j.Argv, " ")}
+		b := boardJob{Name: j.Name, Owner: j.Owner, Started: j.Started, Heavy: j.Heavy, Queued: j.Queued, Cmd: strings.Join(j.Argv, " "), Desc: j.Desc}
 		if len(j.Argv) == 3 && j.Argv[0] == "bash" {
 			b.Cmd = j.Argv[2]
 		}

@@ -197,7 +197,7 @@ func (r *Repo) gateByMode() {
 	if load, ok := machineLoad(); !gateDue(g, g.mode(r.cfgGateMode()), time.Now(), load, ok) {
 		return
 	}
-	r.startJob("gate", []string{selfPath(), "--as", "gate", "gate"}, r.Main, true, aloneWord(r.Cfg, r.Cfg.Gate), "gate")
+	r.startJob("gate", []string{selfPath(), "--as", "gate", "gate"}, r.Main, true, aloneWord(r.Cfg, r.Cfg.Gate), "gate", "")
 }
 
 // gateParts splits a command on &&, ||, ; and | into its commands, trimmed, without the ones that only change

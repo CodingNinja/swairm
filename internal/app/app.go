@@ -46,7 +46,7 @@ Work     start <id>|--next · save "note" · done ["summary"] · review <id> [ac
 Tickets  ticket new|import|list|show|set|export · ticket search <words> (what exists, in any state) · epic new|list|set · focus [epic:E label:L ...|off [terms]] (the owner's: adds what starts first)
 Talk     msg <to> "text" · ask <to> "question" [--default "x"] · answer <n> [--replace] "text" · inbox
 Wait     wait [--for MIN] <landed:ID|ticket:ID|answer:N|msg|question:ROLE|job:NAME|ready>...
-Run      run [--heavy] [--quiet] [--name N] [--for MIN] [--bg] -- <command>  ·  run --stop N  ·  jobs [--all]
+Run      run [--heavy] [--quiet] [--name N] [--desc "markdown"] [--for MIN] [--bg] -- <command>  ·  run --name N --desc "..."  ·  run --stop N  ·  jobs [--all]
 See      status · board · role builder|reviewer|conductor|planner
 Agents   conduct on [--lanes N] | off: the machine daemon runs builders, reviewers and a coordinator (on by itself once tickets exist)
 Machine  install · uninstall · daemon [--status|--stop] · board [--open]
