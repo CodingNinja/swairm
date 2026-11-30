@@ -2,7 +2,7 @@
 
 What changed in each release of swairm. Newest first.
 
-## Unreleased
+## 0.9.0 (2026-12-01)
 
 ### Added
 
@@ -13,7 +13,9 @@ What changed in each release of swairm. Newest first.
   that ticket, goes into the focus so it starts first once its ticket lands. `hurry_after` sets the two minutes;
   `-1` turns it off.
 
-## 0.8.3 (2026-12-01)
+## 0.8.3 (2026-12-01, not released)
+
+Its release build never started: GitHub had no macOS runner free for it. 0.9.0 includes it.
 
 The 0.8.2 tag has no release: its build failed on a test that ended while a job it started was still running.
 0.8.3 is 0.8.2 with that test fixed.
