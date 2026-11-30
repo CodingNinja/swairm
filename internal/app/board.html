@@ -88,8 +88,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visibl
 .mach .mv b{color:var(--ink);font-weight:600}.mach .mv i{color:var(--accent);font-style:normal;font-weight:600}.mach .mv span{color:var(--muted)}
 /* Builders: the live dot, how many run of how many may, and a stepper for how many may, its + over its −, beside
    the number as a Mac stepper is; while agents are off, how many are finishing. Week: how much of the Claude plan's
-   weekly limit is left, and when it resets or, when this week's pace would use it up first, when it runs out (warn
-   colour); it links to the plan's usage page. */
+   weekly limit is left and how long until it resets, in the warn colour when this week's pace would use it up
+   first; it links to the plan's usage page. */
 .mach .mp{display:flex;align-items:center;gap:7px;padding-left:11px;border-left:1px solid var(--line);color:var(--muted);font-variant-numeric:tabular-nums}
 .mach .mp:not(:has(.vstep)){padding-right:11px}.mach .mp b{color:var(--ink);font-weight:600}.mach .livedot.off{background:var(--wait);animation:none}
 .vstep{display:flex;flex-direction:column;align-self:stretch;width:24px;margin-left:3px;border-left:1px solid var(--line)}
@@ -683,18 +683,19 @@ async function loadUsage(){
   const want=repo;MU.repo=want;MU.at=Date.now();
   try{const r=await fetch('/api/usage?repo='+encodeURIComponent(want));const d=await r.json();if(want===repo){MU.d=d;renderMach()}}catch(e){}
 }
-// Week: the Claude plan's weekly limit as the daemon last read it (every 10 minutes). The pace is this week's use so
-// far, from when the reading was taken.
+// Week: the Claude plan's weekly limit as the daemon last read it (every 10 minutes), and how long until it resets.
+// It turns the warn colour when this week's pace, from when the reading was taken, would use it up before then.
 function renderQuota(q){
   const el=$('#quotab'), w=q&&q.week;el.hidden=!w;if(!w)return;
   const at=Date.parse(q.at), rs=Date.parse(w.resets), used=Math.min(100,Math.max(0,w.used)), left=Math.round(100-used);
   const gone=at-(rs-7*864e5), rate=gone>36e5&&used>0?used/gone:0, out=rate?at+(100-used)/rate:0, early=out>0&&out<rs;
-  const tm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}), when=t=>new Date(t).toDateString()===new Date().toDateString()?tm(t):new Date(t).toLocaleDateString([],{weekday:'short'});
+  const tm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  const left2=t=>{const m=Math.max(0,t-Date.now())/6e4,[n,u]=m>=1440?[Math.round(m/1440),'day']:m>=60?[Math.round(m/60),'hour']:[Math.max(1,Math.round(m)),'minute'];return `${n} ${u}${n===1?'':'s'}`};
   const full=t=>new Date(t).toLocaleString([],{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}), s=q.session;
   el.classList.toggle('bad',left<=10);el.classList.toggle('warn',early&&left>10);
   el.title=`Claude plan, weekly limit: ${Math.round(used)}% used, ${left}% left. It resets ${full(rs)}.`+(early?` At this week's pace it runs out ${full(out)}.`:'')
     +(s?` Five-hour limit: ${Math.round(s.used)}% used, resets ${full(Date.parse(s.resets))}.`:'')+` Read at ${tm(at)}; read again every 10 minutes.`+(q.err?` The last read failed: ${q.err}.`:'')+' Click for the usage page on claude.ai.';
-  setH(el,`<span class="k">Week</span><span class="qm"><i style="width:${used.toFixed(0)}%"></i></span><span class="mv"><b>${left}% left</b>${early?`<i>out ${when(out)}</i>`:`<span>resets ${when(rs)}</span>`}</span>`);
+  setH(el,`<span class="k">Week</span><span class="qm"><i style="width:${used.toFixed(0)}%"></i></span><span class="mv"><b>${left}% left</b>${early?`<i>resets in ${left2(rs)}</i>`:`<span>resets in ${left2(rs)}</span>`}</span>`);
 }
 function renderMach(){
   const d=MU.d, n=(d.sys_cpu||[]).length;renderQuota(d.quota);$('#cpub').hidden=$('#memb').hidden=!n;if(!n)return;
