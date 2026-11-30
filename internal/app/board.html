@@ -25,10 +25,11 @@ h1{display:flex;align-items:center;gap:9px;margin:0;font-size:15px;font-weight:6
 .hd-alert{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;padding:7px 18px;border-top:1px solid color-mix(in srgb,var(--bad) 22%,var(--line));background:color-mix(in srgb,var(--bad) 7%,transparent);font-size:12.5px}
 .hd-alert .ul{display:inline-flex;align-items:center;gap:6px;color:var(--bad);font-weight:650;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
 .hd-alert .ul i{width:7px;height:7px;border-radius:50%;background:var(--bad)}.hd-alert .mono{font-weight:600}
-/* Narrower windows: first the gate's detail goes (it stays in a tooltip), then the state and the counts take rows
-   of their own, lined up on the left. */
-@media (min-width:1380px) and (max-width:1599px){.gatec .gd{display:none}}
-@media (max-width:1239px){.hd-sys,.stats{flex-basis:100%;margin-left:0;justify-content:flex-start}.lanes{justify-content:flex-start}.stats{min-height:0;padding:4px 0 12px}.stats .spend{padding-left:0;border-left:0}.views{gap:20px}}
+/* Narrower windows: first the gate's detail goes (it stays in a tooltip); under 1560px the gate and the machine
+   meter leave the header for cards at the end of the page (moveDock); then the state and the counts take rows of
+   their own, lined up on the left. */
+@media (max-width:1819px){header .gatec .gd{display:none}}
+@media (max-width:1239px){.hd-sys,.stats{flex-basis:100%;margin-left:0;justify-content:flex-start}.lanes{justify-content:flex-start}.stats{min-height:0;padding:4px 0 12px}.hd-sub .stats .spend{padding-left:0;border-left:0}.views{gap:20px}}
 select,button,input{font:inherit;color:inherit}
 select,input[type=text],input[type=number]{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
 input[type=number]{width:64px}
@@ -67,6 +68,31 @@ button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visibl
 #gate{display:inline-flex;align-items:center;gap:10px;min-width:0}
 .hd-sys .hb{height:30px;padding:0 13px;border-radius:8px;font-weight:500;white-space:nowrap}.hd-sys button.ghost.hb{background:var(--panel)}
 #jobsb{color:var(--muted);font-variant-numeric:tabular-nums}#jobsb b{color:var(--ink);font-weight:600;margin-right:2px}
+/* The machine meter: CPU and memory over the last ten minutes on a fixed 0-100% scale. Grey is the whole machine;
+   the accent area inside it is this project's agents and jobs (under All projects, everything swairm runs). The
+   two numbers match the two colours: the machine's on top, the project's under it. */
+.mach{display:inline-flex;align-items:stretch;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--panel);white-space:nowrap;overflow:hidden;cursor:default}
+.mach .mm{display:flex;align-items:center;gap:7px;padding:0 10px 0 11px}.mach .mm+.mm{border-left:1px solid var(--line)}
+.mach .k{color:var(--muted);font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.mach svg{flex:none;width:56px;height:20px;overflow:visible}
+.mach .sa{fill:color-mix(in srgb,var(--wait) 26%,transparent)}.mach .sl{fill:none;stroke:var(--wait);stroke-width:1.2;vector-effect:non-scaling-stroke}
+.mach .pa{fill:color-mix(in srgb,var(--accent) 30%,transparent)}.mach .pl{fill:none;stroke:var(--accent);stroke-width:1.4;vector-effect:non-scaling-stroke}
+.mach .base{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+.mach .mv{display:flex;flex-direction:column;min-width:30px;font-size:11px;line-height:12px;font-variant-numeric:tabular-nums;text-align:right}
+.mach .mv b{color:var(--ink);font-weight:600}.mach .mv i{color:var(--accent);font-style:normal;font-weight:600}.mach .w{display:none}
+/* The end of the page on a narrow window: the gate and the machine meter, each a full-width card. The gate's
+   control stretches across its card and wraps its buttons onto a row of their own on a phone. */
+.dock{display:none;flex-direction:column;gap:14px;padding:0 18px 22px}
+.dcard{padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;min-width:0}.dcard:not(:has(>:not(h2):not([hidden]))){display:none}
+.dcard h2{margin:0 0 10px}.dcard h2 .muted{font-weight:400;text-transform:none;letter-spacing:0}
+.dcard #gate{display:flex;flex-direction:column;align-items:stretch;gap:8px}.dcard #gatemsg{order:1;max-width:none;white-space:normal}
+.dcard .gatec{display:flex;flex-wrap:wrap;height:auto;min-height:32px}.dcard .gatec .gs{flex:1 1 auto;min-height:32px;white-space:normal;padding:6px 11px}
+.dcard .gatec button{flex:0 0 auto;min-height:32px;justify-content:center}
+@media (max-width:560px){.dcard .gatec .gs{flex-basis:100%}.dcard .gatec button{flex:1 1 0;border-top:1px solid var(--gl,var(--line))}.dcard .gatec button:first-of-type{border-left:0}}
+.dcard .mach{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 28px;height:auto;border:0;border-radius:0;background:none;overflow:visible;white-space:normal}
+.dcard .mach .mm{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:0;border:0}
+.dcard .mach .mv{flex-direction:row;gap:12px;margin-left:auto;font-size:12px;line-height:1.3}.dcard .mach .w{display:inline;color:var(--muted);font-weight:400}
+.dcard .mach svg{order:1;flex:1 1 100%;width:100%;height:44px}
 /* A header menu (Jobs, the gate's mode): a panel that opens under the button that owns it, joined to it by a small
    pointer, and grows out of that button. The button stays lit while it is open. It is modal, but the page is
    barely dimmed: a click beside it, its small x or Escape closes it. popOpen sets --px, --py (where it sits) and
@@ -121,7 +147,7 @@ html:has(dialog.pop[open]){overflow:hidden;scrollbar-gutter:stable}
 .toolbar label{display:flex;gap:6px;align-items:center;cursor:pointer}
 .muted{color:var(--muted)}.mono{font-family:var(--mono);font-size:12px}
 main{padding:14px 18px;transition:opacity .12s}main.switching{opacity:.35;pointer-events:none}
-#v-board{display:grid;grid-template-columns:1fr 280px;gap:16px}@media(max-width:1000px){#v-board{grid-template-columns:1fr}}
+#v-board{display:grid;grid-template-columns:1fr 280px;gap:16px}@media(max-width:1000px){#v-board{grid-template-columns:minmax(0,1fr)}}
 .detail .md{white-space:normal;font-size:inherit;line-height:1.45;color:var(--ink)}.detail .md p{margin:.2em 0}
 .q code,.detail code,.tile code,.card code,.feat code,.nxt code,.prompt-preview code,.doing code,.crewc code{font:.92em var(--mono);background:var(--code);border-radius:4px;padding:0 3px}
 .qs{background:var(--panel);border:1px solid var(--warn);border-radius:10px;padding:10px 12px;margin-bottom:14px}
@@ -150,7 +176,7 @@ h2{font-size:12px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em;c
 a.link{color:var(--accent);cursor:pointer;text-decoration:none}a.link:hover{text-decoration:underline}
 
 /* Map */
-#v-map{display:grid;grid-template-columns:1fr 300px;gap:16px}@media(max-width:1000px){#v-map{grid-template-columns:1fr}}
+#v-map{display:grid;grid-template-columns:1fr 300px;gap:16px}@media(max-width:1000px){#v-map{grid-template-columns:minmax(0,1fr)}}
 .mapwrap{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;height:calc(100vh - 150px);min-height:360px}
 .node rect{fill:var(--bg);stroke:var(--line);stroke-width:1}.node{cursor:pointer}
 .node text{font:600 11px var(--mono);fill:var(--ink)}.node .cnt{font:10px var(--mono);fill:var(--muted)}
@@ -269,7 +295,7 @@ a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{col
 .ag{cursor:pointer}.ag:hover b{color:var(--accent)}.ag .doing{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Build mode: the work in progress, live */
-#v-build{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}@media(max-width:1000px){#v-build{grid-template-columns:1fr}}
+#v-build{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}@media(max-width:1000px){#v-build{grid-template-columns:minmax(0,1fr)}}
 #bqs,.hero,#crew{grid-column:1/-1}#bqs:empty,#crew:empty{display:none}
 .hero{display:flex;align-items:center;gap:26px;flex-wrap:wrap;padding:14px 20px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
 .hstat{display:flex;flex-direction:column;line-height:1.15}.hstat b{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}.hstat span{color:var(--muted);font-size:12px}
@@ -279,7 +305,7 @@ a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{col
 #crew{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .crewc{display:flex;gap:7px;align-items:center;max-width:420px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:5px 12px}
 .crewc:hover{border-color:var(--accent)}.crewc .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;align-content:start}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:14px;align-content:start}
 @property --a{syntax:'<angle>';inherits:false;initial-value:0deg}
 .tile{--c:var(--accent);position:relative;isolation:isolate;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px 12px;display:flex;flex-direction:column;gap:11px;min-width:0;cursor:pointer;transition:transform .18s,box-shadow .18s,border-color .18s}
 .tile:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(0,0,0,.10);border-color:color-mix(in srgb,var(--c) 50%,var(--line))}
@@ -464,6 +490,19 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
 .tx .tx-limited code{display:block;margin-top:6px;user-select:all;word-break:break-all;font-size:12px}
 .tx .task{padding:4px 2px}
 @media (max-width:700px){.tx .step-body{padding-left:12px}}
+/* A phone. The header scrolls away with the page (sticky, it took a third of the screen), Jobs sits beside Plan and
+   Build and the lanes take the next row; each filter group is one
+   row that scrolls sideways instead of a screenful of chips; the board's five columns keep a readable width and
+   scroll sideways, as a phone kanban does; long agent lines are cut with an ellipsis. */
+@media (max-width:700px){
+header{position:static}.hd-main,.hd-sub,.toolbar,.filters,main,.dock{padding-left:14px;padding-right:14px}
+.hd-main{gap:8px}.mode{margin-left:0}.hd-sys{display:contents}.lanes{flex-basis:100%;justify-content:flex-start}.views{gap:16px;overflow-x:auto;scrollbar-width:none}.views button{flex:none}
+.stats{gap:4px 14px}.toolbar{gap:8px 12px}
+.filters{gap:6px}.fg{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none;padding-bottom:1px}.fg>*{flex:none;white-space:nowrap}
+.cols{grid-template-columns:repeat(5,minmax(240px,1fr));overflow-x:auto;scroll-snap-type:x proximity}.cols>*{scroll-snap-align:start}
+.ms .head{flex-wrap:wrap}.bar{flex-basis:100px}
+.crewc{max-width:100%;min-width:0}.hero{gap:14px 20px;padding:12px 14px}
+}
 </style>
 </head>
 <body>
@@ -476,7 +515,7 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
     <button data-mode="plan" title="Plan: every ticket, the map, the timeline and insights"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg>Plan</button>
     <button data-mode="build" title="Build: what the agents are building right now, live"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 0 2 9h5l-1.5 7L14 6.5H9z"/></svg>Build<span class="n" id="moden"></span></button>
   </div>
-  <div class="hd-sys"><span id="gate" hidden></span><button type="button" class="ghost hb" id="jobsb" aria-haspopup="dialog" aria-expanded="false" title="Every running job: how long it has run, its CPU and memory, its log. Key: j">Jobs</button><div class="lanes" id="lanes"></div></div>
+  <div class="hd-sys"><span id="gate" hidden></span><div class="mach" id="mach" hidden></div><button type="button" class="ghost hb" id="jobsb" aria-haspopup="dialog" aria-expanded="false" title="Every running job: how long it has run, its CPU and memory, its log. Key: j">Jobs</button><div class="lanes" id="lanes"></div></div>
  </div>
  <div class="hd-sub" id="hdsub">
   <nav class="views" id="tabs" aria-label="Views"><button data-v="features">Features</button><button data-v="board">Board</button><button data-v="map">Map</button><button data-v="timeline">Timeline</button><button data-v="insights">Insights</button></nav>
@@ -511,6 +550,7 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
     <section class="tiles" id="tiles"></section>
     <aside class="rail"><div class="box"><h2>Up next</h2><div id="upnext"></div></div><div class="box"><h2>Just landed</h2><div id="justl"></div></div></aside></div>
 </main>
+<div class="dock" id="dock"><section class="dcard" id="dgate"><h2>Gate</h2></section><section class="dcard" id="dmach"><h2>This machine <span class="muted">· last 10 minutes</span></h2></section></div>
 <dialog class="pop" id="jobsd" aria-labelledby="jobsdt"><div class="pop-in">
   <div class="pop-head"><h3 id="jobsdt">Jobs</h3><span class="muted" id="jobsds"></span><button type="button" class="pop-x" aria-label="Close" title="Close (Esc)">✕</button></div>
   <div class="pop-body" id="v-jobs"></div>
@@ -576,7 +616,33 @@ async function load(){
   }catch(e){if(e.name!=='AbortError')setH($('#stats'),'<span class="pill bad">daemon not reachable, retrying…</span>')}
   loading=false; ctl=null;
   if(again){again=false;load()}
+  if(st&&(MU.repo!==repo||Date.now()-MU.at>=1000*(MU.d.every||15)))loadUsage();
 }
+// The machine meter's samples: the daemon takes one every 15 s, so it is asked again after that or on a switch.
+const MU={repo:null,at:0,d:{}};
+async function loadUsage(){
+  const want=repo;MU.repo=want;MU.at=Date.now();
+  try{const r=await fetch('/api/usage?repo='+encodeURIComponent(want));const d=await r.json();if(want===repo){MU.d=d;renderMach()}}catch(e){}
+}
+function renderMach(){
+  const d=MU.d, el=$('#mach'), n=(d.sys_cpu||[]).length;el.hidden=!n;if(!n)return;
+  const keep=40, w=60, h=20, all=st&&st.repo==='*', who=all?'Swairm, every project':esc(st&&st.repo||'This project');
+  const x=i=>(w*(keep-n+i)/(keep-1)).toFixed(1), y=v=>(h-h*Math.min(100,v)/100).toFixed(1);
+  const pts=v=>(v.length===1?[v[0],v[0]]:v).map((p,i)=>`${v.length===1?(i?w:w-2):x(i)},${y(p)}`).join(' ');
+  const area=v=>{const p=pts(v),f=p.split(' ')[0].split(',')[0];return `${f},${h} ${p} ${w},${h}`};
+  const chart=(sys,mine)=>`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><line class="base" x1="0" y1="${h}" x2="${w}" y2="${h}"/><polygon class="sa" points="${area(sys)}"/><polyline class="sl" points="${pts(sys)}"/><polygon class="pa" points="${area(mine)}"/><polyline class="pl" points="${pts(mine)}"/></svg>`;
+  const [sc,mc,sm,mm]=d.now||[0,0,0,0], c=v=>(v/100).toFixed(1), last=a=>a[a.length-1]||0, span=Math.max(1,Math.round(n*(d.every||15)/60));
+  const what=all?'every project’s agents and jobs':`${who}’s agents and jobs`;
+  const mm1=(k,title,sys,mine)=>`<span class="mm" title="${title}"><span class="k">${k}</span>${chart(sys,mine)}<span class="mv"><b>${last(sys)}%<span class="w"> machine</span></b><i>${last(mine)}%<span class="w"> ${who}</span></i></span></span>`;
+  setH(el,mm1('CPU',`CPU on this machine: ${c(sc)} of ${d.cores} cores busy (${last(d.sys_cpu)}%). Of that, ${what}: ${c(mc)} cores (${last(d.cpu)}%). Grey is the machine, colour is ${all?'swairm':'this project'}; last ${span} min.`,d.sys_cpu,d.cpu)+
+    mm1('Mem',`Memory in use on this machine: ${fmtMB(sm)} of ${fmtMB(d.mem_mb||0)} (${last(d.sys_mem)}%). Of that, ${what}: ${fmtMB(mm)} (${last(d.mem)}%). Grey is the machine, colour is ${all?'swairm':'this project'}; last ${span} min.`,d.sys_mem,d.mem));
+}
+// A narrow window has no room in the header for the gate and the machine meter: they move to cards at the end of
+// the page, and back when it widens. One element moves, so the gate's buttons and its menu keep working.
+const DOCK=matchMedia('(max-width:1559px)');
+function moveDock(){const sys=$('.hd-sys');$('#dock').style.display=DOCK.matches?'flex':'';
+  for(const id of ['gate','mach']){const el=$('#'+id);if(DOCK.matches)$('#d'+id).appendChild(el);else sys.insertBefore(el,$('#jobsb'))}}
+DOCK.addEventListener('change',moveDock);moveDock();
 async function poll(){if(!document.hidden)await load();setTimeout(poll,staleSt()?1000:3000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 async function post(path,body){
@@ -661,7 +727,7 @@ function renderHead(){
   $('#moden').textContent=c.building+c.review||'';
   const nj=(st.jobs||[]).length;setH($('#jobsb'),`<b>${nj}</b> job${nj===1?'':'s'}`);
   setH($('#stats'),`<span class="prog">${n?segBar(c,n,false,`${c.landed} of ${T.length} tickets landed`):''}<span><b>${c.landed}</b>/${T.length} landed</span></span>${ct('review',c.review,'review')}${ct('building',c.building,'building')}${ct('ready',c.ready,'ready')}${ct('waiting',c.waiting+c.hold,'backlog')}<span class="spend"><b>$${(st.cost||0).toFixed(2)}</b> spent</span>${staleSt()?`<span class="pill warn" title="The daemon is rebuilding this project's state; this is what it was then">as of ${ago(st.now)} ago · refreshing…</span>`:''}`);
-  const gh=gateHTML();$('#gate').hidden=!gh;setH($('#gate'),gh);
+  const gh=gateHTML();$('#gate').hidden=!gh;setH($('#gate'),gh);if(MU.repo===repo)renderMach();
   const builders=(st.agents||[]).filter(a=>a.role==='builder').length, on=st.conduct, lanes=pendingLanes??st.lanes, all=st.repo==='*', over=builders-lanes;
   const theirs=k=>k===1?'its ticket':'their tickets';
   let note=on?`${builders} builder${builders===1?'':'s'} running`:builders?`Agents off · ${builders} finishing ${theirs(builders)}`:'Agents off';

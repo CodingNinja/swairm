@@ -263,6 +263,7 @@ func boardHandler() http.Handler {
 		warmBoards(names)
 	})
 	// The project menu: each repository's lanes and ticket counts, from its last built state.
+	mux.HandleFunc("GET /api/usage", serveUsage) // the header's machine meter
 	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, req *http.Request) {
 		_, names, _ := repoByName("")
 		w.Header().Set("Content-Type", "application/json")

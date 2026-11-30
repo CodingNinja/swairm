@@ -125,6 +125,9 @@ registered repository, on port 8770 by default. [allrepos.go](allrepos.go) is it
 [transcript.go](transcript.go) reads an agent's transcript from Claude Code's session file.
 [summary.go](summary.go) writes a one-line description of each ticket in the Build view with the
 Mac's on-device model, through a small helper ([summarize.swift](summarize.swift)).
+[usage.go](usage.go) samples the machine's CPU and memory every 15 seconds in the daemon, with each
+repository's share (its live agents, what they started, its running jobs) and swairm's across every repository,
+for the header's machine meter (`GET /api/usage`); the last ten minutes are kept in memory only.
 [status.go](status.go) is the same picture as one screen in the terminal.
 
 ### Settings
