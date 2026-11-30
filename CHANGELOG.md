@@ -10,6 +10,9 @@ What changed in each release of swairm. Newest first.
   ticket or role that started it, how long it has run, its heavy slot or place in line, its CPU and memory (the
   job's process and everything under it), when it last wrote output and its command. Sort by time, CPU or
   memory. Under All projects it lists every project's jobs. Build links to it.
+- **Manage jobs on the board.** Each job in the Jobs tab has Log (its output, followed live under its row) and Stop
+  (after a confirm it ends the job and everything it started, frees its heavy slot, records it, and tells the
+  ticket that started it).
 - `swairm jobs` prints each job's CPU and memory; `swairm jobs --all` lists every repository's jobs.
 
 ### Fixed

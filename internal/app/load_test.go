@@ -189,6 +189,69 @@ func TestJobsShowUsageAcrossRepositories(t *testing.T) {
 	}
 }
 
+// The board manages jobs: a job's log is read from the Jobs view, and Stop ends the job, records it and tells the
+// ticket that started it. Only the board's own page may stop one (X-Swairm), and only a job by its plain name.
+func TestBoardShowsAndStopsJobs(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	d := newRepo(t, `{"conduct": false}`)
+	sw(t, d, "", "ticket", "new", "--id", "t1", "--title", "one")
+	out, _ := sw(t, d, "t1", "run", "--bg", "--name", "long", "--", "echo started-ok; sleep 30")
+	must(t, "STARTED job:long", out, 0)
+	defer sw(t, d, "", "run", "--stop", "long")
+	r, _ := openRepo(d)
+	r.register()
+	srv := httptest.NewServer(boardHandler())
+	defer srv.Close()
+	call := func(method, path, body string, ok bool) (int, string) {
+		req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+		if ok {
+			req.Header.Set("X-Swairm", "1")
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var b bytes.Buffer
+		b.ReadFrom(resp.Body)
+		return resp.StatusCode, b.String()
+	}
+	q := "?repo=" + url.QueryEscape(r.Name())
+	var log string
+	for i := 0; i < 200 && !strings.Contains(log, "started-ok"); i++ {
+		_, log = call("GET", "/api/job/log"+q+"&name=long", "", false)
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !strings.Contains(log, "started-ok") {
+		t.Fatalf("the board reads the job's log: %q", log)
+	}
+	if c, _ := call("GET", "/api/job/log"+q+"&name=..%2Fgate", "", false); c != 404 {
+		t.Fatalf("a name with a path is refused: %d", c)
+	}
+	body := `{"repo":"` + r.Name() + `","name":"long"}`
+	if c, _ := call("POST", "/api/job/stop", body, false); c != 403 {
+		t.Fatalf("a stop without the board's header is refused: %d", c)
+	}
+	c, out := call("POST", "/api/job/stop", body, true)
+	if c != 200 || !strings.Contains(out, "STOPPED job:long") {
+		t.Fatalf("the board stops the job: %d %s", c, out)
+	}
+	j, _ := r.job("long")
+	for i := 0; i < 200 && alive(j.Pid); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if alive(j.Pid) {
+		t.Fatal("the stopped job must end")
+	}
+	if ms, _ := r.unread("t1"); len(ms) != 1 || !strings.Contains(ms[0].Text, "The owner stopped your job long") {
+		t.Fatalf("the ticket that started it is told: %+v", ms)
+	}
+	must(t, "STOPPED job:long by the owner", readFile(r.p("events.log")), 0)
+	if _, out = call("POST", "/api/job/stop", body, true); !strings.Contains(out, "ENDED job:long already") {
+		t.Fatalf("stopping an ended job says so: %s", out)
+	}
+}
+
 // Claude Code gives its tools ~/.claude/settings.json's env over the process's own, so the 60-minute shell timeout
 // goes in every agent's --settings.
 func TestAgentSettingsCarryTheShellTimeout(t *testing.T) {

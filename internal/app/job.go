@@ -96,6 +96,58 @@ func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, alon
 	return j, nil
 }
 
+// findJob finds a job by its repository and name for a board request. A name is one path element.
+func findJob(repo, name string) (*Repo, Job, error) {
+	if name == "" || name != nameRe.Replace(name) || strings.Contains(name, "..") {
+		return nil, Job{}, fmt.Errorf("no job %q", name)
+	}
+	r, _, err := repoByName(repo)
+	if err != nil {
+		return nil, Job{}, err
+	}
+	j, err := r.job(name)
+	if err != nil {
+		return nil, Job{}, fmt.Errorf("no job %q in %s", name, r.Name())
+	}
+	return r, j, nil
+}
+
+// logTail is the end of a job's log, at most n bytes, starting at a whole line.
+func (r *Repo) logTail(j Job, n int64) string {
+	f, err := os.Open(j.Log)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	st, _ := f.Stat()
+	off := max(0, st.Size()-n)
+	b := make([]byte, st.Size()-off)
+	n2, _ := f.ReadAt(b, off)
+	s := string(b[:n2])
+	if off > 0 {
+		if i := strings.IndexByte(s, '\n'); i >= 0 {
+			s = s[i+1:]
+		}
+	}
+	return s
+}
+
+// stopJobByOwner stops a job for the owner (the board's Stop): the event log records it and the ticket that started
+// it is told, so its builder does not take the stop for a crash. It says what happened in one line.
+func (r *Repo) stopJobByOwner(j Job) string {
+	if !j.running() {
+		return "ENDED job:" + j.Name + " already"
+	}
+	stopPid(j.Pid)
+	r.event("STOPPED job:%s by the owner (on the board), after %s", j.Name, ago(time.Since(j.Started)))
+	if idRe.MatchString(j.Owner) {
+		if _, err := os.Stat(r.ticketFile(j.Owner)); err == nil {
+			r.send("human", j.Owner, fmt.Sprintf("The owner stopped your job %s on the board after %s. Do not start it again unless you need its result; if you do, say why in your next save.", j.Name, ago(time.Since(j.Started))))
+		}
+	}
+	return "STOPPED job:" + j.Name
+}
+
 // waitJob waits up to d for the job to end, keeping the owner's heartbeat. It reports whether it ended. A message
 // to the owner ends the wait early (the job runs on): the caller prints it with sayUnread.
 func (r *Repo) waitJob(name string, d time.Duration, owner string) bool {

@@ -413,6 +413,41 @@ func boardHandler() http.Handler {
 		}
 		w.Write([]byte(`{"ok":true}`))
 	})
+	// A running job's log, its last 64 KB: the Jobs view shows it under the job's row and follows it.
+	mux.HandleFunc("GET /api/job/log", func(w http.ResponseWriter, req *http.Request) {
+		q := req.URL.Query()
+		r, j, err := findJob(q.Get("repo"), q.Get("name"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write([]byte(r.logTail(j, 64<<10)))
+	})
+	// Stop a job from the board, as `swairm run --stop` does; the ticket that started it is told.
+	mux.HandleFunc("POST /api/job/stop", func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("X-Swairm") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var in struct {
+			Repo string `json:"repo"`
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
+			http.Error(w, "repo and name are required", http.StatusBadRequest)
+			return
+		}
+		r, j, err := findJob(in.Repo, in.Name)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		out := r.stopJobByOwner(j)
+		forget(r)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"out": out})
+	})
 	// Run the full gate now, as `swairm gate` does: a background job, unless one is running. The reply is one line.
 	mux.HandleFunc("POST /api/gate", func(w http.ResponseWriter, req *http.Request) {
 		if req.Header.Get("X-Swairm") != "1" {
