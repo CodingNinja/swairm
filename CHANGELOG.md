@@ -25,6 +25,11 @@ What changed in each release of swairm. Newest first.
   `stuck.investigator_minutes` (15). For the machine, in `~/.swarm/config.json`: `heavy_slots` (3) and
   `board_port` (8770).
 
+- **Machine pill.** The board's header shows CPU, memory and jobs as one control. CPU and Mem chart the last ten
+  minutes, the machine's against the project's (or all of swairm's); clicking either opens a table of what makes
+  up the project's share, one row per agent or job with its processes, CPU and memory, adding up to the number in
+  the pill, and the rest of the machine beside it. Header menus now hang from the part that opened them as one
+  joined panel, without a pointer, and do not dim the page.
 - **Jobs view.** The board's header has a Jobs button with the number running. It opens a menu under the button,
   in Plan and in Build (also the `j` key, Build's jobs count and a `#jobs` address; a click beside it, its x or
   Escape closes it): every running job (`swairm run`,

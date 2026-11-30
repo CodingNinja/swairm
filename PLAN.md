@@ -93,9 +93,9 @@ questions, base red or green, stale claims) · `board` (one web page for every r
 swimlanes, landed work hidden after 3 h, the owner answers questions there; a Plan/Build switch, Build showing only
 the work in progress, live; every agent links to its transcript, read from Claude Code's session file, with the
 command that resumes it; a Jobs view of every running job with how long it has run, its CPU, memory, heavy slot and
-when it last wrote output, sortable, for one repository or all; a machine meter in the header: CPU and memory
-over ten minutes, the machine's against the project's (or all of swairm's), as cards at the page's end on a narrow
-window) · `jobs [--all]` (the same in the terminal, for
+when it last wrote output, sortable, for one repository or all; one machine pill in the header with CPU, memory
+and jobs: CPU and memory over ten minutes, the machine's against the project's (or all of swairm's), each opening
+a table of the agents and jobs that make up the project's share) · `jobs [--all]` (the same in the terminal, for
 this repository or every one on the machine).
 
 **Keeping the base healthy:** `gate` runs the full test command on the base on request (`swairm gate`, the board's

@@ -357,6 +357,20 @@ func (p *procTable) usage(roots ...int) (cpu, mb int, ok bool) {
 	}
 	seen := map[int]bool{}
 	var c, r float64
+	for _, root := range roots {
+		rc, rr, _, rok := p.tree(seen, root)
+		c, r, ok = c+rc, r+rr, ok || rok
+	}
+	return int(c + .5), int(r/1024 + .5), ok
+}
+
+// tree adds up one root as usage does: its process group and every descendant, skipping what seen already holds
+// and adding what it counts, so roots walked in turn with one seen count each process once. n is the processes
+// counted; ok is false when none of them is running.
+func (p *procTable) tree(seen map[int]bool, root int) (cpu, kb float64, n int, ok bool) {
+	if root <= 1 {
+		return
+	}
 	var walk func(pid int)
 	walk = func(pid int) {
 		if seen[pid] {
@@ -364,23 +378,18 @@ func (p *procTable) usage(roots ...int) (cpu, mb int, ok bool) {
 		}
 		seen[pid] = true
 		if _, there := p.cpu[pid]; there {
-			ok = true
-			c, r = c+p.cpu[pid], r+p.rss[pid]
+			ok, n = true, n+1
+			cpu, kb = cpu+p.cpu[pid], kb+p.rss[pid]
 		}
 		for _, k := range p.kids[pid] {
 			walk(k)
 		}
 	}
-	for _, root := range roots {
-		if root <= 1 {
-			continue
-		}
-		walk(root)
-		for _, m := range p.group[root] {
-			walk(m)
-		}
+	walk(root)
+	for _, m := range p.group[root] {
+		walk(m)
 	}
-	return int(c + .5), int(r/1024 + .5), ok
+	return
 }
 
 // jobRoots are the pids of the repository's running jobs by owner (a ticket or a role).

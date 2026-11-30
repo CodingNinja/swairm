@@ -26,7 +26,8 @@ Pages occupied by compressor:                 351310.
 }
 
 // A project's share counts its agents, what they started and its jobs; every project's share counts each process
-// once; the machine counts every process; only the last usageKeep samples are kept.
+// once; the machine counts every process; only the last usageKeep samples are kept. The rows of what makes up a
+// share add up to it: a job under an agent counts in the agent's row, and a job of its own has a row.
 func TestUsageShares(t *testing.T) {
 	usageMu.Lock()
 	usageHist = nil
@@ -37,8 +38,10 @@ func TestUsageShares(t *testing.T) {
 20 1 20 50 51200
 30 1 30 250 1024
 `)
+	ag := func(pid int, name string) usageRoot { return usageRoot{pid, "agent", name, "T1"} }
 	for i := 0; i < usageKeep+5; i++ {
-		recordUsage(p, 8192, map[string][]int{"one": {10}, "two": {20, 10}})
+		recordUsage(p, 8192, map[string][]usageRoot{"one": {ag(10, "b1"), {11, "job", "build", "T1"}, {99, "job", "gone", ""}},
+			"two": {ag(20, "b2"), {10, "job", "check", "T2"}}})
 	}
 	cores := runtime.NumCPU()
 	v := usageFor("one")
@@ -53,6 +56,23 @@ func TestUsageShares(t *testing.T) {
 	}
 	if all := usageFor(allRepos); all.Now[1] != 450 || all.Now[3] != 350 {
 		t.Fatalf("every project: %v, want 450%% and 350 MB (agent 10 counted once)", all.Now)
+	}
+	if len(v.Parts) != 1 || v.Parts[0] != (usagePart{Kind: "agent", Name: "b1", For: "T1", CPU: 400, MB: 300, Procs: 2}) {
+		t.Fatalf("one: parts %+v, want agent b1 with its build, and no row for the job under it or the one not running", v.Parts)
+	}
+	if two := usageFor("two"); len(two.Parts) != 2 || two.Parts[1].Name != "check" || two.Parts[1].CPU != 400 {
+		t.Fatalf("two: parts %+v, want agent b2, then job check", two.Parts)
+	}
+	all := usageFor(allRepos)
+	sum := 0
+	for _, x := range all.Parts {
+		sum += x.CPU
+		if x.Repo == "" {
+			t.Fatalf("every project: part %+v has no project", x)
+		}
+	}
+	if sum != all.Now[1] {
+		t.Fatalf("every project: parts add up to %d, the share is %d", sum, all.Now[1])
 	}
 	if none := usageFor("gone"); none.Now[1] != 0 || none.Now[0] != 700 {
 		t.Fatalf("unknown project: %v, want the machine and no share", none.Now)
