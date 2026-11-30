@@ -188,7 +188,7 @@ ul.hl li { display: flex; gap: 10px; align-items: flex-start; font-size: 15.5px;
 .bacard p { margin: 0; font-size: 15px; line-height: 1.45; }
 .bacard .was { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--bad) 60%, transparent); }
 .bacard .now { color: var(--ink); font-weight: 600; }
-.bacard .ar { color: var(--ok); }
+.bacard .ar { color: var(--ok); width: 24px; height: 24px; }
 
 /* steps */
 ol.steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; counter-reset: s; }
