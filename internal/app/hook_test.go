@@ -98,10 +98,10 @@ echo '{"type":"result","total_cost_usd":0,"result":"BLOCKED h2: test"}'
 	}
 	// The role and the rules are system prompt; the user message is only the task (the card).
 	must(t, "instructions from the swarm that runs this build", system, 0)
-	must(t, "brevity never applies to the work", system, 0)
+	must(t, "Brevity is for your messages, never the work", system, 0)
 	must(t, "# Builder: build one ticket and land it", system, 0)
 	must(t, "This is its card", prompt, 0)
-	if strings.Contains(prompt, "# Builder") || strings.Contains(prompt, "brevity never") {
+	if strings.Contains(prompt, "# Builder") || strings.Contains(prompt, "Brevity is for") {
 		t.Fatalf("role text still in the user message:\n%s", prompt)
 	}
 	type hookList []struct {

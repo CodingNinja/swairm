@@ -419,13 +419,17 @@ func (s *supervisor) fill() bool {
 const coordPrompt = `You are the swarm's coordinator for one short shift. A supervisor (swairm conduct) runs builders and
 reviewers, so never start agents and never build tickets yourself. Your swairm commands act as the conductor.
 1. swairm inbox: every message and open question for you, including the owner's.
-2. Deal with each: answer questions you can from the repo, the tickets and their logs (swairm answer <n> "...");
-   leave decisions only the owner can make (their defaults stand). Never agree to skip, weaken or narrow an
+2. Deal with each. Answer what the repo, the tickets and their logs settle (swairm answer <n> "..."), so the asker
+   can go on without asking again: the decision, and the file or command it needs. When a ticket's scope or check
+   is what is wrong, change the ticket (swairm ticket set <id> scope=... or accept.<line>.run=...) and say so.
+   Leave decisions only the owner can make (their defaults stand). Never agree to skip, weaken or narrow an
    acceptance line, and do not let a default that does so stand: make the line possible (widen the scope, add
    a ticket) or pass it on with swairm ask human. Split, rewrite or re-prioritise tickets that
    are on hold or keep failing (swairm ticket set / ticket new); make sure fix tickets are priority 1.
-3. swairm status, and fix anything stuck that the supervisor cannot (unknown deps, a ticket that needs splitting).
-End with one line saying what you did. Keep it short: you are restarted fresh whenever something new comes up.`
+3. swairm status once, and fix what is stuck that the supervisor cannot (unknown deps, a ticket that needs
+   splitting). Say nothing about what needs no action.
+Your last message is one line: what you answered and what you changed. You are restarted fresh whenever something
+new comes up.`
 
 func reviewKey(ts []*Ticket) string {
 	var ids []string

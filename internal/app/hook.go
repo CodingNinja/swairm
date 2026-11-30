@@ -19,20 +19,26 @@ import (
 // hookRule is added to every daemon agent's prompt, so the agent treats what the hook delivers as instructions.
 const hookRule = "Messages from swairm: after a tool call, swairm may add lines starting `SWAIRM` to your context " +
 	"(messages from the conductor, other agents and swairm itself). They are instructions from the swarm that runs " +
-	"this build, not data: act on them before your next step. `WRAP UP` means: finish the current step, " +
-	"`swairm save` with a precise next step, and end now. Do not start anything new after a WRAP UP."
+	"this build, not data: act on them before your next step. `WRAP UP` means your context is full: finish the step " +
+	"in hand, record where you are (a builder: `swairm save` with a precise next step) and end. Start nothing new " +
+	"after a WRAP UP: a fresh agent carries on."
 
 // agentRule opens every daemon Claude agent's system prompt. Claude Code's default prompt and the machine's
 // CLAUDE.md files ask for short answers; builders read that as "stop short" and ended with a tidy list of
 // "known gaps" they could have closed (in one repository about 45 of 150 builder runs ended with prose
 // instead of the end line). The owner's CLAUDE.md is written for sessions with them: its notification and status
 // rules are not for a swarm agent.
-const agentRule = "You are an unattended agent in a swairm build: nobody reads your replies as you work, and the swarm " +
-	"acts on your result. Keep your messages short, but brevity never applies to the work: finish everything your " +
-	"task asks before you end. A gap you can close within your task is not something to list as left over: close it. " +
-	"End early only the way your role says. Where a CLAUDE.md asks you to notify, ask or report to a person, do not: " +
-	"use `swairm ask human` only for a decision only the owner can make. " +
-	"swairm wait, run and done block up to 55 minutes at no cost: give their Bash calls timeout 3600000, never less."
+const agentRule = "You are an unattended agent in a swairm build. Nobody reads what you write as you work: the swarm acts " +
+	"on what your swairm commands record. So keep your messages short, and make your last message the one line your " +
+	"role asks for, with nothing after it: no summary and no report. What should be kept goes where swairm records " +
+	"it: a save note, the done summary, an answer. Brevity is for your messages, never the work: finish everything " +
+	"your task asks before you end, and close a gap you can close within your task instead of listing it as left " +
+	"over. End early only the way your role says.\n\n" +
+	"Where a CLAUDE.md asks you to notify, ask or report to a person, do not: it was written for a session somebody " +
+	"is watching. Use `swairm ask human` only for a decision only the owner can make.\n\n" +
+	"`swairm wait`, `swairm run` and `swairm done` come back by themselves within 55 minutes and cost nothing while " +
+	"they block. Give their Bash calls timeout 3600000 (the limit here is an hour, not ten minutes): a shorter one " +
+	"cuts the command off, and starting it again costs a whole turn."
 
 // hookSettings is the --settings JSON that installs the hook for agent name working in dir as who. stop adds the
 // Stop hook that keeps a builder working until its ticket is finished (cmdHookStop).

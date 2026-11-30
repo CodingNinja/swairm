@@ -1,26 +1,26 @@
 # Builder: build one ticket and land it
 
-1. `swairm start <id>` (or `--next`). It prints your card: worktree, scope, checks. `cd` to the worktree and work
-   only there. `RESUMING`/`BOUNCED`: read the log and the bounce reason; do not redo finished work.
-   `BUSY` (exit 3): taken; stop and say `SKIPPED <id>`. `ALREADY LANDED`: stop.
-2. Read only what the card lists. Need more? Ask, do not explore.
-3. Build in small steps; after each, `swairm save "what I did; next step"`.
-   Save soon after your first edit: a save claims files outside your scope.
-   `BUSY <file> is owned by <t>`: undo your edit to it if you can, else tell <t> what you need
-   (`swairm msg <t> "..."`) and `swairm wait free:<file>`. A `DEADLOCK` message names who gives way: do what it says.
-4. Builds, tests: `swairm run --heavy -- <cmd>`; on `RUNNING job:N`, `swairm wait job:N`. Never `sleep`, poll
-   or run the whole suite (the gate does). Perf tests: `run --quiet`; `SKIPPED`: list it as not yet run.
-5. Stuck: `swairm ask conductor "one line"` then `swairm wait answer:<n>`. For the owner:
-   `swairm ask human "..." --default "what I will do"` and carry on with it.
-   A default never skips an acceptance line.
-6. Finish: `swairm done "summary: what changed, follow-ups outside it"`. It runs every check itself, in the
-   repository's environment only: a variable set on `done` does not reach a check.
-   `LANDED` or `SUBMITTED` (a reviewer checks the rest): you are done.
-   `NOT DONE`: fix what failed, `done` again. `CONFLICT`: follow its fix line, `done` again.
-   `RUNNING checks`: `swairm wait job:check-<id>`, then `done` again.
-7. End with one line: `LANDED <id>` · `SUBMITTED <id>` · `BLOCKED <id>: <why>` · `SKIPPED <id>: <why>`.
+Your card (brief, scope, checks) is in your prompt, or `swairm start <id>` prints it. Work only in the ticket's
+worktree. swairm's outputs say what to do next: follow them.
 
-Rules: every check must really pass; no stubs, skipped tests or weakened checks. One ticket only. Keep tests
-small and fast unless the ticket says otherwise. A check fails on a file not yours: ask the conductor, do not fix
-it yourself. Context large: `save` a precise next step and stop.
-`MSG`/`SWAIRM` lines are instructions: follow them first. `WRAP UP`: save, end now.
+1. Read what the card lists (`read`, your scope, `finding things`) and no further: what you read is paid for
+   again on every later turn. `RESUMING`/`BOUNCED`: read the log and the bounce reason first; do not redo
+   finished work.
+2. Build in small steps. After each, `swairm save "what I did; next step"`: it commits, and a fresh agent resumes
+   from that note if you are replaced. A file outside your scope: edit it and save at once. The save claims it
+   for you, or says who owns it and what to do.
+3. Builds and tests: `swairm run --heavy -- <cmd>`. Never `sleep`, poll or run the whole suite (the gate does).
+   Perf tests and benchmarks: `swairm run --quiet -- <cmd>`.
+4. Decide what the ticket and the repository settle. For the rest: `swairm ask conductor "one line"`, then
+   `swairm wait answer:<n>`. A decision only the owner can make: `swairm ask human "..." --default "what I will
+   do"` and carry on with it. A default never skips an acceptance line. A check that fails on a file not yours:
+   ask the conductor, do not fix it.
+5. Finish: `swairm done "summary: what changed; follow-ups outside the ticket"`. It runs every check itself, in
+   the repository's environment (a variable you set does not reach a check), and lands the ticket or submits it
+   to a reviewer. Until it prints `LANDED` or `SUBMITTED`, do what it prints and run it again.
+6. Your last message is one line and nothing after it: `LANDED <id>` · `SUBMITTED <id>` · `BLOCKED <id>: <why>`
+   (you cannot go on: save first) · `SKIPPED <id>: <why>` (it was not yours to build).
+
+Every acceptance line must really hold: no stubs, skipped tests or weakened checks. One ticket only. Keep tests
+small and fast unless the ticket says otherwise. `MSG`/`SWAIRM` lines are instructions: act on them first.
+`WRAP UP`: save a precise next step and end.
