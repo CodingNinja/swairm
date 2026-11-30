@@ -167,11 +167,16 @@ main{padding:14px 18px;transition:opacity .12s}
 /* Search: the box at the start of the toolbar (/ focuses it). While it holds words its results replace the view:
    ticket search on the daemon, the same ranking as swairm ticket search (every state, best first), each the board's
    card under its state, with the text around the word it was found by when the title does not hold it. */
-.srch{position:relative;display:flex;align-items:center;cursor:text}.toolbar label.srch{gap:0;cursor:text}
-.srch svg{position:absolute;left:9px;width:13px;height:13px;fill:none;stroke:var(--muted);stroke-width:1.6;pointer-events:none}
-.srch input[type=search]{width:min(240px,60vw);height:28px;padding:0 26px 0 28px;border-radius:7px;background:var(--panel)}
+.srch{position:relative;display:flex;align-items:center}
+.srch>svg{position:absolute;left:9px;width:13px;height:13px;fill:none;stroke:var(--muted);stroke-width:1.6;pointer-events:none}
+.srch input[type=search]{-webkit-appearance:none;appearance:none;width:min(240px,60vw);height:28px;padding:0 28px 0 28px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);transition:border-color .15s,box-shadow .15s}
+.srch input[type=search]::placeholder{color:var(--muted)}.srch input[type=search]:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.srch input[type=search]:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.srch input[type=search]::-webkit-search-cancel-button,.srch input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none}
 .srch kbd{position:absolute;right:7px;padding:0 5px;border:1px solid var(--line);border-radius:4px;font:11px/16px var(--mono);color:var(--muted);pointer-events:none}
-.srch input:focus~kbd,.srch input:not(:placeholder-shown)~kbd{display:none}
+.srch .sx{position:absolute;right:6px;display:flex;align-items:center;justify-content:center;width:16px;height:16px;padding:0;border-radius:50%;background:color-mix(in srgb,var(--muted) 55%,transparent);color:var(--panel);transition:background .15s}
+.srch .sx:hover{background:var(--muted)}.srch .sx svg{width:8px;height:8px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.srch input:focus~kbd,.srch input:not(:placeholder-shown)~kbd,.srch input:placeholder-shown~.sx{display:none}
 .srt{margin:2px 0 14px;color:var(--muted)}.srt b{color:var(--ink);font-weight:600}
 .srl{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px 14px;align-items:start}#v-search.busy .srl{opacity:.55}
 .srh{display:flex;align-items:center;gap:6px;min-width:0;margin:0 2px 5px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
@@ -596,7 +601,7 @@ header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;pa
  <div class="hd-alert fo" id="focus" role="status" hidden></div>
 </header>
 <div class="toolbar" id="toolbar">
-  <label class="srch" id="srch" title="Search every ticket, in any state, as swairm ticket search does. Key: /"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg><input type="search" id="q" placeholder="Search tickets" aria-label="Search tickets" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+  <div class="srch" id="srch" role="search" title="Search every ticket, in any state, as swairm ticket search does. Key: /"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg><input type="search" id="q" placeholder="Search tickets" aria-label="Search tickets" autocomplete="off" spellcheck="false"><kbd>/</kbd><button type="button" class="sx" id="qx" aria-label="Clear search" title="Clear search"><svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.5 1.5l5 5M6.5 1.5l-5 5"/></svg></button></div>
   <select id="msf" title="Milestone"><option value="">All milestones</option></select>
   <span class="filters" id="filters" role="group" aria-label="Filters" hidden></span>
   <label data-for="board" title="What the board's swimlanes are">Group by <select id="grp"><option value="milestone">Milestone</option><option value="epic">Epic</option><option value="type">Type</option></select></label>
@@ -1070,6 +1075,7 @@ function renderSearch(){
 }
 $('#q').value=Q;
 $('#q').oninput=e=>{const was=!!Q.trim();Q=e.target.value;nav(was&&!!Q.trim());clearTimeout(search.t);search.t=setTimeout(()=>{search.t=0;search()},150);render()};
+$('#qx').onclick=()=>{setQ('');nav();render();$('#q').focus()};
 $('#q').onkeydown=e=>{if(e.key!=='Escape')return;e.stopPropagation();if(Q){setQ('');nav();render()}else e.target.blur()};
 
 /* ---------- Board ---------- */
