@@ -20,6 +20,7 @@ type Repo struct {
 	Cfg    Config
 	Ticket string // ticket of the worktree we were run in, "" in the main checkout
 	Cwd    string
+	By     string // who acts through it, for a ticket's dates: an agent's name or "owner"; "" is swairm itself
 
 	cfgMod  time.Time // swairm.json's modification time when Cfg was read (freshConfig)
 	cfgRead bool

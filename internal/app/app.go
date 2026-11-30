@@ -2,6 +2,7 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -16,6 +17,7 @@ type Env struct {
 	In  io.Reader // stdin; nil means os.Stdin (tests set it)
 	Cwd string
 	As  string // identity: a ticket id, a role, or "human"
+	By  string // who a ticket's dates name for what this command does, when not who As says (the daemon: "swairm")
 	// holdStart: start leaves its start mark for the caller to drop once the builder runs (the daemon's fill).
 	holdStart bool
 }
@@ -141,6 +143,7 @@ func Run(e *Env, args []string) int {
 	r.register()
 	ensureDaemon()
 	who := e.identity(r)
+	r.By = cmp.Or(e.By, actorName(who))
 	r.conductorSeen(who)
 	if r.Ticket != "" && who == r.Ticket {
 		r.touch(who)

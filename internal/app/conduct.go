@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -34,6 +35,7 @@ type Agent struct {
 	Exit    int       `json:"exit"`
 	Log     string    `json:"log"`
 	Warned  bool      `json:"warned,omitempty"`
+	Stopped bool      `json:"stopped,omitempty"` // swairm stopped it (context, deadline): dated on its ticket once
 	Result  string    `json:"result,omitempty"`
 	CPU     []int     `json:"cpu,omitempty"` // recent samples, oldest first: percent of one core; everything it started and its ticket's running jobs
 	Mem     []int     `json:"mem,omitempty"` // the same samples' resident memory, MB
@@ -259,7 +261,7 @@ func (s *supervisor) reportDeadlocks() {
 		text := "DEADLOCK: " + ringText(ring) + ". " + loser + " started last and gives way. " + how + ". The others keep waiting."
 		s.r.send("swairm", "conductor", text)
 		for _, id := range ids {
-			s.r.send("swairm", id, text)
+			s.r.tell("swairm", id, text)
 		}
 		s.r.event("DEADLOCK %s", key)
 		s.e.say("DEADLOCK %s", key)
@@ -384,7 +386,7 @@ func (s *supervisor) fill() bool {
 		if quitting.Load() {
 			break // a restart is waiting: start nothing more (the next daemon carries on)
 		}
-		Run(&Env{Out: &b, Cwd: s.r.Main, As: "main", holdStart: true}, []string{"start", "--next"})
+		Run(&Env{Out: &b, Cwd: s.r.Main, As: "main", By: "swairm", holdStart: true}, []string{"start", "--next"})
 		// The card starts at the result line; a banner line may come before it.
 		out, f := b.String(), []string(nil)
 		for i, l := range strings.SplitAfter(out, "\n") {
@@ -749,17 +751,25 @@ func (s *supervisor) watchOne(x *running) {
 			if who == "" {
 				who = a.Role
 			}
-			s.r.send("swairm", who, fmt.Sprintf("WRAP UP: your context is %dk. Finish this step, swairm save with a precise next step, and end now. A fresh agent carries on.", a.Context/1000))
+			s.r.tell("swairm", who, fmt.Sprintf("WRAP UP: your context is %dk. Finish this step, swairm save with a precise next step, and end now. A fresh agent carries on.", a.Context/1000))
 			s.e.say("WRAP UP %s at %dk", a.Name, a.Context/1000)
 		}
 		if a.Context >= s.r.Cfg.StopContext {
 			s.e.say("STOPPING %s at %dk context", a.Name, a.Context/1000)
 			stopPid(a.Pid)
+			if a.Ticket != "" && !a.Stopped {
+				s.r.note(a.Ticket, "stopped", fmt.Sprintf("%s went on past WRAP UP and was stopped at %dk context; a fresh builder carries on", a.Name, a.Context/1000))
+			}
+			a.Stopped = true
 			s.r.alertOnce("ctx-"+a.Name, "Swarm stopped an agent", fmt.Sprintf("%s ignored WRAP UP and was stopped at %dk context%s", a.Name, a.Context/1000, onTicket(a)))
 		}
 		if a.Role == "investigator" && time.Since(a.Started) > s.r.investigatorMax() {
 			s.e.say("STOPPING %s: no answer in %s", a.Name, ago(s.r.investigatorMax()))
 			stopPid(a.Pid)
+			if a.About != "" && !a.Stopped {
+				s.r.note(a.About, "stopped", fmt.Sprintf("%s, looking into it, gave no answer in %s and was stopped", a.Name, ago(s.r.investigatorMax())))
+			}
+			a.Stopped = true
 		}
 		if a.Ticket != "" {
 			if x.prior < 0 { // the tokens its ticket's earlier agents used, read once
@@ -830,8 +840,10 @@ func (s *supervisor) reap() {
 			t.Cost += a.Cost
 			if t.State == Building && offline {
 				t.State = Open // the network failed, not the ticket
+				t.dateWhy = a.Name + " lost the network; no try is counted"
 			} else if t.State == Building {
 				t.State = Open
+				t.dateWhy = fmt.Sprintf("%s ended without finishing (%dk context): %s", a.Name, a.Context/1000, cmp.Or(a.Result, fmt.Sprintf("exit %d", a.Exit)))
 				t.Attempts++
 				t.NotBefore = time.Now().Add(min(time.Duration(1<<min(t.Attempts, 6))*time.Minute, time.Hour))
 				if t.Attempts >= s.r.Cfg.MaxTries {

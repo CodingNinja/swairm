@@ -212,6 +212,7 @@ func cmdFocus(e *Env, r *Repo, who string, args []string) int {
 	if !ownerSession(who) {
 		return e.fail(errors.New("REFUSED focus is the owner's to set, from the board or their own session"))
 	}
+	_, wasFirst, _ := r.focus(ts)
 	if len(args) == 1 && (args[0] == "off" || args[0] == "none") {
 		var was []string
 		err := withLock(r.p("claim.lock"), func() error {
@@ -226,6 +227,9 @@ func cmdFocus(e *Env, r *Repo, who string, args []string) int {
 			return e.fail(err)
 		}
 		r.event("FOCUS %s off (%s)", strings.Join(was, " "), who)
+		for _, id := range sortedKeys(wasFirst) {
+			r.note(id, "focus", "focus "+strings.Join(was, " ")+" ended")
+		}
 		e.say("UNFOCUSED %s: tickets start in the usual order", strings.Join(was, " "))
 		return 0
 	}
@@ -244,6 +248,17 @@ func cmdFocus(e *Env, r *Repo, who string, args []string) int {
 		return 0
 	}
 	r.event("FOCUS %s (%s)", strings.Join(terms, " "), who)
+	t := strings.Join(terms, " ")
+	for _, id := range sortedKeys(wasFirst) {
+		if !first[id] {
+			r.note(id, "focus", "no longer in the focus: it is now "+t)
+		}
+	}
+	for _, id := range sortedKeys(first) {
+		if !wasFirst[id] {
+			r.note(id, "focus", "in the focus "+t+": it starts before other ready work")
+		}
+	}
 	e.say("FOCUS %s: %s first, before other ready work (swairm focus off)", strings.Join(terms, " "), focusCount(ts, first))
 	return 0
 }

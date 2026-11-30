@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -71,4 +72,95 @@ func mustLoad(t *testing.T, r *Repo, id string) *Ticket {
 		t.Fatal(err)
 	}
 	return tk
+}
+
+// What swairm and the agents do to a ticket is dated with who did it, also when it does not change the ticket's
+// file: a builder stopped for its context and the ticket going back, a stale ticket taken over, the conductor's
+// change and answer, swairm's word to a builder, a focus set and ended, the deps an urgent ticket makes urgent.
+func TestDatesSayWhoDidIt(t *testing.T) {
+	fake := filepath.Join(t.TempDir(), "fake-claude")
+	write(t, fake, "#!/bin/bash\nsleep 30\n")
+	os.Chmod(fake, 0o755)
+	d := newRepo(t, `{"agent": "`+fake+`", "lanes": 1}`)
+	sw(t, d, "", "epic", "new", "web", "--brief", "the app in a browser")
+	sw(t, d, "", "ticket", "new", "--id", "a", "--title", "a", "--epic", "web", "--priority", "1")
+	sw(t, d, "", "ticket", "new", "--id", "b", "--title", "b", "--epic", "web", "--deps", "c")
+	sw(t, d, "", "ticket", "new", "--id", "c", "--title", "c")
+	r := mustRepo(t, d)
+	s, err := newSupervisor(r, &Env{Out: &bytes.Buffer{}}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.fill()
+	var x *running
+	for _, y := range s.agents {
+		x = y
+	}
+	if x == nil || x.a.Ticket != "a" {
+		t.Fatalf("no builder on a: %v", s.agents)
+	}
+	x.mu.Lock()
+	x.a.Context = r.Cfg.StopContext
+	s.watchOne(x)
+	x.mu.Unlock()
+	select {
+	case <-x.done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the builder was not stopped")
+	}
+	s.reap()
+	whats := func(id string) []string {
+		var out []string
+		for _, x := range mustLoad(t, r, id).Dates {
+			out = append(out, x.What+"|"+x.By+"|"+x.Note)
+		}
+		return out
+	}
+	has := func(id, want string) {
+		t.Helper()
+		for _, w := range whats(id) {
+			if strings.Contains(w, want) {
+				return
+			}
+		}
+		t.Fatalf("%s's dates have no %q:\n%s", id, want, strings.Join(whats(id), "\n"))
+	}
+	name := x.a.Name
+	has("a", "started|swairm|")
+	has("a", "messaged|swairm|from swairm: WRAP UP")
+	has("a", "stopped|swairm|"+name+" went on past WRAP UP and was stopped")
+	has("a", "reopened|swairm|"+name+" ended without finishing")
+
+	// a stale ticket taken over by hand
+	sw(t, d, "", "ticket", "set", "c", "priority=1")
+	sw(t, d, "", "start", "c")
+	old := time.Now().Add(-time.Hour)
+	os.Chtimes(r.p("alive", "c"), old, old)
+	sw(t, d, "", "start", "c")
+	has("c", "modified|owner|priority")
+	has("c", "resumed|owner|its builder was last heard from")
+
+	// the conductor's change and answer, a builder's question
+	sw(t, filepath.Join(d, ".worktrees", "c"), "", "ask", "conductor", "which colour?")
+	t.Setenv("SWAIRM_AGENT", "conductor-7")
+	sw(t, d, "conductor", "ticket", "set", "b", "priority=3")
+	sw(t, d, "conductor", "answer", "1", "blue")
+	t.Setenv("SWAIRM_AGENT", "")
+	has("b", "modified|conductor-7|priority")
+	has("c", "asked|")
+	has("c", "answered|conductor-7|Q1 by conductor: blue")
+
+	// a focus, from the board, and the deps an urgent ticket makes urgent
+	if out, c := r.boardAct("b", "focus", ""); c != 0 {
+		t.Fatalf("focus on b: %s", out)
+	}
+	has("b", "focus|owner|in the focus id:b")
+	has("c", "focus|owner|in the focus id:b") // b waits for c
+	sw(t, d, "", "focus", "off")
+	has("b", "focus|owner|focus id:b ended")
+	sw(t, d, "", "ticket", "set", "b", "urgent=true")
+	has("c", "updated|owner|for urgent b")
+	if bd := boardDates(mustLoad(t, r, "c")); bd[len(bd)-1][3] != "owner" {
+		t.Fatalf("the board's dates leave out who: %v", bd[len(bd)-1])
+	}
 }

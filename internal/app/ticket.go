@@ -149,19 +149,50 @@ type Live struct {
 	NotBefore  time.Time `json:"not_before,omitzero"`  // conduct backs off a ticket whose agents keep stopping
 	Cost       float64   `json:"cost_usd,omitempty"`   // what its agents cost, as headless runs report it
 	Dates      []Dated   `json:"dates,omitempty"`      // what happened to it and when, oldest first (see datesAfter)
+
+	dateWhy string // set by whoever changes its state: the note its date gets in place of the usual one
 }
 
-// Dated is one entry of a ticket's dates: what happened, when, and a note where there is one to say.
+// Dated is one entry of a ticket's dates: what happened, when, a note where there is one to say, and who did it.
+// Besides what saving a ticket shows (created, modified, started, review, bounced, landed, hold, released, reopened,
+// cancelled, updated), the rest is added where it happens (note): messaged, asked, answered, stopped (swairm stopped
+// its agent), resumed (a new builder took it over), stuck and investigated (the stuck-work watcher), focus.
 type Dated struct {
 	At   time.Time `json:"at"`
-	What string    `json:"what"` // created, modified, started, review, bounced, landed, hold, released, reopened, cancelled, updated, messaged
+	What string    `json:"what"`
 	Note string    `json:"note,omitempty"`
+	By   string    `json:"by,omitempty"` // an agent's name, "owner", or "swairm"
+}
+
+// actorName is who a command's changes are dated as: the agent running it, else the owner's session or the board
+// as "owner", else the identity it runs as.
+func actorName(who string) string {
+	if a := os.Getenv("SWAIRM_AGENT"); a != "" {
+		return a
+	}
+	if who == "main" || who == "human" {
+		return "owner"
+	}
+	return who
+}
+
+func (r *Repo) by() string { return cmp.Or(r.By, "swairm") }
+
+// note adds what happened to a ticket that saving it does not show: a stop, a resume, a message, a focus. An id
+// that is no ticket (a role) is left alone.
+func (r *Repo) note(id, what, note string) { r.noteBy(id, what, note, r.by()) }
+
+func (r *Repo) noteBy(id, what, note, by string) {
+	r.update(id, func(t *Ticket) error {
+		t.Dates = append(t.Dates, Dated{time.Now().Truncate(time.Second), what, oneLine(note, 300), by})
+		return nil
+	})
 }
 
 // seedDates is the dates of a ticket written before it had any, from the times it kept: created, started, landed.
 func seedDates(t *Ticket) []Dated {
 	var d []Dated
-	for _, x := range []Dated{{t.Created, "created", ""}, {t.Started, "started", ""}, {t.LandedAt, "landed", shortCommit(t.Commit)}} {
+	for _, x := range []Dated{{At: t.Created, What: "created"}, {At: t.Started, What: "started"}, {At: t.LandedAt, What: "landed", Note: shortCommit(t.Commit)}} {
 		if !x.At.IsZero() {
 			x.At = x.At.Truncate(time.Second)
 			d = append(d, x)
@@ -174,18 +205,19 @@ func shortCommit(c string) string { return c[:min(len(c), 8)] }
 
 // datesAfter is a ticket's dates once it is saved over prev (nil for a new one): what changed between them is
 // added as it is saved, so no command that changes a ticket can leave it out.
-func datesAfter(prev, t *Ticket, now time.Time) []Dated {
+func datesAfter(prev, t *Ticket, now time.Time, by string) []Dated {
 	d := t.Dates
 	if prev != nil && len(prev.Dates) == 0 { // written before dates began: what its times give comes first
 		d = append(seedDates(prev), d...)
 	}
-	add := func(what, note string) { d = append(d, Dated{now, what, oneLine(note, 300)}) }
+	add := func(what, note string) { d = append(d, Dated{now, what, oneLine(note, 300), by}) }
 	if prev == nil {
 		if len(d) == 0 {
-			d = append(d, Dated{cmp.Or(t.Created, now).Truncate(time.Second), "created", ""})
+			d = append(d, Dated{cmp.Or(t.Created, now).Truncate(time.Second), "created", "", by})
 		}
 		return d
 	}
+	why := func(note string) string { return cmp.Or(t.dateWhy, note) }
 	if k := changedKeys(prev, t); len(k) > 0 {
 		add("modified", strings.Join(k, ", "))
 	}
@@ -195,23 +227,23 @@ func datesAfter(prev, t *Ticket, now time.Time) []Dated {
 	if prev.State != t.State {
 		switch t.State {
 		case Building:
-			add("started", "")
+			add("started", why(""))
 		case InReview:
-			add("review", "")
+			add("review", why(""))
 		case Landed:
 			add("landed", shortCommit(t.Commit))
 		case Hold:
 			add("hold", t.HoldReason)
 		case Cancelled:
-			add("cancelled", "")
+			add("cancelled", why(""))
 		case Open:
 			switch prev.State {
 			case InReview:
 				add("bounced", t.Bounce)
 			case Hold:
-				add("released", "")
+				add("released", why(""))
 			default:
-				add("reopened", "was "+prev.State)
+				add("reopened", why("was "+prev.State))
 			}
 		}
 	}
@@ -372,7 +404,7 @@ func (r *Repo) save(t *Ticket) error {
 		t.HoldReason = "" // a reason only says why it is on hold now
 	}
 	prev, _ := r.load(t.ID)
-	t.Dates = datesAfter(prev, t, t.Updated.Truncate(time.Second))
+	t.Dates = datesAfter(prev, t, t.Updated.Truncate(time.Second), r.by())
 	return writeJSON(r.ticketFile(t.ID), t)
 }
 
@@ -842,14 +874,14 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 	}
 	args = append([]string{id}, kvs...)
 	var changed, own []string
-	wasState := ""
+	wasState, wasUrgent := "", false
 	liveTs := r.liveTickets()
 	who := e.identity(r)
 	before := r.vocab(r.all())
 	voc := before.clone()
 	after, err := r.update(id, func(t *Ticket) error {
 		reason, setHold := "", false
-		wasState = t.State
+		wasState, wasUrgent = t.State, bool(t.Urgent)
 		for _, kv := range args[1:] {
 			k, v, ok := strings.Cut(kv, "=")
 			if !ok {
@@ -994,6 +1026,14 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 	}
 	for _, c := range changed {
 		r.event("ACCEPT %s changed by %s", c, who)
+	}
+	if wasUrgent != bool(after.Urgent) { // the work it waits for is urgent too, or no longer
+		on := map[bool]string{true: "for urgent ", false: "no longer for urgent "}[bool(after.Urgent)]
+		for _, d := range sortedKeys(closure(r.all(), func(t *Ticket) bool { return t.ID == id })) {
+			if d != id {
+				r.note(d, "updated", on+id)
+			}
+		}
 	}
 	if (wasState == Hold || wasState == Cancelled) && after.State == Open {
 		ms, _ := r.unread(id)

@@ -20,7 +20,11 @@ What changed in each release of swairm. Newest first.
   cancelled, updated, messaged) and a note where there is one (the keys changed, the hold reason, the bounce, the
   commit, who sent a message and what it said). They are added as the ticket is saved, so every command that
   changes one records it. A ticket from before starts with the times it already kept. An agent's `ticket show`
-  leaves them out.
+  leaves them out. Each date also says who did it: an agent by name (`conductor-12`), the owner, or swairm. What
+  swairm does to a ticket without changing its file is dated as well: a builder stopped for its context and the
+  ticket going back with what it last said, a new builder taking over a quiet ticket and why, swairm's warnings to
+  a builder, a question it asked and the answer, the stuck-work watcher's look and what it found, a focus set or
+  ended, and the deps an urgent ticket makes urgent.
 - **A timeline on each card.** On the board and in Build, a card's dates are dots on its top border, oldest on the
   left, spaced by the log of the time between them with a minimum gap, so a burst of changes stays readable beside
   a gap of days. Hovering a dot shows what happened, when, its note and how long after the one before; an opened

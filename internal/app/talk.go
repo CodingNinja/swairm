@@ -241,6 +241,9 @@ func cmdAsk(e *Env, r *Repo, who string, args []string) int {
 		return e.fail(err)
 	}
 	r.event("ASK Q%d %s>%s %s", n, who, to, q.Text)
+	if fileExists(r.ticketFile(who)) {
+		r.note(who, "asked", fmt.Sprintf("Q%d to %s: %s", n, to, q.Text))
+	}
 	if to == "human" {
 		r.notify("Swarm question from "+who, q.Text)
 	}
@@ -298,6 +301,9 @@ func (r *Repo) answer(n int, by, text string, replace bool) (Question, error) {
 	if err != nil {
 		return q, err
 	}
+	if fileExists(r.ticketFile(q.From)) {
+		r.noteBy(q.From, "answered", fmt.Sprintf("Q%d by %s: %s", n, by, text), map[bool]string{true: "owner", false: r.by()}[by == "human"])
+	}
 	if was != "" {
 		r.send(by, q.From, fmt.Sprintf("ANSWER Q%d CORRECTED (this replaces %s's \"%s\"): %s", n, wasBy, trim(was, 80), text))
 		r.event("ANSWER Q%d corrected by %s %s", n, by, text)
@@ -348,11 +354,22 @@ func (r *Repo) notify(title, message string) {
 	}
 }
 
-// dateMsg adds a message someone sent about a ticket to its dates. swairm's own notes to a ticket (a bounce, a stop)
-// are not added: what caused them is already there.
+// dateMsg adds a message someone sent about a ticket to its dates. Notes that follow a change already dated (a
+// bounce, a stop, a release, changed checks) are not added.
 func (r *Repo) dateMsg(id, from, text string) {
-	r.update(id, func(t *Ticket) error {
-		t.Dates = append(t.Dates, Dated{time.Now().Truncate(time.Second), "messaged", "from " + from + ": " + oneLine(text, 300)})
-		return nil
-	})
+	by := r.by()
+	switch from {
+	case "human":
+		by = "owner"
+	case "swairm":
+		by = "swairm"
+	}
+	r.noteBy(id, "messaged", "from "+from+": "+text, by)
+}
+
+// tell sends swairm's or the owner's word to a ticket's builder and adds it to the ticket's dates.
+func (r *Repo) tell(from, id, text string) {
+	if _, err := r.send(from, id, text); err == nil && fileExists(r.ticketFile(id)) {
+		r.dateMsg(id, from, text)
+	}
 }

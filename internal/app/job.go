@@ -142,7 +142,7 @@ func (r *Repo) stopJobByOwner(j Job) string {
 	r.event("STOPPED job:%s by the owner (on the board), after %s", j.Name, ago(time.Since(j.Started)))
 	if idRe.MatchString(j.Owner) {
 		if _, err := os.Stat(r.ticketFile(j.Owner)); err == nil {
-			r.send("human", j.Owner, fmt.Sprintf("The owner stopped your job %s on the board after %s. Do not start it again unless you need its result; if you do, say why in your next save.", j.Name, ago(time.Since(j.Started))))
+			r.tell("human", j.Owner, fmt.Sprintf("The owner stopped your job %s on the board after %s. Do not start it again unless you need its result; if you do, say why in your next save.", j.Name, ago(time.Since(j.Started))))
 		}
 	}
 	return "STOPPED job:" + j.Name
@@ -168,7 +168,7 @@ func (r *Repo) restartJobByOwner(j Job) (string, error) {
 	r.event("RESTARTED job:%s by the owner (on the board)", j.Name)
 	if idRe.MatchString(j.Owner) {
 		if _, err := os.Stat(r.ticketFile(j.Owner)); err == nil {
-			r.send("human", j.Owner, fmt.Sprintf("The owner restarted your job %s on the board. Its earlier output is gone; swairm wait job:%s waits for the new run.", j.Name, j.Name))
+			r.tell("human", j.Owner, fmt.Sprintf("The owner restarted your job %s on the board. Its earlier output is gone; swairm wait job:%s waits for the new run.", j.Name, j.Name))
 		}
 	}
 	return fmt.Sprintf("RESTARTED job:%s (pid %d)", nj.Name, nj.Pid), nil

@@ -65,7 +65,10 @@ epic (a feature, `epics/<id>.json`) keeps its own keys the same way; it is made 
 before a ticket can name it ([decision 0028](decisions/0028-a-feature-is-made-with-a-description.md)). `import --replace` replaces a ticket's definition and keeps everything that has
 happened to it (state, results, cost, the owner's urgent mark). Each ticket keeps its `dates`: what happened to it
 and when (created, modified, started, review, bounced, landed, hold, released, reopened, cancelled, updated,
-messaged), with a note where there is one; the board shows them as a timeline of dots on each card and Build tile.
+messaged, asked, answered, stopped, resumed, stuck, investigated, focus), with a note where there is one and who did
+it (an agent by name, the owner, or swairm). What swairm does without changing the ticket's file is dated too: an
+agent stopped for its context, a takeover of a quiet ticket, the stuck-work watcher, a focus. The board shows them
+as a timeline of dots on each card and Build tile.
 
 **Focus and urgent** (the owner's, from their own session or the board). `focus epic:<e> label:<l> type:<t> area:<a>
 milestone:<m> id:<ticket>` picks tickets the way the board's filters do. The tickets it matches, and the unlanded

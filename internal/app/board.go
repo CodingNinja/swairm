@@ -93,7 +93,7 @@ type boardTicket struct {
 	DoingAt   time.Time  `json:"doing_at,omitzero"` // when that agent's log last grew
 	CPU       []int      `json:"cpu,omitempty"`     // its running agent's recent CPU samples (percent of one core)
 	Mem       []int      `json:"mem,omitempty"`     // and memory samples (MB)
-	Dates     [][3]any   `json:"dates,omitempty"`   // its dates, kept small for the poll: unix seconds, what, note (cut)
+	Dates     [][4]any   `json:"dates,omitempty"`   // its dates, kept small for the poll: unix seconds, what, note (cut), by
 }
 
 // agentRun is one agent's turn on a ticket, so the board can show a ticket handed from agent to agent.
@@ -380,7 +380,9 @@ func boardHandler() http.Handler {
 			in.Terms = []string{"off"}
 		}
 		var buf strings.Builder
-		code := cmdFocus(&Env{Out: &buf, Cwd: r.Main, As: "human"}, r, "human", in.Terms)
+		own := *r
+		own.By = "owner"
+		code := cmdFocus(&Env{Out: &buf, Cwd: r.Main, As: "human"}, &own, "human", in.Terms)
 		forget(r)
 		if out := strings.TrimSpace(buf.String()); code != 0 {
 			http.Error(w, out, http.StatusConflict)
@@ -754,6 +756,8 @@ func pace(ts []*Ticket) (float64, int) {
 // boardAct is one button on the board: hold "why", release, cancel, reopen, urgent, focus, priority N, accept,
 // bounce "why", or msg "text" to whoever builds the ticket.
 func (r *Repo) boardAct(id, act, text string) (string, int) {
+	own := *r // the cached repository serves other requests: this one acts as the owner
+	own.By, r = "owner", &own
 	var buf strings.Builder
 	e := &Env{Out: &buf, Cwd: r.Main, As: "human"}
 	code := 2
@@ -809,14 +813,14 @@ func (r *Repo) boardAct(id, act, text string) (string, int) {
 
 // boardDates are a ticket's dates for its card's timeline; a ticket not saved since dates began shows those its
 // times give. Notes are cut: the full ones are in the ticket's file.
-func boardDates(t *Ticket) [][3]any {
+func boardDates(t *Ticket) [][4]any {
 	d := t.Dates
 	if len(d) == 0 {
 		d = seedDates(t)
 	}
-	out := make([][3]any, 0, len(d))
+	out := make([][4]any, 0, len(d))
 	for _, x := range d {
-		out = append(out, [3]any{x.At.Unix(), x.What, oneLine(x.Note, 140)})
+		out = append(out, [4]any{x.At.Unix(), x.What, oneLine(x.Note, 140), x.By})
 	}
 	return out
 }

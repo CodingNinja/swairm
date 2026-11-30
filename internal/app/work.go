@@ -372,9 +372,13 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 			return 3
 		}
 	}
+	why := resumeWhy(r, t)
 	t, err = r.update(id, func(t *Ticket) error {
 		if t.State == Building && r.heard(id) < r.stale() && !force && !next {
 			return errBusy
+		}
+		if t.State == Building && !next { // claimNext dates its own takeovers
+			t.Dates = append(t.Dates, Dated{time.Now().Truncate(time.Second), "resumed", why, r.by()})
 		}
 		if t.Bounce != "" {
 			mode = "BOUNCED"
@@ -421,6 +425,18 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 }
 
 var errBusy = errors.New("busy")
+
+// resumeWhy says why a building ticket is taken over: its start was cut off, or how long its builder was quiet.
+func resumeWhy(r *Repo, t *Ticket) string {
+	switch h := r.heard(t.ID); {
+	case r.startCut(t.ID):
+		return "its start was cut off by a restart"
+	case h >= 1000*time.Hour:
+		return "nobody was on it"
+	default:
+		return "its builder was last heard from " + ago(h) + " ago"
+	}
+}
 
 // claimNext picks the most urgent ready ticket and marks it building, atomically.
 func (r *Repo) claimNext() (string, error) {
@@ -480,7 +496,16 @@ func (r *Repo) claimNext() (string, error) {
 			return fmt.Errorf("NONE ready (%d waiting on deps, %d on files a building ticket owns, %d building)", waiting, onFiles, building)
 		}
 		id = best.ID
-		_, err := r.update(id, func(t *Ticket) error { t.State = Building; r.touch(id); r.markStart(id); return nil })
+		why := resumeWhy(r, best)
+		_, err := r.update(id, func(t *Ticket) error {
+			if t.State == Building { // its builder went quiet or its start was cut off: a new one takes over
+				t.Dates = append(t.Dates, Dated{time.Now().Truncate(time.Second), "resumed", why, r.by()})
+			}
+			t.State = Building
+			r.touch(id)
+			r.markStart(id)
+			return nil
+		})
 		return err
 	})
 	return id, err
@@ -628,7 +653,7 @@ func (r *Repo) commit(e *Env, t *Ticket, note string) (bool, bool) {
 			if !fileExists(mark) {
 				os.MkdirAll(r.p("seen"), 0o755)
 				os.WriteFile(mark, nil, 0o644)
-				r.send("swairm", o, fmt.Sprintf("%s needs %s, which you own, and cannot save until you land or give it back. If you do not need it, undo your change to it and swairm save.", t.ID, p))
+				r.tell("swairm", o, fmt.Sprintf("%s needs %s, which you own, and cannot save until you land or give it back. If you do not need it, undo your change to it and swairm save.", t.ID, p))
 			}
 		}
 		return false, false
@@ -742,6 +767,7 @@ func cmdDone(e *Env, r *Repo, args []string) int {
 		if t.Refused == 2 {
 			r.send("swairm", "conductor", fmt.Sprintf("STUCK %s: swairm done refused twice on %s (logs in %s). If the failure is not this ticket's (red base, another ticket's fix), change the check (swairm ticket set %s accept.<line>.run=...) or order the tickets (deps).", t.ID, on, r.p("runs", t.ID), t.ID))
 			r.event("STUCK %s %s", t.ID, on)
+			r.note(t.ID, "stuck", "swairm done refused twice on "+on+"; the conductor is told")
 		}
 		if t.Refused >= 2 {
 			e.say("NOT DONE %s: %s failed again (%d times). If it is not yours to fix: swairm ask conductor \"...\" and wait for the answer; do not retry.", t.ID, on, t.Refused)

@@ -295,6 +295,7 @@ func (s *supervisor) watchStuck(now time.Time, can bool) {
 			}
 			s.r.setLooked(now, func(m map[string]looked) { m[f.Key] = looked{At: now, Result: "the owner was told"} })
 			s.r.event("SUSPECT %s %s: the owner was told", id, f.Why)
+			s.r.note(id, "stuck", f.Why+": the owner was told")
 			s.e.say("SUSPECT %s %s: the owner was told", id, f.Why)
 			s.r.notify("Swarm: "+id+" waits for an answer", id+" "+f.Why)
 		}
@@ -317,6 +318,7 @@ func (s *supervisor) watchStuck(now time.Time, can bool) {
 			}
 		})
 		s.r.event("SUSPECT %s %s: %s looks", id, strings.Join(whys, "; "), a.Name)
+		s.r.note(id, "stuck", strings.Join(whys, "; ")+": "+a.Name+" looks into it")
 		s.e.say("SUSPECT %s %s: %s looks", id, strings.Join(whys, "; "), a.Name)
 	}
 }
@@ -352,6 +354,7 @@ func (s *supervisor) investigated(a *Agent, retry bool) {
 		return
 	}
 	s.r.event("INVESTIGATED %s by %s: %s", a.About, a.Name, res)
+	s.r.noteBy(a.About, "investigated", res, a.Name)
 	s.e.say("INVESTIGATED %s by %s: %s", a.About, a.Name, res)
 	if !fixed {
 		s.r.notify("Swarm: look at "+a.About, strings.TrimSpace(res[len("not fixed:"):]))
