@@ -920,7 +920,7 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 	args = append([]string{id}, kvs...)
 	var changed, own []string
 	wasState, wasUrgent := "", false
-	liveTs := r.liveTickets()
+	hs := r.holders()
 	who := e.identity(r)
 	before := r.vocab(r.all())
 	voc := before.clone()
@@ -977,7 +977,7 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 					had[s] = true
 				}
 				for _, s := range splitList(v) {
-					if o := r.ownsInside(s, t.ID, liveTs); live(t) && !had[s] && !force && o != "" {
+					if o := r.ownsInside(s, t.ID, hs); live(t) && !had[s] && !force && o != "" {
 						return fmt.Errorf("OVERLAP %s is being built by %s: two builders would edit it. Let %s finish first (deps=%s on a follow-up ticket), or ask %s to make the change (swairm msg %s). --force adds it anyway", s, o, o, o, o, o)
 					}
 				}

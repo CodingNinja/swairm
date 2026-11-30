@@ -66,7 +66,8 @@ its deps start. [work.go](work.go)'s `startOrder` is the one place that ranks wh
 [work.go](work.go) holds `start`, `save`, `done` and `review`.
 
 - **Ownership.** A live ticket owns a file by its scope or by a lock taken at `save`. A ticket that changes six or
-  more files in one directory locks the directory. Files matching `shared` in `swairm.json` are never locked.
+  more files in one directory locks the directory. Files matching `shared` in `swairm.json` are never locked. A
+  ticket's files give way to a ticket it waits on, by deps or a `wait landed:` (`holders`, decision 0046).
 - **Checks.** `done` runs each acceptance command in a cut-down environment: `PATH`, `HOME` and the like, plus the
   repository's `env`. The same checks refused twice sends `STUCK` to the conductor.
 - **Landing.** Under one lock the ticket is rebased and lands as `merge_strategy` says: squashed into one commit

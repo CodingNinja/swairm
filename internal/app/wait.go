@@ -187,10 +187,10 @@ func (r *Repo) check(e *Env, who, c string, initial map[string]string) (int, boo
 	case "ready":
 		ts := r.all()
 		idx := byID(ts)
-		live := r.liveTickets()
-		locks := r.locks(live)
+		h := r.holdersOf(ts)
+		locks := r.locks(h.live)
 		for _, t := range ts {
-			if shown(t, idx) == "ready" && r.filesBusy(t, live, locks) == "" {
+			if shown(t, idx) == "ready" && r.filesBusy(t, h, locks) == "" {
 				e.say("READY %s %s", t.ID, t.Title)
 				return 0, true
 			}

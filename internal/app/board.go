@@ -784,13 +784,8 @@ func (r *Repo) boardState() boardState {
 			waits[w.Who] = w
 		}
 	}
-	var liveTs []*Ticket
-	for _, t := range ts {
-		if live(t) {
-			liveTs = append(liveTs, t)
-		}
-	}
-	locks := r.locks(liveTs)
+	hs := r.holdersOf(ts)
+	locks := r.locks(hs.live)
 	sums := r.summaries()
 	areas := loadConfig(r.Main).Areas // read each time: the daemon keeps a repository open for days
 	for _, t := range ts {
@@ -814,7 +809,7 @@ func (r *Repo) boardState() boardState {
 			bt.Waiting, bt.WaitSince = w.Cond+" ("+w.On+")", w.Since
 		}
 		if bt.State == "ready" {
-			bt.FilesOf = r.filesBusy(t, liveTs, locks)
+			bt.FilesOf = r.filesBusy(t, hs, locks)
 		}
 		if v, ok := t.Extra["size"]; ok {
 			json.Unmarshal(v, &bt.Size)

@@ -72,19 +72,55 @@ func match(pattern, path string) bool {
 }
 
 // owner returns the live ticket (other than except) that owns path, by lock or by scope.
-func (r *Repo) owner(path, except string) string { return r.ownerIn(path, except, r.liveTickets()) }
+func (r *Repo) owner(path, except string) string { return r.ownerIn(path, except, r.holders()) }
 
-func (r *Repo) liveTickets() []*Ticket {
-	var out []*Ticket
-	for _, t := range r.all() {
-		if live(t) {
-			out = append(out, t)
-		}
-	}
-	return out
+// holders is who holds files: the live tickets, and for each the unfinished tickets it waits on. A live ticket's
+// scope and locks give way to a ticket it waits on: one of its deps or theirs, or one its builder waits for (wait
+// landed: or ticket:). That one lands first in any case, and the waiter takes its change when it rebases. Without
+// this a building ticket that needed another landed kept it from starting when their scopes shared a file: each
+// waited on the other, and six lanes sat behind the pair for hours.
+type holders struct {
+	live  []*Ticket
+	after map[string]map[string]bool // live ticket: the tickets it waits on
 }
 
-func (r *Repo) ownerIn(path, except string, liveTs []*Ticket) string {
+// holds says whether holder's files keep asker off them. Two tickets that each wait on the other both hold: a ring
+// is a deadlock to report, not a licence for both to edit the file.
+func (h holders) holds(holder, asker string) bool {
+	return holder != asker && (!h.after[holder][asker] || h.after[asker][holder])
+}
+
+func (r *Repo) holders() holders { return r.holdersOf(r.all()) }
+
+func (r *Repo) holdersOf(ts []*Ticket) holders {
+	h := holders{after: map[string]map[string]bool{}}
+	on := map[string][]string{}
+	for _, w := range r.countingWaits() {
+		for _, c := range w.Conds {
+			if k, v, _ := strings.Cut(c, ":"); k == "landed" || k == "ticket" {
+				on[w.Who] = append(on[w.Who], v)
+			}
+		}
+	}
+	for _, t := range ts {
+		if !live(t) {
+			continue
+		}
+		h.live = append(h.live, t)
+		seeds := append(append([]string{}, t.Deps...), on[t.ID]...)
+		if len(seeds) == 0 {
+			continue
+		}
+		after := closure(ts, func(x *Ticket) bool { return x.ID != t.ID && contains(seeds, x.ID) })
+		delete(after, t.ID)
+		if len(after) > 0 {
+			h.after[t.ID] = after
+		}
+	}
+	return h
+}
+
+func (r *Repo) ownerIn(path, except string, h holders) string {
 	for _, g := range r.Cfg.Shared {
 		if match(g, path) {
 			return ""
@@ -92,7 +128,7 @@ func (r *Repo) ownerIn(path, except string, liveTs []*Ticket) string {
 	}
 	for _, k := range append([]string{path}, ancestors(path)...) { // the file's own lock, then directory locks
 		var l fileLock
-		if readJSON(r.lockFile(k), &l) == nil && l.Ticket != except {
+		if readJSON(r.lockFile(k), &l) == nil && h.holds(l.Ticket, except) {
 			if t, _ := r.load(l.Ticket); live(t) {
 				return l.Ticket
 			}
@@ -101,7 +137,7 @@ func (r *Repo) ownerIn(path, except string, liveTs []*Ticket) string {
 	// Scope: a live ticket owns the files its scope names, unless the asking ticket's scope names them too.
 	// Then the first to save takes the file (its lock, above) and the other waits: never both, never a deadlock.
 	var mine bool
-	for _, t := range liveTs {
+	for _, t := range h.live {
 		if t.ID == except {
 			for _, s := range t.Scope {
 				mine = mine || match(s, path)
@@ -111,8 +147,8 @@ func (r *Repo) ownerIn(path, except string, liveTs []*Ticket) string {
 	if mine {
 		return ""
 	}
-	for _, t := range liveTs {
-		if t.ID == except {
+	for _, t := range h.live {
+		if !h.holds(t.ID, except) {
 			continue
 		}
 		for _, s := range t.Scope {
@@ -132,9 +168,9 @@ func (r *Repo) claimFiles(id string, paths []string) (busy map[string]string) {
 
 func (r *Repo) claimFilesLocked(id string, paths []string) (busy map[string]string) {
 	busy = map[string]string{}
-	liveTs := r.liveTickets()
+	h := r.holders()
 	for _, p := range paths {
-		if o := r.ownerIn(p, id, liveTs); o != "" {
+		if o := r.ownerIn(p, id, h); o != "" {
 			busy[p] = o
 		}
 	}
@@ -142,7 +178,7 @@ func (r *Repo) claimFilesLocked(id string, paths []string) (busy map[string]stri
 		return busy
 	}
 	keep := map[string]bool{}
-	for _, p := range r.lockTargets(id, paths, liveTs) {
+	for _, p := range r.lockTargets(id, paths, h) {
 		keep[p] = true
 		var l fileLock
 		if readJSON(r.lockFile(p), &l) != nil || l.Ticket != id {
@@ -175,7 +211,7 @@ func (r *Repo) takeFile(id, path string) bool {
 // file, unless another live ticket already owns something in it. The repository root is never locked whole.
 const dirLockAt = 6
 
-func (r *Repo) lockTargets(id string, paths []string, liveTs []*Ticket) []string {
+func (r *Repo) lockTargets(id string, paths []string, h holders) []string {
 	byDir := map[string][]string{}
 	var dirs []string
 	for _, p := range paths {
@@ -190,7 +226,7 @@ func (r *Repo) lockTargets(id string, paths []string, liveTs []*Ticket) []string
 	}
 	var out []string
 	for _, d := range dirs {
-		if ps := byDir[d]; len(ps) >= r.Cfg.DirLockAt && d != "." && !r.shared(d+"/") && r.ownsInside(d+"/", id, liveTs) == "" {
+		if ps := byDir[d]; len(ps) >= r.Cfg.DirLockAt && d != "." && !r.shared(d+"/") && r.ownsInside(d+"/", id, h) == "" {
 			out = append(out, d+"/")
 		} else {
 			out = append(out, ps...)
@@ -233,14 +269,15 @@ func (r *Repo) locks(liveTs []*Ticket) []fileLock {
 	return out
 }
 
-// ownsInside returns a live ticket other than id whose scope or locks overlap entry (a path, directory or glob).
-func (r *Repo) ownsInside(entry, id string, liveTs []*Ticket) string {
-	return ownsIn(entry, id, liveTs, r.locks(liveTs))
+// ownsInside returns a live ticket that holds files against id and whose scope or locks overlap entry (a path,
+// directory or glob).
+func (r *Repo) ownsInside(entry, id string, h holders) string {
+	return ownsIn(entry, id, h, r.locks(h.live))
 }
 
-func ownsIn(entry, id string, liveTs []*Ticket, locks []fileLock) string {
-	for _, t := range liveTs {
-		if t.ID == id {
+func ownsIn(entry, id string, h holders, locks []fileLock) string {
+	for _, t := range h.live {
+		if !h.holds(t.ID, id) {
 			continue
 		}
 		for _, s := range t.Scope {
@@ -250,21 +287,22 @@ func ownsIn(entry, id string, liveTs []*Ticket, locks []fileLock) string {
 		}
 	}
 	for _, l := range locks {
-		if l.Ticket != id && scopesOverlap(entry, l.Path) {
+		if h.holds(l.Ticket, id) && scopesOverlap(entry, l.Path) {
 			return l.Ticket
 		}
 	}
 	return ""
 }
 
-// filesBusy returns the live ticket that owns files in t's scope: t waits for it rather than colliding at save.
-// locks is r.locks(liveTs), read once by the caller: reading it per ticket made the board take seconds.
-func (r *Repo) filesBusy(t *Ticket, liveTs []*Ticket, locks []fileLock) string {
+// filesBusy returns the live ticket that owns files in t's scope: t waits for it rather than colliding at save. A
+// live ticket that waits on t does not count (holders). locks is r.locks(h.live), read once by the caller: reading
+// it per ticket made the board take seconds.
+func (r *Repo) filesBusy(t *Ticket, h holders, locks []fileLock) string {
 	for _, s := range t.Scope {
 		if !strings.ContainsAny(s, "*?[") && r.shared(s) {
 			continue
 		}
-		if o := ownsIn(s, t.ID, liveTs, locks); o != "" {
+		if o := ownsIn(s, t.ID, h, locks); o != "" {
 			return o
 		}
 	}
@@ -366,8 +404,8 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 		return 1
 	}
 	if !next && t.State == Open && !force {
-		liveTs := r.liveTickets()
-		if o := r.filesBusy(t, liveTs, r.locks(liveTs)); o != "" {
+		h := r.holders()
+		if o := r.filesBusy(t, h, r.locks(h.live)); o != "" {
 			e.say("BUSY %s: %s is building files in its scope. It starts by itself once they are free (swairm wait landed:%s), or --force.", id, o, o)
 			return 3
 		}
@@ -446,13 +484,8 @@ func (r *Repo) claimNext() (string, error) {
 		idx := byID(ts)
 		var best *Ticket
 		waiting, building, onFiles := 0, 0, 0
-		var liveTs []*Ticket
-		for _, t := range ts {
-			if live(t) {
-				liveTs = append(liveTs, t)
-			}
-		}
-		locks := r.locks(liveTs)
+		h := r.holdersOf(ts)
+		locks := r.locks(h.live)
 		o := r.startOrder(ts)
 		urg := o.urgent
 		for _, t := range ts {
@@ -461,7 +494,7 @@ func (r *Repo) claimNext() (string, error) {
 			}
 			switch shown(t, idx) {
 			case "ready":
-				if r.filesBusy(t, liveTs, locks) != "" {
+				if r.filesBusy(t, h, locks) != "" {
 					onFiles++
 					continue
 				}
