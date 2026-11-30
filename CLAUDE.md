@@ -3,6 +3,10 @@
 Read `PLAN.md` first: it is the whole scope. Keep it basic. A feature goes in only when a real project needs it;
 ideas go to `IDEAS.md`.
 
+- Swairm is a generic build tool for any repository: embed nothing from one project or machine. No project names,
+  machine paths, test runners or build tools in code, comments, tests, role cards or pages; what a repository needs
+  comes from its own `swairm.json` (its `gate`, `heavy_checks`, `gate_rerun`). Real projects are evidence only in
+  tickets (`.git/swarm`, never committed): never in commit messages or any committed file, IDEAS.md included.
 - Go standard library only. `make check` (gofmt, vet, tests) must pass before a commit.
 - Every agent-facing line costs tokens: outputs are short, start with a keyword (`LANDED`, `RUNNING`, `BUSY`, ...)
   and say the next command. No help text in normal output.
