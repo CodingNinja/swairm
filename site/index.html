@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>swairm: write the tickets, a swarm of agents builds them</title>
-<meta name="description" content="One Go binary that runs a swarm of Claude Code agents on one repository: tickets, parallel builders in their own git worktrees, landing only after checks pass, and a live local board.">
+<title>swairm: a swarm of Claude Code agents builds your codebase, on a fraction of the tokens</title>
+<meta name="description" content="Run many Claude Code agents on one codebase at once without collisions. Coordination costs no tokens, every agent is kept to its ticket and a context budget, and you can message any agent while it works.">
 <meta property="og:title" content="swairm">
-<meta property="og:description" content="Write the tickets. A swarm of agents builds them.">
+<meta property="og:description" content="A swarm of Claude Code agents builds your codebase, on a fraction of the tokens.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://codingninja.github.io/swairm/">
 <meta property="og:image" content="https://codingninja.github.io/swairm/img/social.png">
@@ -102,8 +102,6 @@
   @media (max-width: 760px) { .gallery { grid-template-columns: 1fr; } }
   .caption { font-size: 13px; color: var(--muted); margin-top: 16px; }
 
-  /* tokens */
-  .tok b { display: block; font-family: var(--mono); font-size: 14px; color: var(--accent); margin-bottom: 6px; }
 
   /* code blocks */
   pre.block { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; overflow-x: auto; margin: 0; font-size: 13.5px; line-height: 1.6; }
@@ -125,6 +123,37 @@
 
   footer { border-top: 1px solid var(--line); padding: 28px 0 40px; font-size: 14px; color: var(--muted); }
   footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  /* proof strip */
+  ul.proof { list-style: none; padding: 0; margin: 0 0 32px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 900px; }
+  ul.proof li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  ul.proof b { display: block; font-size: 22px; letter-spacing: -0.02em; color: var(--accent); line-height: 1.2; }
+  ul.proof span { display: block; font-size: 13.5px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+  @media (max-width: 760px) { ul.proof { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  /* why */
+  .power { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 920px) { .power { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { .power { grid-template-columns: 1fr; } }
+  .pw { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px 22px 18px; }
+  .pw .ic { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: 20px; margin-bottom: 12px; }
+  .pw h3 { font-size: 18px; letter-spacing: -0.01em; line-height: 1.3; margin: 0 0 6px; }
+  .pw > p { margin: 0 0 12px; color: var(--ink); font-size: 15px; }
+  .pw ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+  .pw li { margin: 5px 0; }
+  .pw li::marker { color: var(--accent); }
+
+  /* lightbox */
+  dialog.lb { border: 0; padding: 0; background: transparent; max-width: 100vw; max-height: 100vh; width: 100vw; height: 100vh; margin: 0; overflow: hidden; }
+  dialog.lb::backdrop { background: rgba(10,12,11,.88); }
+  dialog.lb[open] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 56px 72px 24px; }
+  dialog.lb img { max-width: 100%; max-height: calc(100vh - 120px); width: auto; height: auto; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.5); background: var(--card); }
+  dialog.lb p { margin: 0; color: #e9ebe8; font-size: 14px; text-align: center; max-width: 80ch; }
+  dialog.lb button { position: absolute; border: 0; background: rgba(255,255,255,.12); color: #fff; width: 44px; height: 44px; border-radius: 50%; font: 22px/1 var(--sans); cursor: pointer; display: grid; place-items: center; }
+  dialog.lb button:hover { background: rgba(255,255,255,.24); }
+  dialog.lb .x { top: 12px; right: 12px; }
+  dialog.lb .prev { left: 14px; top: 50%; transform: translateY(-50%); }
+  dialog.lb .next { right: 14px; top: 50%; transform: translateY(-50%); }
+  @media (max-width: 600px) { dialog.lb[open] { padding: 56px 8px 16px; } dialog.lb .prev, dialog.lb .next { top: auto; bottom: 12px; transform: none; } }
 </style>
 </head>
 <body>
@@ -136,6 +165,7 @@
       swairm
     </a>
     <nav class="links" aria-label="Sections">
+      <a class="opt" href="#why">Why swairm</a>
       <a class="opt" href="#how">How it works</a>
       <a class="opt" href="#board">Board</a>
       <a class="opt" href="#commands">Commands</a>
@@ -146,8 +176,14 @@
 
 <main>
   <div class="hero wrap">
-    <h1>Write the tickets. A swarm of agents builds them.</h1>
-    <p class="lead">swairm is one Go binary that lets many Claude Code agents build one repository at once without colliding: tickets, builders in their own git worktrees, landing only after checks pass, and a live board. It spends as few tokens as possible on coordination.</p>
+    <h1>A swarm of Claude Code agents builds your codebase.</h1>
+    <p class="lead">Run many agents on one repository at once, without collisions. Coordination costs no tokens, every agent is kept to its ticket and a context budget, and you can talk to any of them while it works. One Go binary, one local board.</p>
+    <ul class="proof" aria-label="At a glance">
+      <li><b>Many</b><span>builders in parallel, each in its own git worktree</span></li>
+      <li><b>0</b><span>tokens spent on coordination, waiting or watching</span></li>
+      <li><b>150k</b><span>context cap per agent; a fresh one carries on</span></li>
+      <li><b>Live</b><span>messages reach an agent after its next tool call</span></li>
+    </ul>
 
     <div class="install">
       <p class="label">Install on macOS</p>
@@ -170,6 +206,79 @@
       </picture></a>
     </figure>
   </div>
+
+  <section id="why">
+    <div class="wrap">
+      <h2>Why swairm</h2>
+      <p class="sub">Most agent swarms spend their tokens managing themselves: manager agents checking on workers, polling loops, long prompts, and sessions that drift until their context is full. swairm moves all of that into the binary and keeps each Claude Code session small and on task.</p>
+      <div class="power">
+        <div class="pw">
+          <span class="ic" aria-hidden="true">⇉</span>
+          <h3>Big agent orchestration on real codebases</h3>
+          <p>Set the number of lanes and the daemon keeps them full: a builder starts for every ready ticket, each in its own git worktree and branch.</p>
+          <ul>
+            <li>Tickets own their files and take locks, so agents never edit the same thing</li>
+            <li>Work lands only after its checks pass: rebased, squashed, fast-forwarded</li>
+            <li>A gate runs the full suite every few landings and files a fix ticket if the base goes red</li>
+            <li>One daemon serves every repository on the machine and shares a few slots for heavy builds</li>
+          </ul>
+        </div>
+        <div class="pw">
+          <span class="ic" aria-hidden="true">◎</span>
+          <h3>Far fewer tokens</h3>
+          <p>Coordination happens in the binary, where it is free. Agents spend their tokens on the code.</p>
+          <ul>
+            <li>No manager agents: a plain loop with no model keeps the lanes full</li>
+            <li><code>swairm wait</code> blocks inside the binary until something happens: no sleep loops, no polling</li>
+            <li>Every output is one short line that starts with a keyword and names the next command</li>
+            <li>Role cards are about 2 KB, and each ticket can name its model: Haiku, Sonnet or Opus</li>
+          </ul>
+        </div>
+        <div class="pw">
+          <span class="ic" aria-hidden="true">⌁</span>
+          <h3>Claude Code on a short leash</h3>
+          <p>Each agent is a headless <code>claude</code> run, started with only what its job needs, and watched as it runs.</p>
+          <ul>
+            <li>Four tools (Bash, Read, Edit, Write) and no MCP servers, unless the repository turns them on</li>
+            <li>Its role goes in the system prompt; auto memory and git status snapshots are off</li>
+            <li>Its context is read live: at 150k it is told to wrap up, and stopped if it ignores that</li>
+            <li>A fresh agent resumes from the ticket's log, so no session drags a bloated context</li>
+          </ul>
+        </div>
+        <div class="pw">
+          <span class="ic" aria-hidden="true">✓</span>
+          <h3>Tasks stay on track</h3>
+          <p>A ticket says what to build, which files it owns and what proves it is done. swairm holds the agent to that.</p>
+          <ul>
+            <li>A builder that tries to stop before its ticket lands is sent back to finish it</li>
+            <li>Accept checks are commands; work without one goes to a reviewer agent</li>
+            <li>A builder that goes quiet is taken over; a ticket four agents could not finish is put on hold to split or rewrite</li>
+            <li>A stuck agent asks the conductor agent first; only decisions that are yours reach you</li>
+          </ul>
+        </div>
+        <div class="pw">
+          <span class="ic" aria-hidden="true">✉</span>
+          <h3>Talk to agents while they work</h3>
+          <p>Steer a running agent without stopping it: your message is in its context right after its next tool call.</p>
+          <ul>
+            <li>Message any agent from the board, or from the terminal with <code>swairm msg</code></li>
+            <li>Agents ask you only what only you can answer, as a clickable macOS notification</li>
+            <li>A question with a default never blocks the build while it waits for you</li>
+          </ul>
+        </div>
+        <div class="pw">
+          <span class="ic" aria-hidden="true">▦</span>
+          <h3>See everything, for free</h3>
+          <p>A live local board for every repository on the machine. Looking at it costs no tokens.</p>
+          <ul>
+            <li>Every agent's transcript, context size and spend, as it runs</li>
+            <li>Board, features, dependency map, timeline forecast and insights</li>
+            <li>Hold, reprioritise or cancel a ticket, or change the number of lanes, with one click</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <section id="how">
     <div class="wrap">
@@ -236,19 +345,6 @@
         </figure>
       </div>
       <p class="caption">Screenshots of the real board with an invented project. Completed work hides after a few hours.</p>
-    </div>
-  </section>
-
-  <section id="tokens">
-    <div class="wrap">
-      <h2>Built to save tokens</h2>
-      <p class="sub">swairm grew out of an earlier, larger toolkit. Its transcripts showed most tokens going to coordination: long role cards, polling loops and process agents. So swairm keeps the swarm's own chatter short.</p>
-      <div class="grid g4">
-        <div class="card tok"><b>LANDED · RUNNING</b><p>Every output is short, starts with a keyword and names the next command.</p></div>
-        <div class="card tok"><b>swairm wait</b><p>Waiting happens inside the binary, until a ticket lands, a message arrives or a deadline passes. Agents don't run sleep loops.</p></div>
-        <div class="card tok"><b>4 roles</b><p>Builder, reviewer, conductor and planner. Each role card is under 1.5 KB.</p></div>
-        <div class="card tok"><b>no idle coordinator</b><p>The supervisor is a plain loop that uses no model. A coordinator agent starts only when there are messages or questions for it.</p></div>
-      </div>
     </div>
   </section>
 
@@ -322,6 +418,14 @@
   </div>
 </footer>
 
+<dialog class="lb" aria-label="Screenshot">
+  <img alt="">
+  <p></p>
+  <button class="x" type="button" aria-label="Close">&times;</button>
+  <button class="prev" type="button" aria-label="Previous screenshot">&#8249;</button>
+  <button class="next" type="button" aria-label="Next screenshot">&#8250;</button>
+</dialog>
+
 <script>
   document.querySelectorAll('.copy').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -332,6 +436,34 @@
       });
     });
   });
+  (function () {
+    var lb = document.querySelector('dialog.lb');
+    if (!lb || !lb.showModal) return;
+    var links = Array.prototype.slice.call(document.querySelectorAll('.shot a'));
+    var big = lb.querySelector('img'), cap = lb.querySelector('p'), i = 0;
+    function show(n) {
+      i = (n + links.length) % links.length;
+      var a = links[i], img = a.querySelector('img'), fig = a.closest('figure').querySelector('figcaption');
+      big.src = img.currentSrc || a.href;
+      big.alt = img.alt;
+      cap.textContent = fig ? fig.textContent : img.alt;
+    }
+    links.forEach(function (a, n) {
+      a.addEventListener('click', function (e) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+        e.preventDefault(); show(n); lb.showModal();
+      });
+    });
+    lb.querySelector('.x').addEventListener('click', function () { lb.close(); });
+    lb.querySelector('.prev').addEventListener('click', function () { show(i - 1); });
+    lb.querySelector('.next').addEventListener('click', function () { show(i + 1); });
+    lb.addEventListener('click', function (e) { if (e.target === lb) lb.close(); });
+    lb.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowLeft') show(i - 1);
+      if (e.key === 'ArrowRight') show(i + 1);
+    });
+    lb.addEventListener('close', function () { links[i].focus(); });
+  })();
 </script>
 </body>
 </html>
