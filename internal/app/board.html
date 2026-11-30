@@ -208,6 +208,18 @@ table.t th{color:var(--muted);font-weight:500;font-size:11px;text-transform:uppe
 .now .tn{flex:none;color:var(--c);font-weight:700}.now .nt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .now.typing .nt::after{content:"▍";color:var(--c);margin-left:1px}
 .now .age{flex:none;color:var(--muted)}.now.held .nt{color:var(--muted)}
+/* A ticket more than one agent has worked on: the cards behind it are the agents that handed over. */
+.tile.stack{box-shadow:4px 4px 0 -1px var(--panel),4px 4px 0 0 var(--line)}
+.tile.stack2{box-shadow:4px 4px 0 -1px var(--panel),4px 4px 0 0 var(--line),8px 8px 0 -1px var(--panel),8px 8px 0 0 var(--line)}
+.tile.stack:hover{box-shadow:4px 4px 0 -1px var(--panel),4px 4px 0 0 var(--line),0 10px 28px rgba(0,0,0,.10)}
+.tile.stack2:hover{box-shadow:4px 4px 0 -1px var(--panel),4px 4px 0 0 var(--line),8px 8px 0 -1px var(--panel),8px 8px 0 0 var(--line),0 10px 28px rgba(0,0,0,.10)}
+.relay{display:flex;gap:5px;align-items:center;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
+.relay .rl{font-weight:600;color:var(--ink);margin-right:2px}
+.relay .rc{font:inherit;border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:9px;padding:1px 7px;cursor:pointer}
+.relay .rc:hover{border-color:var(--accent);color:var(--ink)}
+.relay .rc.on{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));color:var(--ink)}
+.relay .rc.bad{color:var(--bad)}
+.runs{margin:2px 0 0;padding-left:18px}.runs li{margin:1px 0}
 .tile .meta{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:11.5px;flex-wrap:wrap}
 .gauge{position:relative;width:110px;height:7px;background:var(--chip);border-radius:4px;overflow:hidden}.gauge i{display:block;height:100%;background:var(--c);border-radius:4px}
 .gauge b{position:absolute;top:0;bottom:0;width:2px;background:var(--muted);opacity:.6}.gauge.warn i{background:var(--warn)}.gauge.bad i{background:var(--bad)}
@@ -740,6 +752,7 @@ function card(t){
   const L=limits(t),done=t.state==='landed'||t.state==='cancelled',lv=done?0:L.level;
   if(t.context)badges.push(`<span class="pill ${L.cls[L.ctxLvl]}" title="Context: it wraps up at ${Math.round(L.mx/1000)}k and is stopped at ${Math.round(L.stop/1000)}k">${Math.round(t.context/1000)}k / ${Math.round(L.mx/1000)}k</span>`);
   if(t.tokens)badges.push(`<span class="pill ${done?'':L.cls[L.tokLvl]}" title="Tokens used on this ticket by every agent that worked on it. Flagged past ${fmtTok(L.tw)}, red past ${fmtTok(2*L.tw)}.">${fmtTok(t.tokens)} tok</span>`);
+  if((t.runs||[]).length>1&&!done)badges.push(`<span class="pill" title="${esc(t.runs.map(r=>r.name+': '+runHow(r)).join('\n'))}">agent ${t.runs.length}</span>`);
   if(t.bounces)badges.push(`<span class="pill warn">bounced ${t.bounces}</span>`);
   if(t.cost)badges.push(`<span class="pill">$${t.cost.toFixed(2)}</span>`);
   if(t.landed_at)badges.push(`<span class="pill ok">${ago(t.landed_at)} ago</span>`);
@@ -748,7 +761,7 @@ function card(t){
     const x=detail(t);t={...t,...(x||{})};
     d='<div class="detail">'+actions(t)+(!x?'<span class="muted">Loading…</span>\n':'')+(t.brief?`<b>Brief</b>\n${esc(t.brief)}\n`:'')+((t.accept||[]).length?'<b>Accept</b>\n'+t.accept.map(a=>{const r=res[a.id];return `${r?(r.pass?'✓':'✗'):'·'} ${esc(a.text)}${a.run?' — '+esc(a.run):' (reviewer)'}`}).join('\n')+'\n':'')+
       (t.bounce?`<b>Bounce</b> ${esc(t.bounce)}\n`:'')+((t.log||[]).length?'<b>Log</b>\n'+t.log.map(l=>`${ago(l.at)} ${esc(l.text)}`).join('\n'):'')+(t.model?`\n<b>Model</b> ${esc(t.model)}`:'')+
-      ((t.agents||[]).length?'\n<b>Agents</b> '+t.agents.map(n=>`<a class="link" data-agent="${esc(n)}">${esc(n)}</a>${n===t.agent?' (live)':''}`).join(' · '):'')+
+      ((t.runs||[]).length?`\n<b>Agents</b> (oldest first; each hands over when its context fills)<ol class="runs">${t.runs.map(r=>`<li><a class="link" data-agent="${esc(r.name)}">${esc(r.name)}</a> · ${esc(runHow(r))} · ${ago(r.started)} ago${r.tokens?` · ${fmtTok(r.tokens)} tokens`:''}</li>`).join('')}</ol>`:'')+
       (t.state!=='landed'&&t.state!=='cancelled'?`\n<a class="link" data-trace="${esc(t.id)}">Trace on the map →</a>`:'')+'</div>';
   }
   const flag=lv?`<div class="cflag ${L.cls[lv]}">${L.why.map(w=>`<div>⚠ ${esc(w)}</div>`).join('')}</div>`:'';
@@ -954,7 +967,7 @@ function renderBuild(){
   $('#crew').innerHTML=crew.length?'<span class="muted">Also running</span>'+crew.map(a=>`<button class="crewc" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><span class="livedot"></span><b>${esc(a.role)}</b><span class="muted">${esc(a.tool?a.tool+' · ':'')}${esc(a.doing||'starting')}</span></button>`).join(''):'';
   const items=act.map(t=>{const rev=t.state==='review'&&!t.agent&&agents.find(a=>a.role==='reviewer');const ag=t.agent||(rev?rev.name:'');
     const quiet=!!t.agent&&!t.waiting&&(t.stale||(t.doing_at&&Date.now()-Date.parse(t.doing_at)>10*60e3));
-    return {key:t.id,agent:ag,board:ag?'':t.id,cls:`tile s-${t.state}${quiet?' quiet':t.waiting||!ag?' held':''}${ag&&!t.waiting?' live':''}${['',' att-warn',' att-bad'][limits(t).level]}`,html:tileInner(t,m,rev,quiet)}});
+    return {key:t.id,agent:ag,board:ag?'':t.id,cls:`tile s-${t.state}${stackCls(t)}${quiet?' quiet':t.waiting||!ag?' held':''}${ag&&!t.waiting?' live':''}${['',' att-warn',' att-bad'][limits(t).level]}`,html:tileInner(t,m,rev,quiet)}});
   ready.slice(0,free).forEach((t,i)=>items.push({key:'free'+i,cls:'tile free',html:freeInner(t)}));
   for(let i=Math.min(free,ready.length);i<free;i++)items.push({key:'free'+i,cls:'tile free',html:freeInner(null)});
   if(!items.length){
@@ -984,8 +997,16 @@ function tileInner(t,m,rev,quiet){
   else now=`<div class="now held"><span class="tn">—</span><span class="nt">no daemon agent on it${t.heard?' · heard '+esc(t.heard)+' ago':''}</span></div>`;
   const L=limits(t),k=n=>Math.round(n/1000)+'k';
   const flag=L.level?`<div class="flag ${L.level===2?'bad':'warn'}">${L.why.map(w=>`<span>⚠ ${esc(w)}</span>`).join('')}</div>`:'';
-  const meta=`${flag}<div class="meta">${t.agent?`<span class="gauge ${L.cls[L.ctxLvl]}" title="Context ${k(L.ctx)}. At ${k(L.mx)} (the mark) it is told to wrap up and hand over; at ${k(L.stop)} it is stopped."><i style="width:${Math.min(100,100*L.ctx/L.stop).toFixed(0)}%"></i><b style="left:${(100/1.4).toFixed(1)}%"></b></span><span class="${L.cls[L.ctxLvl]}">${k(L.ctx)} / ${k(L.mx)}</span>`:''}${t.tokens?`<span class="${L.cls[L.tokLvl]}" title="Tokens used on this ticket so far by every agent that worked on it (input, output and cache). Flagged past ${fmtTok(L.tw)}, red past ${fmtTok(2*L.tw)}: set token_warn in swairm.json.">${fmtTok(t.tokens)} tokens</span>`:''}${t.cost?`<span>$${t.cost.toFixed(2)}</span>`:''}${t.attempts>1?`<span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?`<span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?'<span class="pill bad">a check failed</span>':''}<span style="flex:1"></span><span class="go">${t.agent||rev?'Watch the agent ›':'Open the ticket ›'}</span></div>`;
-  return `<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${esc(t.title)}</div>${desc(t)}${ph}${now}${meta}`;
+  const meta=`${flag}<div class="meta">${t.agent?`<span class="gauge ${L.cls[L.ctxLvl]}" title="${(t.runs||[]).length>1?'This agent’s context':'Context'} ${k(L.ctx)}. At ${k(L.mx)} (the mark) it is told to wrap up and hand over; at ${k(L.stop)} it is stopped."><i style="width:${Math.min(100,100*L.ctx/L.stop).toFixed(0)}%"></i><b style="left:${(100/1.4).toFixed(1)}%"></b></span><span class="${L.cls[L.ctxLvl]}">${k(L.ctx)} / ${k(L.mx)}</span>`:''}${t.tokens?`<span class="${L.cls[L.tokLvl]}" title="Tokens used on this ticket so far by every agent that worked on it (input, output and cache). Flagged past ${fmtTok(L.tw)}, red past ${fmtTok(2*L.tw)}: set token_warn in swairm.json.">${fmtTok(t.tokens)} tokens${(t.runs||[]).length>1?` · ${t.runs.length} agents`:''}</span>`:''}${t.cost?`<span>$${t.cost.toFixed(2)}</span>`:''}${t.attempts>1?`<span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?`<span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?'<span class="pill bad">a check failed</span>':''}<span style="flex:1"></span><span class="go">${t.agent||rev?'Watch the agent ›':'Open the ticket ›'}</span></div>`;
+  return `<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${esc(t.title)}</div>${desc(t)}${ph}${now}${relay(t)}${meta}`;
+}
+// A ticket's agents, oldest first: each one that filled its context handed over to the next.
+const stackCls=t=>{const n=(t.runs||[]).length;return n>2?' stack stack2':n>1?' stack':''};
+const runHow=r=>{const k=Math.round((r.context||0)/1000)+'k';return r.how==='live'?`running, ${k} context`:r.how==='handed over'||r.how==='stopped'?`${r.how} at ${k}`:r.how};
+function relay(t){
+  const R=t.runs||[];if(R.length<2)return '';
+  const shown=R.slice(-4),cut=R.length-shown.length;
+  return `<div class="relay" title="Agents that worked on this ticket, oldest first. An agent hands over when its context fills, and a fresh one carries on from its saved note."><span class="rl">Agent ${R.length}</span>${cut?`<span>+${cut} earlier</span>`:''}${shown.map((r,i)=>`<button class="rc${r.how==='live'?' on':''}${r.how==='stopped'||/^exit/.test(r.how)?' bad':''}" data-agent="${esc(r.name)}" title="${esc(r.name)}: ${esc(runHow(r))}${r.tokens?', '+fmtTok(r.tokens)+' tokens':''}. Open its transcript.">${cut+i+1} · ${esc(r.how==='handed over'?'handed over '+Math.round((r.context||0)/1000)+'k':r.how==='live'?'now':r.how)}</button>`).join('<span aria-hidden="true">›</span>')}</div>`;
 }
 // limits: how close a ticket is to the context limit (its agent wraps up at max_context and is stopped at 1.4×)
 // and to the token budget (token_warn, red at twice). level 0 fine, 1 worth a look, 2 needs a look.

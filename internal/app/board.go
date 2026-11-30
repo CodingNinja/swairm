@@ -53,40 +53,78 @@ type ticketDetail struct {
 }
 
 type boardTicket struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title"`
-	Milestone string    `json:"milestone"`
-	Epic      string    `json:"epic,omitempty"`
-	Labels    []string  `json:"labels,omitempty"`
-	Areas     []string  `json:"areas,omitempty"` // from swairm.json areas and its scope
-	State     string    `json:"state"`
-	Priority  int       `json:"priority"`
-	Deps      []string  `json:"deps,omitempty"`
-	Heard     string    `json:"heard,omitempty"`
-	Stale     bool      `json:"stale,omitempty"`
-	Cost      float64   `json:"cost,omitempty"`
-	LandedAt  time.Time `json:"landed_at,omitzero"`
-	Updated   time.Time `json:"updated,omitzero"`
-	Bounces   int       `json:"bounces,omitempty"`
-	Bounce    string    `json:"bounce,omitempty"`
-	HoldWhy   string    `json:"hold_reason,omitempty"`
-	Results   []Result  `json:"results,omitempty"`
-	Model     string    `json:"model,omitempty"`
-	Attempts  int       `json:"attempts,omitempty"`
-	Agent     string    `json:"agent,omitempty"`
-	Context   int       `json:"context,omitempty"`
-	Tokens    int       `json:"tokens,omitempty"` // used by every agent that worked on it
-	Size      int       `json:"size,omitempty"`   // estimated lines, for the forecast
-	Type      string    `json:"type,omitempty"`
-	Started   time.Time `json:"started,omitzero"`
-	FilesOf   string    `json:"files_of,omitempty"` // a ready ticket waiting for this building ticket's files
-	Waiting   string    `json:"waiting,omitempty"`  // what its builder is blocked in swairm wait on, and since when
-	WaitSince time.Time `json:"wait_since,omitzero"`
-	Summary   string    `json:"summary,omitempty"` // what the task is, in one line, from the on-device model
-	Agents    []string  `json:"agents,omitempty"`  // every agent that worked on it, oldest first
-	Tool      string    `json:"tool,omitempty"`    // its running agent's latest tool call
-	Doing     string    `json:"doing,omitempty"`   // what that call does, or the agent's latest message
-	DoingAt   time.Time `json:"doing_at,omitzero"` // when that agent's log last grew
+	ID        string     `json:"id"`
+	Title     string     `json:"title"`
+	Milestone string     `json:"milestone"`
+	Epic      string     `json:"epic,omitempty"`
+	Labels    []string   `json:"labels,omitempty"`
+	Areas     []string   `json:"areas,omitempty"` // from swairm.json areas and its scope
+	State     string     `json:"state"`
+	Priority  int        `json:"priority"`
+	Deps      []string   `json:"deps,omitempty"`
+	Heard     string     `json:"heard,omitempty"`
+	Stale     bool       `json:"stale,omitempty"`
+	Cost      float64    `json:"cost,omitempty"`
+	LandedAt  time.Time  `json:"landed_at,omitzero"`
+	Updated   time.Time  `json:"updated,omitzero"`
+	Bounces   int        `json:"bounces,omitempty"`
+	Bounce    string     `json:"bounce,omitempty"`
+	HoldWhy   string     `json:"hold_reason,omitempty"`
+	Results   []Result   `json:"results,omitempty"`
+	Model     string     `json:"model,omitempty"`
+	Attempts  int        `json:"attempts,omitempty"`
+	Agent     string     `json:"agent,omitempty"`
+	Context   int        `json:"context,omitempty"`
+	Tokens    int        `json:"tokens,omitempty"` // used by every agent that worked on it
+	Size      int        `json:"size,omitempty"`   // estimated lines, for the forecast
+	Type      string     `json:"type,omitempty"`
+	Started   time.Time  `json:"started,omitzero"`
+	FilesOf   string     `json:"files_of,omitempty"` // a ready ticket waiting for this building ticket's files
+	Waiting   string     `json:"waiting,omitempty"`  // what its builder is blocked in swairm wait on, and since when
+	WaitSince time.Time  `json:"wait_since,omitzero"`
+	Summary   string     `json:"summary,omitempty"` // what the task is, in one line, from the on-device model
+	Agents    []string   `json:"agents,omitempty"`  // every agent that worked on it, oldest first
+	Runs      []agentRun `json:"runs,omitempty"`    // the same agents with how each one went, oldest first
+	Tool      string     `json:"tool,omitempty"`    // its running agent's latest tool call
+	Doing     string     `json:"doing,omitempty"`   // what that call does, or the agent's latest message
+	DoingAt   time.Time  `json:"doing_at,omitzero"` // when that agent's log last grew
+}
+
+// agentRun is one agent's turn on a ticket, so the board can show a ticket handed from agent to agent.
+type agentRun struct {
+	Name    string    `json:"name"`
+	Started time.Time `json:"started"`
+	Ended   time.Time `json:"ended,omitzero"`
+	Context int       `json:"context"`
+	Tokens  int       `json:"tokens,omitempty"`
+	How     string    `json:"how"` // live, handed over, stopped, landed, submitted, blocked, skipped, exit N, ended
+}
+
+// runOf says how an agent's turn went: from the WRAP UP it got, or else from its last line's keyword.
+func runOf(a Agent, maxCtx int) agentRun {
+	run := agentRun{Name: a.Name, Started: a.Started, Ended: a.Ended, Context: a.Context, Tokens: a.Tokens}
+	last := a.Result
+	if i := strings.LastIndex(strings.TrimSpace(last), "\n"); i >= 0 {
+		last = strings.TrimSpace(last)[i+1:]
+	}
+	word := strings.ToLower(strings.Trim(strings.SplitN(strings.TrimSpace(last)+" ", " ", 2)[0], "*:"))
+	switch {
+	case a.live():
+		run.How = "live"
+	case a.Warned && a.Context >= maxCtx*14/10:
+		run.How = "stopped"
+	case word == "landed" || word == "submitted" || word == "skipped":
+		run.How = word
+	case a.Warned:
+		run.How = "handed over"
+	case word == "blocked":
+		run.How = word
+	case a.Exit > 0:
+		run.How = "exit " + strconv.Itoa(a.Exit)
+	default:
+		run.How = "ended"
+	}
+	return run
 }
 
 // boardAgent is an agent as the board shows it: its record and, while it runs, what it is doing.
@@ -426,11 +464,15 @@ func (r *Repo) boardState() boardState {
 	st.Jobs = r.boardJobs()
 	byTicket := map[string]boardAgent{}
 	worked := map[string][]string{}
+	runs := map[string][]agentRun{}
 	tokens := map[string]int{}
 	var ended []boardAgent
-	for _, a := range r.allAgents() {
+	all := r.allAgents()
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Started.Before(all[j].Started) })
+	for _, a := range all {
 		if a.Ticket != "" {
 			worked[a.Ticket] = append(worked[a.Ticket], a.Name)
+			runs[a.Ticket] = append(runs[a.Ticket], runOf(a, r.Cfg.MaxContext))
 			tokens[a.Ticket] += a.Tokens
 		}
 		if !a.live() {
@@ -477,7 +519,7 @@ func (r *Repo) boardState() boardState {
 		if a, ok := byTicket[t.ID]; ok {
 			bt.Agent, bt.Context, bt.Tool, bt.Doing, bt.DoingAt = a.Name, a.Context, a.Tool, a.Doing, a.DoingAt
 		}
-		bt.Agents, bt.Tokens = worked[t.ID], tokens[t.ID]
+		bt.Agents, bt.Runs, bt.Tokens = worked[t.ID], runs[t.ID], tokens[t.ID]
 		if t.State != Landed && t.State != Cancelled {
 			bt.Summary = sums[summaryKey(t)]
 		}

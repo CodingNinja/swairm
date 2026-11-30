@@ -79,3 +79,33 @@ func TestTokenBudgetAlertsOnce(t *testing.T) {
 		t.Fatalf("want one alert for tb, got %d:\n%s", n, b)
 	}
 }
+
+// A ticket handed from agent to agent shows each one on the board, oldest first, with how its turn went.
+func TestBoardShowsEachAgentOnATicket(t *testing.T) {
+	d := newRepo(t, `{"max_context": 100000}`)
+	sw(t, d, "", "ticket", "new", "--id", "ho", "--title", "handover")
+	r, _ := openRepo(d)
+	os.MkdirAll(r.p("agents"), 0o755)
+	at := time.Now().Add(-time.Hour)
+	for _, a := range []Agent{
+		{Name: "builder-ho-10", Context: 50000, Started: at.Add(3 * time.Minute), Ended: at, Result: "Done.\nLANDED ho"},
+		{Name: "builder-ho-9", Context: 104000, Warned: true, Started: at.Add(2 * time.Minute), Ended: at, Result: "BLOCKED ho: handed over at the context limit"},
+		{Name: "builder-ho-8", Context: 150000, Warned: true, Started: at.Add(time.Minute), Ended: at, Exit: -1},
+		{Name: "builder-ho-7", Context: 20000, Started: at, Ended: at, Exit: 2},
+	} {
+		a.Role, a.Ticket = "builder", "ho"
+		writeJSON(r.p("agents", a.Name+".json"), a)
+	}
+	var got []string
+	for _, bt := range r.boardState().Tickets {
+		if bt.ID == "ho" {
+			for _, run := range bt.Runs {
+				got = append(got, run.Name+" "+run.How)
+			}
+		}
+	}
+	want := "builder-ho-7 exit 2,builder-ho-8 stopped,builder-ho-9 handed over,builder-ho-10 landed"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("runs %q, want %q", strings.Join(got, ","), want)
+	}
+}
