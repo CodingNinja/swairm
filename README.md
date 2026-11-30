@@ -22,7 +22,8 @@ and manager agents checking on other agents. swairm keeps coordination in the bi
 - **Short outputs.** Every command prints a line or two that starts with a keyword (`LANDED`, `RUNNING`, `BUSY`)
   and names the next command.
 - **No polling.** `swairm wait landed:m1-03` blocks inside the binary until that ticket lands or the deadline passes.
-- **Four short role cards** (builder, reviewer, conductor, planner), each under 1.5 KB.
+- **Four short role cards** ([builder](internal/app/roles/builder.md), [reviewer](internal/app/roles/reviewer.md),
+  [conductor](internal/app/roles/conductor.md), [planner](internal/app/roles/planner.md)), each about 2 KB or less.
 - **No manager agents.** A plain loop keeps the builder lanes full. A coordinator agent starts only when there are
   messages or questions to handle.
 - **Fresh contexts.** Each agent is told to wrap up at 150k tokens, and the next one resumes from the ticket's log.
@@ -150,14 +151,14 @@ machine at once, across every repository.
 
 ## Build from source
 
-```sh
-make check    # gofmt, vet, tests, Linux and Windows cross-builds
-make build    # bin/swairm-dev
-make pkg      # the macOS installer in dist/
-```
+- `make check` runs gofmt, vet, the tests, and Linux and Windows cross-builds.
+- `make build` builds the development binary, `bin/swairm-dev`.
+- `make pkg` builds the macOS installer in `dist/`.
 
-Only the Go standard library is used. The tests drive real git repositories in temporary directories. Release
-assets are built by `make release`; pushing a `v*` tag runs it in GitHub Actions and publishes the release.
+[cmd/swairm](cmd/swairm) holds the entry point, [main.go](cmd/swairm/main.go). Everything else is in
+[internal/app](internal/app): the commands, the daemon, the board and the role cards. Only the Go standard library
+is used. The tests drive real git repositories in temporary directories. Release assets are built by
+`make release`; pushing a `v*` tag runs it in GitHub Actions and publishes the release.
 
 [PLAN.md](PLAN.md) is the scope and design; [IDEAS.md](IDEAS.md) holds what's not in yet.
 

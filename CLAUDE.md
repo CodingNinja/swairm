@@ -15,5 +15,6 @@ ideas go to `IDEAS.md`.
   (`com.swairm.daemon`) runs that binary for every repository on the machine. To ship a change: `make check`,
   commit, then `make deploy` (builds `~/bin/swairm`; the next swairm command restarts the daemon on the new
   version). Develop with `make build` (`bin/swairm-dev`, its own daemon label) and test in scratch repos.
-- `SKILL.md` at the root is written by `swairm install` from `internal/app/skill.md`; edit that one.
+- `SKILL.md` at the root is written by `swairm install` from `internal/app/skill.md` and is not committed; edit
+  that one.
 - Nothing leaves this machine (no push) without the owner's say-so.
