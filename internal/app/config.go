@@ -30,6 +30,10 @@ type Config struct {
 	TokenWarn  int               `json:"token_warn"`   // the board flags a ticket past this many tokens, red at twice (default 5000000)
 	Models     map[string]string `json:"agent_models"` // model per role: builder, conductor, reviewer (a ticket's model wins)
 	Conduct    *bool             `json:"conduct"`      // false: creating tickets does not turn agents on
+	// A claude agent loads only these tools (default Bash, Read, Edit, Write) and no MCP servers; agent_mcp true
+	// leaves the MCP servers on. Both cut the context every agent starts with.
+	AgentTools []string `json:"agent_tools"`
+	AgentMCP   bool     `json:"agent_mcp"`
 
 	Env map[string]string `json:"env"` // set for every check, the gate and every swairm run job (e.g. GOFLAGS); checks get no other options
 
@@ -65,6 +69,9 @@ func loadConfig(main string) Config {
 	}
 	if c.Agent == "" {
 		c.Agent = "claude"
+	}
+	if len(c.AgentTools) == 0 {
+		c.AgentTools = []string{"Bash", "Read", "Edit", "Write"}
 	}
 	if c.Lanes <= 0 {
 		c.Lanes = 3

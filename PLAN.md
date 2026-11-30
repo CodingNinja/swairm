@@ -96,8 +96,9 @@ for it. Every agent is a fresh headless `claude -p` session; the loop reads each
 stream and sends `WRAP UP` at `max_context` (150k), stopping it at 1.4x. An agent that ends without finishing
 puts its ticket back with a back-off (on hold after four tries); an agent that dies within a minute pauses
 launching (usage limits). Agent cost is recorded per ticket. The session the owner talks to is then only a
-front end. Next lever: a fresh agent starts at about 38k tokens (system prompt, global CLAUDE.md, skill and MCP
-listings); trim what agents load.
+front end. A fresh claude agent loads only the tools it uses (`agent_tools`, default Bash, Read, Edit, Write) and no MCP
+servers (`agent_mcp`), and has the git status snapshot and auto memory off: about 38k tokens at the first call
+became about 8k. Left (about 9k): the system prompt, CLAUDE.md files, the skills list and SessionStart hooks.
 
 **Roles:** four short cards (`role builder | reviewer | conductor | planner`), each under 1.5 KB. The architect,
 PM, senior, git and QA roles fold into the conductor and reviewer; conflicts are resolved by the builder whose
@@ -105,7 +106,8 @@ landing hit them.
 
 **Settings** (`swairm.json`, all optional): `base`, `gate` (command), `gate_at`, `gate_rerun`
 (`{"pytest": "uv run pytest {tests}"}`), `heavy_checks`,
-`stale_minutes`, `notify` (command), `ports_per_ticket`, `env` (variables for every check, the gate and every job; checks and the gate take nothing else from the
+`stale_minutes`, `agent_tools` (list; the tools a claude agent loads, default Bash, Read, Edit, Write), `agent_mcp`
+(true leaves MCP servers on for agents; costs about 13k tokens a call), `notify` (command), `ports_per_ticket`, `env` (variables for every check, the gate and every job; checks and the gate take nothing else from the
 caller's environment but PATH, HOME and the like).
 
 ## Not in it (and why)

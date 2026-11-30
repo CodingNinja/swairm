@@ -486,6 +486,10 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) {
 			b, _ := json.Marshal(map[string]any{"env": agentShellEnv})
 			extra = []string{"--settings", string(b)}
 		}
+		extra = append(extra, "--tools", strings.Join(s.r.Cfg.AgentTools, ","))
+		if !s.r.Cfg.AgentMCP {
+			extra = append(extra, "--strict-mcp-config")
+		}
 		prompt, extra = task, append(extra, "--append-system-prompt", sys)
 	}
 	args := append([]string{"-p", prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", "auto"}, extra...)
