@@ -926,7 +926,14 @@ let built=false;
 function gateHTML(){
   const g=st.gate||{};
   if(!st.gate_on)return '';
-  return g.pid?'<span class="pill">gate running</span>':g.state==='red'?`<span class="pill bad">base red · ${esc(g.fix_ticket||'')}</span>`:g.state==='green'?'<span class="pill ok">base green</span>':'<span class="pill">gate not run</span>';
+  const fixed=g.state==='red'&&g.fix_ticket&&(st.tickets||[]).some(t=>t.id===g.fix_ticket&&t.state==='landed');
+  const pill=g.pid?'<span class="pill">gate running</span>':g.state==='red'?`<span class="pill bad">${fixed?`base red · ${esc(g.fix_ticket)} landed · not re-tested`:`base red · ${esc(g.fix_ticket||'')}`}</span>`:g.state==='green'?'<span class="pill ok">base green</span>':'<span class="pill">gate not run</span>';
+  return pill+`<button class="ghost" id="rungate" title="Run the full gate on the base now" ${g.pid?'disabled':''}>${g.pid?'Gate running':'Run gate now'}</button><span class="muted" id="gatemsg">${esc(gateMsg)}</span>`;
+}
+let gateMsg='';
+async function runGate(){
+  try{gateMsg=((await post('/api/gate',{repo:st.repo})).out||'').trim()}catch(e){gateMsg=e.message}
+  const m=$('#gatemsg');if(m)m.textContent=gateMsg;
 }
 function renderBuild(){
   const T=st.tickets||[], m=model(), agents=st.agents||[];
@@ -1483,6 +1490,7 @@ document.addEventListener('click',e=>{
     if(['hold','bounce','msg'].includes(k)){ACT={id,kind:k};renderBoard();return}
     if(k==='accept'&&!confirm(`Land ${id} on ${st.base||'the base'} now?`))return;
     ac.disabled=true;act(id,k);return}
+  if(e.target.closest('#rungate')){runGate();return}
   if(e.target.closest('[data-actx]')){ACT=null;typing=false;renderBoard();return}
   const tr=e.target.closest('[data-trace]');if(tr){sel=tr.dataset.trace;setView('map');return}
   const bd=e.target.closest('[data-board]');if(bd){const t=model().by.get(bd.dataset.board);if(!t)return;closeAgent();open.add(t.id);save();LS.set('swairm.ms.'+repo,t.milestone||'');setView('board');return}

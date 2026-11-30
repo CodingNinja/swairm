@@ -378,7 +378,45 @@ func boardHandler() http.Handler {
 		stateCache.Delete(r.Main)
 		w.Write([]byte(`{"ok":true}`))
 	})
+	// Run the full gate now, as `swairm gate` does: a background job, unless one is running. The reply is one line.
+	mux.HandleFunc("POST /api/gate", func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("X-Swairm") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var in struct {
+			Repo string `json:"repo"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
+			http.Error(w, "repo is required", http.StatusBadRequest)
+			return
+		}
+		r, _, err := repoByName(in.Repo)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		out := r.boardGate()
+		stateCache.Delete(r.Main)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"out": out})
+	})
 	return mux
+}
+
+// boardGate starts the gate job for the board's button and says what happened in one line.
+func (r *Repo) boardGate() string {
+	if r.Cfg.Gate == "" {
+		return `NO GATE set in swairm.json`
+	}
+	if j, err := r.job("gate"); (err == nil && j.running()) || r.gateState().Running() {
+		return "RUNNING gate already"
+	}
+	if _, err := r.startJob("gate", []string{selfPath(), "--as", "gate", "gate"}, r.Main, true, "gate"); err != nil {
+		return "FAILED gate: " + err.Error()
+	}
+	r.event("GATE started (from the board)")
+	return "STARTED gate"
 }
 
 func (r *Repo) boardState() boardState {
