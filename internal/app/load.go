@@ -196,3 +196,26 @@ func orDash(s string) string {
 	}
 	return s
 }
+
+// groupUsage is the CPU (percent of one core) and resident memory (MB) of each process group: an agent runs in its
+// own session, so its group holds everything it started (tests, builds). One ps call; nil where ps cannot run.
+func groupUsage() map[int][2]int {
+	b, err := exec.Command("ps", "-A", "-o", "pgid=,pcpu=,rss=").Output()
+	if err != nil {
+		return nil
+	}
+	sum := map[int][2]float64{}
+	for _, l := range strings.Split(string(b), "\n") {
+		var g int
+		var cpu, rss float64
+		if n, _ := fmt.Sscan(l, &g, &cpu, &rss); n == 3 {
+			u := sum[g]
+			sum[g] = [2]float64{u[0] + cpu, u[1] + rss}
+		}
+	}
+	out := make(map[int][2]int, len(sum))
+	for g, u := range sum {
+		out[g] = [2]int{int(u[0] + .5), int(u[1]/1024 + .5)}
+	}
+	return out
+}

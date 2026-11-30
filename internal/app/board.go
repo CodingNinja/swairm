@@ -89,6 +89,8 @@ type boardTicket struct {
 	Tool      string     `json:"tool,omitempty"`    // its running agent's latest tool call
 	Doing     string     `json:"doing,omitempty"`   // what that call does, or the agent's latest message
 	DoingAt   time.Time  `json:"doing_at,omitzero"` // when that agent's log last grew
+	CPU       []int      `json:"cpu,omitempty"`     // its running agent's recent CPU samples (percent of one core)
+	Mem       []int      `json:"mem,omitempty"`     // and memory samples (MB)
 }
 
 // agentRun is one agent's turn on a ticket, so the board can show a ticket handed from agent to agent.
@@ -520,7 +522,7 @@ func (r *Repo) boardState() boardState {
 			bt.Heard, bt.Stale = ago(h), h >= r.stale()
 		}
 		if a, ok := byTicket[t.ID]; ok {
-			bt.Agent, bt.Context, bt.Tool, bt.Doing, bt.DoingAt = a.Name, a.Context, a.Tool, a.Doing, a.DoingAt
+			bt.Agent, bt.Context, bt.Tool, bt.Doing, bt.DoingAt, bt.CPU, bt.Mem = a.Name, a.Context, a.Tool, a.Doing, a.DoingAt, a.CPU, a.Mem
 		}
 		bt.Agents, bt.Runs, bt.Tokens = worked[t.ID], runs[t.ID], tokens[t.ID]
 		if t.State != Landed && t.State != Cancelled {

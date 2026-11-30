@@ -34,7 +34,15 @@ type Agent struct {
 	Log     string    `json:"log"`
 	Warned  bool      `json:"warned,omitempty"`
 	Result  string    `json:"result,omitempty"`
+	CPU     []int     `json:"cpu,omitempty"` // recent samples, oldest first: percent of one core, its whole process group
+	Mem     []int     `json:"mem,omitempty"` // the same samples' resident memory, MB
 }
+
+// usageEvery and usageKeep: one CPU and memory sample every 15 seconds, the last 10 minutes kept for the board.
+const (
+	usageEvery = 15 * time.Second
+	usageKeep  = 40
+)
 
 type running struct {
 	mu      sync.Mutex // guards a.Exit, written by the wait goroutine
@@ -57,6 +65,7 @@ type supervisor struct {
 	netTried   time.Time // when online() last tried the network
 	lastCoord  time.Time
 	lastRing   time.Time
+	lastUsage  time.Time
 	told       map[string]bool // deadlocks already reported
 	kept       map[string]bool // landed tickets whose worktree has changes, already said
 	lastReview string
@@ -681,9 +690,17 @@ func (s *supervisor) pause() {
 
 // watch keeps running builders' heartbeats and enforces the context limit: a message first, then a stop.
 func (s *supervisor) watch() {
+	var use map[int][2]int
+	if len(s.agents) > 0 && time.Since(s.lastUsage) >= usageEvery {
+		s.lastUsage, use = time.Now(), groupUsage()
+	}
 	for _, x := range s.agents {
 		x.mu.Lock()
 		x.readLog()
+		if u, ok := use[x.a.Pid]; ok {
+			x.a.CPU = append(x.a.CPU, u[0])[max(0, len(x.a.CPU)+1-usageKeep):]
+			x.a.Mem = append(x.a.Mem, u[1])[max(0, len(x.a.Mem)+1-usageKeep):]
+		}
 		s.watchOne(x)
 		x.mu.Unlock()
 	}
