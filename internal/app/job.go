@@ -1,0 +1,486 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Job is a command running detached, with its output in a log. It survives the agent's tool call.
+type Job struct {
+	Name    string    `json:"name"`
+	Argv    []string  `json:"argv"`
+	Dir     string    `json:"dir"`
+	Env     []string  `json:"env,omitempty"`
+	Heavy   bool      `json:"heavy,omitempty"`
+	Slots   int       `json:"slots,omitempty"`
+	Owner   string    `json:"owner,omitempty"`
+	Repo    string    `json:"repo,omitempty"`
+	Queued  string    `json:"queued,omitempty"` // while it waits for a heavy slot: its place in line
+	Urgent  bool      `json:"urgent,omitempty"` // a red base's fix or gate run: first in its repository's line
+	Log     string    `json:"log"`
+	Pid     int       `json:"pid,omitempty"`
+	Started time.Time `json:"started"`
+	Ended   time.Time `json:"ended,omitzero"`
+	Exit    int       `json:"exit"`
+}
+
+func (r *Repo) jobFile(name string) string { return r.p("jobs", name+".json") }
+
+func (r *Repo) job(name string) (Job, error) {
+	var j Job
+	err := readJSON(r.jobFile(name), &j)
+	return j, err
+}
+
+func (j Job) running() bool { return j.Ended.IsZero() && alive(j.Pid) }
+
+func selfPath() string {
+	if p := os.Getenv("SWAIRM_SELF"); p != "" {
+		return p
+	}
+	p, _ := os.Executable()
+	return p
+}
+
+var nameRe = strings.NewReplacer("/", "-", " ", "-", ":", "-")
+
+// startJob starts argv detached, or returns the job of that name if it is still running.
+func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, owner string, env ...string) (Job, error) {
+	name = nameRe.Replace(name)
+	if j, err := r.job(name); err == nil && j.running() {
+		return j, nil
+	}
+	j := Job{Name: name, Argv: argv, Dir: dir, Env: env, Heavy: heavy, Slots: r.Cfg.HeavySlots, Owner: owner, Repo: r.Name(),
+		Log: r.p("jobs", name+".log"), Started: time.Now(), Exit: -1, Urgent: r.urgentOwner(owner)}
+	if err := writeJSON(r.jobFile(name), j); err != nil {
+		return j, err
+	}
+	logf, err := os.Create(j.Log)
+	if err != nil {
+		return j, err
+	}
+	defer logf.Close()
+	c := exec.Command(selfPath(), "_job", r.jobFile(name))
+	c.Stdout, c.Stderr = logf, logf
+	detach(c)
+	if err := c.Start(); err != nil {
+		return j, err
+	}
+	go c.Wait()                // reap it if we are still here when it ends
+	for i := 0; i < 100; i++ { // the child records its own pid; wait briefly for it
+		if jj, err := r.job(name); err == nil && jj.Pid != 0 {
+			return jj, nil
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	j.Pid = c.Process.Pid
+	return j, nil
+}
+
+// waitJob waits up to d for the job to end, keeping the owner's heartbeat. It reports whether it ended. A message
+// to the owner ends the wait early (the job runs on): the caller prints it with sayUnread.
+func (r *Repo) waitJob(name string, d time.Duration, owner string) bool {
+	deadline := time.Now().Add(d)
+	for {
+		j, err := r.job(name)
+		if err != nil {
+			return false
+		}
+		if !j.Ended.IsZero() {
+			return true
+		}
+		if j.Pid != 0 && !alive(j.Pid) {
+			time.Sleep(200 * time.Millisecond)
+			if j, _ = r.job(name); j.Ended.IsZero() {
+				j.Ended, j.Exit = time.Now(), -2
+				writeJSON(r.jobFile(name), j)
+			}
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		if owner != "" {
+			if ms, _ := r.unread(owner); len(ms) > 0 {
+				return false
+			}
+		}
+		if owner != "" && idRe.MatchString(owner) {
+			if _, err := os.Stat(r.ticketFile(owner)); err == nil {
+				r.touch(owner)
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+}
+
+// cmdJobChild is the detached process behind a job: take a slot if heavy, run, record the exit code.
+func cmdJobChild(args []string) int {
+	if len(args) != 1 {
+		return 2
+	}
+	f := args[0]
+	var j Job
+	if err := readJSON(f, &j); err != nil {
+		return 1
+	}
+	j.Pid = os.Getpid()
+	writeJSON(f, j)
+	if j.Heavy {
+		slot := takeSlot(j.Slots, j.Repo, j.Name, j.Urgent, func(q string) {
+			j.Queued = q
+			writeJSON(f, j)
+			if q != "" {
+				fmt.Println("swairm: waiting for a heavy slot:", q)
+			}
+		})
+		defer slot.Close()
+	}
+	c := exec.Command(j.Argv[0], j.Argv[1:]...)
+	c.Dir = j.Dir
+	c.Env = append(os.Environ(), j.Env...)
+	c.Stdout, c.Stderr = os.Stdout, os.Stderr
+	err := c.Run()
+	j.Exit = 0
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		j.Exit = ee.ExitCode()
+	} else if err != nil {
+		fmt.Println("swairm:", err)
+		j.Exit = 127
+	}
+	j.Ended = time.Now()
+	writeJSON(f, j)
+	return 0
+}
+
+// Heavy slots are machine-wide and shared fairly between repositories:
+//   - every repository that used a slot in the last 30 minutes is guaranteed one: nobody may take the last
+//     slots another active repository would need;
+//   - a free slot goes to the waiting repository that holds the fewest, then to whoever has waited longest.
+//
+// A slot is a file lock, so a job that dies frees its slot.
+type slotInfo struct {
+	Repo   string    `json:"repo"`
+	Job    string    `json:"job"`
+	Pid    int       `json:"pid"`
+	Since  time.Time `json:"since"`
+	Urgent bool      `json:"urgent,omitempty"`
+}
+
+const slotActive = 30 * time.Minute
+
+// takeSlot blocks until this job may have one of n slots; note is called when its place in line changes.
+func takeSlot(n int, repo, job string, urgent bool, note func(string)) *os.File {
+	dir := filepath.Join(machineHome(), "slots")
+	os.MkdirAll(filepath.Join(dir, "queue"), 0o755)
+	os.MkdirAll(filepath.Join(dir, "active"), 0o755)
+	me := slotInfo{Repo: repo, Job: job, Pid: os.Getpid(), Since: time.Now(), Urgent: urgent}
+	ticket := filepath.Join(dir, "queue", fmt.Sprintf("%020d-%d.json", me.Since.UnixNano(), me.Pid))
+	writeJSON(ticket, me)
+	defer os.Remove(ticket)
+	activeMark := filepath.Join(dir, "active", nameRe.Replace(repo))
+	last := ""
+	for {
+		os.WriteFile(activeMark, nil, 0o644)
+		var got *os.File
+		place := ""
+		withLock(filepath.Join(dir, "queue.lock"), func() error {
+			got, place = slotTurn(dir, n, me, ticket)
+			return nil
+		})
+		if got != nil {
+			if last != "" {
+				note("")
+			}
+			return got
+		}
+		if place != last {
+			last = place
+			note(place)
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+// slotTurn decides, under the queue lock, whether me is next and a slot is free; else it says where me stands.
+func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) {
+	held := map[string]int{}
+	var free []*os.File
+	var freeAt []int
+	inUse := 0
+	for i := 0; i < n; i++ {
+		if f, ok := tryLock(filepath.Join(dir, fmt.Sprintf("slot-%d", i))); ok {
+			free, freeAt = append(free, f), append(freeAt, i)
+			continue
+		}
+		inUse++
+		var h slotInfo
+		readJSON(filepath.Join(dir, fmt.Sprintf("slot-%d.json", i)), &h)
+		held[h.Repo]++
+	}
+	closeAll := func(keep int) {
+		for i, f := range free {
+			if i != keep {
+				f.Close()
+			}
+		}
+	}
+	active := 0
+	if es, err := os.ReadDir(filepath.Join(dir, "active")); err == nil {
+		for _, e := range es {
+			if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) < slotActive {
+				active++
+			}
+		}
+	}
+	limit := max(1, n-max(0, active-1)) // leave one slot for every other active repository
+	var line []slotInfo                 // waiters allowed a slot now, best first
+	names, _ := filepath.Glob(filepath.Join(dir, "queue", "*.json"))
+	for _, f := range names { // sorted by name: oldest first
+		var w slotInfo
+		if readJSON(f, &w) != nil || !alive(w.Pid) {
+			os.Remove(f)
+			continue
+		}
+		if held[w.Repo] < limit {
+			line = append(line, w)
+		}
+	}
+	// Fewest held first, so every repository gets its share; then a red base's fix ahead of its repository's other
+	// jobs (a fix's make check once queued behind four builders' full suites, 17 minutes each).
+	sort.SliceStable(line, func(i, j int) bool {
+		if hi, hj := held[line[i].Repo], held[line[j].Repo]; hi != hj {
+			return hi < hj
+		}
+		return line[i].Urgent && !line[j].Urgent
+	})
+	pos := -1
+	for i, w := range line {
+		if w.Pid == me.Pid && w.Since.Equal(me.Since) {
+			pos = i
+		}
+	}
+	if pos == 0 && len(free) > 0 {
+		me.Since = time.Now()
+		writeJSON(filepath.Join(dir, fmt.Sprintf("slot-%d.json", freeAt[0])), me)
+		closeAll(0)
+		return free[0], ""
+	}
+	closeAll(-1)
+	var who []string
+	for r, c := range held {
+		if r == "" {
+			r = "another job"
+		}
+		who = append(who, fmt.Sprintf("%s %d", r, c))
+	}
+	sort.Strings(who)
+	use := fmt.Sprintf("%d of %d in use (%s)", inUse, n, strings.Join(who, ", "))
+	if pos < 0 {
+		return nil, fmt.Sprintf("%s already holds %d, the most it may while other repositories are busy; %s", me.Repo, held[me.Repo], use)
+	}
+	return nil, fmt.Sprintf("place %d in line; %s", pos+1, use)
+}
+
+// urgentOwner: a job of a red base's fix ticket, or the gate run while the base is red, goes first in its line.
+func (r *Repo) urgentOwner(owner string) bool {
+	if owner == "gate" {
+		return r.gateState().State == "red"
+	}
+	t, err := r.load(owner)
+	return err == nil && t.Milestone == "fix" && !r.isLanded(owner)
+}
+
+// runShell runs a shell command in dir with output to log; it returns the exit code.
+// passEnv is all a check or the gate takes from its caller's environment: where things are, never options.
+// Anything else a check needs (GOFLAGS, PYTEST_ADDOPTS, ...) is declared in "env" in swairm.json or written in
+// the command, so what verified a ticket is on the record. `GOFLAGS=... swairm done` once changed a check with
+// no trace. tox (pass_env) and Bazel (strict action env) work the same way.
+var passEnv = map[string]bool{"PATH": true, "HOME": true, "USER": true, "LOGNAME": true, "SHELL": true, "TMPDIR": true,
+	"LANG": true, "TZ": true, "TERM": true, "SSH_AUTH_SOCK": true,
+	"SYSTEMROOT": true, "PATHEXT": true, "USERPROFILE": true, "APPDATA": true, "LOCALAPPDATA": true, "TEMP": true,
+	"TMP": true, "COMSPEC": true, "HOMEDRIVE": true, "HOMEPATH": true}
+
+// verifyEnv splits the caller's environment into what a check gets and the names it does not get.
+func verifyEnv() (pass, dropped []string) {
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		u := strings.ToUpper(k)
+		if passEnv[u] || strings.HasPrefix(u, "LC_") || strings.HasPrefix(u, "XDG_") || strings.HasPrefix(u, "SWAIRM_") {
+			pass = append(pass, kv)
+		} else if k != "" {
+			dropped = append(dropped, k)
+		}
+	}
+	return pass, dropped
+}
+
+// droppedOptions names the caller's variables that look like tool options and will not reach a check.
+func droppedOptions() []string {
+	var out []string
+	_, dropped := verifyEnv()
+	for _, k := range dropped {
+		u := strings.ToUpper(k)
+		if u == "XPC_FLAGS" { // launchd's own
+			continue
+		}
+		for _, suf := range []string{"FLAGS", "OPTS", "OPTIONS", "ARGS"} {
+			if strings.HasSuffix(u, suf) {
+				out = append(out, k)
+				break
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+const droppedNote = `NOTE %s not passed to %s: only "env" in swairm.json and the command itself set options`
+
+// runShell runs a check or the gate: the caller's environment is cut down to passEnv, then env is added.
+func runShell(cmd, dir, log string, env []string) int {
+	f, err := os.Create(log)
+	if err != nil {
+		return 127
+	}
+	defer f.Close()
+	c := exec.Command("bash", "-c", cmd)
+	c.Dir = dir
+	base, _ := verifyEnv()
+	c.Env = append(base, env...)
+	c.Stdout, c.Stderr = f, f
+	err = c.Run()
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return ee.ExitCode()
+	}
+	if err != nil {
+		fmt.Fprintln(f, "swairm:", err)
+		return 127
+	}
+	return 0
+}
+
+func cmdRun(e *Env, r *Repo, who string, args []string) int {
+	heavy, bg, quiet := false, false, false
+	name, stop := "", ""
+	forMin := waitMin()
+	var cmd []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
+			cmd = args[i+1:]
+			i = len(args)
+		case a == "--heavy":
+			heavy = true
+		case a == "--bg":
+			bg = true
+		case a == "--quiet":
+			quiet = true
+		case a == "--name" && i+1 < len(args):
+			name = args[i+1]
+			i++
+		case a == "--stop" && i+1 < len(args):
+			stop = args[i+1]
+			i++
+		case a == "--for" && i+1 < len(args):
+			fmt.Sscan(args[i+1], &forMin)
+			i++
+		default:
+			cmd = args[i:]
+			i = len(args)
+		}
+	}
+	if stop != "" {
+		j, err := r.job(stop)
+		if err != nil {
+			return e.fail(fmt.Errorf("no job %s", stop))
+		}
+		if j.running() {
+			stopPid(j.Pid)
+		}
+		e.say("STOPPED job:%s", stop)
+		return 0
+	}
+	if len(cmd) == 0 {
+		return e.usage("run [--heavy] [--quiet] [--name N] [--for MIN] [--bg] -- <command>   ·   run --stop N\n--quiet: only on a quiet machine (1-minute load under the core count), else SKIPPED, exit 0: for perf tests and benchmarks")
+	}
+	if name == "" {
+		n, _ := r.next("job")
+		name = fmt.Sprintf("%s-%d", who, n)
+	}
+	// A perf test or benchmark on a busy machine measures the machine, not the code: it is skipped, never waited
+	// for (a benchmark once ran at load 40 on 10 cores). Skipping passes, so a check may use it.
+	if ok, why := quietMachine(); quiet && !ok {
+		r.event("SKIPPED job:%s (quiet run on a busy machine: %s)", name, why)
+		e.say("SKIPPED job:%s: the machine is busy (%s). Not run, exit 0: list it as still to run on a quiet machine", name, why)
+		return 0
+	}
+	env := append(r.cfgEnv(), "SWAIRM_JOB="+name)
+	if t, err := r.load(who); err == nil {
+		env = append(env, checkEnv(t)...)
+	}
+	j, err := r.startJob(name, []string{"bash", "-c", jobScript(cmd)}, e.Cwd, heavy, who, env...)
+	if err != nil {
+		return e.fail(err)
+	}
+	if bg {
+		e.say("STARTED job:%s (log %s). Wait: swairm wait job:%s", j.Name, j.Log, j.Name)
+		return 0
+	}
+	if !r.waitJob(j.Name, time.Duration(forMin*float64(time.Minute)), who) {
+		r.sayUnread(e, who)
+		e.say("RUNNING job:%s after %s (log %s). Wait: swairm wait job:%s", j.Name, ago(time.Since(j.Started)), j.Log, j.Name)
+		return 0
+	}
+	return r.sayJob(e, j.Name)
+}
+
+// jobScript is the bash script for the words after `run --`. One word is a script as written
+// ('cd x && make'); several are a command and its arguments, each quoted so the caller's quoting survives
+// (bash -c "cd x && make" stays one argument to bash -c).
+func jobScript(cmd []string) string {
+	if len(cmd) == 1 {
+		return cmd[0]
+	}
+	q := make([]string, len(cmd))
+	for i, a := range cmd {
+		q[i] = shellQuote(a)
+	}
+	return strings.Join(q, " ")
+}
+
+// sayJob prints a finished job's result: one line, then the tail of its log.
+func (r *Repo) sayJob(e *Env, name string) int {
+	j, err := r.job(name)
+	if err != nil {
+		return e.fail(err)
+	}
+	out := readFile(j.Log)
+	secs := j.Ended.Sub(j.Started).Seconds()
+	switch {
+	case j.Exit == 0:
+		e.say("DONE job:%s exit 0 in %.1fs", name, secs)
+		if t := strings.TrimSpace(lastLines(out, 10)); t != "" {
+			e.say("%s", t)
+		}
+	case j.Exit == -2:
+		e.say("DIED job:%s (its process went away without an exit code; log %s)", name, j.Log)
+		e.say("%s", lastLines(out, 20))
+	default:
+		e.say("FAIL job:%s exit %d in %.1fs (log %s)", name, j.Exit, secs, j.Log)
+		e.say("%s", lastLines(out, 40))
+	}
+	if j.Exit != 0 {
+		return 1
+	}
+	return 0
+}

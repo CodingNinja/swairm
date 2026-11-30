@@ -1,0 +1,414 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Epic is a feature that tickets belong to ("web-app"). Its record holds the name people read; a ticket that
+// names an epic with no record creates one, and an epic only tickets name (the kit's "E9") is listed all the same.
+type Epic struct {
+	ID      string    `json:"id"`
+	Title   string    `json:"title,omitempty"`
+	Brief   string    `json:"brief,omitempty"`
+	Created time.Time `json:"created,omitzero"`
+}
+
+// List is a list of words that also reads "a,b" (agents write either).
+type List []string
+
+func (l *List) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		*l = splitList(s)
+		return nil
+	}
+	var xs []string
+	if err := json.Unmarshal(b, &xs); err != nil {
+		return err
+	}
+	*l = xs
+	return nil
+}
+
+var slugBad = regexp.MustCompile(`[^a-z0-9._-]+`)
+
+// slug makes a label or type out of what was written: "Web App" -> "web-app".
+func slug(s string) string {
+	return strings.Trim(slugBad.ReplaceAllString(strings.ToLower(strings.TrimSpace(s)), "-"), "-.")
+}
+
+func slugs(xs []string) List {
+	var out List
+	seen := map[string]bool{}
+	for _, x := range xs {
+		if s := slug(x); s != "" && !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (r *Repo) epicFile(id string) string { return r.p("epics", id+".json") }
+
+func (r *Repo) epicRecords() []Epic {
+	var es []Epic
+	for _, f := range listJSON(r.p("epics")) {
+		var e Epic
+		if readJSON(f, &e) == nil && e.ID != "" {
+			es = append(es, e)
+		}
+	}
+	return es
+}
+
+// epics is every epic: the records, then those only tickets name, in the order tickets first use them.
+func (r *Repo) epics(ts []*Ticket) []Epic {
+	es := r.epicRecords()
+	sort.Slice(es, func(i, j int) bool { return es[i].Created.Before(es[j].Created) })
+	have := map[string]bool{}
+	for _, e := range es {
+		have[strings.ToLower(e.ID)] = true
+	}
+	for _, t := range ts {
+		if k := strings.ToLower(t.Epic); t.Epic != "" && !have[k] {
+			have[k] = true
+			es = append(es, Epic{ID: t.Epic})
+		}
+	}
+	return es
+}
+
+// vocab is what a repository's tickets already use, so a new word can be pointed out before it splits a group
+// ("ui" and "frontend").
+type vocab struct {
+	epics  map[string]string // lower-case id -> id
+	labels map[string]int
+	types  map[string]int
+}
+
+func (r *Repo) vocab(ts []*Ticket) vocab {
+	v := vocab{epics: map[string]string{}, labels: map[string]int{}, types: map[string]int{}}
+	for _, e := range r.epics(ts) {
+		v.epics[strings.ToLower(e.ID)] = e.ID
+	}
+	for _, t := range ts {
+		for _, l := range t.Labels {
+			v.labels[l]++
+		}
+		if t.Type != "" {
+			v.types[t.Type]++
+		}
+	}
+	return v
+}
+
+// tidy normalises a ticket's epic, type and labels and makes sure its epic has a record. "Web App" becomes the
+// epic web-app titled "Web App"; an epic named with other capitals (e9 for E9) is the existing one.
+func (r *Repo) tidy(t *Ticket, v *vocab) error {
+	t.Type = slug(t.Type)
+	t.Labels = slugs(t.Labels)
+	raw := strings.TrimSpace(t.Epic)
+	if raw == "" {
+		t.Epic = ""
+		return nil
+	}
+	// An epic in use keeps its id as it was first written (the kit's "E9"); a new one gets a lower-case id and keeps
+	// what was written as its title.
+	id, title := raw, ""
+	if have, ok := v.epics[strings.ToLower(raw)]; ok {
+		id = have
+	} else if have, ok := v.epics[slug(raw)]; ok {
+		id = have
+	} else if id = slug(raw); id == "" {
+		return fmt.Errorf("epic %q has no letters or digits", raw)
+	} else if id != raw {
+		title = raw
+	}
+	t.Epic = id
+	if _, err := os.Stat(r.epicFile(id)); err == nil {
+		return nil
+	}
+	v.epics[strings.ToLower(id)] = id
+	return withLock(r.p("epics", id+".lock"), func() error {
+		if _, err := os.Stat(r.epicFile(id)); err == nil {
+			return nil
+		}
+		return writeJSON(r.epicFile(id), Epic{ID: id, Title: title, Created: time.Now()})
+	})
+}
+
+// vocabNotes tells the agent that wrote tickets which epics, labels and types are new, once each, with the ones
+// already in use: reusing one keeps the board's groups whole.
+func (e *Env) vocabNotes(r *Repo, before vocab, ts []*Ticket) {
+	var eps, labels, types []string
+	seen := map[string]bool{}
+	for _, t := range ts {
+		if t.Epic != "" && before.epics[strings.ToLower(t.Epic)] == "" && !seen["e:"+t.Epic] {
+			seen["e:"+t.Epic] = true
+			eps = append(eps, t.Epic)
+		}
+		for _, l := range t.Labels {
+			if before.labels[l] == 0 && !seen["l:"+l] {
+				seen["l:"+l] = true
+				labels = append(labels, l)
+			}
+		}
+		if t.Type != "" && before.types[t.Type] == 0 && !seen["t:"+t.Type] {
+			seen["t:"+t.Type] = true
+			types = append(types, t.Type)
+		}
+	}
+	if len(eps) > 0 {
+		hint := ""
+		for i, id := range eps {
+			var ep Epic
+			if readJSON(r.epicFile(id), &ep) == nil && ep.Title != "" {
+				eps[i] = fmt.Sprintf("%s %q", id, ep.Title)
+			} else {
+				hint = `. Name it: swairm epic set <id> title="..."`
+			}
+		}
+		e.say("NEW EPIC %s%s%s", strings.Join(eps, ", "), inUse(keys(before.epics)), hint)
+	}
+	if len(labels) > 0 {
+		e.say("NEW LABEL %s%s. Reuse one that means the same: swairm ticket set <id> labels=...", strings.Join(labels, ", "), inUse(byCount(before.labels)))
+	}
+	if len(types) > 0 {
+		e.say("NEW TYPE %s%s", strings.Join(types, ", "), inUse(byCount(before.types)))
+	}
+}
+
+func keys(m map[string]string) []string {
+	var out []string
+	for _, v := range m {
+		out = append(out, v)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func byCount(m map[string]int) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Slice(out, func(i, j int) bool { return m[out[i]] > m[out[j]] || m[out[i]] == m[out[j]] && out[i] < out[j] })
+	return out
+}
+
+func inUse(xs []string) string {
+	if len(xs) == 0 {
+		return ""
+	}
+	more := ""
+	if len(xs) > 15 {
+		more = fmt.Sprintf(" +%d", len(xs)-15)
+		xs = xs[:15]
+	}
+	return " (in use: " + strings.Join(xs, ", ") + more + ")"
+}
+
+// areasOf names the swairm.json areas a ticket's scope touches ("ui": ["web/ui/**"]), so tickets are grouped by
+// where their code lives with nobody labelling them.
+func areasOf(t *Ticket, areas map[string][]string) []string {
+	var out []string
+	for name, globs := range areas {
+	scan:
+		for _, g := range globs {
+			for _, s := range t.Scope {
+				if scopesOverlap(g, s) {
+					out = append(out, name)
+					break scan
+				}
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func cmdEpic(e *Env, r *Repo, args []string) int {
+	const use = `epic new <id or "Name"> [--title T] [--brief B] | list | set <id> title=... brief=... | merge <from> <into>`
+	if len(args) == 0 {
+		return e.usage(use)
+	}
+	switch args[0] {
+	case "list", "ls":
+		ts := r.all()
+		done, total := map[string]int{}, map[string]int{}
+		for _, t := range ts {
+			if t.Epic != "" && t.State != Cancelled {
+				total[t.Epic]++
+				if t.State == Landed {
+					done[t.Epic]++
+				}
+			}
+		}
+		es := r.epics(ts)
+		for _, ep := range es {
+			e.say("%-14s %-7s landed  %s", ep.ID, fmt.Sprintf("%d/%d", done[ep.ID], total[ep.ID]), ep.Title)
+		}
+		v := r.vocab(ts)
+		if len(es) == 0 {
+			e.say("NONE")
+		}
+		if xs := byCount(v.labels); len(xs) > 0 {
+			e.say("LABELS %s", strings.Join(xs, ", "))
+		}
+		if xs := byCount(v.types); len(xs) > 0 {
+			e.say("TYPES %s", strings.Join(xs, ", "))
+		}
+		return 0
+	case "new":
+		if len(args) < 2 {
+			return e.usage(use)
+		}
+		t := &Ticket{Epic: args[1]}
+		var title, brief string
+		for i := 2; i < len(args); i++ {
+			if i+1 >= len(args) {
+				return e.usage(use)
+			}
+			switch args[i] {
+			case "--title":
+				title = args[i+1]
+			case "--brief":
+				brief = args[i+1]
+			default:
+				return e.usage(use)
+			}
+			i++
+		}
+		ts := r.all()
+		v := r.vocab(ts)
+		existed := v.epics[strings.ToLower(args[1])] != "" || v.epics[slug(args[1])] != ""
+		if err := r.tidy(t, &v); err != nil {
+			return e.fail(err)
+		}
+		if title != "" || brief != "" {
+			if err := r.setEpic(t.Epic, ts, "title="+title, "brief="+brief); err != nil {
+				return e.fail(err)
+			}
+		}
+		if existed && (title != "" || brief != "") {
+			e.say("EPIC %s exists, updated", t.Epic)
+		} else if existed {
+			e.say("EPIC %s exists", t.Epic)
+		} else {
+			e.say("NEW EPIC %s", t.Epic)
+		}
+		return 0
+	case "merge":
+		if len(args) != 3 {
+			return e.usage(use)
+		}
+		n, into, err := r.mergeEpic(args[1], args[2])
+		if err != nil {
+			return e.fail(err)
+		}
+		r.event("EPIC %s merged into %s (%d tickets)", args[1], into, n)
+		e.say("MERGED %s into %s: %d tickets", args[1], into, n)
+		return 0
+	case "set":
+		if len(args) < 3 {
+			return e.usage(use)
+		}
+		if err := r.setEpic(args[1], r.all(), args[2:]...); err != nil {
+			return e.fail(err)
+		}
+		e.say("SET %s", strings.Join(args[1:], " "))
+		return 0
+	}
+	return e.usage(use)
+}
+
+// setEpic changes an epic's title or brief; an epic only tickets name gets its record here. Empty values are
+// skipped (epic new passes both).
+func (r *Repo) setEpic(id string, ts []*Ticket, kvs ...string) error {
+	var ep *Epic
+	for _, x := range r.epics(ts) {
+		if strings.EqualFold(x.ID, id) {
+			ep = &x
+			break
+		}
+	}
+	if ep == nil {
+		return fmt.Errorf("no epic %s (swairm epic new %s --title \"...\")", id, id)
+	}
+	return withLock(r.p("epics", ep.ID+".lock"), func() error {
+		var cur Epic
+		if readJSON(r.epicFile(ep.ID), &cur) != nil {
+			cur = Epic{ID: ep.ID, Created: time.Now()}
+		}
+		for _, kv := range kvs {
+			k, val, ok := strings.Cut(kv, "=")
+			if !ok {
+				return fmt.Errorf("expected key=value, got %q", kv)
+			}
+			switch k {
+			case "title":
+				if val != "" {
+					cur.Title = val
+				}
+			case "brief":
+				if val != "" {
+					cur.Brief = val
+				}
+			default:
+				return errors.New("unknown key " + k + " (title, brief)")
+			}
+		}
+		return writeJSON(r.epicFile(ep.ID), cur)
+	})
+}
+
+func (v vocab) clone() vocab {
+	c := vocab{epics: map[string]string{}, labels: v.labels, types: v.types}
+	for k, x := range v.epics {
+		c.epics[k] = x
+	}
+	return c
+}
+
+// mergeEpic moves every ticket of one epic to another and drops the first's record: one feature planned under two
+// ids. The kept epic takes the other's title or brief when it has none.
+func (r *Repo) mergeEpic(from, into string) (int, string, error) {
+	ts := r.all()
+	var f, i *Epic
+	for _, x := range r.epics(ts) {
+		if strings.EqualFold(x.ID, from) {
+			f = &x
+		} else if strings.EqualFold(x.ID, into) {
+			i = &x
+		}
+	}
+	if f == nil || i == nil {
+		return 0, "", fmt.Errorf("both epics must exist (swairm epic list): %s, %s", from, into)
+	}
+	n := 0
+	for _, t := range ts {
+		if t.Epic != f.ID {
+			continue
+		}
+		if _, err := r.update(t.ID, func(t *Ticket) error { t.Epic = i.ID; return nil }); err != nil {
+			return n, i.ID, err
+		}
+		n++
+	}
+	if f.Title != "" && i.Title == "" || f.Brief != "" && i.Brief == "" {
+		if err := r.setEpic(i.ID, ts, "title="+map[bool]string{true: f.Title}[i.Title == ""], "brief="+map[bool]string{true: f.Brief}[i.Brief == ""]); err != nil {
+			return n, i.ID, err
+		}
+	}
+	os.Remove(r.epicFile(f.ID))
+	os.Remove(r.p("epics", f.ID+".lock"))
+	return n, i.ID, nil
+}

@@ -1,0 +1,45 @@
+BIN ?= bin
+VERSION ?= $(shell git describe --always --dirty 2>/dev/null || echo dev)
+LDFLAGS = -ldflags "-X github.com/CodingNinja/swairm/internal/app.Version=$(VERSION)"
+
+.PHONY: build check test pkg release deploy
+
+build:
+	go build $(LDFLAGS) -o $(BIN)/swairm-dev ./cmd/swairm
+
+check:
+	@test -z "$$(gofmt -l cmd internal)" || { gofmt -l cmd internal; echo "gofmt: files need formatting"; exit 1; }
+	go vet ./...
+	go test ./...
+	GOOS=linux go build ./...
+	GOOS=windows go build ./...
+
+test:
+	go test ./...
+
+# The macOS installer: a universal binary in /usr/local/bin, then `swairm install` for the logged-in user
+# (Claude Code skill + launchd daemon). Unsigned until signing credentials exist.
+pkg:
+	rm -rf dist/root && mkdir -p dist/root/usr/local/bin
+	GOOS=darwin GOARCH=arm64 go build $(LDFLAGS) -o dist/swairm-arm64 ./cmd/swairm
+	GOOS=darwin GOARCH=amd64 go build $(LDFLAGS) -o dist/swairm-amd64 ./cmd/swairm
+	lipo -create -output dist/root/usr/local/bin/swairm dist/swairm-arm64 dist/swairm-amd64
+	pkgbuild --root dist/root --scripts packaging/scripts --identifier com.swairm.pkg --version $(VERSION) --install-location / dist/swairm.pkg
+
+# The release assets (the GitHub release workflow runs this on macOS): the .pkg, archives per platform, checksums.
+release: pkg
+	cp dist/swairm.pkg dist/swairm-macos.pkg
+	tar -czf dist/swairm-darwin-universal.tar.gz -C dist/root/usr/local/bin swairm
+	for a in amd64 arm64; do \
+		mkdir -p dist/linux-$$a && GOOS=linux GOARCH=$$a CGO_ENABLED=0 go build $(LDFLAGS) -o dist/linux-$$a/swairm ./cmd/swairm && \
+		tar -czf dist/swairm-linux-$$a.tar.gz -C dist/linux-$$a swairm || exit 1; \
+	done
+	mkdir -p dist/windows-amd64 && GOOS=windows GOARCH=amd64 go build $(LDFLAGS) -o dist/windows-amd64/swairm.exe ./cmd/swairm
+	cd dist/windows-amd64 && zip -q ../swairm-windows-amd64.zip swairm.exe
+	cd dist && shasum -a 256 swairm-macos.pkg swairm-*.tar.gz swairm-*.zip > SHA256SUMS
+
+# Ship to this machine: the binary the daemon and every agent use. The next swairm command restarts the daemon.
+deploy:
+	go build $(LDFLAGS) -o $(BIN)/swairm ./cmd/swairm
+	cp $(BIN)/swairm $(HOME)/bin/swairm.new && mv -f $(HOME)/bin/swairm.new $(HOME)/bin/swairm
+	$(HOME)/bin/swairm doctor --fix

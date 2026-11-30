@@ -1,0 +1,114 @@
+package app
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+)
+
+// Config is swairm.json in the main checkout. Every key is optional; unknown keys (the kit's) are ignored.
+type Config struct {
+	Base     string `json:"base"`      // base branch; default: main, else master, else the main checkout's branch
+	Gate     string `json:"gate"`      // the full test command run on the base daily and on request
+	FullGate string `json:"full_gate"` // the kit's name for the same; used when gate is empty
+	GateAt   string `json:"gate_at"`   // local time "HH:MM" of the daily gate run (default 03:00)
+	// GateRerun reruns only the tests a red gate failed, per runner ("pytest", "vitest"): a command with {tests}.
+	// A red base's fix ticket checks with it instead of the whole gate.
+	GateRerun    map[string]string `json:"gate_rerun"`
+	HeavySlots   int               `json:"heavy_slots"`   // machine-wide slots for heavy commands and checks
+	HeavyChecks  []string          `json:"heavy_checks"`  // a ticket's checks wait for a heavy slot only when a command contains one of these
+	StaleMinutes int               `json:"stale_minutes"` // a builder not heard from for this long can be taken over (default 20)
+	Notify       string            `json:"notify"`        // command run for a question to the human; $TITLE $MESSAGE $URL set
+	Shared       []string          `json:"shared"`        // globs never locked (lockfiles, generated files)
+	BoardPort    int               `json:"board_port"`    // default 8770
+
+	// swairm conduct: the zero-token supervisor that runs headless agents.
+	Agent      string            `json:"agent"`        // the agent command (default "claude")
+	Lanes      int               `json:"lanes"`        // builders at once (default 3)
+	MaxContext int               `json:"max_context"`  // an agent is told to wrap up at this context size (default 150000)
+	TokenWarn  int               `json:"token_warn"`   // the board flags a ticket past this many tokens, red at twice (default 5000000)
+	Models     map[string]string `json:"agent_models"` // model per role: builder, conductor, reviewer (a ticket's model wins)
+	Conduct    *bool             `json:"conduct"`      // false: creating tickets does not turn agents on
+
+	Env map[string]string `json:"env"` // set for every check, the gate and every swairm run job (e.g. GOFLAGS); checks get no other options
+
+	BriefCommon string `json:"brief_common"` // shown on every builder's card
+	Know        string `json:"know_cmd"`     // how builders find things in this repository (shown on the card)
+
+	// Areas group tickets by where their code lives: {"ui": ["web/ui/**"], "backend": ["server/**"]}. A ticket whose
+	// scope touches an area's globs shows that area on the board and matches ticket list --label.
+	Areas map[string][]string `json:"areas"`
+}
+
+const defaultGateAt = "03:00"
+
+func loadConfig(main string) Config {
+	var c Config
+	if b, err := os.ReadFile(filepath.Join(main, "swairm.json")); err == nil {
+		_ = json.Unmarshal(b, &c)
+	}
+	if c.FullGate != "" { // the kit's "gate" ran at every landing; its full_gate is the batch gate's job here
+		c.Gate = c.FullGate
+	}
+	if _, err := time.Parse("15:04", c.GateAt); err != nil {
+		c.GateAt = defaultGateAt
+	}
+	if c.HeavySlots <= 0 {
+		c.HeavySlots = max(2, runtime.NumCPU()/3)
+	}
+	if c.HeavyChecks == nil {
+		c.HeavyChecks = defaultHeavyChecks
+	}
+	if c.StaleMinutes <= 0 {
+		c.StaleMinutes = 20
+	}
+	if c.Agent == "" {
+		c.Agent = os.Getenv("SWAIRM_AGENT_CMD")
+	}
+	if c.Agent == "" {
+		c.Agent = "claude"
+	}
+	if c.Lanes <= 0 {
+		c.Lanes = 3
+	}
+	if c.MaxContext <= 0 {
+		c.MaxContext = 150000
+	}
+	if c.TokenWarn <= 0 {
+		c.TokenWarn = 5_000_000
+	}
+	if c.BoardPort <= 0 {
+		c.BoardPort = 8770
+	}
+	if c.Base == "" {
+		for _, b := range []string{"main", "master"} {
+			if rev(main, "refs/heads/"+b) != "" {
+				c.Base = b
+				break
+			}
+		}
+		if c.Base == "" {
+			c.Base = mustGit(main, "symbolic-ref", "--short", "HEAD")
+		}
+	}
+	return c
+}
+
+// defaultHeavyChecks are the words that make a check command heavy: native builds and test suites. Anything else
+// (go build with a warm cache, linters, type checks) runs at once instead of queueing for a heavy slot.
+var defaultHeavyChecks = []string{"swift ", "xcodebuild", "test", "playwright", "cargo", "gradle", "mvn ", "--heavy"}
+
+// checksHeavy reports whether a ticket's checks need a heavy slot: some check command contains a heavy word.
+func checksHeavy(cfg Config, checks Checks) bool {
+	for _, c := range checks {
+		for _, w := range cfg.HeavyChecks {
+			if w != "" && strings.Contains(c.Run, w) {
+				return true
+			}
+		}
+	}
+	return false
+}

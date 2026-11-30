@@ -1,0 +1,134 @@
+# Swairm: the plan (simplified 2026-11-29)
+
+One small Go binary that lets a large team of agents build one repository together without colliding, while
+spending as few tokens as possible on coordination. It replaces the bash/Python kit in `~/.claude/skills/swairm`
+once it is working in real projects. The old plan (8 milestones, 83 tickets, 22 decisions, a service, installers,
+signing, a website, a conformance suite against the kit) was dropped.
+
+## What the past sessions showed (3,135 transcripts, 13-28 Nov 2026)
+
+Used heavily (calls): `job` 8,040 · `ticket` 6,759 (show 2,007, new 521, list 334, wait 270) · `role` 3,393 ·
+`task-start` 3,350 · `checkpoint` 2,304 · `slot` 1,600 · `task-land` 1,524 · `review` 1,321 · `answer` 1,230 ·
+`task-submit` 1,215 · `oncall` 1,194 · `task-verdict`/`task-verify` ~1,000 each · `tell` 811 · `status` 652 ·
+`ask` 534. Rarely or never: `screen`, `quiet`, `deps-link`, `warnings`, `stubs`, `backup`, `clean-caches`,
+`reap`, `workflow`, `peek`, `steward-digest`, `config`, `doctor`, `checkin`.
+
+Where the tokens went:
+- Role cards averaged 7.3 KB and were read 3,393 times (15 MB of output, the largest single cost). `task-start`
+  printed 7.7 KB per call.
+- Waiting: subagents ran `sleep` 3,864 times, plus 8,040 `job` calls; `job` had the most errors (253), mostly
+  usage mistakes. Waiting must be one obvious blocking command with a deadline.
+- Process roles were mostly coordination: lead dev, git, PM, QA, senior and architect agents spent 55-81 % of
+  their tool calls on swairm itself. 548 lead-dev agents were spawned to check tickets; most tickets could have
+  landed on their own checks.
+
+What the owner kept asking for:
+- "this was meant to be a simple tool to help agents communicate" · "can we hack something smaller rather than
+  build a whole project" · "it's a bit out of control now".
+- A board that costs no tokens: on-disk data, Jira-like, grouped by milestone, completed work hidden after a while.
+- Questions answered without the owner, and the owner notified when only they can answer ("are you watching its
+  questions?", "no senior on call").
+- "Can I close you now without losing anything?" (asked in most sessions): all state on disk, any session can
+  take over.
+- Short polling cycles are "insane token waste"; agents with huge contexts should hand over; minimal tests during
+  build; timing checks only warn.
+- Global, not installed into each repo; `--help` per tool instead of teaching every tool up front.
+
+## The product
+
+**One binary, one machine daemon, nothing to run by hand.** Install the `.pkg` (`make pkg`): it puts `swairm` in
+/usr/local/bin and, for the logged-in user, writes the Claude Code skill (`~/.claude/skills/swairm/SKILL.md`)
+and registers a launchd agent running `swairm daemon`. The daemon serves the board for every repository on the
+machine and supervises agents for each one; any swairm command starts it if it is not running and restarts it
+when the binary is newer. Creating tickets in a repository turns its agents on (`conduct off` or
+`"conduct": false` says no). So the owner tells any session "plan this", the agent writes tickets, and they get
+built. macOS first, Linux runs the daemon as a detached process, Windows compiles untested. Go standard
+library only. State is plain JSON files under `<git common dir>/swarm/`, shared by
+every worktree, never committed, so it never conflicts or dirties the main checkout.
+
+**Tickets** (`tickets/<id>.json` format compatible with the kit's: `id, title, milestone, epic, priority, deps,
+scope, accept[{text, run}], brief, review`). Stored in the state dir; `ticket import` reads kit files or
+directories, `ticket export` writes them back out for backup or commit. States: `ready` (deps landed), `building`,
+`review`, `landed`, `hold`, `cancelled`.
+
+**The builder loop is four commands:**
+
+| Command | Does |
+| --- | --- |
+| `swairm start <id>` / `--next` | claim (refused while another live builder holds it), create or resume the worktree and branch, print a short card |
+| `swairm save "note"` | commit, take file locks, append the note to the ticket's log, rebase onto the base when clean |
+| `swairm done` | run every `accept` command, then land: rebase, squash, fast-forward the base under one lock. A check without a `run` (or `review: true`) sends it to `review` instead |
+| `swairm review <id> [accept \| bounce "why"]` | the reviewer's packet (diff stat, checks, results) and verdict |
+
+**Talking:** `msg <to> "text"` (to = ticket, role, `all`, `human`) · `ask <to> "q" [--default "x"]` ·
+`answer <n> "text"` · `inbox`. Every command prints up to five unread lines for whoever is running it at the top
+of its output. A question to `human` notifies the owner (terminal-notifier opening the board) and, with a
+default, never blocks.
+
+**Waiting and long commands:** `wait [--for MIN] <cond>...` blocks inside the binary (no tokens) until one of
+`landed:<id>`, `ticket:<id>`, `answer:<n>`, `msg`, `question:<role>`, `job:<name>`, `ready` happens, or the deadline
+(default 9 minutes, under the tool timeout) passes, then prints one line. `run [--heavy] [--name N] -- cmd` runs
+a command with its output to a log, prints the tail and exit code; past the deadline it leaves the command
+running and says `RUNNING job:N`. `--heavy` takes one of a few machine-wide slots so ten builds do not thrash the
+machine.
+
+**Seeing it:** `status` (one screen: counts, who is building what and how long since they were heard from, open
+questions, base red or green, stale claims) · `board` (one web page for every repo on the machine, milestone
+swimlanes, landed work hidden after 3 h, the owner answers questions there; a Plan/Build switch, Build showing only
+the work in progress, live; every agent links to its transcript, read from Claude Code's session file, with the
+command that resumes it).
+
+**Keeping the base healthy:** `gate` runs the full test command on the base daily (at `gate_at`, local "HH:MM", default 03:00; the
+supervisor starts it in the background when landings are untested and the last run was before that moment, so a
+machine that was off at that time runs it at its next tick) and on request (`swairm gate`). A landing never
+starts it, nor does the fix ticket's. On red it files a priority-1 fix ticket naming the landings since the last
+green and tells everyone; tickets keep landing while the base is red. The fix ticket checks only the tests that
+failed (read from the log; `gate_rerun` gives each runner's command); landing it does not rerun the gate: status
+says "red, fix landed, not re-tested yet" until the next daily run or `swairm gate`. No ticket checks with the gate command: it would run the full suite beside the gate and pass only on a
+green base. `doctor [--fix]` returns stale claims to `ready` (worktree kept, so the next builder resumes),
+drops locks of finished tickets, and prunes landed worktrees.
+
+**Running the swarm without a long-lived coordinator:** the daemon's per-repository supervisor (also
+`swairm conduct --until-idle` in the foreground) is a plain loop (no model,
+no tokens). It keeps N builder lanes full (claiming each ticket and passing its card in the prompt), starts a
+reviewer when the review queue has work, and starts a coordinator only when there are new messages or questions
+for it. Every agent is a fresh headless `claude -p` session; the loop reads each one's context size from its
+stream and sends `WRAP UP` at `max_context` (150k), stopping it at 1.4x. An agent that ends without finishing
+puts its ticket back with a back-off (on hold after four tries); an agent that dies within a minute pauses
+launching (usage limits). Agent cost is recorded per ticket. The session the owner talks to is then only a
+front end. Next lever: a fresh agent starts at about 38k tokens (system prompt, global CLAUDE.md, skill and MCP
+listings); trim what agents load.
+
+**Roles:** four short cards (`role builder | reviewer | conductor | planner`), each under 1.5 KB. The architect,
+PM, senior, git and QA roles fold into the conductor and reviewer; conflicts are resolved by the builder whose
+landing hit them.
+
+**Settings** (`swairm.json`, all optional): `base`, `gate` (command), `gate_at`, `gate_rerun`
+(`{"pytest": "uv run pytest {tests}"}`), `heavy_slots`,
+`stale_minutes`, `notify` (command), `ports_per_ticket`, `env` (variables for every check, the gate and every job; checks and the gate take nothing else from the
+caller's environment but PATH, HOME and the like).
+
+## Not in it (and why)
+
+Service and API, harness adapters, installers, signing, notarisation, self-update, website, tray app, the
+differential conformance suite, on-disk format migrations, cutover gates, a documentation gate: none of these helped an
+agent land a ticket. Also cut from the kit: `screen`, `quiet`, `deps-link`, `warnings`, `stubs`, `backup`,
+`clean-caches`, `steward-digest`, `peek`, `decide`, `checkin`, `config`, `oncall`, separate `sync`/`task-land`,
+nine of the ten role cards. Any of them comes back only when a real project needs it.
+
+## Build order
+
+1. **Core** (this session): state store, tickets, `start`/`save`/`done`/`review`, locks, messages and
+   questions, `wait`, `run`, `status`, `role`. End-to-end tests drive real git repos in temp dirs: two builders on
+   two tickets both land, a file collision is refused with the owner's name, a question is asked and answered,
+   a stale claim is resumed.
+2. **Board, daemon, installer** (built; the dev daemon is `com.swairm.dev`, the installed one `com.swairm.daemon`).
+3. **Trial:** a scratch repo with a small real swarm (Claude Code subagents), then one real project when its
+   current kit swarm is idle. Fix what hurts.
+4. **Move in** (done 2026-11-29): this repository is `~/.claude/skills/swairm`, the binary `~/bin/swairm`, the
+   daemon `com.swairm.daemon`. Repositories move over with `swairm migrate` (MIGRATING.md); the old kit waits in
+   `~/.claude/swairm-kit-archive` only until every repository has migrated, then it is deleted.
+
+Until step 4, the development binary is `bin/swairm-dev` and never reachable as `swairm` on the PATH; the board
+defaults to port 8770 (the kit's board is on 8767); state lives in `.git/swarm/`, not the kit's `.git/swairm/`,
+so the two never touch.

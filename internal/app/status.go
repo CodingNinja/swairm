@@ -1,0 +1,157 @@
+package app
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+)
+
+// cmdStatus is the conductor's one screen: counts, who is building, review queue, questions, the base.
+func cmdStatus(e *Env, r *Repo, args []string) int {
+	ts := r.all()
+	idx := byID(ts)
+	sortTickets(ts)
+	count := map[string]int{}
+	var building, stale, review, unknown []string
+	for _, t := range ts {
+		s := shown(t, idx)
+		for _, d := range t.Deps {
+			if idx[d] == nil && t.State == Open {
+				unknown = append(unknown, t.ID+"->"+d)
+			}
+		}
+		count[s]++
+		switch s {
+		case Building:
+			h := r.heard(t.ID)
+			line := fmt.Sprintf("%s (%s) %s", t.ID, ago(h), trim(t.Title, 50))
+			if h >= r.stale() {
+				stale = append(stale, line)
+			} else {
+				building = append(building, line)
+			}
+		case InReview:
+			review = append(review, t.ID)
+		}
+	}
+	g := r.gateState()
+	base := "base " + r.Cfg.Base
+	switch {
+	case g.Running():
+		base += " gate RUNNING"
+	case g.State == "red" && g.FixTicket != "" && r.isLanded(g.FixTicket) && r.Cfg.Gate != "":
+		base += fmt.Sprintf(" red, %s landed, not re-tested yet: swairm gate, or daily at %s", g.FixTicket, r.Cfg.GateAt)
+	case g.State == "red":
+		base += " RED since " + g.Culprits() + " (fix ticket " + g.FixTicket + ")"
+	case g.State == "green":
+		base += fmt.Sprintf(" green at %s", short(g.LastGreen))
+	}
+	if r.Cfg.Gate != "" {
+		base += fmt.Sprintf(", %d landed since last gate", len(g.Since))
+		if len(g.Since) > 0 && !g.Running() {
+			base += fmt.Sprintf(" (gate daily at %s, or swairm gate)", r.Cfg.GateAt)
+		}
+	}
+	e.say("%s · %s", r.Name(), base)
+	var parts []string
+	for _, s := range []string{"ready", "waiting", Building, InReview, Landed, Hold, Cancelled} {
+		if count[s] > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", count[s], s))
+		}
+	}
+	if len(parts) == 0 {
+		parts = []string{"no tickets"}
+	}
+	e.say("tickets: %s", strings.Join(parts, " · "))
+	if f, on := r.conductFlag(); on || r.conductHere() {
+		var as []string
+		cost := 0.0
+		for _, a := range r.runningAgents() {
+			as = append(as, fmt.Sprintf("%s %dk", a.Name, a.Context/1000))
+		}
+		for _, t := range ts {
+			cost += t.Cost
+		}
+		live := ""
+		if r.conductorLive() {
+			live = " · conductor session is there: no new coordinator shifts"
+		}
+		if n := busyNote(); n != "" {
+			live += " · BUSY new builders wait: " + n
+		}
+		e.say("conduct: on (%d lanes), agents: %s · tickets cost $%.2f so far%s", f.Lanes, orNone(as), cost, live)
+	}
+	if ids := r.narrowTickets(ts); len(ids) > 0 {
+		first := ids
+		if len(first) > 5 {
+			first = first[:5]
+		}
+		e.say("NARROW %d tickets check with a command the gate runs (%s): swairm ticket set <id> accept.<line>.run=\"...\"", len(ids), strings.Join(first, ", "))
+	}
+	if len(building) > 0 {
+		e.say("building: %s", strings.Join(building, " | "))
+	}
+	var stuck []string
+	for _, t := range ts {
+		if live(t) && t.Refused >= 2 {
+			stuck = append(stuck, fmt.Sprintf("%s (done refused %d times on %s)", t.ID, t.Refused, t.RefusedOn))
+		}
+	}
+	if len(stuck) > 0 {
+		e.say("STUCK %s", strings.Join(stuck, " | "))
+	}
+	var ws []string
+	for _, w := range r.waiting() {
+		on := ""
+		if w.On != "" && !strings.HasSuffix(w.Cond, ":"+w.On) {
+			on = " (" + w.On + ")"
+		}
+		if name, ok := strings.CutPrefix(w.Cond, "job:"); ok {
+			if j, err := r.job(name); err == nil && j.Queued != "" && j.running() {
+				on = " (heavy slot: " + j.Queued + ")"
+			}
+		}
+		ws = append(ws, fmt.Sprintf("%s on %s%s %s", w.Who, w.Cond, on, ago(time.Since(w.Since))))
+	}
+	if len(ws) > 0 {
+		e.say("waiting: %s", strings.Join(ws, " | "))
+	}
+	for _, ring := range deadlocks(r.waiting()) {
+		e.say("DEADLOCK %s", ringText(ring))
+	}
+	if len(stale) > 0 {
+		e.say("STALE (not heard from in %dm; swairm doctor --fix returns them to ready): %s", r.Cfg.StaleMinutes, strings.Join(stale, " | "))
+	}
+	if len(unknown) > 0 {
+		e.say("UNKNOWN DEPS (these wait forever until the ticket exists or the dep is removed): %s", strings.Join(unknown, " "))
+	}
+	if len(review) > 0 {
+		e.say("review: %s", strings.Join(review, " "))
+	}
+	var open []Question
+	for _, q := range r.questions() {
+		if q.Answer == "" {
+			open = append(open, q)
+		}
+	}
+	sort.Slice(open, func(i, j int) bool { return open[i].N < open[j].N })
+	for _, q := range open {
+		e.say("%s (%s ago)", fmtQ(q), ago(time.Since(q.At)))
+	}
+	return 0
+}
+
+func trim(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n-1] + "…"
+}
+
+func orNone(s []string) string {
+	if len(s) == 0 {
+		return "none"
+	}
+	return strings.Join(s, ", ")
+}

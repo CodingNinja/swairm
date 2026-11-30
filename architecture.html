@@ -1,0 +1,436 @@
+<title>Swairm architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Layout: one reading column; box diagrams in CSS grid, one SVG for the ticket life. */
+  :root {
+    --bg: #f8f9f7; --ink: #1b1d1c; --muted: #646a66; --line: #d9ddd8; --card: #ffffff;
+    --accent: #2d5fa8; --accent-soft: #e4ecf8; --ok: #1f7a4d; --ok-soft: #e0f2e8;
+    --warn: #9a5b00; --warn-soft: #fbefd9; --cut: #8a2f2f; --cut-soft: #f6e3e3;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131514; --ink: #e9ebe8; --muted: #9ea59f; --line: #313532; --card: #1b1e1c;
+      --accent: #84aef0; --accent-soft: #1b2a40; --ok: #6fcf9c; --ok-soft: #173326;
+      --warn: #e5b566; --warn-soft: #3a2e17; --cut: #e08a8a; --cut-soft: #3a1f1f; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #131514; --ink: #e9ebe8; --muted: #9ea59f; --line: #313532; --card: #1b1e1c;
+    --accent: #84aef0; --accent-soft: #1b2a40; --ok: #6fcf9c; --ok-soft: #173326;
+    --warn: #e5b566; --warn-soft: #3a2e17; --cut: #e08a8a; --cut-soft: #3a1f1f; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding-block: 32px 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.01em; text-wrap: balance; }
+  h2 { font-size: 19px; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); text-wrap: balance; }
+  h3 { font-size: 15px; margin: 0 0 6px; }
+  p { margin: 0 0 10px; }
+  .lead { max-width: 72ch; }
+  .sub { color: var(--muted); margin-bottom: 20px; max-width: 80ch; }
+  .point { background: var(--accent-soft); border-left: 4px solid var(--accent); padding: 12px 16px; border-radius: 6px; margin: 16px 0; max-width: 90ch; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 820px) { .grid2, .grid3, .grid4 { grid-template-columns: 1fr; } }
+  .grid2 > *, .grid3 > *, .grid4 > * { min-width: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  ul { margin: 0; padding-left: 18px; } li { margin: 3px 0; }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); }
+  th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  td.n { white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+  code { font: 13px var(--mono); background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.red { background: var(--cut-soft); color: var(--cut); }
+  .small { font-size: 13px; color: var(--muted); }
+  .stat b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .stat span { font-size: 13px; color: var(--muted); }
+
+  /* architecture diagram */
+  .arch { display: grid; gap: 8px; }
+  .row { display: grid; gap: 8px; }
+  .r2 { grid-template-columns: 1fr 1fr; } .r3 { grid-template-columns: repeat(3, 1fr); } .r4 { grid-template-columns: repeat(4, 1fr); }
+  .r21 { grid-template-columns: 2fr 1fr; }
+  @media (max-width: 820px) { .r2, .r3, .r4, .r21 { grid-template-columns: 1fr; } }
+  .row > * { min-width: 0; }
+  .box { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 8px 10px; }
+  .box b { display: block; font-size: 13px; }
+  .box span { font-size: 12px; color: var(--muted); display: block; }
+  .box.core { border-color: var(--accent); background: var(--accent-soft); }
+  .box.zero { border-color: var(--ok); background: var(--ok-soft); }
+  .box.disk { border-style: dashed; }
+  .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-top: 6px; }
+  .link { text-align: center; font-size: 12px; color: var(--muted); }
+  .link::before { content: "↕ "; }
+
+  /* ticket life */
+  .life { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .life svg { display: block; min-width: 760px; width: 100%; height: auto; }
+  .life .st { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  .life .st.go { fill: var(--accent-soft); stroke: var(--accent); }
+  .life .st.ok { fill: var(--ok-soft); stroke: var(--ok); }
+  .life .st.warn { fill: var(--warn-soft); stroke: var(--warn); }
+  .life .st.cut { fill: var(--cut-soft); stroke: var(--cut); }
+  .life text { fill: var(--ink); font: 600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .life text.c { font: 11.5px var(--mono); fill: var(--muted); font-weight: 400; }
+  .life text.e { font: 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--muted); font-weight: 400; }
+  .life .ar { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+  .life .ar.back { stroke: var(--warn); stroke-dasharray: 4 3; }
+  .life .head { fill: var(--muted); }
+  .life .head.back { fill: var(--warn); }
+
+  /* builder loop steps */
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; counter-reset: s; }
+  @media (max-width: 820px) { .steps { grid-template-columns: 1fr; } }
+  .steps > .card { min-width: 0; }
+  .steps .cmd { font: 600 14px var(--mono); color: var(--accent); margin-bottom: 6px; display: block; }
+  .steps .out { font: 12px var(--mono); color: var(--muted); border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; }
+</style>
+
+<main>
+
+<h1>Swairm architecture</h1>
+<p class="sub">How Swairm is built, what it is for, and how each part works. One Go binary, one daemon per machine, state as
+JSON files beside the git repository. Written 29 November 2026 from the code in <code>~/.claude/skills/swairm</code>
+(commit <code>69f56e8</code>). Scope lives in <code>PLAN.md</code>; ideas that are not in yet live in <code>IDEAS.md</code>.</p>
+
+<div class="point">
+<b>The point:</b> many agents build one repository at the same time without colliding, and they spend as few tokens as
+possible on coordinating. A ticket goes in; a verified, squashed commit lands on the base branch. Everything in between is
+plain Go reading and writing files, with no model involved, so the coordinating itself costs nothing.
+</div>
+
+<div class="grid4">
+  <div class="card stat"><b>1 binary</b><span>Go standard library only, <code>~/bin/swairm</code>; every agent, daemon and board runs the same one</span></div>
+  <div class="card stat"><b>0 tokens</b><span>for waiting, supervising and the board: they run in the binary, not in a model</span></div>
+  <div class="card stat"><b>4 commands</b><span>the builder's whole loop: <code>start</code>, <code>save</code>, <code>done</code>, <code>review</code></span></div>
+  <div class="card stat"><b>~5,600 lines</b><span>of Go in one package, <code>internal/app</code>, plus 30 end-to-end tests on real git repositories</span></div>
+</div>
+
+<h2>Why it exists</h2>
+<div class="grid2">
+  <div class="card">
+    <h3>The problem it was rebuilt to solve</h3>
+    <p>Swairm started as a bash and Python kit. 3,135 agent transcripts from 13 to 28 November showed where it went
+    wrong. The kit worked, but coordinating cost more than building:</p>
+    <ul>
+      <li>Role cards averaged 7.3 KB and were read 3,393 times: 15 MB of output, the largest single cost.</li>
+      <li>Agents ran <code>sleep</code> 3,864 times to wait, plus 8,040 <code>job</code> calls.</li>
+      <li>Lead-dev, PM, QA, git and architect agents spent 55 to 81% of their tool calls on the tool itself; 548 lead-dev
+      agents were spawned just to check tickets.</li>
+    </ul>
+    <p class="small" style="margin-top:8px">The owner's own words at the time: "this was meant to be a simple tool to help agents communicate".</p>
+  </div>
+  <div class="card">
+    <h3>The rules it is built to</h3>
+    <ul>
+      <li><b>All state on disk.</b> Any session can be closed at any time, and any other session can take over.</li>
+      <li><b>Waiting happens in the binary.</b> One blocking command with a deadline, never a polling loop in a model.</li>
+      <li><b>Every output line costs tokens.</b> Output is short, starts with a keyword (<code>LANDED</code>,
+      <code>BUSY</code>, <code>RUNNING</code>) and names the next command.</li>
+      <li><b>Checks land tickets, not managers.</b> A ticket whose acceptance lines all have a command lands on its own.</li>
+      <li><b>One per machine.</b> Installed once globally; it serves every repository, and nothing is installed into them.</li>
+      <li><b>Keep it basic.</b> A feature goes in only when a real project needs it.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>How it is built</h2>
+<p class="lead">Everything is one command. Agents and people call the same binary; the daemon is that binary running
+<code>swairm daemon</code> under launchd. The parts talk only through files in the state directory, so no part depends on another one
+being alive.</p>
+
+<div class="arch">
+  <div class="lbl">Who calls it</div>
+  <div class="row r4">
+    <div class="box"><b>The owner's session</b><span>"plan this": a planner writes tickets; afterwards it is only a front end</span></div>
+    <div class="box"><b>Builders</b><span>headless <code>claude -p</code>, one per ticket, each in its own worktree</span></div>
+    <div class="box"><b>Reviewer</b><span>started when tickets wait for review; accepts or bounces</span></div>
+    <div class="box"><b>Coordinator shift</b><span>started only when messages or questions need judgement; short, then gone</span></div>
+  </div>
+  <div class="link">every one runs the same <code>swairm &lt;command&gt;</code>; identity comes from the worktree, or <code>--as</code></div>
+  <div class="row r21">
+    <div class="box core"><b>swairm CLI (internal/app)</b><span>tickets · start/save/done/review · file ownership · landing ·
+    msg/ask/answer/inbox · wait · run (jobs, heavy slots) · gate · status · doctor · migrate. Every command first prints up to
+    five unread messages for whoever is running it.</span></div>
+    <div class="box zero"><b>Machine daemon (launchd <code>com.swairm.daemon</code>)</b><span>serves the board on :8770 for every
+    registered repo, and runs one zero-token supervisor per repo with agents on. Any swairm command starts it, and restarts it
+    when the binary is newer.</span></div>
+  </div>
+  <div class="link">read and write JSON files, atomically (temp file, then rename), under file locks</div>
+  <div class="lbl">On disk</div>
+  <div class="row r3">
+    <div class="box disk"><b><code>&lt;git common dir&gt;/swarm/</code></b><span>one repo's whole swarm: tickets, messages, questions, locks,
+    jobs, check results, agents, gate. Shared by every worktree, never committed, never dirties the checkout.</span></div>
+    <div class="box disk"><b><code>&lt;repo&gt;/.worktrees/&lt;id&gt;</code></b><span>one worktree per ticket on branch <code>swarm/&lt;id&gt;</code>;
+    kept when a builder stops, so the next one resumes. Hidden through <code>info/exclude</code>.</span></div>
+    <div class="box disk"><b><code>~/.swarm/</code></b><span>the machine's part: the repo registry the board reads, heavy-slot locks,
+    the daemon's record and logs, the board cache.</span></div>
+  </div>
+</div>
+
+<h2>A ticket's life</h2>
+<p class="lead">A ticket is one JSON file: id, title, milestone, priority, deps, scope (the files it expects to touch),
+acceptance lines (each a sentence and, ideally, a command that proves it), and a brief. States are deliberately few.</p>
+
+<div class="life" role="img" aria-label="Ticket states: open (waiting or ready), building, review, landed; with bounce, back-off and hold paths">
+<svg viewBox="0 0 980 270" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="hb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head back" d="M0,0 L10,5 L0,10 z"/></marker>
+  </defs>
+  <!-- states -->
+  <rect class="st" x="20" y="90" width="150" height="62" rx="8"/>
+  <text x="95" y="116" text-anchor="middle">open</text>
+  <text class="e" x="95" y="136" text-anchor="middle">waiting → ready (deps landed)</text>
+
+  <rect class="st go" x="260" y="90" width="150" height="62" rx="8"/>
+  <text x="335" y="116" text-anchor="middle">building</text>
+  <text class="e" x="335" y="136" text-anchor="middle">claimed, worktree, locks</text>
+
+  <rect class="st go" x="530" y="90" width="150" height="62" rx="8"/>
+  <text x="605" y="116" text-anchor="middle">review</text>
+  <text class="e" x="605" y="136" text-anchor="middle">a check has no command</text>
+
+  <rect class="st ok" x="800" y="90" width="150" height="62" rx="8"/>
+  <text x="875" y="116" text-anchor="middle">landed</text>
+  <text class="e" x="875" y="136" text-anchor="middle">one commit on the base</text>
+
+  <rect class="st warn" x="395" y="206" width="150" height="50" rx="8"/>
+  <text x="470" y="228" text-anchor="middle">hold</text>
+  <text class="e" x="470" y="245" text-anchor="middle">the conductor's to fix</text>
+
+  <rect class="st cut" x="20" y="206" width="150" height="50" rx="8"/>
+  <text x="95" y="228" text-anchor="middle">cancelled</text>
+  <text class="e" x="95" y="245" text-anchor="middle">set by hand</text>
+
+  <!-- forward arrows -->
+  <line class="ar" x1="170" y1="112" x2="258" y2="112" marker-end="url(#h)"/>
+  <text class="c" x="214" y="104" text-anchor="middle">start</text>
+
+  <line class="ar" x1="410" y1="112" x2="528" y2="112" marker-end="url(#h)"/>
+  <text class="c" x="469" y="104" text-anchor="middle">done</text>
+
+  <line class="ar" x1="680" y1="112" x2="798" y2="112" marker-end="url(#h)"/>
+  <text class="c" x="739" y="104" text-anchor="middle">review accept</text>
+
+  <path class="ar" d="M335,90 C335,30 875,30 875,88" marker-end="url(#h)"/>
+  <text class="c" x="605" y="40" text-anchor="middle">done, every check has a command and passes: lands straight away</text>
+
+  <!-- back arrows -->
+  <path class="ar back" d="M560,152 C560,185 380,185 360,154" marker-end="url(#hb)"/>
+  <text class="c" x="470" y="182" text-anchor="middle">bounce "why"</text>
+
+  <path class="ar back" d="M290,152 C290,185 140,185 120,154" marker-end="url(#hb)"/>
+  <text class="c" x="205" y="190" text-anchor="middle">agent ended unfinished:</text>
+  <text class="c" x="205" y="203" text-anchor="middle">back-off 2ⁿ min</text>
+
+  <path class="ar back" d="M380,152 L430,204" marker-end="url(#hb)"/>
+  <text class="e" x="560" y="198">4 failed agents or 3 bounces</text>
+</svg>
+</div>
+
+<h3 style="margin-top:20px">The builder's loop: four commands</h3>
+<div class="steps">
+  <div class="card">
+    <span class="cmd">swairm start --next</span>
+    <p>Claims the most urgent ready ticket atomically (refused while another live builder holds it), creates or resumes its
+    worktree and branch, and prints a short card: the brief, scope, checks, its own block of ten ports, and the log of
+    earlier attempts.</p>
+    <div class="out">STARTED t-12: … / RESUMING t-12</div>
+  </div>
+  <div class="card">
+    <span class="cmd">swairm save "note"</span>
+    <p>Stages everything, takes a lock on each changed file, commits, and appends the note to the ticket's log. If another
+    live ticket owns a file, the save is refused and the owner is told who needs it.</p>
+    <div class="out">BUSY src/x.go is owned by t-9 … swairm wait free:src/x.go</div>
+  </div>
+  <div class="card">
+    <span class="cmd">swairm done</span>
+    <p>Commits, rebases onto the base, runs every acceptance command as a heavy job pinned to that commit, then lands: under
+    one lock, rebase again, squash to one commit, fast-forward the base. A check with no command sends the ticket to review.</p>
+    <div class="out">LANDED t-12 3fa9c21 / NOT DONE / SUBMITTED</div>
+  </div>
+  <div class="card">
+    <span class="cmd">swairm review &lt;id&gt;</span>
+    <p>For the reviewer: a packet with the diff stat, the checks and their results. <code>accept</code> lands it;
+    <code>bounce "why"</code> sends it back with the reason on the card. The third bounce puts it on hold.</p>
+    <div class="out">LANDED / BOUNCED t-12</div>
+  </div>
+</div>
+
+<h2>How the parts work</h2>
+<div class="grid2">
+  <div class="card">
+    <h3>File ownership <span class="tag">work.go</span></h3>
+    <p>Two builders must never edit the same file. A live ticket owns a file by its declared scope or by a lock taken at
+    save. When a ticket changes many files in one directory it locks the directory instead. Lockfiles and generated files
+    (<code>shared</code> in <code>swairm.json</code>) are never locked. A builder whose scope overlaps a live ticket waits
+    for it rather than colliding later. Locks follow the branch: undoing a change gives the file back.</p>
+  </div>
+  <div class="card">
+    <h3>Landing <span class="tag">work.go</span></h3>
+    <p>Landing is the only step that moves the base, and it runs one at a time under <code>land.lock</code>. The ticket is
+    rebased, squashed into one commit titled <code>&lt;id&gt;: &lt;title&gt;</code> with an <code>Agent-Task</code> trailer,
+    and the base is fast-forwarded: merged in the main checkout if that has the base checked out, otherwise moved with a
+    compare-and-swap <code>update-ref</code>. A conflict goes back to the builder with the file list and the exact git steps.</p>
+  </div>
+  <div class="card">
+    <h3>Checks <span class="tag">work.go</span> <span class="tag">job.go</span></h3>
+    <p>Results are recorded against a commit, so <code>done</code> only reruns them when the code changed. Checks get a
+    cut-down environment: <code>PATH</code>, <code>HOME</code> and the like, plus the repo's <code>env</code>. A
+    <code>GOFLAGS=…</code> in the caller's shell once changed what verified a ticket, with no trace. The same failure twice
+    sends <code>STUCK</code> to the conductor and tells the builder to ask, not retry.</p>
+  </div>
+  <div class="card">
+    <h3>The gate <span class="tag">gate.go</span></h3>
+    <p>Per-ticket checks are fast; the full test command runs in the background on the base every few landings (default
+    5), in its own detached worktree. When the gate turns red, Swairm files a priority-1 <code>fix-N</code> ticket naming the
+    landings since the last green and tells everyone to keep building. When it turns green again, everyone hears that too.</p>
+  </div>
+  <div class="card">
+    <h3>Talking <span class="tag">talk.go</span></h3>
+    <p><code>msg</code>, <code>ask</code>, <code>answer</code> and <code>inbox</code> address a ticket, a role, <code>all</code>
+    or <code>human</code>. Messages are numbered files with a read cursor per reader. A question to <code>human</code> sends
+    a macOS notification that opens the board; a question with <code>--default</code> never blocks. A question has one
+    answer: a second one needs <code>--replace</code>, and the asker is told.</p>
+  </div>
+  <div class="card">
+    <h3>Waiting <span class="tag">wait.go</span></h3>
+    <p><code>wait</code> blocks inside the binary until one condition holds: <code>landed:</code>, <code>ticket:</code>,
+    <code>answer:</code>, <code>msg</code>, <code>question:</code>, <code>job:</code>, <code>ready</code> or
+    <code>free:&lt;path&gt;</code>. Then it prints one line. It lasts 9 minutes by default (under Claude Code's 10-minute
+    limit) and 55 for daemon agents. Live waits are recorded, so a ring of tickets waiting on each other is reported as a deadlock.</p>
+  </div>
+  <div class="card">
+    <h3>Jobs and heavy slots <span class="tag">job.go</span></h3>
+    <p><code>run -- cmd</code> starts a detached process with its output in a log, so it survives the agent's tool call.
+    <code>--heavy</code> takes one of a few machine-wide slots, so ten builds don't thrash the machine. Slots are file locks
+    (a dead job frees its slot) and are shared fairly: every active repo is guaranteed one, and a free slot goes to the repo
+    holding the fewest.</p>
+  </div>
+  <div class="card">
+    <h3>Status, board, doctor <span class="tag">status.go</span> <span class="tag">board.go</span> <span class="tag">gate.go</span></h3>
+    <p><code>status</code> is one screen: counts, who builds what and when each builder was last heard from, open questions,
+    and whether the base is green. The board is a web page for every repo on the machine, with milestone swimlanes; landed
+    work hides after 3 hours, and the owner answers questions there. <code>doctor --fix</code> returns stale claims to ready
+    (keeping the worktree), drops dead locks and checks the machine setup.</p>
+  </div>
+</div>
+
+<h3 style="margin-top:24px">The supervisor: a loop, not a manager <span class="tag ok">conduct.go</span></h3>
+<div class="grid2">
+  <div class="card">
+    <p>The kit ran lead-dev, PM, QA and git agents to keep the swarm moving. The supervisor replaces them all with a plain
+    Go loop inside the daemon, one per repository. Creating tickets turns it on; <code>conduct off</code> turns it off. Each pass it:</p>
+    <ul>
+      <li><b>fills lanes</b>: claims the next ready ticket and starts a builder with the card already in its prompt (default 3 lanes);</li>
+      <li><b>starts a reviewer</b> when the review queue changed, or every 15 minutes while it has work;</li>
+      <li><b>starts a coordinator shift</b> only when there are unread messages or questions for the conductor, and never while the
+      owner's own conductor session is active (two answers to the same question once disagreed);</li>
+      <li><b>reports deadlocks</b>, once per ring, to the conductor and to each ticket in it.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <p>Every agent is a fresh headless <code>claude -p</code> session that writes stream-json to a log file, never to a pipe,
+    so it outlives a daemon restart and the next daemon adopts it. The loop reads each log as it grows:</p>
+    <ul>
+      <li><b>Context:</b> at 150k tokens it sends <code>WRAP UP</code> (save a precise next step and end); at 1.4× that it stops the agent. A fresh agent carries on from the log.</li>
+      <li><b>Unfinished work</b> goes back to open with a back-off of 2<sup>n</sup> minutes, at most an hour; after four tries it goes on hold and the conductor hears.</li>
+      <li><b>An agent that dies within a minute</b> pauses launching: usually a usage limit.</li>
+      <li><b>Cost</b> is recorded per agent and added to its ticket.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>What is on disk</h2>
+<p class="lead">The state directory is the swarm's single source of truth. Every record is a whole file written atomically, so
+a reader never sees half a record. It lives in the git common dir, so every worktree sees the same state and git never sees it.</p>
+<div class="tablewrap">
+<table>
+  <tr><th>Path under <code>&lt;git common dir&gt;/swarm/</code></th><th>Holds</th><th>Written by</th></tr>
+  <tr><td><code>tickets/&lt;id&gt;.json</code></td><td>the ticket, its state, log of notes, check results with the commit they are for, attempts, cost</td><td>ticket, start, save, done, review, supervisor</td></tr>
+  <tr><td><code>locks/</code>, <code>files.lock</code></td><td>who owns which file or directory</td><td>save, landing releases them</td></tr>
+  <tr><td><code>msgs/</code>, <code>questions/</code>, <code>seen/</code></td><td>numbered messages and questions, a read cursor per reader</td><td>msg, ask, answer, inbox</td></tr>
+  <tr><td><code>alive/&lt;id&gt;</code></td><td>when a ticket's agent was last heard from; stale after 20 minutes by default</td><td>every command run from a worktree</td></tr>
+  <tr><td><code>jobs/</code>, <code>runs/&lt;id&gt;/</code></td><td>detached jobs with logs and exit codes; each check's output</td><td>run, done</td></tr>
+  <tr><td><code>waits/</code></td><td>live waits, for deadlock detection</td><td>wait</td></tr>
+  <tr><td><code>agents/</code></td><td>each headless agent: pid, role, ticket, context size, cost, stream log</td><td>supervisor</td></tr>
+  <tr><td><code>gate.json</code>, <code>gate.log</code></td><td>base health: green or red, last green commit, suspect landings, fix ticket</td><td>gate</td></tr>
+  <tr><td><code>events.log</code></td><td>one line per event: landed, review, stuck, agent started and ended</td><td>everything; the board shows it</td></tr>
+  <tr><td><code>conduct.on</code> / <code>conduct.off</code>, <code>bin/</code></td><td>whether the daemon runs agents here; this binary first on the agents' PATH, so they never run another version</td><td>conduct</td></tr>
+  <tr><td><code>seq/</code>, <code>land.lock</code></td><td>counters for ids; the one-at-a-time landing lock</td><td>internal</td></tr>
+</table>
+</div>
+<p class="small" style="margin-top:8px">Settings are optional, in <code>swairm.json</code> in the main checkout (committed by the team):
+<code>base</code>, <code>gate</code>, <code>gate_at</code>, <code>heavy_slots</code>, <code>stale_minutes</code>, <code>shared</code>,
+<code>env</code>, <code>lanes</code>, <code>max_context</code>, <code>agent_models</code>, <code>conduct</code>, <code>notify</code>,
+<code>brief_common</code>, <code>know_cmd</code>.</p>
+
+<h2>Where the tokens are saved</h2>
+<div class="tablewrap">
+<table>
+  <tr><th>Cost in the kit</th><th>What Swairm does instead</th></tr>
+  <tr><td>Role cards of 7.3 KB, read 3,393 times</td><td>Four cards (builder, reviewer, conductor, planner), each about 1 to 2 KB, embedded in the binary. A builder started by the daemon gets its card in the prompt.</td></tr>
+  <tr><td><code>task-start</code> printed 7.7 KB per call</td><td>The start card holds only what that ticket needs.</td></tr>
+  <tr><td>3,864 <code>sleep</code> calls and a polling turn every few minutes</td><td><code>wait</code> and <code>run</code> block in the binary for up to 9 minutes (55 for daemon agents): one turn per wait.</td></tr>
+  <tr><td>548 lead-dev agents to check tickets</td><td>Acceptance commands verify the ticket. Review only when a line can't be run.</td></tr>
+  <tr><td>Process agents spending most of their calls on coordination</td><td>A zero-token loop fills lanes. A model runs only for building, reviewing or a short coordinator shift.</td></tr>
+  <tr><td>Agents carrying huge contexts</td><td><code>WRAP UP</code> at 150k; work is saved on disk, and a fresh agent resumes.</td></tr>
+</table>
+</div>
+<p class="small" style="margin-top:8px">The next lever, from <code>PLAN.md</code>: a fresh agent starts at about 38k tokens before doing
+anything (system prompt, global CLAUDE.md, skill and MCP listings). Trimming what agents load is the next saving.</p>
+
+<h2>Deliberately left out</h2>
+<div class="grid2">
+  <div class="card">
+    <p>The old plan had 8 milestones, 83 tickets and 22 decisions. It was dropped. None of these helped an agent land a ticket, so they are out:</p>
+    <ul>
+      <li>a service and API, harness adapters, installers, signing, notarisation, self-update, a website, a tray app;</li>
+      <li>the conformance suite against the kit, on-disk format migrations, cutover gates, a documentation gate;</li>
+      <li>nine of the ten role cards (architect, PM, senior, git and QA are folded into the conductor and reviewer).</li>
+    </ul>
+  </div>
+  <div class="card">
+    <p>Kit commands cut because transcripts showed them rarely or never used: <code>screen</code>, <code>quiet</code>,
+    <code>deps-link</code>, <code>warnings</code>, <code>stubs</code>, <code>backup</code>, <code>clean-caches</code>,
+    <code>steward-digest</code>, <code>peek</code>, <code>decide</code>, <code>checkin</code>, <code>config</code>,
+    <code>oncall</code>. Any of them comes back only when a real project needs it.</p>
+    <p class="small">Platforms: macOS first (launchd). Linux runs the daemon as a detached process. Windows compiles but is untested.</p>
+  </div>
+</div>
+
+<h2>Code map</h2>
+<div class="tablewrap">
+<table>
+  <tr><th>File in <code>internal/app/</code></th><th class="n">Lines</th><th>What it does</th></tr>
+  <tr><td><code>work.go</code></td><td class="n">962</td><td>start, save, done, review, bounce; file ownership and locks; landing; ports</td></tr>
+  <tr><td><code>ticket.go</code></td><td class="n">700</td><td>the ticket record, states, the kit's formats, ticket new/import/list/show/set/export</td></tr>
+  <tr><td><code>conduct.go</code></td><td class="n">621</td><td>the supervisor: lanes, reviewer, coordinator shifts, context limits, reaping, adoption</td></tr>
+  <tr><td><code>job.go</code></td><td class="n">438</td><td>detached jobs, fair heavy slots, the checks' cut-down environment</td></tr>
+  <tr><td><code>migrate.go</code></td><td class="n">376</td><td>moving a repository from the old kit, once</td></tr>
+  <tr><td><code>board.go</code> + <code>board.html</code></td><td class="n">329</td><td>the machine-wide board and its JSON state</td></tr>
+  <tr><td><code>talk.go</code></td><td class="n">296</td><td>messages, questions, answers, inbox, the banner, notifications</td></tr>
+  <tr><td><code>wait.go</code></td><td class="n">259</td><td>blocking waits and deadlock detection</td></tr>
+  <tr><td><code>daemon.go</code></td><td class="n">254</td><td>the launchd agent, start on demand, restart on a newer binary</td></tr>
+  <tr><td><code>gate.go</code></td><td class="n">231</td><td>the batch gate and doctor</td></tr>
+  <tr><td><code>store.go</code></td><td class="n">216</td><td>finding the repo and state dir, atomic JSON, sequences, heartbeats, the machine registry</td></tr>
+  <tr><td><code>app.go</code></td><td class="n">177</td><td>the command table, identity, the help text</td></tr>
+  <tr><td><code>status.go</code>, <code>machine.go</code>, <code>config.go</code>, <code>git.go</code>, <code>install.go</code>, <code>roles.go</code>, <code>lock_*.go</code></td><td class="n">547</td><td>status screen, Claude Code timeout settings, <code>swairm.json</code>, git helpers, skill install, role cards, file locks</td></tr>
+  <tr><td><code>app_test.go</code></td><td class="n">925</td><td>30 end-to-end tests driving real git repositories in temp dirs</td></tr>
+</table>
+</div>
+<p class="small" style="margin-top:8px">To ship a change: <code>make check</code> (gofmt, vet, tests), commit, <code>make deploy</code>.
+That rebuilds <code>~/bin/swairm</code>, and the next swairm command restarts the daemon on the new version. Development uses
+<code>bin/swairm-dev</code> with its own daemon label, so it never replaces the installed one.</p>
+
+</main>

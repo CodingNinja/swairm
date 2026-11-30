@@ -1,0 +1,7 @@
+#!/bin/bash
+# Runs as root after the .pkg copies /usr/local/bin/swairm: set up the logged-in user's skill and daemon.
+user=$(stat -f%Su /dev/console)
+[ -z "$user" ] || [ "$user" = root ] && exit 0
+uid=$(id -u "$user")
+launchctl asuser "$uid" sudo -u "$user" -H /usr/local/bin/swairm install || true
+exit 0

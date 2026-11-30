@@ -1,0 +1,29 @@
+---
+name: swairm
+description: "Plan and build a project with a swarm of agents: tickets, parallel builders in their own worktrees, verified landing, a live board. Use when asked to plan a project into tickets, build with agents or a swarm, or for the build's status."
+---
+
+# Swairm
+
+`swairm` is installed on this machine with a background daemon that runs agents. You do not start or manage
+builders: write tickets and they get built.
+
+**You are the owner's front end, not a coordinator.** Run swairm commands without `--as`, do what the owner asked,
+then end your turn and stay idle. Never `swairm wait`, never poll, never take the conductor role or answer
+builders' questions yourself: the daemon's short coordinator shifts keep the swarm moving, and anything only the
+owner can decide reaches them as a notification and on the board.
+
+- **Plan:** run `swairm role planner` and follow it. Write the tickets as JSON and `swairm ticket import <file>`.
+  Building starts by itself: the daemon keeps builder agents busy on every ticket whose deps have landed,
+  starts reviewers and a short-lived coordinator when needed, and gives each agent a fresh context.
+- **Add work any time** the same way; nobody needs to be told or reorder anything.
+- **Status:** `swairm status` (one screen) or `swairm board` (a web page; the owner answers questions there).
+- **A group of tickets** ("everything for the web app", "the test tickets"): `swairm ticket list --epic E
+  --label L --type T` (`swairm epic list` names them). The board filters the same way with its buttons.
+- **The owner's questions:** a line `QUESTIONS for the owner` means some wait for them. Show them
+  (`swairm inbox --as human`) and pass on the owner's answers with `swairm answer <n> "..."`.
+- **Stop or pause agents for this repository:** `swairm conduct off` (`swairm conduct on --lanes N` to resume).
+- Run the swarm by hand only if the owner asks you to: `swairm role conductor`.
+- If your prompt gave you a ticket card, you are a builder: follow it (`swairm role builder` explains).
+
+`swairm --help` lists every command in one screen; `swairm <command>` with wrong arguments prints its usage.

@@ -1,0 +1,538 @@
+package app
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed board.html
+var boardHTML []byte
+
+// cmdBoard makes sure the daemon is up and prints (or opens) the board's address.
+func cmdBoard(e *Env, args []string) int {
+	if len(args) > 0 && args[0] == "--serve" { // foreground, for machines without the daemon
+		ln := fmt.Sprintf("127.0.0.1:%d", boardPort())
+		e.say("BOARD http://%s/", ln)
+		if err := http.ListenAndServe(ln, boardHandler()); err != nil {
+			return e.fail(err)
+		}
+		return 0
+	}
+	ensureDaemon()
+	url := fmt.Sprintf("http://127.0.0.1:%d/", boardPort())
+	if r, err := openRepo(e.Cwd); err == nil {
+		r.register()
+		url = boardURL(r)
+	}
+	e.say("BOARD %s", url)
+	if len(args) > 0 && args[0] == "--open" {
+		opener := "xdg-open"
+		if runtime.GOOS == "darwin" {
+			opener = "open"
+		}
+		exec.Command(opener, url).Start()
+	}
+	return 0
+}
+
+// ticketDetail: the fields a card shows only when it is opened (GET /api/ticket).
+type ticketDetail struct {
+	Brief  string `json:"brief,omitempty"`
+	Accept Checks `json:"accept,omitempty"`
+	Log    []Note `json:"log,omitempty"`
+}
+
+type boardTicket struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	Milestone string    `json:"milestone"`
+	Epic      string    `json:"epic,omitempty"`
+	Labels    []string  `json:"labels,omitempty"`
+	Areas     []string  `json:"areas,omitempty"` // from swairm.json areas and its scope
+	State     string    `json:"state"`
+	Priority  int       `json:"priority"`
+	Deps      []string  `json:"deps,omitempty"`
+	Heard     string    `json:"heard,omitempty"`
+	Stale     bool      `json:"stale,omitempty"`
+	Cost      float64   `json:"cost,omitempty"`
+	LandedAt  time.Time `json:"landed_at,omitzero"`
+	Updated   time.Time `json:"updated,omitzero"`
+	Bounces   int       `json:"bounces,omitempty"`
+	Bounce    string    `json:"bounce,omitempty"`
+	HoldWhy   string    `json:"hold_reason,omitempty"`
+	Results   []Result  `json:"results,omitempty"`
+	Model     string    `json:"model,omitempty"`
+	Attempts  int       `json:"attempts,omitempty"`
+	Agent     string    `json:"agent,omitempty"`
+	Context   int       `json:"context,omitempty"`
+	Tokens    int       `json:"tokens,omitempty"` // used by every agent that worked on it
+	Size      int       `json:"size,omitempty"`   // estimated lines, for the forecast
+	Type      string    `json:"type,omitempty"`
+	Started   time.Time `json:"started,omitzero"`
+	FilesOf   string    `json:"files_of,omitempty"` // a ready ticket waiting for this building ticket's files
+	Waiting   string    `json:"waiting,omitempty"`  // what its builder is blocked in swairm wait on, and since when
+	WaitSince time.Time `json:"wait_since,omitzero"`
+	Summary   string    `json:"summary,omitempty"` // what the task is, in one line, from the on-device model
+	Agents    []string  `json:"agents,omitempty"`  // every agent that worked on it, oldest first
+	Tool      string    `json:"tool,omitempty"`    // its running agent's latest tool call
+	Doing     string    `json:"doing,omitempty"`   // what that call does, or the agent's latest message
+	DoingAt   time.Time `json:"doing_at,omitzero"` // when that agent's log last grew
+}
+
+// boardAgent is an agent as the board shows it: its record and, while it runs, what it is doing.
+type boardAgent struct {
+	Agent
+	Tool    string    `json:"tool,omitempty"`
+	Doing   string    `json:"doing,omitempty"`
+	DoingAt time.Time `json:"doing_at,omitzero"`
+}
+
+type boardState struct {
+	Pace      float64       `json:"pace,omitempty"` // median minutes from claim to landing, recent tickets
+	PaceN     int           `json:"pace_n,omitempty"`
+	Repo      string        `json:"repo"`
+	Repos     []string      `json:"repos"`
+	Base      string        `json:"base"`
+	Gate      GateState     `json:"gate"`
+	GateOn    bool          `json:"gate_on"`
+	Conduct   bool          `json:"conduct"`
+	Lanes     int           `json:"lanes"`
+	MaxCtx    int           `json:"max_context"`
+	TokWarn   int           `json:"token_warn"`
+	Agents    []boardAgent  `json:"agents"`
+	Recent    []boardAgent  `json:"recent,omitempty"` // the last agents that ended
+	Tickets   []boardTicket `json:"tickets"`
+	Epics     []Epic        `json:"epics,omitempty"`
+	Questions []Question    `json:"questions"`
+	Events    []string      `json:"events"`
+	Cost      float64       `json:"cost"`
+	Busy      string        `json:"busy,omitempty"` // why new builders wait for the machine
+	Jobs      []boardJob    `json:"jobs,omitempty"` // this repository's running jobs
+	Now       time.Time     `json:"now"`
+}
+
+var (
+	repoMu    sync.Mutex
+	repoCache = map[string]*Repo{}
+)
+
+// repoByName finds a registered repository by its short name (the first one when nothing is asked for).
+func repoByName(name string) (*Repo, []string, error) {
+	repos := registeredRepos()
+	var names []string
+	byName := map[string]string{}
+	for dir, n := range repos {
+		if _, err := os.Stat(dir); err != nil {
+			continue
+		}
+		names = append(names, n)
+		byName[n] = dir
+	}
+	sort.Strings(names)
+	if name == "" && len(names) > 0 {
+		name = names[0]
+	}
+	dir, ok := byName[name]
+	if !ok {
+		return nil, names, fmt.Errorf("no repository %q", name)
+	}
+	repoMu.Lock()
+	defer repoMu.Unlock()
+	if r := repoCache[dir]; r != nil {
+		return r, names, nil
+	}
+	r, err := openRepo(dir)
+	if err == nil {
+		repoCache[dir] = r
+	}
+	return r, names, err
+}
+
+// stateTTL: a repository's board state is rebuilt at most this often, one build at a time, however many tabs poll
+// it. A request never waits for a rebuild: it gets the last state built while the next one is made in the
+// background. Building reads every ticket file, which took 6-20 s on a loaded machine (2026-11-30, 600 tickets,
+// fseventsd busy). That holds for state nobody looked at for a while too: switching to another project on the
+// board used to wait for a full build, so it opens on the last build and the page marks it as refreshing (its
+// "now" is when it was built). Only the first ask for a repository, or the first after a change made on the
+// board, waits.
+const stateTTL = time.Second
+
+type stateEntry struct {
+	mu       sync.Mutex
+	body     []byte
+	at       time.Time
+	building bool
+}
+
+var stateCache sync.Map // repository directory -> *stateEntry; a change made on the board deletes its entry
+
+func (r *Repo) buildBoard(names []string) []byte {
+	st := r.boardState()
+	st.Repos = names
+	b, _ := json.Marshal(st)
+	return b
+}
+
+func (r *Repo) boardJSON(names []string) []byte {
+	v, _ := stateCache.LoadOrStore(r.Main, &stateEntry{})
+	c := v.(*stateEntry)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.body == nil { // first ask, or a change made on the board
+		c.body, c.at = r.buildBoard(names), time.Now()
+		return c.body
+	}
+	if time.Since(c.at) >= stateTTL && !c.building {
+		c.building = true
+		go func() {
+			b := r.buildBoard(names)
+			c.mu.Lock()
+			c.body, c.at, c.building = b, time.Now(), false
+			c.mu.Unlock()
+		}()
+	}
+	return c.body
+}
+
+// warmBoards builds, one after another in the background, the state of every repository the board lists that
+// has none yet, so the first switch to one does not wait for a build either.
+var warmOnce sync.Once
+
+func warmBoards(names []string) {
+	warmOnce.Do(func() {
+		go func() {
+			for _, n := range names {
+				if r, _, err := repoByName(n); err == nil {
+					if _, ok := stateCache.Load(r.Main); !ok {
+						r.boardJSON(names)
+					}
+				}
+			}
+		}()
+	})
+}
+
+func boardHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(boardHTML)
+	})
+	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, req *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"version": Version, "pid": os.Getpid()})
+	})
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, req *http.Request) {
+		r, names, err := repoByName(req.URL.Query().Get("repo"))
+		w.Header().Set("Content-Type", "application/json")
+		if err != nil {
+			json.NewEncoder(w).Encode(boardState{Repos: names, Now: time.Now()})
+			return
+		}
+		b := r.boardJSON(names)
+		w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+		w.Write(b)
+		warmBoards(names)
+	})
+	// One ticket's long fields (brief, checks, log), fetched when its card is opened: they were 80% of every
+	// poll's state (2 MB for 700 tickets).
+	mux.HandleFunc("GET /api/ticket", func(w http.ResponseWriter, req *http.Request) {
+		q := req.URL.Query()
+		r, _, err := repoByName(q.Get("repo"))
+		var t *Ticket
+		if err == nil {
+			t, err = r.load(q.Get("id"))
+		}
+		if err != nil {
+			http.Error(w, "no such ticket", http.StatusNotFound)
+			return
+		}
+		d := ticketDetail{Brief: t.Brief, Accept: t.Accept}
+		if n := len(t.Log); n > 0 {
+			d.Log = t.Log[max(0, n-5):]
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(d)
+	})
+	mux.HandleFunc("POST /api/answer", func(w http.ResponseWriter, req *http.Request) {
+		// A custom header forces a CORS preflight, which we never grant: other sites cannot post here.
+		if req.Header.Get("X-Swairm") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var in struct {
+			Repo string `json:"repo"`
+			N    int    `json:"n"`
+			Text string `json:"text"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&in); err != nil || strings.TrimSpace(in.Text) == "" {
+			http.Error(w, "repo, n and text are required", http.StatusBadRequest)
+			return
+		}
+		r, _, err := repoByName(in.Repo)
+		if err == nil {
+			_, err = r.answer(in.N, "human", strings.TrimSpace(in.Text), false)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		stateCache.Delete(r.Main)
+		w.Write([]byte(`{"ok":true}`))
+	})
+	// A ticket action from the board runs the command the CLI runs, as "human", so the same rules hold (a hold needs a
+	// reason, accept lands through the same checks). Its output line is the reply.
+	mux.HandleFunc("POST /api/ticket/act", func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("X-Swairm") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var in struct {
+			Repo string `json:"repo"`
+			ID   string `json:"id"`
+			Act  string `json:"act"`
+			Text string `json:"text"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&in); err != nil || in.ID == "" || in.Act == "" {
+			http.Error(w, "repo, id and act are required", http.StatusBadRequest)
+			return
+		}
+		r, _, err := repoByName(in.Repo)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		out, code := r.boardAct(in.ID, in.Act, strings.TrimSpace(in.Text))
+		stateCache.Delete(r.Main)
+		if code != 0 {
+			http.Error(w, out, http.StatusConflict)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"out": out})
+	})
+	// An agent's transcript from block after on: the board follows a running agent with it.
+	mux.HandleFunc("GET /api/agent", func(w http.ResponseWriter, req *http.Request) {
+		q := req.URL.Query()
+		r, _, err := repoByName(q.Get("repo"))
+		var tr transcript
+		if err == nil {
+			after, _ := strconv.Atoi(q.Get("after"))
+			tr, err = r.transcript(q.Get("name"), max(0, after), r.Cfg.Agent)
+		}
+		if err != nil {
+			http.Error(w, "no such agent", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(tr)
+	})
+	mux.HandleFunc("GET /api/agent/log", func(w http.ResponseWriter, req *http.Request) {
+		q := req.URL.Query()
+		r, _, err := repoByName(q.Get("repo"))
+		if err == nil {
+			_, err = r.loadAgent(q.Get("name"))
+		}
+		if err != nil {
+			http.Error(w, "no such agent", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		http.ServeFile(w, req, r.p("agents", q.Get("name")+".log"))
+	})
+	// Lanes: how many builders the daemon keeps running. Fewer lets the extra ones finish their ticket and stop.
+	mux.HandleFunc("POST /api/lanes", func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("X-Swairm") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var in struct {
+			Repo  string `json:"repo"`
+			Lanes int    `json:"lanes"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&in); err != nil || in.Lanes < 0 || in.Lanes > 20 {
+			http.Error(w, "repo and lanes (0 to 20) are required", http.StatusBadRequest)
+			return
+		}
+		r, _, err := repoByName(in.Repo)
+		if err == nil {
+			if in.Lanes == 0 {
+				r.conductOff()
+			} else {
+				err = r.conductOn(in.Lanes)
+			}
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		r.event("LANES %d (set on the board)", in.Lanes)
+		stateCache.Delete(r.Main)
+		w.Write([]byte(`{"ok":true}`))
+	})
+	return mux
+}
+
+func (r *Repo) boardState() boardState {
+	st := boardState{Repo: r.Name(), Base: r.Cfg.Base, Gate: r.gateState(), GateOn: r.Cfg.Gate != "", Now: time.Now()}
+	f, on := r.conductFlag()
+	st.Conduct, st.Lanes, st.MaxCtx, st.TokWarn = on, f.Lanes, r.Cfg.MaxContext, r.Cfg.TokenWarn
+	st.Busy, st.Jobs = busyNote(), r.boardJobs()
+	byTicket := map[string]boardAgent{}
+	worked := map[string][]string{}
+	tokens := map[string]int{}
+	var ended []boardAgent
+	for _, a := range r.allAgents() {
+		if a.Ticket != "" {
+			worked[a.Ticket] = append(worked[a.Ticket], a.Name)
+			tokens[a.Ticket] += a.Tokens
+		}
+		if !a.live() {
+			if !a.Ended.IsZero() {
+				ended = append(ended, boardAgent{Agent: a})
+			}
+			continue
+		}
+		ba := boardAgent{Agent: a}
+		ba.Tool, ba.Doing, ba.DoingAt = doing(a.Log)
+		st.Agents = append(st.Agents, ba)
+		if a.Ticket != "" {
+			byTicket[a.Ticket] = ba
+		}
+	}
+	sort.Slice(ended, func(i, j int) bool { return ended[i].Ended.After(ended[j].Ended) })
+	st.Recent = ended[:min(8, len(ended))]
+	ts := r.all()
+	idx := byID(ts)
+	sortTickets(ts)
+	waits := map[string]waitEdge{}
+	for _, w := range r.waiting() {
+		if _, ok := waits[w.Who]; !ok && w.On != "" {
+			waits[w.Who] = w
+		}
+	}
+	var liveTs []*Ticket
+	for _, t := range ts {
+		if live(t) {
+			liveTs = append(liveTs, t)
+		}
+	}
+	locks := r.locks(liveTs)
+	sums := r.summaries()
+	areas := loadConfig(r.Main).Areas // read each time: the daemon keeps a repository open for days
+	for _, t := range ts {
+		bt := boardTicket{ID: t.ID, Title: t.Title, Milestone: t.Milestone, Epic: t.Epic, Labels: t.Labels, Areas: areasOf(t, areas), Type: t.Type, State: shown(t, idx),
+			Priority: prio(t), Deps: t.Deps, Cost: t.Cost, LandedAt: t.LandedAt, Updated: t.Updated, Bounces: t.Bounces,
+			Bounce: t.Bounce, HoldWhy: t.HoldReason, Results: t.Results, Model: t.Model, Attempts: t.Attempts}
+		if bt.State == Building {
+			h := r.heard(t.ID)
+			bt.Heard, bt.Stale = ago(h), h >= r.stale()
+		}
+		if a, ok := byTicket[t.ID]; ok {
+			bt.Agent, bt.Context, bt.Tool, bt.Doing, bt.DoingAt = a.Name, a.Context, a.Tool, a.Doing, a.DoingAt
+		}
+		bt.Agents, bt.Tokens = worked[t.ID], tokens[t.ID]
+		if t.State != Landed && t.State != Cancelled {
+			bt.Summary = sums[summaryKey(t)]
+		}
+		bt.Started = t.Started
+		if w, ok := waits[t.ID]; ok {
+			bt.Waiting, bt.WaitSince = w.Cond+" ("+w.On+")", w.Since
+		}
+		if bt.State == "ready" {
+			bt.FilesOf = r.filesBusy(t, liveTs, locks)
+		}
+		if v, ok := t.Extra["size"]; ok {
+			json.Unmarshal(v, &bt.Size)
+		}
+		st.Cost += t.Cost
+		st.Tickets = append(st.Tickets, bt)
+	}
+	st.Pace, st.PaceN = pace(ts)
+	st.Epics = r.epics(ts)
+	for _, q := range r.questions() {
+		if q.Answer == "" {
+			st.Questions = append(st.Questions, q)
+		}
+	}
+	if b, err := os.ReadFile(r.p("events.log")); err == nil {
+		l := lines(string(b))
+		st.Events = l[max(0, len(l)-40):]
+	}
+	return st
+}
+
+// pace is the median minutes from claim to landing over the last 40 landed tickets that have both times.
+func pace(ts []*Ticket) (float64, int) {
+	var ds []float64
+	var recent []*Ticket
+	for _, t := range ts {
+		if t.State == Landed && !t.Started.IsZero() && t.LandedAt.After(t.Started) {
+			recent = append(recent, t)
+		}
+	}
+	sort.Slice(recent, func(i, j int) bool { return recent[i].LandedAt.After(recent[j].LandedAt) })
+	for _, t := range recent[:min(40, len(recent))] {
+		if d := t.LandedAt.Sub(t.Started).Minutes(); d >= 1 && d <= 12*60 {
+			ds = append(ds, d)
+		}
+	}
+	if len(ds) == 0 {
+		return 0, 0
+	}
+	sort.Float64s(ds)
+	return ds[len(ds)/2], len(ds)
+}
+
+// boardAct is one button on the board: hold "why", release, cancel, reopen, priority N, accept, bounce "why", or
+// msg "text" to whoever builds the ticket.
+func (r *Repo) boardAct(id, act, text string) (string, int) {
+	var buf strings.Builder
+	e := &Env{Out: &buf, Cwd: r.Main, As: "human"}
+	code := 2
+	switch act {
+	case "hold":
+		code = ticketSet(e, r, []string{id, "state=hold", "reason=" + text})
+	case "release", "reopen":
+		code = ticketSet(e, r, []string{id, "state=open"})
+	case "cancel":
+		code = ticketSet(e, r, []string{id, "state=cancelled"})
+	case "priority":
+		if n, err := strconv.Atoi(text); err != nil || n < 1 || n > 3 {
+			return "priority is 1, 2 or 3", 2
+		}
+		code = ticketSet(e, r, []string{id, "priority=" + text})
+	case "accept":
+		code = cmdReview(e, r, []string{id, "accept"})
+	case "bounce":
+		if text == "" {
+			return "a bounce needs what is missing", 2
+		}
+		code = cmdReview(e, r, []string{id, "bounce", text})
+	case "msg":
+		if text == "" {
+			return "a message needs its text", 2
+		}
+		t, err := r.load(id)
+		if err != nil {
+			return err.Error(), 1
+		}
+		if t.State == InReview { // nobody builds it now: its reviewer reads this
+			code = cmdMsg(e, r, "human", []string{"reviewer", "about " + id + ": " + text})
+		} else {
+			code = cmdMsg(e, r, "human", []string{id, text})
+		}
+	default:
+		return "unknown action " + act, 2
+	}
+	return strings.TrimSpace(buf.String()), code
+}

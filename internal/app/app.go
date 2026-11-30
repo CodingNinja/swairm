@@ -1,0 +1,200 @@
+// Package app is the whole swairm tool: one command, state as JSON files in the git common dir.
+package app
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+)
+
+var Version = "dev"
+
+// Env is what a command runs with; tests replace Out and Cwd.
+type Env struct {
+	Out io.Writer
+	In  io.Reader // stdin; nil means os.Stdin (tests set it)
+	Cwd string
+	As  string // identity: a ticket id, a role, or "human"
+}
+
+func (e *Env) in() io.Reader {
+	if e.In != nil {
+		return e.In
+	}
+	return os.Stdin
+}
+
+func (e *Env) say(format string, a ...any) { fmt.Fprintf(e.Out, format+"\n", a...) }
+
+func (e *Env) fail(err error) int {
+	e.say("ERROR %v", err)
+	return 1
+}
+
+func (e *Env) usage(s string) int {
+	e.say("usage: swairm %s", s)
+	return 2
+}
+
+const help = `swairm: many agents, one repository. Run 'swairm role <name>' once and follow it.
+Work     start <id>|--next · save "note" · done ["summary"] · review <id> [accept|bounce "why"]
+Tickets  ticket new|import|list|show|set|export · epic new|list|set
+Talk     msg <to> "text" · ask <to> "question" [--default "x"] · answer <n> [--replace] "text" · inbox
+Wait     wait [--for MIN] <landed:ID|ticket:ID|answer:N|msg|question:ROLE|job:NAME|ready>...
+Run      run [--heavy] [--quiet] [--name N] [--for MIN] [--bg] -- <command>  ·  run --stop N  ·  jobs
+See      status · board · role builder|reviewer|conductor|planner
+Agents   conduct on [--lanes N] | off: the machine daemon runs builders, reviewers and a coordinator (on by itself once tickets exist)
+Machine  migrate (from the old kit, once per repo) · install · uninstall · daemon [--status|--stop] · board [--open]
+Upkeep   gate · doctor [--fix]
+The owner's session needs no --as: it is a front end and never waits. <to> is a ticket, a role, all, or human.`
+
+// Main runs one swairm command and returns its exit code.
+func Main(args []string) int {
+	cwd, _ := os.Getwd()
+	e := &Env{Out: os.Stdout, Cwd: cwd, As: os.Getenv("SWAIRM_AS")}
+	return Run(e, args)
+}
+
+// Run is Main with an explicit environment (tests call it directly).
+func Run(e *Env, args []string) int {
+	// --as may appear anywhere before a "--".
+	var rest []string
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			rest = append(rest, args[i:]...)
+			break
+		}
+		if args[i] == "--as" && i+1 < len(args) {
+			e.As = args[i+1]
+			i++
+			continue
+		}
+		rest = append(rest, args[i])
+	}
+	args = rest
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+		e.say("%s", help)
+		return 0
+	}
+	cmd, args := args[0], args[1:]
+	for _, a := range args { // --help anywhere before "--" shows the command's lines and does nothing else
+		if a == "--" {
+			break
+		}
+		if a == "--help" || a == "-h" {
+			var out []string
+			for _, l := range strings.Split(help, "\n") {
+				if strings.Contains(" "+l+" ", " "+cmd+" ") {
+					out = append(out, l)
+				}
+			}
+			if len(out) == 0 {
+				out = []string{help}
+			}
+			e.say("%s", strings.Join(out, "\n"))
+			return 0
+		}
+	}
+	switch cmd {
+	case "version", "--version":
+		e.say("swairm %s", Version)
+		return 0
+	case "role":
+		return cmdRole(e, args)
+	case "_job":
+		return cmdJobChild(args)
+	case "board":
+		return cmdBoard(e, args)
+	case "daemon":
+		return cmdDaemon(e, args)
+	case "install":
+		return cmdInstall(e, args)
+	case "uninstall":
+		return cmdUninstall(e, args)
+	}
+	r, err := openRepo(e.Cwd)
+	if err != nil {
+		if cmd == "_hook" { // a hook never disturbs the agent's tool call
+			return 0
+		}
+		if cmd == "doctor" {
+			return cmdDoctor(e, nil, args)
+		}
+		return e.fail(err)
+	}
+	if cmd == "_checks" {
+		return cmdChecks(e, r, args)
+	}
+	if cmd == "_hook" { // after every tool call of a daemon agent: no registering, no daemon check
+		return cmdHook(e, r, args)
+	}
+	r.register()
+	ensureDaemon()
+	who := e.identity(r)
+	r.conductorSeen(who)
+	if r.Ticket != "" && who == r.Ticket {
+		r.touch(who)
+	}
+	// Unread messages first, so nobody misses coordination. wait and inbox print their own.
+	// An anonymous session in the main checkout ("main") is the owner's front end: it has no inbox, so it never
+	// eats anyone's messages, and it only hears how many questions wait for the owner.
+	if cmd != "wait" && cmd != "inbox" {
+		if who == "main" {
+			r.ownerBanner(e)
+		} else {
+			r.banner(e, who)
+		}
+	}
+	switch cmd {
+	case "ticket", "tickets":
+		return cmdTicket(e, r, args)
+	case "epic", "epics":
+		return cmdEpic(e, r, args)
+	case "start":
+		return cmdStart(e, r, args)
+	case "save":
+		return cmdSave(e, r, args)
+	case "done":
+		return cmdDone(e, r, args)
+	case "review":
+		return cmdReview(e, r, args)
+	case "msg":
+		return cmdMsg(e, r, who, args)
+	case "ask":
+		return cmdAsk(e, r, who, args)
+	case "answer":
+		return cmdAnswer(e, r, who, args)
+	case "inbox":
+		return cmdInbox(e, r, who, args)
+	case "wait":
+		return cmdWait(e, r, who, args)
+	case "run":
+		return cmdRun(e, r, who, args)
+	case "jobs":
+		return cmdJobs(e, r)
+	case "status":
+		return cmdStatus(e, r, args)
+	case "gate":
+		return cmdGate(e, r, args)
+	case "doctor":
+		return cmdDoctor(e, r, args)
+	case "conduct":
+		return cmdConduct(e, r, args)
+	case "migrate":
+		return cmdMigrate(e, r, args)
+	}
+	e.say("unknown command %q\n%s", cmd, help)
+	return 2
+}
+
+// identity: --as / SWAIRM_AS, else the ticket of the worktree we are in, else "main" (anonymous).
+func (e *Env) identity(r *Repo) string {
+	if e.As != "" {
+		return strings.ToLower(e.As)
+	}
+	if r.Ticket != "" {
+		return r.Ticket
+	}
+	return "main"
+}

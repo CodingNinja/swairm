@@ -1,0 +1,9 @@
+/bin/
+/dist/
+/.worktrees/
+/.workflows/
+*.test
+*.out
+.DS_Store
+/swairm
+/.conformance/

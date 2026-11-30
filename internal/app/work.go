@@ -1,0 +1,1029 @@
+package app
+
+import (
+	"crypto/sha1"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// ---- file ownership ----
+
+type fileLock struct {
+	Path   string    `json:"path"`
+	Ticket string    `json:"ticket"`
+	At     time.Time `json:"at"`
+}
+
+func (r *Repo) lockFile(path string) string {
+	return r.p("locks", fmt.Sprintf("%x.json", sha1.Sum([]byte(path))))
+}
+
+func live(t *Ticket) bool { return t != nil && (t.State == Building || t.State == InReview) }
+
+var (
+	globMu    sync.Mutex
+	globCache = map[string]*regexp.Regexp{}
+)
+
+// match reports whether path matches a scope entry: a glob (** crosses directories) or a plain path/dir.
+func match(pattern, path string) bool {
+	pattern = strings.TrimPrefix(pattern, "./")
+	if !strings.ContainsAny(pattern, "*?[") {
+		p := strings.TrimSuffix(pattern, "/")
+		return path == p || strings.HasPrefix(path, p+"/")
+	}
+	globMu.Lock()
+	defer globMu.Unlock()
+	re, ok := globCache[pattern]
+	if !ok {
+		var b strings.Builder
+		b.WriteString("^")
+		for i := 0; i < len(pattern); i++ {
+			c := pattern[i]
+			switch {
+			case c == '*' && i+1 < len(pattern) && pattern[i+1] == '*':
+				b.WriteString(".*")
+				i++
+				if i+1 < len(pattern) && pattern[i+1] == '/' {
+					b.WriteString("/?")
+					i++
+				}
+			case c == '*':
+				b.WriteString("[^/]*")
+			case c == '?':
+				b.WriteString("[^/]")
+			default:
+				b.WriteString(regexp.QuoteMeta(string(c)))
+			}
+		}
+		b.WriteString("$")
+		re = regexp.MustCompile(b.String())
+		globCache[pattern] = re
+	}
+	return re.MatchString(path)
+}
+
+// owner returns the live ticket (other than except) that owns path, by lock or by scope.
+func (r *Repo) owner(path, except string) string { return r.ownerIn(path, except, r.liveTickets()) }
+
+func (r *Repo) liveTickets() []*Ticket {
+	var out []*Ticket
+	for _, t := range r.all() {
+		if live(t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (r *Repo) ownerIn(path, except string, liveTs []*Ticket) string {
+	for _, g := range r.Cfg.Shared {
+		if match(g, path) {
+			return ""
+		}
+	}
+	for _, k := range append([]string{path}, ancestors(path)...) { // the file's own lock, then directory locks
+		var l fileLock
+		if readJSON(r.lockFile(k), &l) == nil && l.Ticket != except {
+			if t, _ := r.load(l.Ticket); live(t) {
+				return l.Ticket
+			}
+		}
+	}
+	// Scope: a live ticket owns the files its scope names, unless the asking ticket's scope names them too.
+	// Then the first to save takes the file (its lock, above) and the other waits: never both, never a deadlock.
+	var mine bool
+	for _, t := range liveTs {
+		if t.ID == except {
+			for _, s := range t.Scope {
+				mine = mine || match(s, path)
+			}
+		}
+	}
+	if mine {
+		return ""
+	}
+	for _, t := range liveTs {
+		if t.ID == except {
+			continue
+		}
+		for _, s := range t.Scope {
+			if match(s, path) {
+				return t.ID
+			}
+		}
+	}
+	return ""
+}
+
+// claimFiles takes locks on paths for id, or returns the paths another live ticket owns.
+func (r *Repo) claimFiles(id string, paths []string) (busy map[string]string) {
+	withLock(r.p("files.lock"), func() error { busy = r.claimFilesLocked(id, paths); return nil })
+	return busy
+}
+
+func (r *Repo) claimFilesLocked(id string, paths []string) (busy map[string]string) {
+	busy = map[string]string{}
+	liveTs := r.liveTickets()
+	for _, p := range paths {
+		if o := r.ownerIn(p, id, liveTs); o != "" {
+			busy[p] = o
+		}
+	}
+	if len(busy) > 0 {
+		return busy
+	}
+	keep := map[string]bool{}
+	for _, p := range r.lockTargets(id, paths, liveTs) {
+		keep[p] = true
+		var l fileLock
+		if readJSON(r.lockFile(p), &l) != nil || l.Ticket != id {
+			_ = writeJSON(r.lockFile(p), fileLock{Path: p, Ticket: id, At: time.Now()})
+		}
+	}
+	// A file it no longer changes (the change was undone) is given back: that is how a builder gives way.
+	for _, f := range listJSON(r.p("locks")) {
+		var l fileLock
+		if readJSON(f, &l) == nil && l.Ticket == id && !keep[l.Path] {
+			os.Remove(f)
+		}
+	}
+	return nil
+}
+
+// takeFile locks one free path for a live ticket: a builder that waited for a file gets it, not the next waiter.
+func (r *Repo) takeFile(id, path string) bool {
+	got := false
+	withLock(r.p("files.lock"), func() error {
+		if t, _ := r.load(id); live(t) && !r.shared(path) && r.owner(path, id) == "" {
+			got = writeJSON(r.lockFile(path), fileLock{Path: path, Ticket: id, At: time.Now()}) == nil
+		}
+		return nil
+	})
+	return got
+}
+
+// dirLockAt: a ticket that changes this many files in one directory locks the directory ("dir/") instead of each
+// file, unless another live ticket already owns something in it. The repository root is never locked whole.
+const dirLockAt = 6
+
+func (r *Repo) lockTargets(id string, paths []string, liveTs []*Ticket) []string {
+	byDir := map[string][]string{}
+	var dirs []string
+	for _, p := range paths {
+		if r.shared(p) {
+			continue
+		}
+		d := filepath.ToSlash(filepath.Dir(p))
+		if byDir[d] == nil {
+			dirs = append(dirs, d)
+		}
+		byDir[d] = append(byDir[d], p)
+	}
+	var out []string
+	for _, d := range dirs {
+		if ps := byDir[d]; len(ps) >= dirLockAt && d != "." && !r.shared(d+"/") && r.ownsInside(d+"/", id, liveTs) == "" {
+			out = append(out, d+"/")
+		} else {
+			out = append(out, ps...)
+		}
+	}
+	return out
+}
+
+func (r *Repo) shared(p string) bool {
+	for _, g := range r.Cfg.Shared {
+		if match(g, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// ancestors lists a path's directories as lock keys, deepest first: a/b/c.go gives a/b/, a/.
+func ancestors(p string) []string {
+	var out []string
+	for d := filepath.ToSlash(filepath.Dir(p)); d != "." && d != "/" && d != ""; d = filepath.ToSlash(filepath.Dir(d)) {
+		out = append(out, d+"/")
+	}
+	return out
+}
+
+// locks lists the file and directory locks of live tickets.
+func (r *Repo) locks(liveTs []*Ticket) []fileLock {
+	alive := map[string]bool{}
+	for _, t := range liveTs {
+		alive[t.ID] = true
+	}
+	var out []fileLock
+	for _, f := range listJSON(r.p("locks")) {
+		var l fileLock
+		if readJSON(f, &l) == nil && alive[l.Ticket] {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// ownsInside returns a live ticket other than id whose scope or locks overlap entry (a path, directory or glob).
+func (r *Repo) ownsInside(entry, id string, liveTs []*Ticket) string {
+	return ownsIn(entry, id, liveTs, r.locks(liveTs))
+}
+
+func ownsIn(entry, id string, liveTs []*Ticket, locks []fileLock) string {
+	for _, t := range liveTs {
+		if t.ID == id {
+			continue
+		}
+		for _, s := range t.Scope {
+			if scopesOverlap(entry, s) {
+				return t.ID
+			}
+		}
+	}
+	for _, l := range locks {
+		if l.Ticket != id && scopesOverlap(entry, l.Path) {
+			return l.Ticket
+		}
+	}
+	return ""
+}
+
+// filesBusy returns the live ticket that owns files in t's scope: t waits for it rather than colliding at save.
+// locks is r.locks(liveTs), read once by the caller: reading it per ticket made the board take seconds.
+func (r *Repo) filesBusy(t *Ticket, liveTs []*Ticket, locks []fileLock) string {
+	for _, s := range t.Scope {
+		if !strings.ContainsAny(s, "*?[") && r.shared(s) {
+			continue
+		}
+		if o := ownsIn(s, t.ID, liveTs, locks); o != "" {
+			return o
+		}
+	}
+	return ""
+}
+
+// scopesOverlap reports whether two scope entries (paths, directories or globs) may name a common file. It
+// compares what comes before the first wildcard, so it errs towards overlap: "src/*.py" and "src/x/a.ts" overlap.
+func scopesOverlap(a, b string) bool {
+	pa, wa := cutWild(a)
+	pb, wb := cutWild(b)
+	return covers(pa, wa, pb) || covers(pb, wb, pa)
+}
+
+func cutWild(s string) (string, bool) {
+	s = strings.TrimPrefix(s, "./")
+	if i := strings.IndexAny(s, "*?["); i >= 0 {
+		return s[:i], true
+	}
+	return s, false
+}
+
+func covers(p string, wild bool, q string) bool {
+	if wild {
+		return strings.HasPrefix(q, p) || strings.HasPrefix(p, q)
+	}
+	d := strings.TrimSuffix(p, "/")
+	return strings.TrimSuffix(q, "/") == d || strings.HasPrefix(q, d+"/")
+}
+
+func (r *Repo) releaseLocks(id string) {
+	for _, f := range listJSON(r.p("locks")) {
+		var l fileLock
+		if readJSON(f, &l) == nil && l.Ticket == id {
+			os.Remove(f)
+		}
+	}
+}
+
+// ports gives each ticket its own block of ten ports, the same every time.
+func ports(id string) int {
+	h := fnv.New32a()
+	h.Write([]byte(id))
+	return 41000 + int(h.Sum32()%2000)*10
+}
+
+// branchOf is the branch a ticket is built on: its worktree's (kit worktrees use other names), else swarm/<id>.
+func (r *Repo) branchOf(id string) string {
+	if b := mustGit(r.WorktreePath(id), "symbolic-ref", "--quiet", "--short", "HEAD"); b != "" {
+		return b
+	}
+	return r.Branch(id)
+}
+
+// ---- start ----
+
+func cmdStart(e *Env, r *Repo, args []string) int {
+	force, next := false, false
+	id := ""
+	for _, a := range args {
+		switch a {
+		case "--force":
+			force = true
+		case "--next":
+			next = true
+		default:
+			id = a
+		}
+	}
+	if id == "" && !next {
+		return e.usage("start <id> | --next   (--force takes over a ticket whose builder was heard from recently)")
+	}
+	if next {
+		var err error
+		if id, err = r.claimNext(); err != nil {
+			e.say("%v", err)
+			return 2
+		}
+	}
+	t, err := r.load(id)
+	if err != nil {
+		return e.fail(err)
+	}
+	mode := "STARTED"
+	switch {
+	case t.State == Landed:
+		e.say("ALREADY LANDED %s (%s)", id, short(t.Commit))
+		return 0
+	case t.State == Cancelled || t.State == Hold:
+		e.say("REFUSED %s is %s", id, t.State)
+		return 1
+	case t.State == InReview && !force:
+		e.say("BUSY %s is in review: nothing to build", id)
+		return 3
+	}
+	idx := byID(r.all())
+	if !next && t.State == Open && shown(t, idx) == "waiting" && !force {
+		e.say("WAITING %s needs %s landed first (or start it with --force)", id, strings.Join(t.Deps, ","))
+		return 1
+	}
+	if !next && t.State == Open && !force {
+		liveTs := r.liveTickets()
+		if o := r.filesBusy(t, liveTs, r.locks(liveTs)); o != "" {
+			e.say("BUSY %s: %s is building files in its scope. It starts by itself once they are free (swairm wait landed:%s), or --force.", id, o, o)
+			return 3
+		}
+	}
+	t, err = r.update(id, func(t *Ticket) error {
+		if t.State == Building && r.heard(id) < r.stale() && !force && !next {
+			return errBusy
+		}
+		if t.Bounce != "" {
+			mode = "BOUNCED"
+		}
+		t.State = Building
+		if t.Started.IsZero() {
+			t.Started = time.Now()
+		}
+		r.touch(id)
+		return nil
+	})
+	if errors.Is(err, errBusy) {
+		e.say("BUSY %s: its builder was heard from %s ago. Pick another ticket (or --force if it is really gone).", id, ago(r.heard(id)))
+		return 3
+	}
+	if err != nil {
+		return e.fail(err)
+	}
+	wt := r.WorktreePath(id)
+	if _, err := os.Stat(wt); err == nil {
+		if mode == "STARTED" {
+			mode = "RESUMING"
+		}
+	} else {
+		var gerr error
+		if rev(r.Main, "refs/heads/"+r.Branch(id)) != "" {
+			_, gerr = git(r.Main, "worktree", "add", "--quiet", wt, r.Branch(id))
+		} else {
+			_, gerr = git(r.Main, "worktree", "add", "--quiet", "-b", r.Branch(id), wt, r.Cfg.Base)
+		}
+		if gerr != nil {
+			r.update(id, func(t *Ticket) error { t.State = Open; return nil })
+			return e.fail(gerr)
+		}
+	}
+	r.event("START %s %s", id, mode)
+	r.card(e, t, mode, idx)
+	return 0
+}
+
+var errBusy = errors.New("busy")
+
+// claimNext picks the most urgent ready ticket and marks it building, atomically.
+func (r *Repo) claimNext() (string, error) {
+	var id string
+	err := withLock(r.p("claim.lock"), func() error {
+		ts := r.all()
+		idx := byID(ts)
+		var best *Ticket
+		waiting, building, onFiles := 0, 0, 0
+		var liveTs []*Ticket
+		for _, t := range ts {
+			if live(t) {
+				liveTs = append(liveTs, t)
+			}
+		}
+		locks := r.locks(liveTs)
+		awaited := map[string]bool{}
+		for _, w := range r.waiting() {
+			if strings.HasPrefix(w.Cond, "landed:") {
+				awaited[w.On] = true
+			}
+		}
+		for _, t := range ts {
+			if time.Now().Before(t.NotBefore) {
+				continue
+			}
+			switch shown(t, idx) {
+			case "ready":
+				if r.filesBusy(t, liveTs, locks) != "" {
+					onFiles++
+					continue
+				}
+				if best == nil || best.State != Building && urgent(t, best, awaited) {
+					best = t
+				}
+			case "waiting":
+				waiting++
+			case Building:
+				if r.heard(t.ID) >= r.stale() && (best == nil || best.State != Building) {
+					best = t // a stale ticket is resumed before new work starts
+				}
+				building++
+			}
+		}
+		if best == nil {
+			return fmt.Errorf("NONE ready (%d waiting on deps, %d on files a building ticket owns, %d building)", waiting, onFiles, building)
+		}
+		id = best.ID
+		_, err := r.update(id, func(t *Ticket) error { t.State = Building; r.touch(id); return nil })
+		return err
+	})
+	return id, err
+}
+
+// urgent says whether a goes before b: a fix for a red base first (milestone "fix", filed by the gate), then a
+// ticket a live builder waits on (swairm wait landed:<id>), then priority, then id. Once both a gate's fix and a ticket a builder held a lane waiting for sat behind 44 other priority-1 tickets that
+// sort first by id.
+func urgent(a, b *Ticket, awaited map[string]bool) bool {
+	rank := func(t *Ticket) int {
+		switch {
+		case t.Milestone == "fix":
+			return 0
+		case awaited[t.ID]:
+			return 1
+		}
+		return 2
+	}
+	if ra, rb := rank(a), rank(b); ra != rb {
+		return ra < rb
+	}
+	if prio(a) != prio(b) {
+		return prio(a) < prio(b)
+	}
+	return a.ID < b.ID
+}
+
+func short(sha string) string {
+	if len(sha) > 9 {
+		return sha[:9]
+	}
+	return sha
+}
+
+// card is everything a builder needs, and nothing else.
+func (r *Repo) card(e *Env, t *Ticket, mode string, idx map[string]*Ticket) {
+	wt := r.WorktreePath(t.ID)
+	e.say("%s %s: %s", mode, t.ID, t.Title)
+	if t.Bounce != "" {
+		e.say("BOUNCED (%d): %s", t.Bounces, t.Bounce)
+	}
+	e.say("worktree %s  branch %s  base %s  ports %d-%d", wt, r.branchOf(t.ID), r.Cfg.Base, ports(t.ID), ports(t.ID)+9)
+	if t.Model != "" {
+		e.say("model %s", t.Model)
+	}
+	if t.Brief != "" {
+		e.say("brief: %s", t.Brief)
+	}
+	if r.Cfg.BriefCommon != "" {
+		e.say("everyone: %s", r.Cfg.BriefCommon)
+	}
+	if r.Cfg.Know != "" {
+		e.say("finding things: %s", r.Cfg.Know)
+	}
+	if len(t.Scope) > 0 {
+		e.say("scope (yours): %s", strings.Join(t.Scope, " "))
+	}
+	if len(t.Read) > 0 {
+		e.say("read: %s", strings.Join(t.Read, " "))
+	}
+	for _, d := range t.Deps {
+		if dt := idx[d]; dt != nil && len(dt.Log) > 0 {
+			e.say("dep %s: %s", d, dt.Log[len(dt.Log)-1].Text)
+		}
+	}
+	if len(t.Accept) > 0 {
+		e.say("accept (all must hold):")
+		for _, c := range t.Accept {
+			if c.Run != "" {
+				e.say("  %s %s  $ %s", c.ID, c.Text, c.Run)
+			} else {
+				e.say("  %s %s  (checked by a reviewer)", c.ID, c.Text)
+			}
+		}
+	}
+	if mode != "STARTED" {
+		if n := len(t.Log); n > 0 {
+			e.say("log so far:")
+			for _, l := range t.Log[max(0, n-5):] {
+				e.say("  %s %s", l.At.Format("01-02 15:04"), l.Text)
+			}
+		}
+		if c := mustGit(wt, "log", "--oneline", r.Cfg.Base+"..HEAD"); c != "" {
+			e.say("commits:\n%s", firstLines(c, 8))
+		}
+	}
+	e.say("next: cd %s · build · swairm save \"what I did\" · swairm done", wt)
+}
+
+// ---- save ----
+
+func (r *Repo) needTicket(e *Env) (*Ticket, bool) {
+	if r.Ticket == "" {
+		e.say("ERROR run this in your ticket's worktree (.worktrees/<id>)")
+		return nil, false
+	}
+	t, err := r.load(r.Ticket)
+	if err != nil {
+		e.fail(err)
+		return nil, false
+	}
+	return t, true
+}
+
+func cmdSave(e *Env, r *Repo, args []string) int {
+	t, ok := r.needTicket(e)
+	if !ok {
+		return 1
+	}
+	note := strings.Join(args, " ")
+	if _, ok := r.commit(e, t, note); !ok {
+		return 1
+	}
+	wt := r.WorktreePath(t.ID)
+	if mustGit(wt, "merge-base", "HEAD", r.Cfg.Base) != rev(wt, r.Cfg.Base) {
+		if c, err := rebase(wt, r.Cfg.Base); len(c) > 0 {
+			e.say("CONFLICT ahead: %s changed on %s. Fix it while it is small: git rebase %s, resolve, git add, git rebase --continue", strings.Join(c, " "), r.Cfg.Base, r.Cfg.Base)
+		} else if err != nil {
+			e.say("WARN rebase: %v", err)
+		}
+	}
+	e.say("SAVED %s %s", t.ID, short(rev(wt, "HEAD")))
+	return 0
+}
+
+// commit stages everything, checks file ownership, commits and logs the note.
+func (r *Repo) commit(e *Env, t *Ticket, note string) (bool, bool) {
+	wt := r.WorktreePath(t.ID)
+	if _, err := git(wt, "add", "-A"); err != nil {
+		e.fail(err)
+		return false, false
+	}
+	changed := lines(mustGit(wt, "diff", "--name-only", r.Cfg.Base+"...HEAD"))
+	staged := lines(mustGit(wt, "diff", "--cached", "--name-only"))
+	if busy := r.claimFiles(t.ID, append(changed, staged...)); len(busy) > 0 {
+		for p, o := range busy {
+			e.say("BUSY %s is owned by %s (it has been told). Undo your change to it, or say what you need (swairm msg %s \"...\") and swairm wait free:%s.", p, o, o, p)
+			mark := r.p("seen", fmt.Sprintf("busy-%x", sha1.Sum([]byte(t.ID+"|"+o+"|"+p))))
+			if !fileExists(mark) {
+				os.MkdirAll(r.p("seen"), 0o755)
+				os.WriteFile(mark, nil, 0o644)
+				r.send("swairm", o, fmt.Sprintf("%s needs %s, which you own, and cannot save until you land or give it back. If you do not need it, undo your change to it and swairm save.", t.ID, p))
+			}
+		}
+		return false, false
+	}
+	committed := false
+	if len(staged) > 0 {
+		msg := note
+		if msg == "" {
+			msg = "save"
+		}
+		if _, err := git(wt, "commit", "--quiet", "-m", t.ID+": "+msg); err != nil {
+			e.fail(err)
+			return false, false
+		}
+		committed = true
+		// Locks follow what the branch changes now: a change undone in this commit gives its file back.
+		r.claimFiles(t.ID, lines(mustGit(wt, "diff", "--name-only", r.Cfg.Base+"...HEAD")))
+	}
+	if note != "" {
+		r.update(t.ID, func(t *Ticket) error {
+			t.Log = append(t.Log, Note{At: time.Now(), Text: note})
+			return nil
+		})
+	}
+	return committed, true
+}
+
+// ---- done ----
+
+func cmdDone(e *Env, r *Repo, args []string) int {
+	forMin := waitMin()
+	var rest []string
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--for" && i+1 < len(args) {
+			fmt.Sscan(args[i+1], &forMin)
+			i++
+			continue
+		}
+		rest = append(rest, args[i])
+	}
+	t, ok := r.needTicket(e)
+	if !ok {
+		return 1
+	}
+	if t.State == Landed {
+		e.say("ALREADY LANDED %s", t.ID)
+		return 0
+	}
+	if t.State != Building {
+		e.say("REFUSED %s is %s, not building", t.ID, t.State)
+		return 1
+	}
+	summary := strings.Join(rest, " ")
+	if _, ok := r.commit(e, t, summary); !ok {
+		return 1
+	}
+	wt := r.WorktreePath(t.ID)
+	if c, err := rebase(wt, r.Cfg.Base); len(c) > 0 {
+		e.say("CONFLICT with %s in: %s\nfix: git rebase %s, resolve those files, git add, git rebase --continue, then swairm done", r.Cfg.Base, strings.Join(c, " "), r.Cfg.Base)
+		return 1
+	} else if err != nil {
+		return e.fail(err)
+	}
+	head := rev(wt, "HEAD")
+	t, _ = r.load(t.ID)
+	if n, ok := r.stillPasses(wt, t, head); ok {
+		e.say("CHECKS PASSED at %s; %s has changed %d other file(s) since, none of this ticket's, so they count (the gate tests the combination)", short(t.ResultsFor), r.Cfg.Base, n)
+	} else if t.ResultsFor != head || len(t.Results) != countRun(t) {
+		name := "check-" + t.ID
+		self := selfPath()
+		if d := droppedOptions(); len(d) > 0 {
+			e.say(droppedNote, strings.Join(d, ", "), "checks")
+		}
+		j, err := r.startJob(name, []string{self, "--as", t.ID, "_checks", t.ID, head}, wt, checksHeavy(r.Cfg, t.Accept), t.ID)
+		if err != nil {
+			return e.fail(err)
+		}
+		if !r.waitJob(j.Name, time.Duration(forMin*float64(time.Minute)), t.ID) {
+			r.sayUnread(e, t.ID)
+			e.say("RUNNING checks for %s (job:%s). Wait: swairm wait job:%s, then swairm done again.", t.ID, name, name)
+			return 0
+		}
+		t, _ = r.load(t.ID)
+		if t.ResultsFor != head {
+			j, _ := r.job(name)
+			e.say("ERROR checks did not finish (job:%s exit %d): %s", name, j.Exit, lastLines(readFile(j.Log), 10))
+			return 1
+		}
+	}
+	failed := printResults(e, t)
+	if failed > 0 {
+		// The same checks refused twice: the cause is often outside the ticket (a red base, a check that needs
+		// another ticket's fix). two fix tickets each failed on the other's tests for three hours and
+		// nobody was told. The conductor hears at once; the builder is told to ask, not to retry.
+		var ids []string
+		for _, x := range t.Results {
+			if !x.Pass {
+				ids = append(ids, x.ID)
+			}
+		}
+		on := strings.Join(ids, ",")
+		t, _ = r.update(t.ID, func(t *Ticket) error {
+			if t.RefusedOn != on {
+				t.Refused, t.RefusedOn = 0, on
+			}
+			t.Refused++
+			return nil
+		})
+		if t.Refused == 2 {
+			r.send("swairm", "conductor", fmt.Sprintf("STUCK %s: swairm done refused twice on %s (logs in %s). If the failure is not this ticket's (red base, another ticket's fix), change the check (swairm ticket set %s accept.<line>.run=...) or order the tickets (deps).", t.ID, on, r.p("runs", t.ID), t.ID))
+			r.event("STUCK %s %s", t.ID, on)
+		}
+		if t.Refused >= 2 {
+			e.say("NOT DONE %s: %s failed again (%d times). If it is not yours to fix: swairm ask conductor \"...\" and wait for the answer; do not retry.", t.ID, on, t.Refused)
+			return 1
+		}
+		e.say("NOT DONE %s: %d check(s) fail. Fix them, then swairm done again.", t.ID, failed)
+		return 1
+	}
+	if t.Refused > 0 {
+		t, _ = r.update(t.ID, func(t *Ticket) error { t.Refused, t.RefusedOn = 0, ""; return nil })
+	}
+	if needsReview(t) {
+		r.update(t.ID, func(t *Ticket) error { t.State = InReview; return nil })
+		r.send(t.ID, "reviewer", fmt.Sprintf("REVIEW %s: %s", t.ID, t.Title))
+		r.event("REVIEW %s", t.ID)
+		e.say("SUBMITTED %s for review. You are done.", t.ID)
+		return 0
+	}
+	return r.landAndSay(e, t.ID)
+}
+
+// stillPasses says whether checks that all passed at an earlier commit still count after a rebase: everything
+// that differs between that commit and head came from the base, in files the ticket changes neither now nor then.
+// Without it a ticket with long checks never lands while others keep landing: one fix passed three
+// times in two hours and every unrelated landing sent it back to the end of the heavy-slot queue. What the
+// combination breaks, the gate catches. Returns how many files the base changed under it.
+func (r *Repo) stillPasses(wt string, t *Ticket, head string) (int, bool) {
+	if t.ResultsFor == "" || t.ResultsFor == head || len(t.Results) != countRun(t) || len(t.Results) == 0 {
+		return 0, false
+	}
+	for _, x := range t.Results {
+		if !x.Pass {
+			return 0, false
+		}
+	}
+	moved, err := git(wt, "diff", "--name-only", t.ResultsFor, head)
+	if err != nil { // the tested commit is gone
+		return 0, false
+	}
+	then, err := git(wt, "diff", "--name-only", r.Cfg.Base+"..."+t.ResultsFor)
+	if err != nil {
+		return 0, false
+	}
+	mine := map[string]bool{}
+	for _, f := range append(lines(then), lines(mustGit(wt, "diff", "--name-only", r.Cfg.Base+"...HEAD"))...) {
+		mine[f] = true
+	}
+	ms := lines(moved)
+	for _, f := range ms {
+		if mine[f] {
+			return 0, false
+		}
+	}
+	return len(ms), true
+}
+
+func countRun(t *Ticket) int {
+	n := 0
+	for _, c := range t.Accept {
+		if c.Run != "" {
+			n++
+		}
+	}
+	return n
+}
+
+func needsReview(t *Ticket) bool { return bool(t.Review) || countRun(t) < len(t.Accept) }
+
+func printResults(e *Env, t *Ticket) (failed int) {
+	res := map[string]Result{}
+	for _, x := range t.Results {
+		res[x.ID] = x
+	}
+	for _, c := range t.Accept {
+		x, ok := res[c.ID]
+		switch {
+		case c.Run == "":
+			e.say("%s MANUAL %s", c.ID, c.Text)
+		case !ok:
+			e.say("%s NOT RUN %s", c.ID, c.Text)
+			failed++
+		case x.Pass:
+			e.say("%s PASS %.1fs %s", c.ID, x.Secs, c.Text)
+		default:
+			failed++
+			e.say("%s FAIL exit %d %.1fs %s  $ %s\n%s\n(log %s)", c.ID, x.Exit, x.Secs, c.Text, c.Run, lastLines(readFile(x.Log), 15), x.Log)
+		}
+	}
+	return failed
+}
+
+func readFile(p string) string {
+	b, _ := os.ReadFile(p)
+	return string(b)
+}
+
+// cmdChecks is the job that runs a ticket's checks at one commit and records the results.
+func cmdChecks(e *Env, r *Repo, args []string) int {
+	if len(args) != 2 {
+		return 2
+	}
+	t, err := r.load(args[0])
+	if err != nil {
+		return e.fail(err)
+	}
+	wt := r.WorktreePath(t.ID)
+	dir := r.p("runs", t.ID)
+	os.MkdirAll(dir, 0o755)
+	var results []Result
+	for _, c := range t.Accept {
+		if c.Run == "" {
+			continue
+		}
+		log := filepath.Join(dir, c.ID+".log")
+		start := time.Now()
+		code := runShell(c.Run, wt, log, append(r.cfgEnv(), checkEnv(t)...))
+		results = append(results, Result{ID: c.ID, Pass: code == 0, Exit: code, Secs: time.Since(start).Seconds(), Log: log})
+		e.say("%s exit %d", c.ID, code)
+	}
+	_, err = r.update(t.ID, func(t *Ticket) error {
+		t.Results, t.ResultsFor = results, args[1]
+		return nil
+	})
+	if err != nil {
+		return e.fail(err)
+	}
+	return 0
+}
+
+// cfgEnv is the repository's own environment for checks and jobs ("env" in swairm.json), in a fixed order.
+func (r *Repo) cfgEnv() []string {
+	var out []string
+	for k, v := range r.Cfg.Env {
+		out = append(out, k+"="+v)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func checkEnv(t *Ticket) []string {
+	return []string{"SWAIRM_TICKET=" + t.ID, fmt.Sprintf("PORT=%d", ports(t.ID)), fmt.Sprintf("SWAIRM_PORTS=%d-%d", ports(t.ID), ports(t.ID)+9)}
+}
+
+// ---- landing ----
+
+type conflictErr struct{ files []string }
+
+func (c conflictErr) Error() string { return "conflict in " + strings.Join(c.files, " ") }
+
+// land rebases the ticket onto the base, squashes it to one commit and moves the base forward. One at a time.
+func (r *Repo) land(id string) (string, error) {
+	t, err := r.load(id)
+	if err != nil {
+		return "", err
+	}
+	wt := r.WorktreePath(id)
+	if _, err := os.Stat(wt); err != nil {
+		if _, err := git(r.Main, "worktree", "add", "--quiet", wt, r.Branch(id)); err != nil {
+			return "", err
+		}
+	}
+	base := r.Cfg.Base
+	var commit string
+	err = withLock(r.p("land.lock"), func() error {
+		old := rev(r.Main, "refs/heads/"+base)
+		if c, err := rebase(wt, base); len(c) > 0 {
+			return conflictErr{c}
+		} else if err != nil {
+			return err
+		}
+		n := mustGit(wt, "rev-list", "--count", base+"..HEAD")
+		if n == "0" {
+			commit = old
+			return nil
+		}
+		msg := id + ": " + t.Title
+		if n != "1" || mustGit(wt, "log", "-1", "--format=%s") != msg {
+			body := ""
+			if l := len(t.Log); l > 0 {
+				body = t.Log[l-1].Text + "\n\n"
+			}
+			msg += "\n\n" + body + "Agent-Task: " + id
+			if _, err := git(wt, "reset", "--soft", base); err != nil {
+				return err
+			}
+			if _, err := git(wt, "commit", "--quiet", "--no-verify", "-m", msg); err != nil {
+				return err
+			}
+		}
+		commit = rev(wt, "HEAD")
+		if mustGit(r.Main, "symbolic-ref", "--quiet", "--short", "HEAD") == base {
+			if _, err := git(r.Main, "merge", "--ff-only", "--quiet", commit); err != nil {
+				return fmt.Errorf("could not move %s in the main checkout (%s): %v. Commit or stash the main checkout's changes, then land again", base, r.Main, err)
+			}
+		} else if _, err := git(r.Main, "update-ref", "refs/heads/"+base, commit, old); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	r.update(id, func(t *Ticket) error {
+		t.State, t.Commit, t.LandedAt, t.Bounce = Landed, commit, time.Now(), ""
+		return nil
+	})
+	r.releaseLocks(id)
+	os.Remove(r.p("alive", id))
+	r.event("LANDED %s %s", id, short(commit))
+	r.afterLanding(id)
+	return commit, nil
+}
+
+func (r *Repo) landAndSay(e *Env, id string) int {
+	commit, err := r.land(id)
+	var ce conflictErr
+	if errors.As(err, &ce) {
+		e.say("CONFLICT with %s in: %s (it moved while landing)\nfix: git rebase %s, resolve, git add, git rebase --continue, then swairm done", r.Cfg.Base, strings.Join(ce.files, " "), r.Cfg.Base)
+		return 1
+	}
+	if err != nil {
+		return e.fail(err)
+	}
+	e.say("LANDED %s %s", id, short(commit))
+	return 0
+}
+
+// ---- review ----
+
+func cmdReview(e *Env, r *Repo, args []string) int {
+	if len(args) == 0 {
+		n := 0
+		for _, t := range r.all() {
+			if t.State == InReview {
+				e.say("%s %s", t.ID, t.Title)
+				n++
+			}
+		}
+		if n == 0 {
+			e.say("NONE in review")
+		}
+		return 0
+	}
+	id := args[0]
+	t, err := r.load(id)
+	if err != nil {
+		return e.fail(err)
+	}
+	if t.State != InReview {
+		e.say("REFUSED %s is %s, not in review", id, t.State)
+		return 1
+	}
+	if len(args) == 1 {
+		e.say("REVIEW %s: %s", id, t.Title)
+		if t.Brief != "" {
+			e.say("brief: %s", t.Brief)
+		}
+		printResults(e, t)
+		if l := len(t.Log); l > 0 {
+			e.say("builder's summary: %s", t.Log[l-1].Text)
+		}
+		br := r.branchOf(id)
+		e.say("%s", mustGit(r.Main, "diff", "--stat", r.Cfg.Base+"..."+br))
+		e.say("diff: git diff %s...%s -- <path>\nverdict: swairm review %s accept | swairm review %s bounce \"exactly what is missing\"", r.Cfg.Base, br, id, id)
+		return 0
+	}
+	switch args[1] {
+	case "accept":
+		code := r.landAndSay(e, id)
+		if code != 0 {
+			r.bounce(id, "landing hit a conflict with the base: rebase and resolve it, then swairm done")
+		}
+		return code
+	case "bounce":
+		why := strings.Join(args[2:], " ")
+		if why == "" {
+			return e.usage(`review <id> bounce "exactly what is missing"`)
+		}
+		n := r.bounce(id, why)
+		e.say("BOUNCED %s (%d)", id, n)
+		return 0
+	}
+	return e.usage(`review <id> [accept | bounce "why"]`)
+}
+
+// bounce sends a ticket back to be built again; the third bounce puts it on hold for the conductor.
+func (r *Repo) bounce(id, why string) int {
+	t, _ := r.update(id, func(t *Ticket) error {
+		t.Bounces++
+		t.Bounce = why
+		t.State = Open
+		if t.Bounces >= 3 {
+			t.State = Hold
+			t.HoldReason = fmt.Sprintf("bounced %d times: split or rewrite it. Last: %s", t.Bounces, why)
+		}
+		return nil
+	})
+	r.releaseLocks(id)
+	r.event("BOUNCE %s %s", id, why)
+	if t != nil && t.State == Hold {
+		r.send("reviewer", "conductor", fmt.Sprintf("HOLD %s bounced %d times: split it or rewrite it. Last: %s", id, t.Bounces, why))
+	} else {
+		r.send("reviewer", id, "BOUNCED: "+why)
+	}
+	if t == nil {
+		return 0
+	}
+	return t.Bounces
+}

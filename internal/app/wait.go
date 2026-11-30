@@ -1,0 +1,294 @@
+package app
+
+import (
+	"fmt"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// cmdWait blocks inside the binary (no tokens) until one condition holds or the deadline passes.
+// With no condition it waits for anything addressed to the caller: a message or a question.
+func cmdWait(e *Env, r *Repo, who string, args []string) int {
+	forMin := waitMin()
+	var conds []string
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--for" && i+1 < len(args) {
+			fmt.Sscan(args[i+1], &forMin)
+			i++
+			continue
+		}
+		conds = append(conds, args[i])
+	}
+	if len(conds) == 0 && who == "main" {
+		return e.usage("wait [--for MIN] <landed:ID|ticket:ID|answer:N|msg|question:ROLE|job:NAME|ready|free:PATH>...")
+	}
+	if len(conds) == 0 {
+		conds = []string{"msg", "question:" + who}
+	}
+	for _, c := range conds {
+		k, _, _ := strings.Cut(c, ":")
+		switch k {
+		case "landed", "ticket", "answer", "msg", "question", "job", "ready", "free":
+		default:
+			return e.usage("wait [--for MIN] <landed:ID|ticket:ID|answer:N|msg|question:ROLE|job:NAME|ready|free:PATH>...")
+		}
+	}
+	for _, c := range conds {
+		k, v, _ := strings.Cut(c, ":")
+		if (k == "landed" || k == "ticket") && !r.ticketExists(v) {
+			e.say("ERROR no ticket %s", v)
+			return 1
+		}
+	}
+	// Recorded while it waits, so status, the board and the daemon (deadlocks) can see who waits on what.
+	if who != "main" {
+		os.MkdirAll(r.p("waits"), 0o755)
+		wf := r.p("waits", who+".json")
+		writeJSON(wf, waitRec{Who: who, Conds: conds, Since: time.Now(), Pid: os.Getpid()})
+		defer os.Remove(wf)
+		defer r.conductorSeen(who) // the ten minutes it has to act start when the wait returns
+	}
+	// ticket:ID fires on any change of state from now.
+	initial := map[string]string{}
+	for _, c := range conds {
+		if id, ok := strings.CutPrefix(c, "ticket:"); ok {
+			if t, err := r.load(id); err == nil {
+				initial[id] = t.State
+			}
+		}
+	}
+	deadline := time.Now().Add(time.Duration(forMin * float64(time.Minute)))
+	isTicket := idRe.MatchString(who) && r.ticketExists(who)
+	standby := who == "conductor" && os.Getenv("SWAIRM_AGENT") == "" && conductIsOn(r)
+	for _, c := range conds {
+		if c != "msg" && c != "question:conductor" {
+			standby = false
+		}
+	}
+	// A wait also ends on a message to the waiter, whatever it waits for: the owner's line from the board, a STOP
+	// or a deadlock notice must not sit unread for the length of a wait (55 minutes under the daemon).
+	wakeOnMsg := who != "main" && !slices.Contains(conds, "msg")
+	for {
+		for _, c := range conds {
+			if code, ok := r.check(e, who, c, initial); ok {
+				return code
+			}
+		}
+		if wakeOnMsg {
+			if code, ok := r.check(e, who, "msg", initial); ok {
+				e.say("then, unless a message changes the plan: swairm wait %s", strings.Join(args, " "))
+				return code
+			}
+		}
+		// A conductor session does not stand by while the daemon runs the swarm: each wake re-reads its whole
+		// context (two sessions passed 340k tokens a wake this way), and fresh coordinator shifts cover.
+		if standby {
+			e.say("NO WAIT conduct is on: nothing for you now. End your turn and do not wait again: coordinator shifts answer builders once you have been quiet 10 minutes, and the owner is notified of questions for them. To watch one thing: swairm wait landed:<id> or job:<name>")
+			return 0
+		}
+		if time.Now().After(deadline) {
+			e.say("RUNNING nothing yet after %s%s: run the same wait again", ago(time.Duration(forMin*float64(time.Minute))), r.jobsNote(conds))
+			return 0
+		}
+		if isTicket {
+			r.touch(who)
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+func (r *Repo) ticketExists(id string) bool {
+	_, err := r.load(id)
+	return err == nil
+}
+
+// check tests one wait condition and prints its line when it holds.
+func (r *Repo) check(e *Env, who, c string, initial map[string]string) (int, bool) {
+	k, v, _ := strings.Cut(c, ":")
+	switch k {
+	case "landed":
+		if t, err := r.load(v); err == nil && (t.State == Landed || t.State == Cancelled) {
+			e.say("%s %s %s", strings.ToUpper(t.State), v, short(t.Commit))
+			return 0, true
+		}
+	case "ticket":
+		if t, err := r.load(v); err == nil && t.State != initial[v] {
+			e.say("CHANGED %s %s -> %s", v, initial[v], t.State)
+			return 0, true
+		}
+	case "answer":
+		n, _ := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(v), "Q"))
+		for _, q := range r.questions() {
+			if q.N == n && q.Answer != "" {
+				e.say("ANSWER Q%d by %s: %s", n, q.By, q.Answer)
+				// The answer was also sent as a message; it is read now.
+				ms, last := r.unread(who)
+				_ = ms
+				r.markSeen(who, last)
+				return 0, true
+			}
+		}
+	case "msg":
+		if ms, last := r.unread(who); len(ms) > 0 {
+			for _, m := range ms {
+				e.say("%s", fmtMsg(m))
+			}
+			r.markSeen(who, last)
+			return 0, true
+		}
+	case "question":
+		if v == "" {
+			v = who
+		}
+		if qs := r.openQuestions(v); len(qs) > 0 {
+			for _, q := range qs {
+				e.say("QUESTION %s   -> swairm answer %d \"...\"", fmtQ(q), q.N)
+			}
+			return 0, true
+		}
+	case "job":
+		if j, err := r.job(v); err == nil && !j.running() {
+			if j.Ended.IsZero() {
+				r.waitJob(v, 0, "") // records DIED
+			}
+			return r.sayJob(e, v), true
+		} else if err != nil {
+			e.say("ERROR no job %s", v)
+			return 1, true
+		}
+	case "ready":
+		ts := r.all()
+		idx := byID(ts)
+		live := r.liveTickets()
+		locks := r.locks(live)
+		for _, t := range ts {
+			if shown(t, idx) == "ready" && r.filesBusy(t, live, locks) == "" {
+				e.say("READY %s %s", t.ID, t.Title)
+				return 0, true
+			}
+		}
+	case "free":
+		if r.owner(v, who) == "" {
+			if r.takeFile(who, v) {
+				e.say("FREE %s: it is yours now, save your change", v)
+			} else {
+				e.say("FREE %s", v)
+			}
+			return 0, true
+		}
+	}
+	return 0, false
+}
+
+type waitRec struct {
+	Who   string    `json:"who"`
+	Conds []string  `json:"conds"`
+	Since time.Time `json:"since"`
+	Pid   int       `json:"pid"`
+}
+
+// waiting lists the live waits: who waits, on which ticket (for free: the file's owner, for landed: the ticket).
+type waitEdge struct {
+	Who, On, Cond string
+	Since         time.Time
+}
+
+func (r *Repo) waiting() []waitEdge {
+	var out []waitEdge
+	for _, f := range listJSON(r.p("waits")) {
+		var w waitRec
+		if readJSON(f, &w) != nil {
+			continue
+		}
+		if !alive(w.Pid) {
+			os.Remove(f)
+			continue
+		}
+		for _, c := range w.Conds {
+			k, v, _ := strings.Cut(c, ":")
+			on := ""
+			switch k {
+			case "free":
+				on = r.owner(v, w.Who)
+			case "landed", "ticket":
+				on = v
+			}
+			out = append(out, waitEdge{Who: w.Who, On: on, Cond: c, Since: w.Since})
+		}
+	}
+	return out
+}
+
+// deadlocks finds tickets that wait on each other in a ring: none of them can move until one gives way.
+func deadlocks(ws []waitEdge) [][]waitEdge {
+	next := map[string]waitEdge{}
+	for _, w := range ws {
+		if w.On != "" && w.On != w.Who {
+			if _, seen := next[w.Who]; !seen {
+				next[w.Who] = w
+			}
+		}
+	}
+	var out [][]waitEdge
+	done := map[string]bool{}
+	for start := range next {
+		var ring []waitEdge
+		pos := map[string]int{}
+		for at := start; ; {
+			if done[at] {
+				break
+			}
+			if i, ok := pos[at]; ok {
+				out = append(out, ring[i:])
+				break
+			}
+			w, ok := next[at]
+			if !ok {
+				break
+			}
+			pos[at] = len(ring)
+			ring = append(ring, w)
+			at = w.On
+		}
+		for at := range pos {
+			done[at] = true
+		}
+	}
+	return out
+}
+
+func ringText(ring []waitEdge) string {
+	var parts []string
+	for _, w := range ring {
+		parts = append(parts, fmt.Sprintf("%s waits on %s (%s)", w.Who, w.On, w.Cond))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// jobsNote says how long each awaited job has run and waited for a slot, so a builder can see one that runs far
+// longer than its ticket needs (a full serial suite once held a heavy slot 29 minutes beside the gate).
+func (r *Repo) jobsNote(conds []string) string {
+	var out []string
+	for _, c := range conds {
+		name, ok := strings.CutPrefix(c, "job:")
+		if !ok {
+			continue
+		}
+		j, err := r.job(name)
+		if err != nil {
+			continue
+		}
+		n := fmt.Sprintf("job:%s has run %s", name, ago(time.Since(j.Started)))
+		if j.Queued != "" {
+			n += ", still waiting for a heavy slot (swairm jobs: who holds them)"
+		}
+		out = append(out, n)
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(out, "; ") + ")"
+}

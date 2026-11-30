@@ -1,0 +1,841 @@
+package app
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// swairm conduct: a plain loop, no model, so it costs no tokens. It keeps builder lanes full, starts a reviewer
+// when tickets wait for review and a coordinator only when something needs judgement. Every agent is a fresh
+// headless session; the loop reads each one's context size as it runs and tells it to wrap up at max_context.
+
+type Agent struct {
+	Name    string    `json:"name"`
+	Role    string    `json:"role"`
+	Ticket  string    `json:"ticket,omitempty"`
+	Pid     int       `json:"pid"`
+	Started time.Time `json:"started"`
+	Ended   time.Time `json:"ended,omitzero"`
+	Context int       `json:"context"`
+	Tokens  int       `json:"tokens,omitempty"` // every token its turns used (input, output, cache), subagents too
+	Cost    float64   `json:"cost_usd"`
+	Exit    int       `json:"exit"`
+	Log     string    `json:"log"`
+	Warned  bool      `json:"warned,omitempty"`
+	Result  string    `json:"result,omitempty"`
+}
+
+type running struct {
+	mu      sync.Mutex // guards a.Exit, written by the wait goroutine
+	a       *Agent
+	off     int64          // how much of the agent's log has been read
+	adopted bool           // started by an earlier daemon: no Wait, its end is seen when the pid goes
+	msgTok  map[string]int // tokens counted per message id: the stream repeats a message's usage on each block
+	prior   int            // tokens its ticket's other agents used; -1 until read
+	done    chan struct{}
+}
+
+type supervisor struct {
+	r           *Repo
+	e           *Env
+	lanes       int
+	agents      map[string]*running
+	pauseUntil  time.Time
+	pauseFor    time.Duration
+	netDown     bool      // an agent ended because the API could not be reached
+	netTried    time.Time // when online() last tried the network
+	lastCoord   time.Time
+	lastRing    time.Time
+	told        map[string]bool // deadlocks already reported
+	kept        map[string]bool // landed tickets whose worktree has changes, already said
+	lastReview  string
+	reviewAt    time.Time
+	lastBuilder time.Time // when fill last started one
+	busy        bool      // new builders wait for the machine's load
+}
+
+// conduct.on in the state dir turns the machine daemon's supervisor on for this repository.
+type conductFlag struct {
+	Lanes int       `json:"lanes"`
+	Since time.Time `json:"since"`
+}
+
+func conductIsOn(r *Repo) bool {
+	_, on := r.conductFlag()
+	return on
+}
+
+func (r *Repo) conductFlag() (conductFlag, bool) {
+	var f conductFlag
+	if readJSON(r.p("conduct.on"), &f) != nil {
+		return f, false
+	}
+	if f.Lanes <= 0 {
+		f.Lanes = r.Cfg.Lanes
+	}
+	return f, true
+}
+
+// conductOn has the daemon keep this many builders running; it picks the change up within a second.
+func (r *Repo) conductOn(lanes int) error {
+	os.Remove(r.p("conduct.stop"))
+	os.Remove(r.p("conduct.off"))
+	since := time.Now()
+	if f, on := r.conductFlag(); on {
+		since = f.Since
+	}
+	return writeJSON(r.p("conduct.on"), conductFlag{Lanes: lanes, Since: since})
+}
+
+// conductOff starts no new agents; running ones finish their work. Remembered: new tickets do not turn it on.
+func (r *Repo) conductOff() {
+	os.Remove(r.p("conduct.on"))
+	os.WriteFile(r.p("conduct.off"), nil, 0o644)
+	os.WriteFile(r.p("conduct.stop"), nil, 0o644)
+}
+
+// autoConduct turns agents on when a repository gets tickets, unless it said no (conduct off, or "conduct": false).
+func (e *Env) autoConduct(r *Repo) {
+	if _, on := r.conductFlag(); on || fileExists(r.p("conduct.off")) || r.Cfg.Conduct != nil && !*r.Cfg.Conduct {
+		return
+	}
+	if writeJSON(r.p("conduct.on"), conductFlag{Lanes: r.Cfg.Lanes, Since: time.Now()}) == nil {
+		ensureDaemon()
+		e.say("AGENTS ON: the swairm daemon builds ready tickets here (%d lanes; swairm conduct off to stop)", r.Cfg.Lanes)
+	}
+}
+
+func cmdConduct(e *Env, r *Repo, args []string) int {
+	lanes := r.Cfg.Lanes
+	forMin := 0.0
+	untilIdle, on, here := false, false, false
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "off", "--stop":
+			r.conductOff()
+			e.say("OFF: no new agents start for %s; running ones finish their work", r.Name())
+			return 0
+		case "on":
+			on = true
+		case "--lanes":
+			if i+1 < len(args) {
+				fmt.Sscan(args[i+1], &lanes)
+				i++
+			}
+		case "--for":
+			if i+1 < len(args) {
+				fmt.Sscan(args[i+1], &forMin)
+				i++
+			}
+		case "--until-idle":
+			untilIdle, here = true, true
+		case "--here":
+			here = true
+		default:
+			return e.usage("conduct on [--lanes N] | conduct off   (the machine daemon runs the agents)   ·   conduct --here [--until-idle] [--for MIN] (this terminal)")
+		}
+	}
+	if on {
+		if err := r.conductOn(lanes); err != nil {
+			return e.fail(err)
+		}
+		e.say("ON: the swairm daemon runs %s's agents, %d builder lanes. Board: %s", r.Name(), lanes, boardURL(r))
+		return 0
+	}
+	if !here {
+		if f, ok := r.conductFlag(); ok {
+			e.say("ON %d lanes (since %s), the daemon runs the agents. Stop: swairm conduct off", f.Lanes, f.Since.Format("Jan 2 15:04"))
+		} else {
+			e.say("OFF no agents start for %s. Start: swairm conduct on --lanes N", r.Name())
+		}
+		return 0
+	}
+	lock, ok := tryLock(r.p("conduct.lock"))
+	if !ok {
+		e.say("RUNNING already: the daemon or another conduct supervises this repository")
+		return 0
+	}
+	defer lock.Close()
+	os.Remove(r.p("conduct.stop"))
+	s, err := newSupervisor(r, e, lanes)
+	if err != nil {
+		return e.fail(err)
+	}
+	defer os.Remove(r.p("conduct.json"))
+	var deadline time.Time
+	if forMin > 0 {
+		deadline = time.Now().Add(time.Duration(forMin * float64(time.Minute)))
+	}
+	for {
+		stopping := fileExists(r.p("conduct.stop")) || !deadline.IsZero() && time.Now().After(deadline)
+		launched := s.tick(stopping)
+		if (stopping || untilIdle && !launched && !s.pending()) && len(s.agents) == 0 {
+			e.say("STOPPED")
+			return 0
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+func newSupervisor(r *Repo, e *Env, lanes int) (*supervisor, error) {
+	os.MkdirAll(r.p("agents"), 0o755)
+	if err := r.agentBin(); err != nil {
+		return nil, err
+	}
+	writeJSON(r.p("conduct.json"), map[string]any{"pid": os.Getpid(), "lanes": lanes, "started": time.Now()})
+	e.say("CONDUCTING %s with %d lanes (agent %q, wrap-up at %dk context)", r.Name(), lanes, r.Cfg.Agent, r.Cfg.MaxContext/1000)
+	s := &supervisor{r: r, e: e, lanes: lanes, agents: map[string]*running{}, pauseFor: 5 * time.Minute}
+	s.adopt()
+	return s, nil
+}
+
+// tick is one pass: collect ended agents, start what is missing (unless stopping), enforce context limits.
+func (s *supervisor) tick(stopping bool) bool {
+	s.reap()
+	launched := false
+	if !stopping && time.Now().After(s.pauseUntil) && s.online() {
+		launched = s.fill()
+	}
+	s.watch()
+	if time.Since(s.lastRing) > 30*time.Second {
+		s.lastRing = time.Now()
+		s.reportDeadlocks()
+		s.removeLandedWorktrees()
+		s.r.gateByTime()
+	}
+	return launched
+}
+
+// reportDeadlocks tells the conductor and every ticket in a waiting ring, once per ring.
+func (s *supervisor) reportDeadlocks() {
+	if s.told == nil {
+		s.told = map[string]bool{}
+	}
+	for _, ring := range deadlocks(s.r.waiting()) {
+		var ids []string
+		for _, w := range ring {
+			ids = append(ids, w.Who)
+		}
+		sort.Strings(ids)
+		key := strings.Join(ids, ",")
+		if s.told[key] {
+			continue
+		}
+		s.told[key] = true
+		// The ticket that started last gives way: one named loser, so nobody waits for the other to move first.
+		loser, at := ring[0].Who, time.Time{}
+		for _, w := range ring {
+			if t, err := s.r.load(w.Who); err == nil && t.Started.After(at) {
+				loser, at = w.Who, t.Started
+			}
+		}
+		how := "put " + loser + " on hold (swairm ticket set " + loser + " state=hold reason=\"deadlock with ...\")"
+		for _, w := range ring {
+			if p, ok := strings.CutPrefix(w.Cond, "free:"); ok && w.On == loser {
+				how = fmt.Sprintf("%s: stop waiting, undo your change to %s (git checkout %s -- %s), swairm save, then swairm wait landed:%s and redo it on top", loser, p, s.r.Cfg.Base, p, w.Who)
+			}
+		}
+		text := "DEADLOCK: " + ringText(ring) + ". " + loser + " started last and gives way. " + how + ". The others keep waiting."
+		s.r.send("swairm", "conductor", text)
+		for _, id := range ids {
+			s.r.send("swairm", id, text)
+		}
+		s.r.event("DEADLOCK %s", key)
+		s.e.say("DEADLOCK %s", key)
+	}
+}
+
+// removeLandedWorktrees gives back the disk a landed ticket's worktree holds (its own build outputs) as soon as
+// nothing runs in it: no agent on the ticket, no job that has not ended. git refuses a worktree with changes, so
+// those are kept. Open, hold, building and review tickets keep theirs: the next builder resumes it.
+func (s *supervisor) removeLandedWorktrees() {
+	if s.kept == nil {
+		s.kept = map[string]bool{}
+	}
+	busy := map[string]bool{}
+	for _, x := range s.agents {
+		if x.a.Ticket != "" {
+			busy[x.a.Ticket] = true
+		}
+	}
+	var jobDirs []string
+	for _, f := range listJSON(s.r.p("jobs")) {
+		var j Job
+		if readJSON(f, &j) == nil && j.Dir != "" && j.Ended.IsZero() && (j.Pid == 0 || alive(j.Pid)) {
+			jobDirs = append(jobDirs, realPath(j.Dir))
+		}
+	}
+	removed := false
+	for _, t := range s.r.all() {
+		if t.State != Landed || t.ID == "_gate" || busy[t.ID] {
+			continue
+		}
+		wt := s.r.WorktreePath(t.ID)
+		if !fileExists(wt) {
+			continue
+		}
+		rwt, inUse := realPath(wt), false
+		for _, d := range jobDirs {
+			if d == rwt || strings.HasPrefix(d, rwt+string(filepath.Separator)) {
+				inUse = true
+			}
+		}
+		if inUse {
+			continue
+		}
+		if _, err := git(s.r.Main, "worktree", "remove", wt); err != nil {
+			if !s.kept[t.ID] {
+				s.kept[t.ID] = true
+				s.e.say("KEPT %s worktree has changes: %s", t.ID, wt)
+			}
+			continue
+		}
+		removed = true
+		s.r.event("WORKTREE %s removed (landed)", t.ID)
+		s.e.say("REMOVED %s worktree (landed)", t.ID)
+	}
+	if removed {
+		git(s.r.Main, "worktree", "prune")
+	}
+}
+
+func realPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return filepath.Clean(p)
+}
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// agentBin puts this binary first on the agents' PATH as "swairm", so they never run another version.
+func (r *Repo) agentBin() error {
+	dir := r.p("bin")
+	os.MkdirAll(dir, 0o755)
+	link := filepath.Join(dir, "swairm")
+	os.Remove(link)
+	return os.Symlink(selfPath(), link)
+}
+
+func (s *supervisor) count(role string) int {
+	n := 0
+	for _, x := range s.agents {
+		if x.a.Role == role {
+			n++
+		}
+	}
+	return n
+}
+
+// pending reports whether anything is left for an agent to do (used by --until-idle).
+func (s *supervisor) pending() bool {
+	ts := s.r.all()
+	idx := byID(ts)
+	for _, t := range ts {
+		if st := shown(t, idx); st == "ready" && time.Now().After(t.NotBefore) || st == InReview && s.lastReview != reviewKey(ts) {
+			return true
+		}
+	}
+	return s.coordNeeded()
+}
+
+// fill starts what is missing: builders up to the lane count, a reviewer, a coordinator.
+func (s *supervisor) fill() bool {
+	launched := false
+	for s.count("builder") < s.lanes {
+		hold, busy := s.builderHold()
+		if busy != s.busy { // the load figure changes every tick: only a change of state is recorded
+			s.busy = busy
+			if busy {
+				s.r.event("BUSY new builders wait: %s", hold)
+				s.e.say("BUSY new builders wait: %s", hold)
+			} else {
+				s.r.event("NOT BUSY new builders start again")
+			}
+		}
+		if hold != "" {
+			break
+		}
+		var b bytes.Buffer
+		Run(&Env{Out: &b, Cwd: s.r.Main, As: "main"}, []string{"start", "--next"})
+		// The card starts at the result line; a banner line may come before it.
+		out, f := b.String(), []string(nil)
+		for i, l := range strings.SplitAfter(out, "\n") {
+			if w := strings.Fields(l); len(w) >= 2 && (w[0] == "STARTED" || w[0] == "RESUMING" || w[0] == "BOUNCED") {
+				out, f = strings.Join(strings.SplitAfter(out, "\n")[i:], ""), w
+				break
+			}
+		}
+		if f == nil {
+			break
+		}
+		id := strings.TrimSuffix(f[1], ":")
+		task := "Your ticket is claimed and its worktree is ready: work only there. " +
+			"Do not run swairm start again. This is its card:\n\n" + out
+		s.launch("builder", id, s.r.WorktreePath(id), roleText("builder"), task, "")
+		s.lastBuilder = time.Now()
+		launched = true
+	}
+	ts := s.r.all()
+	if key := reviewKey(ts); key != "" && s.count("reviewer") == 0 && (key != s.lastReview || time.Since(s.reviewAt) > 15*time.Minute) {
+		s.lastReview, s.reviewAt = key, time.Now()
+		s.launch("reviewer", "", s.r.Main, roleText("reviewer"), "Review the queue now (swairm review), at most 10 tickets, then end with one line.", "reviewer")
+		launched = true
+	}
+	if s.count("conductor") == 0 && s.coordNeeded() {
+		s.lastCoord = time.Now()
+		s.launch("conductor", "", s.r.Main, coordPrompt, "Start your shift now.", "conductor")
+		launched = true
+	}
+	return launched
+}
+
+const coordPrompt = `You are the swarm's coordinator for one short shift. A supervisor (swairm conduct) runs builders and
+reviewers, so never start agents and never build tickets yourself. Your swairm commands act as the conductor.
+1. swairm inbox: every message and open question for you, including the owner's.
+2. Deal with each: answer questions you can from the repo, the tickets and their logs (swairm answer <n> "...");
+   leave decisions only the owner can make (their defaults stand). Never agree to skip, weaken or narrow an
+   acceptance line, and do not let a default that does so stand: make the line possible (widen the scope, add
+   a ticket) or pass it on with swairm ask human. Split, rewrite or re-prioritise tickets that
+   are on hold or keep failing (swairm ticket set / ticket new); make sure fix tickets are priority 1.
+3. swairm status, and fix anything stuck that the supervisor cannot (unknown deps, a ticket that needs splitting).
+End with one line saying what you did. Keep it short: you are restarted fresh whenever something new comes up.`
+
+func reviewKey(ts []*Ticket) string {
+	var ids []string
+	for _, t := range ts {
+		if t.State == InReview {
+			ids = append(ids, t.ID)
+		}
+	}
+	sort.Strings(ids)
+	return strings.Join(ids, ",")
+}
+
+// conductorAway: how long after its last swairm command a conductor session still counts as there.
+const conductorAway = 10 * time.Minute
+
+// conductorSeen notes that a conductor session of its own (not a shift this daemon started) ran a command.
+func (r *Repo) conductorSeen(who string) {
+	if who != "conductor" || os.Getenv("SWAIRM_AGENT") != "" {
+		return
+	}
+	f := r.p("conductor.seen")
+	now := time.Now()
+	if os.Chtimes(f, now, now) != nil {
+		os.WriteFile(f, nil, 0o644)
+	}
+}
+
+// conductorLive: a conductor session is waiting for questions now, or acted in the last ten minutes. Messages and
+// questions are then its to handle: a coordinator shift beside it answers the same question a second time, and
+// once gave the opposite answer. A session that goes quiet for ten minutes is covered by shifts again.
+func (r *Repo) conductorLive() bool {
+	var w waitRec
+	if readJSON(r.p("waits", "conductor.json"), &w) == nil && alive(w.Pid) {
+		return true
+	}
+	st, err := os.Stat(r.p("conductor.seen"))
+	return err == nil && time.Since(st.ModTime()) < conductorAway
+}
+
+// coordNeeded: unread messages for the conductor, or questions to it (or the owner) since its last shift.
+// Never while a conductor session is there.
+func (s *supervisor) coordNeeded() bool {
+	if s.r.conductorLive() {
+		return false
+	}
+	if ms, _ := s.r.unread("conductor"); len(ms) > 0 {
+		return true
+	}
+	for _, q := range s.r.openQuestions("conductor") {
+		if q.At.After(s.lastCoord) {
+			return true
+		}
+	}
+	return false
+}
+
+func roleText(role string) string {
+	b, _ := roleFS.ReadFile("roles/" + role + ".md")
+	return strings.TrimSpace(string(b))
+}
+
+// launch starts an agent. role is its standing instructions, task what to do now. A Claude agent gets role (with
+// agentRule and the hook rule) as an addition to its system prompt: there it outranks loose instructions from the
+// machine, and it survives a compaction that summarises the first user message. Another agent command gets both
+// as its prompt.
+func (s *supervisor) launch(role, ticket, dir, system, task, as string) {
+	n, _ := s.r.next("agent")
+	name := fmt.Sprintf("%s-%d", role, n)
+	if ticket != "" {
+		name = fmt.Sprintf("%s-%s-%d", role, ticket, n)
+	}
+	a := &Agent{Name: name, Role: role, Ticket: ticket, Started: time.Now(), Exit: -1, Log: s.r.p("agents", name+".log")}
+	model := s.r.Cfg.Models[role]
+	if t, err := s.r.load(ticket); err == nil && t.Model != "" {
+		model = t.Model
+	}
+	model = modelFor(model)
+	who := as
+	if who == "" {
+		who = ticket
+	}
+	prompt, extra := system+"\n\n"+task, []string(nil)
+	if isClaude(s.r.Cfg.Agent) {
+		sys := agentRule + "\n\n" + system
+		if who != "" {
+			sys += "\n\n" + hookRule
+			extra = []string{"--settings", hookSettings(dir, who, name, role == "builder" && ticket != "")}
+		} else {
+			b, _ := json.Marshal(map[string]any{"env": agentShellEnv})
+			extra = []string{"--settings", string(b)}
+		}
+		prompt, extra = task, append(extra, "--append-system-prompt", sys)
+	}
+	args := append([]string{"-p", prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", "auto"}, extra...)
+	if model != "" {
+		args = append(args, "--model", model)
+	}
+	c := exec.Command(s.r.Cfg.Agent, args...)
+	c.Dir = dir
+	c.Env = append(append(os.Environ(), agentTimeoutEnv()...), "SWAIRM_AS="+as, "SWAIRM_AGENT="+name,
+		"BASH_DEFAULT_TIMEOUT_MS=3600000", // one long wait instead of a turn every 9 minutes (waitMin)
+		"PATH="+s.r.p("bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// The agent writes its stream to its log file, never to a pipe: it outlives a daemon restart (a deploy),
+	// and the next daemon adopts it.
+	logf, err := os.OpenFile(a.Log, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		s.e.say("ERROR %v", err)
+		return
+	}
+	c.Stdout, c.Stderr = logf, logf
+	detach(c)
+	if err := c.Start(); err != nil {
+		logf.Close()
+		s.e.say("ERROR starting %s: %v (is %q installed?)", name, err, s.r.Cfg.Agent)
+		s.pause()
+		if ticket != "" {
+			s.r.update(ticket, func(t *Ticket) error { t.State = Open; return nil })
+		}
+		return
+	}
+	logf.Close() // the agent has its own copy
+	a.Pid = c.Process.Pid
+	x := &running{a: a, prior: -1, done: make(chan struct{})}
+	s.agents[name] = x
+	s.save(a)
+	s.r.event("AGENT %s started", name)
+	go func() {
+		c.Wait()
+		x.mu.Lock()
+		a.Exit = c.ProcessState.ExitCode()
+		x.mu.Unlock()
+		close(x.done)
+	}()
+}
+
+// readLog takes the agent's new stream-json lines: context size from assistant turns, cost and result at the end.
+func (x *running) readLog() {
+	a := x.a
+	f, err := os.Open(a.Log)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.NewSectionReader(f, x.off, 1<<40))
+	if err != nil || len(b) == 0 {
+		return
+	}
+	end := bytes.LastIndexByte(b, '\n')
+	if end < 0 {
+		return
+	}
+	x.off += int64(end + 1)
+	for _, line := range bytes.Split(b[:end], []byte("\n")) {
+		var ev struct {
+			Type    string  `json:"type"`
+			Cost    float64 `json:"total_cost_usd"`
+			Result  string  `json:"result"`
+			Message struct {
+				ID    string `json:"id"`
+				Usage struct {
+					In     int `json:"input_tokens"`
+					Out    int `json:"output_tokens"`
+					Read   int `json:"cache_read_input_tokens"`
+					Create int `json:"cache_creation_input_tokens"`
+				} `json:"usage"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(line, &ev) != nil {
+			continue
+		}
+		switch ev.Type {
+		case "assistant":
+			u := ev.Message.Usage
+			if ctx := u.In + u.Read + u.Create; ctx > 0 {
+				a.Context = ctx
+			}
+			if x.msgTok == nil {
+				x.msgTok = map[string]int{}
+			}
+			tok := u.In + u.Out + u.Read + u.Create
+			a.Tokens += tok - x.msgTok[ev.Message.ID]
+			if ev.Message.ID != "" {
+				x.msgTok[ev.Message.ID] = tok
+			}
+		case "result":
+			a.Cost, a.Result = ev.Cost, lastLines(ev.Result, 1)
+		}
+	}
+}
+
+// adopt takes over agents an earlier daemon started that are still recorded as running.
+func (s *supervisor) adopt() {
+	for _, f := range listJSON(s.r.p("agents")) {
+		var a Agent
+		if readJSON(f, &a) != nil || !a.Ended.IsZero() || a.Pid == 0 {
+			continue
+		}
+		a.Tokens = 0 // its log is read again from the start
+		s.agents[a.Name] = &running{a: &a, adopted: true, prior: -1, done: make(chan struct{})}
+		s.e.say("ADOPTED %s (pid %d)", a.Name, a.Pid)
+	}
+}
+
+func (s *supervisor) save(a *Agent) { writeJSON(s.r.p("agents", a.Name+".json"), a) }
+
+// An agent that ends because the API cannot be reached failed through no fault of its ticket. On 2026-11-29 a
+// seven-minute internet outage ended six agents at once; each ticket used one of its four tries and each death
+// doubled the launch pause. Claude Code ends with "API Error: Can't reach the API server — check your internet
+// or DNS (ENOTFOUND)"; the other markers are Node's codes for the same failure.
+var offlineMarkers = []string{"Can't reach the API server", "ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH"}
+
+func offlineResult(result string) bool {
+	if !strings.Contains(result, "API Error") {
+		return false
+	}
+	for _, m := range offlineMarkers {
+		if strings.Contains(result, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// apiAddr is where online() checks the network: ANTHROPIC_BASE_URL's host if set, else Anthropic's API.
+var apiAddr = func() string {
+	if u, err := url.Parse(os.Getenv("ANTHROPIC_BASE_URL")); err == nil && u.Host != "" {
+		if u.Port() != "" {
+			return u.Host
+		}
+		if u.Scheme == "http" {
+			return u.Host + ":80"
+		}
+		return u.Host + ":443"
+	}
+	return "api.anthropic.com:443"
+}()
+
+var netRetry = 30 * time.Second
+
+// online is false while the network is down: after an agent ended offline, a TCP connection to the API (no
+// request) is tried every netRetry until one succeeds.
+func (s *supervisor) online() bool {
+	if !s.netDown {
+		return true
+	}
+	if time.Since(s.netTried) < netRetry {
+		return false
+	}
+	s.netTried = time.Now()
+	c, err := net.DialTimeout("tcp", apiAddr, 3*time.Second)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	s.netDown = false
+	s.e.say("ONLINE again: launching resumes")
+	return true
+}
+
+func (s *supervisor) pause() {
+	s.pauseUntil = time.Now().Add(s.pauseFor)
+	s.e.say("PAUSED launching for %s", s.pauseFor)
+	s.pauseFor = min(s.pauseFor*2, time.Hour)
+}
+
+// watch keeps running builders' heartbeats and enforces the context limit: a message first, then a stop.
+func (s *supervisor) watch() {
+	for _, x := range s.agents {
+		x.mu.Lock()
+		x.readLog()
+		s.watchOne(x)
+		x.mu.Unlock()
+	}
+}
+
+func (s *supervisor) watchOne(x *running) {
+	a := x.a
+	{
+		if a.Ticket != "" {
+			s.r.touch(a.Ticket)
+		}
+		max := s.r.Cfg.MaxContext
+		if a.Context >= max && !a.Warned {
+			a.Warned = true
+			who := a.Ticket
+			if who == "" {
+				who = a.Role
+			}
+			s.r.send("swairm", who, fmt.Sprintf("WRAP UP: your context is %dk. Finish this step, swairm save with a precise next step, and end now. A fresh agent carries on.", a.Context/1000))
+			s.e.say("WRAP UP %s at %dk", a.Name, a.Context/1000)
+		}
+		if a.Context >= max*14/10 {
+			s.e.say("STOPPING %s at %dk context", a.Name, a.Context/1000)
+			stopPid(a.Pid)
+			s.r.alertOnce("ctx-"+a.Name, "Swarm stopped an agent", fmt.Sprintf("%s ignored WRAP UP and was stopped at %dk context%s", a.Name, a.Context/1000, onTicket(a)))
+		}
+		if a.Ticket != "" {
+			if x.prior < 0 { // the tokens its ticket's earlier agents used, read once
+				x.prior = 0
+				for _, o := range s.r.allAgents() {
+					if o.Ticket == a.Ticket && o.Name != a.Name {
+						x.prior += o.Tokens
+					}
+				}
+			}
+			if tw := s.r.Cfg.TokenWarn; x.prior+a.Tokens >= 2*tw {
+				s.r.alertOnce("tokens-"+a.Ticket, "Swarm ticket needs a look", fmt.Sprintf("%s has used %.1fM tokens, over twice the %.1fM budget: is it going round in circles?", a.Ticket, float64(x.prior+a.Tokens)/1e6, float64(tw)/1e6))
+			}
+		}
+		s.save(a)
+	}
+}
+
+// reap records agents that ended and puts unfinished tickets back with a back-off.
+func (s *supervisor) reap() {
+	for name, x := range s.agents {
+		ended := false
+		select {
+		case <-x.done:
+			ended = true
+		default:
+		}
+		x.mu.Lock()
+		if !ended && x.adopted && !alive(x.a.Pid) {
+			ended, x.a.Exit = true, -1
+			x.readLog()
+			if x.a.Result != "" { // it reported a result, so it finished normally
+				x.a.Exit = 0
+			}
+		}
+		if ended {
+			x.readLog()
+		}
+		x.mu.Unlock()
+		if !ended {
+			continue
+		}
+		a := x.a
+		a.Ended = time.Now()
+		s.save(a)
+		delete(s.agents, name)
+		s.r.event("AGENT %s ended exit %d, %dk context, $%.2f", name, a.Exit, a.Context/1000, a.Cost)
+		s.e.say("ENDED %s exit %d %dk $%.2f %s", name, a.Exit, a.Context/1000, a.Cost, a.Result)
+		offline := offlineResult(a.Result)
+		quick := a.Ended.Sub(a.Started) < time.Minute && a.Exit != 0
+		if offline {
+			if !s.netDown {
+				s.e.say("OFFLINE the API cannot be reached: tickets go back without counting a try; launching waits for the network")
+			}
+			s.netDown, s.netTried = true, time.Now()
+		} else if quick {
+			s.pause() // most likely a usage limit or a broken agent command
+		} else if a.Exit == 0 {
+			s.pauseFor = 5 * time.Minute
+		}
+		if a.Ticket == "" {
+			continue
+		}
+		s.r.update(a.Ticket, func(t *Ticket) error {
+			t.Cost += a.Cost
+			if t.State == Building && offline {
+				t.State = Open // the network failed, not the ticket
+			} else if t.State == Building {
+				t.State = Open
+				t.Attempts++
+				t.NotBefore = time.Now().Add(min(time.Duration(1<<min(t.Attempts, 6))*time.Minute, time.Hour))
+				if t.Attempts >= 4 {
+					t.State = Hold
+					t.HoldReason = fmt.Sprintf("%d agents stopped without finishing it: split or rewrite it. Last: %s", t.Attempts, oneLine(a.Result, 200))
+				}
+			} else {
+				t.Attempts = 0
+			}
+			return nil
+		})
+		if t, _ := s.r.load(a.Ticket); t != nil && t.State == Hold && t.Attempts >= 4 {
+			s.r.send("swairm", "conductor", fmt.Sprintf("HOLD %s: %d agents stopped without finishing it. Split or rewrite it. Last: %s", t.ID, t.Attempts, a.Result))
+		}
+		if t, _ := s.r.load(a.Ticket); t != nil && t.State == Open {
+			s.r.releaseLocks(a.Ticket)
+		}
+	}
+}
+
+// runningAgents lists live agents for status and the board.
+func (r *Repo) runningAgents() []Agent {
+	var out []Agent
+	for _, a := range r.allAgents() {
+		if a.live() {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// conductHere: a foreground supervisor (conduct --here) is alive; a killed one's leftover file is removed.
+func (r *Repo) conductHere() bool {
+	var c struct {
+		Pid int `json:"pid"`
+	}
+	if readJSON(r.p("conduct.json"), &c) != nil {
+		return false
+	}
+	if c.Pid > 0 && alive(c.Pid) {
+		return true
+	}
+	os.Remove(r.p("conduct.json"))
+	return false
+}
+
+func onTicket(a *Agent) string {
+	if a.Ticket == "" {
+		return ""
+	}
+	return " on " + a.Ticket
+}
+
+// alertOnce tells the human once per key (a file under alerts/ marks it sent) and adds it to the events log.
+func (r *Repo) alertOnce(key, title, message string) {
+	os.MkdirAll(r.p("alerts"), 0o755)
+	f, err := os.OpenFile(r.p("alerts", key), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	f.Close()
+	r.event("ALERT %s", message)
+	r.notify(title, message)
+}

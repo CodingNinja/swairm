@@ -1,0 +1,1517 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swairm</title>
+<style>
+/* One board for every repository on this Mac. Views: Board (columns by milestone), Map (dependencies),
+   Timeline (forecast), Insights. State colours are shared by every view. */
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#1d2433;--muted:#667085;--line:#e4e7ec;--accent:#3b5bdb;--ok:#2f9e44;--warn:#e67700;--bad:#e03131;--rev:#9c36b5;--chip:#eef1f6;--wait:#98a2b3;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--panel:#1a1f26;--ink:#e6e9ef;--muted:#98a2b3;--line:#2a313b;--accent:#748ffc;--rev:#da77f2;--chip:#232a34;--wait:#5c6675;--warn:#ffa94d;--ok:#51cf66;--bad:#ff6b6b}}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{position:sticky;top:0;z-index:3;background:var(--panel);border-bottom:1px solid var(--line);padding:8px 18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+h1{font-size:15px;margin:0}select,button,input{font:inherit;color:inherit}
+select,input[type=text],input[type=number]{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+input[type=number]{width:64px}
+button{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:4px 10px;cursor:pointer}button:disabled{opacity:.5;cursor:default}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}button.ghost:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tabs{display:flex;gap:2px;background:var(--chip);border-radius:8px;padding:2px}
+.tabs button{background:transparent;color:var(--muted);padding:3px 12px}.tabs button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.stats{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted)}.stats b{color:var(--ink)}
+.lanes{display:flex;gap:6px;align-items:center;color:var(--muted)}.lanes b{color:var(--ink);min-width:1.4em;text-align:center;font-variant-numeric:tabular-nums}
+.lanes button.ghost{padding:2px 9px}
+.pill{display:inline-block;padding:1px 7px;border-radius:9px;background:var(--chip);color:var(--muted);font-size:11px}
+.pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.pill.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.pill.acc{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.toolbar{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:8px 18px;border-bottom:1px solid var(--line);color:var(--muted)}
+.toolbar label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.muted{color:var(--muted)}.mono{font-family:var(--mono);font-size:12px}
+main{padding:14px 18px;transition:opacity .12s}main.switching{opacity:.35;pointer-events:none}
+#v-board{display:grid;grid-template-columns:1fr 280px;gap:16px}@media(max-width:1000px){#v-board{grid-template-columns:1fr}}
+.qs{background:var(--panel);border:1px solid var(--warn);border-radius:10px;padding:10px 12px;margin-bottom:14px}
+.q{padding:8px 0;border-top:1px solid var(--line)}.q:first-of-type{border-top:0}.q form{display:flex;gap:6px;margin-top:6px}.q input{flex:1}
+.ms{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:14px}
+.ms>.head{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;user-select:none}
+.ms .name{font-weight:600}.ms .name .eid{font:400 11px var(--mono);color:var(--muted);margin-left:4px}.bar{flex:0 0 160px;height:6px;background:var(--chip);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
+.cols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:0 10px 10px}
+.col h3{margin:4px 2px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600}
+.col.done .cards{max-height:260px;overflow:auto}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 8px;margin-bottom:6px;cursor:pointer}
+.card:hover{border-color:var(--accent)}.card .id{color:var(--muted);font-size:11px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.card .t{margin-top:2px}.card.stale{border-color:var(--warn)}.card.hold{opacity:.7}.card.hold:hover{opacity:1}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px;white-space:normal}.acts button,.acts select{font-size:12px;padding:3px 9px}
+.actf{display:flex;gap:6px;margin:0 0 8px;white-space:normal}.actf input{flex:1;min-width:0}.actnote{margin:0 0 8px;font-size:12px}
+.tx-send{display:flex;gap:8px;padding:10px 18px;border-top:1px solid var(--line);background:var(--panel)}.tx-send input{flex:1;min-width:0}
+.tx:has(#txSend:not([hidden])) .jump{bottom:66px}
+.card .holdwhy{margin-top:4px;font-size:12px;color:var(--ink);border-left:3px solid var(--warn);padding-left:6px;word-break:break-word}
+.card.att-warn{border-color:var(--warn);box-shadow:inset 3px 0 0 var(--warn)}.card.att-bad{border-color:var(--bad);box-shadow:inset 3px 0 0 var(--bad),0 0 0 2px color-mix(in srgb,var(--bad) 18%,transparent)}
+.cflag{margin-top:5px;font-size:11.5px;font-weight:600;line-height:1.35;border-radius:6px;padding:4px 6px}.cflag.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}.cflag.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.p1{color:var(--bad);font-weight:600}.detail{margin-top:6px;border-top:1px dashed var(--line);padding-top:6px;color:var(--muted);white-space:pre-wrap;word-break:break-word;cursor:default}
+.detail b{color:var(--ink)}.side .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:14px}
+h2{font-size:12px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.ev{font-size:12px;color:var(--muted);padding:3px 0;border-top:1px solid var(--line)}.ev:first-child{border-top:0}
+.empty{color:var(--muted);padding:30px;text-align:center}.ms.collapsed .cols{display:none}
+a.link{color:var(--accent);cursor:pointer;text-decoration:none}a.link:hover{text-decoration:underline}
+
+/* Map */
+#v-map{display:grid;grid-template-columns:1fr 300px;gap:16px}@media(max-width:1000px){#v-map{grid-template-columns:1fr}}
+.mapwrap{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;height:calc(100vh - 150px);min-height:360px}
+.node rect{fill:var(--bg);stroke:var(--line);stroke-width:1}.node{cursor:pointer}
+.node text{font:600 11px var(--mono);fill:var(--ink)}.node .cnt{font:10px var(--mono);fill:var(--muted)}
+.node .dot{stroke:none}.s-ready{fill:var(--ok)}.s-waiting{fill:var(--wait)}.s-building{fill:var(--accent)}.s-review{fill:var(--rev)}.s-hold{fill:var(--bad)}
+.node.crit rect{stroke:var(--warn);stroke-width:2}.node.blocked rect{stroke-dasharray:3 3;stroke:var(--bad)}
+.node.sel rect{stroke:var(--accent);stroke-width:2.5}.node.ghost{opacity:.45}
+.edge{fill:none;stroke:var(--wait);stroke-width:1;opacity:.55}.edge.crit{stroke:var(--warn);opacity:.9;stroke-width:1.6}
+svg.focus .node:not(.hi){opacity:.18}svg.focus .edge:not(.hi){opacity:.06}svg.focus .edge.hi{stroke:var(--accent);opacity:1;stroke-width:1.6}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px}.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.chips{display:flex;gap:4px;flex-wrap:wrap}.chip{font:11px var(--mono);padding:1px 6px;border-radius:6px;background:var(--chip);cursor:pointer;border:1px solid transparent}
+.chip:hover{border-color:var(--accent)}
+.filters{display:flex;gap:6px 20px;align-items:center;flex-wrap:wrap;padding:7px 18px;border-bottom:1px solid var(--line);font-size:12px}
+.fg{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.fl{color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-right:3px}
+.fchip{background:var(--chip);color:var(--ink);border:1px solid transparent;border-radius:99px;padding:2px 10px;font-size:12px}.fchip:hover{border-color:var(--accent)}
+.fchip .n{color:var(--muted);font-size:11px;margin-left:3px}.fchip.on{background:color-mix(in srgb,var(--accent) 18%,var(--panel));border-color:var(--accent)}
+.fchip.zero{opacity:.55}.filters .ghost{padding:2px 10px;font-size:12px}.filters .more{background:none;color:var(--accent);padding:2px 4px;font-size:12px}
+.tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}.tag{font-size:11px;padding:0 6px;border-radius:6px;background:var(--chip);color:var(--muted);cursor:pointer;border:1px solid transparent;line-height:17px}
+.tag:hover{border-color:var(--accent)}.tag.on{border-color:var(--accent);color:var(--ink)}.tag.ep{color:var(--accent)}.tag.ty{text-transform:uppercase;font-size:10px;letter-spacing:.04em}.tag.ar{background:none;border-color:var(--line)}.chip i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px}
+dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0}dl.kv dt{color:var(--muted)}dl.kv dd{margin:0}
+
+/* Timeline */
+.tl{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
+.tl-in{min-width:760px}
+.tl-row{display:grid;grid-template-columns:260px 1fr;align-items:center;border-top:1px solid var(--line);min-height:24px}
+.tl-row .lab{padding:3px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-row .trk{position:relative;height:100%;min-height:22px}
+.tl-row.msr{background:color-mix(in srgb,var(--chip) 60%,transparent);cursor:pointer;font-weight:600}
+.tl-axis{position:sticky;top:0;z-index:1;background:var(--panel);border-top:0}
+.tick{position:absolute;top:0;bottom:0;border-left:1px solid var(--line);font-size:10px;color:var(--muted);padding-left:3px;white-space:nowrap}
+.gl{position:absolute;top:0;bottom:0;border-left:1px dashed var(--line);pointer-events:none}
+.tb{position:absolute;top:5px;height:13px;border-radius:4px;min-width:3px;cursor:pointer}
+.tb.crit{box-shadow:0 0 0 2px var(--warn)}
+.tb.s-building{background-image:repeating-linear-gradient(45deg,transparent 0 5px,rgba(255,255,255,.3) 5px 10px)}
+.msbar{position:absolute;top:6px;height:11px;border-radius:6px;background:color-mix(in srgb,var(--accent) 30%,transparent)}
+.eta{font:11px var(--mono);color:var(--muted);font-weight:400;margin-left:6px}
+
+/* Insights */
+/* Features: one row per epic, how far built */
+.fsum{display:flex;gap:28px;align-items:flex-end;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.fsum .k{color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}.fsum .big{line-height:1.1}
+.fsum .all{flex:1;min-width:260px}.legend2{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin-top:6px}.legend2 i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.seg{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:var(--chip)}.seg>i{display:block;height:100%;min-width:3px}
+.seg>i:first-child{border-radius:5px 0 0 5px}.seg>i:last-child{border-radius:0 5px 5px 0}.seg>i:only-child{border-radius:5px}
+.seg .s-landed{background:var(--ok)}.seg .s-review{background:var(--rev)}.seg .s-building{background:var(--accent)}.seg .s-ready{background:color-mix(in srgb,var(--ok) 35%,var(--panel))}
+.seg .s-waiting{background:var(--wait);opacity:.55}.seg .s-hold{background:var(--warn);opacity:.85}
+.seg .s-building.live{background-image:repeating-linear-gradient(135deg,transparent 0 5px,rgba(255,255,255,.28) 5px 10px);background-size:28px 100%;animation:fstripe 1.2s linear infinite}
+@keyframes fstripe{to{background-position:28px 0}}@media (prefers-reduced-motion:reduce){.seg .s-building.live{animation:none}}
+.feat{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:8px}.feat:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.feat .fh{display:grid;grid-template-columns:minmax(200px,1.2fr) minmax(260px,2fr) 130px 110px;gap:18px;align-items:center;padding:11px 14px;cursor:pointer}
+.feat .fname b{font-size:14px}.feat .fname .eid{font:11px var(--mono);color:var(--muted);margin-left:5px}.feat .fbrief{color:var(--muted);font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feat .fnums{display:flex;gap:10px;align-items:baseline;margin-top:5px;color:var(--muted);font-size:12px;flex-wrap:wrap}.feat .fnums b{color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+.feat .feta .v{font-weight:600;font-variant-numeric:tabular-nums}.feat .feta .k,.feat .fsp .k{color:var(--muted);font-size:11px}
+.fst{font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;margin-left:6px;vertical-align:1px;background:var(--chip);color:var(--muted)}
+.fst.building{color:var(--accent)}.fst.done{color:var(--ok)}.fst.blocked{color:var(--bad)}.fst.ready{color:var(--ok)}.fst.held{color:var(--warn)}
+.feat.done{opacity:.75}.feat.none .fname b{color:var(--muted);font-weight:500}
+.fparts .fl{margin-right:-8px}.fparts{display:flex;gap:6px 18px;flex-wrap:wrap;padding:0 14px 10px;font-size:12px;color:var(--muted)}
+.fpart{display:inline-flex;gap:6px;align-items:center;cursor:pointer}.fpart:hover{color:var(--ink)}.fpart .mt{width:54px;height:5px;border-radius:3px;background:var(--chip);overflow:hidden}.fpart .mt i{display:block;height:100%;background:var(--ok)}
+.fpart .nn{font-variant-numeric:tabular-nums}
+.spark rect{fill:var(--ok)}.spark rect.z{fill:var(--line)}
+.fbody{border-top:1px solid var(--line);padding:8px 14px 12px}.fbody .row{display:grid;grid-template-columns:12px 92px 1fr auto;gap:8px;align-items:center;padding:3px 0;font-size:13px}
+.fbody .row .dot{width:8px;height:8px;border-radius:50%}.fbody .row .id{font:12px var(--mono);color:var(--muted)}.fbody .row .tags{margin:0}
+.fbody .acts{display:flex;gap:14px;margin-top:8px}
+@media (max-width:900px){.feat .fh{grid-template-columns:1fr;gap:8px}}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+.cardx{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.cardx.wide{grid-column:span 2}@media(max-width:760px){.cardx.wide{grid-column:auto}}
+.big{font-size:26px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.sub{color:var(--muted);margin-top:2px}
+.rank{display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;align-items:center;margin-top:6px}
+.rank .b{height:8px;border-radius:4px;background:color-mix(in srgb,var(--accent) 55%,transparent)}
+.rank .b.bad{background:color-mix(in srgb,var(--bad) 55%,transparent)}
+svg.chart text{font-size:10px;fill:var(--muted)}svg.chart .ax{stroke:var(--line)}
+svg.chart .lb{fill:color-mix(in srgb,var(--accent) 45%,transparent)}svg.chart .lb.now{fill:var(--accent)}svg.chart .lb.knee{fill:var(--ok)}
+svg.chart .done{fill:none;stroke:var(--ok);stroke-width:2}svg.chart .fc{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:5 4}
+svg.chart .scope{stroke:var(--muted);stroke-dasharray:2 3}svg.chart .nowl{stroke:var(--warn)}
+svg.chart .vb{fill:color-mix(in srgb,var(--ok) 55%,transparent)}
+table.t{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}table.t td,table.t th{padding:4px 6px;border-top:1px solid var(--line);text-align:left}
+table.t th{color:var(--muted);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.04em;border-top:0}
+.path{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.path span.arr{color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){.tb.s-building{animation:mv 1.2s linear infinite;background-size:28px 28px}@keyframes mv{to{background-position:28px 0}}}
+/* Plan / Build: the big switch at the top */
+.mode{position:relative;display:grid;grid-template-columns:1fr 1fr;background:var(--chip);border-radius:999px;padding:3px;box-shadow:inset 0 1px 2px rgba(0,0,0,.08)}
+.mode .thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:999px;background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.18);transition:transform .3s cubic-bezier(.3,.7,.2,1),background .3s}
+.mode.build .thumb{transform:translateX(100%);background:linear-gradient(135deg,var(--accent),var(--rev))}
+.mode button{position:relative;z-index:1;background:transparent;color:var(--muted);font-weight:650;font-size:14px;padding:6px 20px;border-radius:999px;display:flex;gap:7px;align-items:center;justify-content:center;transition:color .3s}
+.mode button.on{color:var(--ink)}.mode.build button.on{color:#fff}
+.mode svg{width:14px;height:14px;fill:currentColor}
+.mode .n{font-size:11px;font-weight:700;min-width:18px;padding:0 6px;border-radius:9px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.mode.build .n{background:rgba(255,255,255,.25);color:#fff}.mode .n:empty{display:none}
+.livedot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+@media (prefers-reduced-motion:no-preference){.livedot{animation:pulse 2s ease-out infinite;animation-delay:var(--p,0s)}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}
+.pill.live{cursor:pointer;display:inline-flex;gap:5px;align-items:center}.pill.live .livedot{width:6px;height:6px}
+.ag{cursor:pointer}.ag:hover b{color:var(--accent)}.ag .doing{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Build mode: the work in progress, live */
+#v-build{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}@media(max-width:1000px){#v-build{grid-template-columns:1fr}}
+#bqs,.hero,#crew{grid-column:1/-1}#bqs:empty,#crew:empty{display:none}
+.hero{display:flex;align-items:center;gap:26px;flex-wrap:wrap;padding:14px 20px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.hstat{display:flex;flex-direction:column;line-height:1.15}.hstat b{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}.hstat span{color:var(--muted);font-size:12px}
+.hstat.live{flex-direction:row;align-items:center;gap:8px;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.hstat.live.on{color:var(--ok)}.hstat.live:not(.on) .livedot{background:var(--wait);animation:none}
+.hsp{flex:1}
+#crew{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.crewc{display:flex;gap:7px;align-items:center;max-width:420px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:5px 12px}
+.crewc:hover{border-color:var(--accent)}.crewc .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;align-content:start}
+@property --a{syntax:'<angle>';inherits:false;initial-value:0deg}
+.tile{--c:var(--accent);position:relative;isolation:isolate;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px 12px;display:flex;flex-direction:column;gap:11px;min-width:0;cursor:pointer;transition:transform .18s,box-shadow .18s,border-color .18s}
+.tile:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(0,0,0,.10);border-color:color-mix(in srgb,var(--c) 50%,var(--line))}
+.tile.s-review{--c:var(--rev)}.tile.quiet{--c:var(--warn)}.tile.held{--c:var(--wait)}
+.tile.live::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1.5px;pointer-events:none;z-index:-1;
+  background:conic-gradient(from var(--a),transparent 0 64%,color-mix(in srgb,var(--c) 55%,transparent) 82%,var(--c) 90%,transparent 94%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.tile.quiet{border-color:color-mix(in srgb,var(--warn) 55%,var(--line))}
+.tile .top{display:flex;align-items:flex-start;gap:10px}.tile .who{flex:1;min-width:0}
+.tile .tid{font:600 12px var(--mono);display:flex;gap:7px;align-items:center}.tile .sdot{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.tile .tms{color:var(--muted);font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .ttl{font-size:15px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:-4px}
+.tdesc{color:var(--muted);font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:-5px}
+.tdesc::before{content:"✦ ";color:var(--rev)}.tdesc.wait{font-style:italic;opacity:.7}
+.ring{position:relative;width:48px;height:48px;flex:none}.ring svg{transform:rotate(-90deg)}.ring circle{fill:none;stroke-width:4}
+.ring .rt{stroke:var(--chip)}.ring .ra{stroke-linecap:round;transition:stroke-dasharray .6s}
+.ring span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:600 11px var(--mono);font-variant-numeric:tabular-nums}
+.phases{display:grid;grid-template-columns:repeat(5,1fr);list-style:none;margin:0;padding:0;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.phases li{position:relative;padding-top:15px;text-align:center;white-space:nowrap}
+.phases li::before{content:"";position:absolute;top:4px;left:0;right:0;height:3px;background:var(--chip)}
+.phases li:first-child::before{left:50%}.phases li:last-child::before{right:50%}
+.phases li::after{content:"";position:absolute;top:0;left:50%;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:var(--panel);border:2px solid var(--line);box-sizing:border-box}
+.phases li.done::before{background:var(--c)}.phases li.done::after{background:var(--c);border-color:var(--c)}
+.phases li.on{color:var(--ink);font-weight:700}.phases li.on::before{background:linear-gradient(90deg,var(--c) 50%,var(--chip) 50%)}
+.phases li.on::after{border-color:var(--c);border-width:3px}
+.phases li.bad{color:var(--bad)}.phases li.bad::after{border-color:var(--bad)}
+@media (prefers-reduced-motion:no-preference){
+  .tile.live::before{animation:orbit 4s linear infinite;animation-delay:var(--d,0s)}
+  .tile.live .phases li.on::after{animation:beat 2s ease-out infinite;animation-delay:var(--p,0s)}
+  .tile.enter{animation:rise .55s cubic-bezier(.2,.8,.2,1) backwards}
+  .tile.landed{animation:land 2.6s ease forwards}
+  .now.typing .nt::after{animation:blink 1s steps(1) infinite;animation-delay:var(--p,0s)}}
+@keyframes orbit{to{--a:360deg}}
+@keyframes beat{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 55%,transparent)}70%,100%{box-shadow:0 0 0 8px transparent}}
+@keyframes rise{from{opacity:0;transform:translateY(12px) scale(.98)}}
+@keyframes land{0%{}12%{transform:scale(1.02);border-color:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 25%,transparent)}75%{opacity:1;transform:none}100%{opacity:0;transform:scale(.96)}}
+@keyframes blink{50%{opacity:0}}
+.now{display:flex;gap:8px;align-items:baseline;min-width:0;font:12px var(--mono);background:var(--bg);border-radius:9px;padding:7px 10px}
+.now .tn{flex:none;color:var(--c);font-weight:700}.now .nt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now.typing .nt::after{content:"▍";color:var(--c);margin-left:1px}
+.now .age{flex:none;color:var(--muted)}.now.held .nt{color:var(--muted)}
+.tile .meta{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:11.5px;flex-wrap:wrap}
+.gauge{position:relative;width:110px;height:7px;background:var(--chip);border-radius:4px;overflow:hidden}.gauge i{display:block;height:100%;background:var(--c);border-radius:4px}
+.gauge b{position:absolute;top:0;bottom:0;width:2px;background:var(--muted);opacity:.6}.gauge.warn i{background:var(--warn)}.gauge.bad i{background:var(--bad)}
+.tile .meta .warn{color:var(--warn);font-weight:600}.tile .meta .bad{color:var(--bad);font-weight:600}
+.tile .flag{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600;border-radius:9px;padding:7px 10px}
+.tile .flag.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}.tile .flag.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.tile.att-warn{border:1.5px solid var(--warn)}.tile.att-bad{border:2px solid var(--bad);box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 15%,transparent)}
+.tile .go{color:var(--c);font-weight:600;opacity:0;transition:opacity .15s}.tile:hover .go,.tile:focus-visible .go{opacity:1}
+.tile.free{cursor:default;background:transparent;border:1.5px dashed var(--line);justify-content:center;align-items:center;text-align:center;min-height:200px;gap:4px;color:var(--muted)}
+.tile.free:hover{transform:none;box-shadow:none}.tile.free .free-l{text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:700}
+.tile.free .free-t{color:var(--ink);font-weight:600;max-width:90%}
+.tile.empty{cursor:default;grid-column:1/-1;align-items:center;text-align:center;padding:44px 20px;gap:8px;color:var(--muted)}.tile.empty:hover{transform:none;box-shadow:none}
+.tile.empty b{color:var(--ink);font-size:16px}
+.tile .stamp{position:absolute;inset:0;border-radius:inherit;display:flex;gap:8px;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:var(--ok);background:color-mix(in srgb,var(--panel) 80%,transparent);backdrop-filter:blur(2px)}
+.tile .stamp span{width:34px;height:34px;border-radius:50%;background:var(--ok);color:#fff;display:flex;align-items:center;justify-content:center}
+.rail .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px}
+.nx{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:start;padding:7px 0;border-top:1px solid var(--line);cursor:pointer}.nx:first-of-type{border-top:0}
+.nx:hover .nxt{color:var(--accent)}.nx .pos{font:600 11px var(--mono);color:var(--muted);text-align:center;padding-top:1px}
+.nx .nxt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nx .nxs{font-size:11.5px;color:var(--muted)}
+.ld{display:flex;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line);cursor:pointer;min-width:0}.ld:first-of-type{border-top:0}
+.ld .ck{color:var(--ok);font-weight:700}.ld .nxt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ld:hover .nxt{color:var(--accent)}
+a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6px;padding:5px 12px;cursor:pointer;text-decoration:none}
+
+/* ---------- Agent transcript ---------- */
+:root{--text:var(--ink);--panel2:var(--chip);--code:#f6f8fa;--done:var(--ok);--running:var(--accent);--partial:var(--warn);--failed:var(--bad);--add:var(--ok);--del:var(--bad);--stopped:var(--wait)}
+@media (prefers-color-scheme:dark){:root{--code:#0b0d11}}
+.tx{position:fixed;top:0;right:0;bottom:0;width:min(100vw,max(520px,44vw));z-index:20;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);box-shadow:-16px 0 44px rgba(0,0,0,.2);font-size:14px;line-height:1.45}
+.tx.full{width:100vw;border-left:0}
+.tx.full .tx-body{padding:20px max(24px,calc((100vw - 1100px) / 2))}
+.tx button{background:none;color:inherit;border:0;border-radius:0;padding:0;font:inherit;cursor:pointer}
+.tx .small{font-size:12px}.tx .right{margin-left:auto}.tx .center{text-align:center;padding:40px}
+.tx .ellipsis{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.tx .t-add{color:var(--add)}.tx .t-del{color:var(--del)}
+.tx-head{padding:14px 18px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px;background:var(--panel)}
+.tx .tx-title{display:flex;align-items:center;gap:10px}.tx .tx-title h3{margin:0;font-size:17px}
+.tx i.sw{width:10px;height:10px;border-radius:50%;background:var(--stopped);flex:none}
+.tx .sw.s-running{background:var(--running)}.tx .sw.s-done{background:var(--done)}.tx .sw.s-failed{background:var(--failed)}
+.tx .pill.s-running{color:var(--running);background:color-mix(in srgb,var(--running) 15%,transparent)}.tx .pill.s-done{color:var(--done);background:color-mix(in srgb,var(--done) 15%,transparent)}.tx .pill.s-failed{color:var(--failed);background:color-mix(in srgb,var(--failed) 15%,transparent)}
+.tx .icon-btn{background:none;border:1px solid transparent;border-radius:6px;width:30px;height:28px;font-size:15px;color:var(--muted)}.tx .icon-btn:hover{border-color:var(--line);color:var(--text)}
+.tx .tx-stats{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted)}.tx .tx-stats b{color:var(--text)}
+.tx .tx-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12.5px}
+.tx .tx-actions button,.tx .tx-actions a{border:1px solid var(--line);border-radius:6px;padding:3px 10px;color:var(--text);text-decoration:none;background:var(--panel)}
+.tx .tx-actions button:hover:not(:disabled),.tx .tx-actions a:hover{border-color:var(--running)}.tx .tx-actions button:disabled{opacity:.5;cursor:default}
+.tx .tabs{display:flex;gap:2px;margin-top:4px;background:none;padding:0;border-radius:0}.tx .tabs button{border-bottom:2px solid transparent;padding:8px 14px;color:var(--muted);font-weight:500}
+.tx .tabs button.on{color:var(--text);border-bottom-color:var(--running)}.tx .tabs button:hover{color:var(--text)}
+.tx .tx-filters{display:flex;gap:6px;align-items:center;padding:0 0 10px;flex-wrap:wrap}.tx #txFbtns{display:flex;gap:6px;flex-wrap:wrap}
+.tx .tx-filters button{background:var(--panel2);border:1px solid var(--line);border-radius:99px;padding:2px 11px;font-size:12px;color:var(--muted)}.tx .tx-filters button.on{color:var(--text);border-color:var(--running)}
+.tx .tx-filters input{margin-left:auto;flex:1;min-width:160px;max-width:280px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:5px 10px;color:var(--text)}
+.tx .tx-body{flex:1;overflow:auto;padding:16px 18px 40px;display:flex;flex-direction:column;gap:10px}
+.tx .jump{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:var(--running);color:#fff;border-radius:99px;padding:6px 16px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.tx .msg{text-align:left;border-radius:10px;padding:12px 16px;background:var(--panel2);border:1px solid var(--line);width:100%}
+.tx .msg-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+.tx .msg-who{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.tx .msg-text{background:var(--panel);border-left:3px solid var(--done)}.tx .msg-text .msg-who{color:var(--done)}
+.tx .msg-user{border-left:3px solid var(--partial)}.tx .msg-user .msg-who{color:var(--partial)}
+.tx .msg-prompt{border-left:3px solid var(--partial)}.tx .msg-prompt .msg-who{color:var(--partial)}
+.tx .prompt-card:hover,.tx .msg-final:hover{border-color:var(--running)}
+.tx .prompt-preview{color:var(--muted);white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:13px}
+.tx .msg-final{border:1px solid var(--done);background:color-mix(in srgb,var(--done) 10%,var(--panel2))}.tx .msg-final .msg-who{color:var(--done)}
+.tx .msg-final.bad{border-color:var(--failed);background:color-mix(in srgb,var(--failed) 10%,var(--panel2))}.tx .msg-final.bad .msg-who{color:var(--failed)}
+.tx .working{display:flex;align-items:center;gap:10px;color:var(--running);padding:6px 4px;font-size:13px;min-width:0}.tx .working span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tx .md{font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}.tx .md>:first-child{margin-top:0}.tx .md>:last-child{margin-bottom:0}
+.tx .md p{margin:.5em 0}.tx .md ul,.tx .md ol{margin:.4em 0;padding-left:1.4em}.tx .md li{margin:.15em 0}
+.tx .md h1,.tx .md h2,.tx .md h3,.tx .md h4{margin:.9em 0 .35em;font-size:14.5px;text-transform:none;letter-spacing:0;color:var(--text)}.tx .md h1{font-size:16px}
+.tx .md code{font:12px var(--mono);background:var(--code);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.tx .md pre{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:10px 12px;overflow:auto}.tx .md pre code{border:0;padding:0;background:none}
+.tx .md table{border-collapse:collapse;font-size:12.5px;margin:.5em 0}.tx .md th,.tx .md td{border:1px solid var(--line);padding:4px 8px;text-align:left}
+.tx .md a{color:var(--running);text-decoration:underline}.tx .md blockquote{margin:.5em 0;padding-left:10px;border-left:3px solid var(--line);color:var(--muted)}
+.tx .group-steps{border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.tx .group-sum{width:100%;display:flex;gap:10px;align-items:center;padding:9px 14px;text-align:left;font-size:13px;min-width:0}
+.tx .group-sum:hover{background:var(--panel2);border-radius:10px}
+.tx .steps{display:flex;flex-direction:column;gap:2px;padding:0 6px 8px}
+.tx .step,.tx .thinking{border-radius:6px;border:1px solid transparent}.tx .step.open,.tx .thinking.open{background:var(--panel2);border-color:var(--line)}
+.tx .step-head{width:100%;display:flex;gap:10px;align-items:center;padding:5px 8px;text-align:left;font-size:13px;min-width:0}
+.tx .step-head:hover{background:var(--panel2);border-radius:6px}
+.tx .step-icon{width:22px;flex:none;text-align:center;font:12px var(--mono);color:var(--muted)}
+.tx .cat-edit .step-icon{color:var(--partial)}.tx .cat-command .step-icon{color:var(--running)}.tx .cat-report .step-icon{color:var(--done)}
+.tx .step-verb{flex:none;font-weight:500}.tx .step-detail{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.tx .step-right{margin-left:auto;display:flex;gap:10px;align-items:center;flex:none}
+.tx .step-state{width:16px;text-align:center}.tx .step-state.ok{color:var(--done)}.tx .step-state.err{color:var(--del);font-weight:700}.tx .step-state.none{color:var(--muted)}
+.tx .st-err>.step-head .step-verb{color:var(--del)}
+.tx .step-body{padding:4px 12px 12px 40px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.tx .thinking .step-head{font-style:italic}.tx .thinking .step-body .md{color:var(--muted)}
+.tx .path{display:block;font:12px var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.tx .term pre,.tx .out pre,.tx .diff pre,.tx .kv pre{margin:0;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word}
+.tx .term{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:8px 12px}.tx .term .ps{color:var(--done);user-select:none}
+.tx .out{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:8px 12px;max-height:520px;overflow:auto}.tx .out.err{border-color:var(--del)}.tx .out.err pre{color:var(--del)}
+.tx .link{color:var(--running)}.tx .out .link{padding:6px 0 0}.tx .out-empty{padding:2px 0}
+.tx .diff{background:var(--code);border:1px solid var(--line);border-radius:6px;overflow:auto;max-height:560px}
+.tx .diff pre>div{padding:0 12px 0 6px}.tx .diff .sign{display:inline-block;width:16px;user-select:none;color:var(--muted)}
+.tx .diff .add{background:color-mix(in srgb,var(--add) 16%,transparent)}.tx .diff .add .sign{color:var(--add)}
+.tx .diff .del{background:color-mix(in srgb,var(--del) 16%,transparent)}.tx .diff .del .sign{color:var(--del)}
+.tx .diff .ctx{color:var(--muted)}.tx .diff-stat{padding:4px 12px;border-top:1px solid var(--line)}
+.tx .kv{border-collapse:collapse;width:100%;display:table;margin:0}.tx .kv th{text-align:left;vertical-align:top;color:var(--muted);font-weight:500;padding:3px 10px 3px 0;white-space:nowrap;font-size:12px}.tx .kv td{padding:3px 0}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid var(--running);border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tx .tag{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 6px;font-size:11px}
+.tx .result{display:flex;flex-direction:column;gap:14px;align-items:flex-start}.tx .result>*{width:100%}.tx .result>.pill{width:auto}
+.tx .result-lead{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--done);border-radius:10px;padding:12px 16px}
+.tx .rsec h4{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.tx .rlist{margin:0;padding-left:1.2em}.tx .rlist li{margin:3px 0}.tx .rlist .md p{margin:0}
+.tx .rcards{display:flex;flex-direction:column;gap:8px}.tx .rcard{border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--panel2)}
+.tx .rdl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}.tx .rdl dt{color:var(--muted);font-size:12px;padding-top:2px}.tx .rdl dd{margin:0;min-width:0}.tx .rdl .md p{margin:0}
+.tx .files{display:flex;flex-direction:column;gap:6px}.tx .file{border:1px solid var(--line);border-radius:8px}
+.tx .file-head{width:100%;display:flex;gap:8px;align-items:baseline;padding:8px 12px;text-align:left;min-width:0}.tx .file-head:hover{background:var(--panel2)}
+.tx .file-body{padding:0 8px 8px;display:flex;flex-direction:column;gap:4px}
+.tx .msg.linkable{cursor:pointer}.tx .step.sel,.tx .thinking.sel,.tx .msg.sel{box-shadow:0 0 0 2px var(--running)}
+.tx .tx-limited{border:1px solid var(--partial);border-left-width:3px;border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:13px;background:var(--panel2)}
+.tx .tx-limited code{display:block;margin-top:6px;user-select:all;word-break:break-all;font-size:12px}
+.tx .task{padding:4px 2px}
+@media (max-width:700px){.tx .step-body{padding-left:12px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Swairm</h1>
+  <div class="mode" id="mode" role="group" aria-label="Mode"><span class="thumb"></span>
+    <button data-mode="plan" title="Plan: every ticket, the map, the timeline and insights"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg>Plan</button>
+    <button data-mode="build" title="Build: what the agents are building right now, live"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 0 2 9h5l-1.5 7L14 6.5H9z"/></svg>Build<span class="n" id="moden"></span></button>
+  </div>
+  <select id="repo" title="Repository"></select>
+  <nav class="tabs" id="tabs"><button data-v="features">Features</button><button data-v="board">Board</button><button data-v="map">Map</button><button data-v="timeline">Timeline</button><button data-v="insights">Insights</button></nav>
+  <div class="stats" id="stats"></div>
+  <span style="flex:1"></span>
+  <div class="lanes" id="lanes"></div>
+</header>
+<div class="toolbar" id="toolbar">
+  <select id="msf" title="Milestone"><option value="">All milestones</option></select>
+  <label data-for="board" title="What the board's swimlanes are">Group by <select id="grp"><option value="milestone">Milestone</option><option value="epic">Epic</option><option value="type">Type</option></select></label>
+  <label class="tog" data-for="board"><input type="checkbox" id="showdone"> Show completed</label>
+  <label data-for="features">Sort <select id="fsort"><option value="active">Most active</option><option value="progress">Most done</option><option value="left">Most left</option><option value="eta">Lands soonest</option><option value="name">Name</option></select></label>
+  <label class="tog" data-for="features"><input type="checkbox" id="showfin"> Show finished</label>
+  <span data-for="map" class="legend"><span><i class="s-ready" style="background:var(--ok)"></i>ready</span><span><i style="background:var(--wait)"></i>waiting</span><span><i style="background:var(--accent)"></i>building</span><span><i style="background:var(--rev)"></i>review</span><span><i style="background:var(--bad)"></i>hold</span><span><i style="background:none;border:2px solid var(--warn)"></i>critical path</span></span>
+  <span data-for="map" class="muted">Columns: how many unfinished tickets stand before it. Click a ticket to trace it.</span>
+  <span data-for="map"><button class="ghost" id="zo" title="Zoom out">−</button> <button class="ghost" id="zi" title="Zoom in">+</button></span>
+  <label data-for="fc">What if <input type="number" id="wl" min="1" max="20"> lanes</label>
+  <label data-for="fc" title="Minutes one builder takes for a ticket of average size">Pace <input type="number" id="pace" min="1" max="600"> min a ticket</label>
+  <span data-for="fc" class="muted" id="pacenote"></span>
+  <label data-for="fc"><input type="checkbox" id="inhold"> Count held tickets as unstuck</label>
+  <button data-for="fc" id="applyl" hidden></button>
+</div>
+<div class="filters" id="filters" hidden></div>
+<main>
+  <div id="v-features" hidden></div>
+  <div id="v-board"><section><div id="qs"></div><div id="board"><div class="empty">Loading…</div></div></section>
+    <aside class="side"><div class="box"><h2>Agents</h2><div id="agents"></div></div><div class="box"><h2>Activity</h2><div id="events"></div></div></aside></div>
+  <div id="v-map" hidden><div class="mapwrap" id="mapwrap"></div><aside class="side"><div class="box" id="mapside"></div></aside></div>
+  <div id="v-timeline" hidden></div>
+  <div id="v-insights" hidden></div>
+  <div id="v-build" hidden><div id="bqs"></div><div class="hero" id="bhero"></div><div id="crew"></div>
+    <section class="tiles" id="tiles"></section>
+    <aside class="rail"><div class="box"><h2>Up next</h2><div id="upnext"></div></div><div class="box"><h2>Just landed</h2><div id="justl"></div></div></aside></div>
+</main>
+<aside class="tx" id="tx" hidden aria-label="Agent transcript">
+  <div class="tx-head">
+    <div class="tx-title" id="txTitle"></div>
+    <div class="tx-stats" id="txStats"></div>
+    <div class="tx-actions"><span class="tx-actions" id="txActions"></span><span class="muted small" id="txMsg" aria-live="polite"></span></div>
+    <div class="tabs" id="txTabs"></div>
+    <div class="tx-filters" id="txFilters"><span id="txFbtns"></span><input id="txQ" placeholder="Search this transcript…" aria-label="Search this transcript"></div>
+  </div>
+  <div class="tx-body" id="txBody"></div>
+  <button class="jump" id="txJump" hidden>↓ Latest</button>
+  <form class="tx-send" id="txSend" hidden><input id="txSendIn" type="text" required aria-label="Message this agent"><button>Send</button></form>
+</aside>
+<script>
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const params=new URLSearchParams(location.search);
+let repo=params.get('repo')||LS.get('swairm.repo','');
+let open=new Set(JSON.parse(LS.get('swairm.open','[]')));
+let collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));
+let lastJSON='', typing=false, st=null, view='board', sel=null, zoom=+LS.get('swairm.zoom','1'), tlOpen=null, pendingLanes=null;
+$('#showdone').checked=LS.get('swairm.showdone','0')==='1';
+// Filters: "epic:web-app", "label:ui". Every tag (area, label) narrows: user-system then backend shows tickets with
+// both. A ticket has one epic and one type, so two of those show either. Kept in the address.
+let F=new Set((params.get('f')||'').split(',').filter(Boolean)), fmore=new Set(), EP=new Map(), groupBy=params.get('group')||LS.get('swairm.group','epic');
+const VIEWS=['features','board','map','timeline','insights'];
+let fopen=new Set(JSON.parse(LS.get('swairm.fopen','[]')));
+const COLS=[['backlog','Backlog'],['ready','Ready'],['building','Building'],['review','Review'],['done','Done']];
+const colOf=s=>({waiting:'backlog',hold:'backlog',ready:'ready',open:'ready',building:'building',review:'review',landed:'done',cancelled:'done'})[s]||'backlog';
+const SC={ready:'var(--ok)',waiting:'var(--wait)',building:'var(--accent)',review:'var(--rev)',hold:'var(--bad)',landed:'var(--ok)',cancelled:'var(--wait)'};
+const ago=t=>{const s=(Date.now()-new Date(t))/1000;return s<60?Math.round(s)+'s':s<3600?Math.round(s/60)+'m':s<172800?Math.round(s/3600)+'h':Math.round(s/86400)+'d'};
+const HIDE_AFTER=3*3600*1000;
+const dur=m=>m<90?Math.round(m)+'m':m<48*60?(m/60).toFixed(m<600?1:0)+'h':(m/1440).toFixed(1)+'d';
+const DAY=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function when(nowMs,mins){const d=new Date(nowMs+mins*60000),hm=d.toTimeString().slice(0,5);return mins<20*60&&d.getDate()===new Date(nowMs).getDate()?hm:mins<6*1440?DAY[d.getDay()]+' '+hm:d.getDate()+' '+d.toLocaleString('en',{month:'short'})+' '+hm}
+function save(){LS.set('swairm.open',JSON.stringify([...open]));LS.set('swairm.collapsed.'+repo,JSON.stringify([...collapsed]))}
+
+// One request at a time: a load asked for while one is in flight runs right after it, so a slow daemon is never
+// handed a pile of overlapping requests. A hidden tab does not poll; it loads again when it is shown.
+// Switching project aborts the request in flight, and a reply for a project no longer shown is dropped: it used to
+// draw the old project for a moment. The daemon answers with its last build and rebuilds behind it; state built
+// more than STALE ago is marked as refreshing and asked for again soon.
+let loading=false, again=false, ctl=null;
+const STALE=15000, staleSt=()=>!!st&&!!st.repo&&Date.now()-new Date(st.now)>STALE;
+async function load(){
+  if(typing)return;
+  if(loading){again=true;return}
+  loading=true;
+  const want=repo; ctl=new AbortController();
+  try{
+    const r=await fetch('/api/state?repo='+encodeURIComponent(want),{signal:ctl.signal}); const txt=await r.text();
+    if(want===repo&&txt!==lastJSON){lastJSON=txt; st=JSON.parse(txt); M=null; $('main').classList.toggle('switching',false); render()}
+  }catch(e){if(e.name!=='AbortError')$('#stats').innerHTML='<span class="pill bad">daemon not reachable, retrying…</span>'}
+  loading=false; ctl=null;
+  if(again){again=false;load()}
+}
+async function poll(){if(!document.hidden)await load();setTimeout(poll,staleSt()?1000:3000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+async function post(path,body){
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Swairm':'1'},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error((await r.text()).trim()); lastJSON=''; setTimeout(load,250);
+  return r.json().catch(()=>({}));
+}
+
+/* ---------- the model every view shares: graph, forecast, critical path ---------- */
+let M=null;
+function opts(){
+  const live=st.conduct?st.lanes:0;
+  const wl=+LS.get('swairm.whatif.'+repo,0)||live||3;
+  const measured=st.pace_n>=5?Math.round(st.pace):0;
+  const pace=+LS.get('swairm.pace.'+repo,0)||measured||30;
+  return {lanes:wl,pace,measured,hold:LS.get('swairm.inhold','0')==='1',live};
+}
+function model(){
+  if(M)return M;
+  const o=opts(), T=st.tickets||[], by=new Map(T.map(t=>[t.id,t])), now=new Date(st.now).getTime();
+  const U=T.filter(t=>t.state!=='landed'&&t.state!=='cancelled'), inU=new Set(U.map(t=>t.id));
+  const kids=new Map(U.map(t=>[t.id,[]]));
+  for(const t of U)for(const d of t.deps||[])if(inU.has(d))kids.get(d).push(t.id);
+  const down=new Map();
+  const reach=id=>{if(down.has(id))return down.get(id);const s=new Set();down.set(id,s);for(const k of kids.get(id)){s.add(k);for(const x of reach(k))s.add(x)}return s};
+  U.forEach(t=>reach(t.id));
+  const depth=new Map();
+  const dp=(id,stk)=>{if(depth.has(id))return depth.get(id);if(stk.has(id))return 0;stk.add(id);let d=0;for(const p of by.get(id).deps||[])if(inU.has(p))d=Math.max(d,1+dp(p,stk));stk.delete(id);depth.set(id,d);return d};
+  U.forEach(t=>dp(t.id,new Set()));
+  const sizes=U.map(t=>t.size).filter(x=>x>0).sort((a,b)=>a-b), med=sizes[sizes.length>>1]||0;
+  const est=t=>o.pace*(t.size>0&&med?Math.min(2.5,Math.max(.5,t.size/med)):1);
+  const cost=t=>{let m=est(t);
+    if(t.state==='building'){const el=t.started?(now-new Date(t.started))/60000:0;m=Math.max(m-el,m*.15)}
+    if(t.state==='review')m=o.pace*.25;return m};
+  // Which tickets can ever start: deps on cancelled, unknown or (unless counted) held tickets block for good.
+  const sched=new Set(U.filter(t=>t.state!=='hold'||o.hold).map(t=>t.id)), why=new Map();
+  const blk=id=>{if(why.has(id))return why.get(id);why.set(id,'');let w='';
+    for(const d of by.get(id).deps||[]){const x=by.get(d);if(!x){w='waits on unknown ticket '+d;break}
+      if(x.state==='landed')continue;if(x.state==='cancelled'){w='waits on cancelled '+d;break}
+      if(!sched.has(d)){w='waits on held '+d;break}const r=blk(d);if(r){w=r.startsWith('via')?r:'via '+d+': '+r;break}}
+    why.set(id,w);return w};
+  const S=[...sched].filter(id=>!blk(id)), SS=new Set(S);
+  const sim=lanes=>{
+    const need=new Map(S.map(id=>[id,(by.get(id).deps||[]).filter(d=>sched.has(d)&&!why.get(d)).length]));
+    const start=new Map(),end=new Map(),run=[],ready=[];let time=0;
+    for(const id of S){const t=by.get(id);
+      if(t.state==='building'||t.state==='review'){start.set(id,0);run.push({id,end:cost(t),lane:t.state==='building'})}
+      else if(need.get(id)===0)ready.push(id)}
+    const cmp=(a,b)=>((by.get(a).priority||2)-(by.get(b).priority||2))||(down.get(b).size-down.get(a).size)||(a<b?-1:1);
+    for(;;){
+      ready.sort(cmp);let busy=run.filter(r=>r.lane).length;
+      while(busy<lanes&&ready.length){const id=ready.shift();start.set(id,time);run.push({id,end:time+cost(by.get(id)),lane:true});busy++}
+      if(!run.length)break;
+      run.sort((a,b)=>a.end-b.end);const r=run.shift();time=Math.max(time,r.end);end.set(r.id,r.end);
+      for(const k of kids.get(r.id)||[])if(need.has(k)){need.set(k,need.get(k)-1);if(need.get(k)===0&&!start.has(k))ready.push(k)}
+    }
+    return {start,end,span:time,stuck:S.filter(id=>!end.has(id))};
+  };
+  // The floor: with unlimited lanes the longest chain of work still has to run one after another.
+  const ef=new Map(),via=new Map();
+  const efOf=(id,stk)=>{if(ef.has(id))return ef.get(id);if(stk.has(id))return 0;stk.add(id);let b=0,bv=null;
+    for(const d of by.get(id).deps||[])if(SS.has(d)){const v=efOf(d,stk);if(v>b){b=v;bv=d}}
+    stk.delete(id);via.set(id,bv);const v=b+cost(by.get(id));ef.set(id,v);return v};
+  let floor=0,tail=null;for(const id of S){const v=efOf(id,new Set());if(v>floor){floor=v;tail=id}}
+  const chain=[];for(let x=tail;x;x=via.get(x))chain.unshift(x);
+  const crit=new Set(chain);
+  const F=sim(o.lanes), curve=[];for(let l=1;l<=12;l++)curve.push(l===o.lanes?F.span:sim(l).span);
+  for(const id of F.stuck)why.set(id,'part of a dependency loop');
+  const blocked=U.filter(t=>why.get(t.id)||!sched.has(t.id));
+  M={o,T,by,U,kids,down,depth,F,curve,floor,chain,crit,why,blocked,now,cost,est};
+  return M;
+}
+
+/* ---------- header: stats and the lanes control ---------- */
+function renderHead(){
+  $('#repo').innerHTML=(st.repos||[]).map(n=>`<option ${n===st.repo?'selected':''}>${esc(n)}</option>`).join('');
+  const T=st.tickets||[], cnt=s=>T.filter(t=>t.state===s).length;
+  const gate=gateHTML();
+  $('#moden').textContent=cnt('building')+cnt('review')||'';
+  $('#stats').innerHTML=`<span><b>${cnt('landed')}</b>/${T.length} landed</span><span><b>${cnt('building')}</b> building</span><span><b>${cnt('ready')}</b> ready</span><span><b>${cnt('review')}</b> review</span><span><b>${cnt('waiting')+cnt('hold')}</b> backlog</span>${gate}<span>$${(st.cost||0).toFixed(2)}</span>${staleSt()?`<span class="pill warn" title="The daemon is rebuilding this project's state; this is what it was then">as of ${ago(st.now)} ago · refreshing…</span>`:''}`;
+  const builders=(st.agents||[]).filter(a=>a.role==='builder').length, on=st.conduct, lanes=pendingLanes??st.lanes;
+  let note=`${builders} builder${builders===1?'':'s'} running`;
+  if(on&&builders>lanes)note+=` · ${builders-lanes} stop${builders-lanes===1?'s':''} after finishing ${builders-lanes===1?'its ticket':'their tickets'}`;
+  if(!on&&builders)note=`stopping · ${builders} finishing their tickets`;
+  if(on&&st.busy&&builders<lanes)note+=` · new builders wait: ${esc(st.busy)}`;
+  $('#lanes').innerHTML=on?`<span>Agents</span><button class="ghost" id="ldn" title="One lane fewer: a builder stops after its ticket" ${lanes<=1?'disabled':''}>−</button><b>${lanes}</b><span>lanes</span><button class="ghost" id="lup" title="One lane more: the daemon starts another builder" ${lanes>=20?'disabled':''}>+</button><button class="ghost" id="loff" title="Start no new agents; running ones finish">Stop</button><span class="muted">${note}</span>`
+    :`<span class="pill">agents off</span><button id="lon">Start ${opts().lanes} lanes</button>${builders?`<span class="muted">${note}</span>`:''}`;
+  const setL=n=>{pendingLanes=n;renderHead();clearTimeout(setL.t);setL.t=setTimeout(()=>post('/api/lanes',{repo:st.repo,lanes:n}).catch(e=>{$('#lanes').insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(e.message)}</span>`)}).finally(()=>{pendingLanes=null}),450)};
+  $('#lup')&&($('#lup').onclick=()=>setL(Math.min(20,lanes+1)));
+  $('#ldn')&&($('#ldn').onclick=()=>setL(Math.max(1,lanes-1)));
+  $('#loff')&&($('#loff').onclick=()=>post('/api/lanes',{repo:st.repo,lanes:0}));
+  $('#lon')&&($('#lon').onclick=()=>post('/api/lanes',{repo:st.repo,lanes:opts().lanes}));
+  const ms=[...new Set(T.map(t=>t.milestone||'(none)'))], cur=LS.get('swairm.ms.'+repo,'');
+  $('#msf').innerHTML='<option value="">All milestones</option>'+ms.map(m=>`<option ${m===cur?'selected':''}>${esc(m)}</option>`).join('');
+}
+function renderToolbar(){
+  const b=mode==='build';
+  $('#mode').classList.toggle('build',b);
+  document.querySelectorAll('#mode [data-mode]').forEach(x=>{x.classList.toggle('on',x.dataset.mode===mode);x.setAttribute('aria-pressed',x.dataset.mode===mode)});
+  $('#tabs').hidden=b;$('#toolbar').hidden=b;$('#stats').hidden=b;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
+  const fc=view==='timeline'||view==='insights';
+  document.querySelectorAll('#toolbar [data-for]').forEach(e=>e.hidden=!(e.dataset.for===view||e.dataset.for==='fc'&&fc));
+  $('#msf').hidden=!(view==='board'||view==='map'||view==='features');
+  if(!st)return;
+  const o=opts();
+  if(document.activeElement!==$('#wl'))$('#wl').value=o.lanes;
+  if(document.activeElement!==$('#pace'))$('#pace').value=o.pace;
+  $('#inhold').checked=o.hold;
+  const over=+LS.get('swairm.pace.'+repo,0);
+  $('#pacenote').innerHTML=over?(o.measured?`your setting · measured ${o.measured} min (<a class="link" id="pacereset">use it</a>)`:'your setting'):o.measured?`measured from ${st.pace_n} recent landings`:'a guess until tickets land here';
+  $('#pacereset')&&($('#pacereset').onclick=()=>{LS.set('swairm.pace.'+repo,'');M=null;render()});
+  const ap=$('#applyl');ap.hidden=!fc||(st.conduct&&o.lanes===st.lanes);ap.textContent=st.conduct?`Run ${o.lanes} lanes now`:`Start ${o.lanes} lanes now`;
+}
+
+function render(){
+  if(!st)return;
+  if(!repo&&st.repo)repo=st.repo;
+  EP=new Map((st.epics||[]).map(e=>[e.id,e]));
+  renderHead();renderToolbar();renderFilters();
+  const b=mode==='build';
+  for(const v of VIEWS)$('#v-'+v).hidden=b||v!==view;
+  $('#v-build').hidden=!b;
+  if(!st.repo){$(b?'#tiles':'#board').innerHTML='<div class="empty">No repositories yet. Run any swairm command in a git repository.</div>';return}
+  if(b)renderBuild();else ({features:renderFeatures,board:renderBoard,map:renderMap,timeline:renderTimeline,insights:renderInsights})[view]();
+  if(TX.name)txRender();
+}
+
+/* ---------- Filters: epic, type, area, label ---------- */
+const FG=[['epic','Epic'],['type','Type'],['area','Area'],['label','Label']];
+function vals(t,g){return g==='epic'?(t.epic?[t.epic]:[]):g==='type'?(t.type?[t.type]:[]):g==='area'?(t.areas||[]):(t.labels||[])}
+function epicName(id){const e=EP.get(id);return e&&e.title||id}
+function fname(g,v){return g==='epic'?epicName(v):v}
+function wanted(g){const p=g+':';return [...F].filter(x=>x.startsWith(p)).map(x=>x.slice(p.length))}
+const ANY=new Set(['epic','type']);
+function passes(t,skip){for(const [g] of FG){if(g===skip)continue;const w=wanted(g),vs=vals(t,g);if(w.length&&!(ANY.has(g)?w.some(v=>vs.includes(v)):w.every(v=>vs.includes(v))))return false}return true}
+function toggleF(x){F.has(x)?F.delete(x):F.add(x);history.replaceState(null,'',pageURL());render()}
+function renderFilters(){
+  const el=$('#filters'), on=!!st&&!!st.repo&&mode==='plan'&&(view==='board'||view==='map'||view==='features');el.hidden=!on;if(!on)return;
+  const cur=LS.get('swairm.ms.'+repo,''), T=(st.tickets||[]).filter(t=>t.state!=='cancelled'&&(!cur||(t.milestone||'(none)')===cur));
+  let h='';
+  for(const [g,l] of FG){
+    // A count is how many tickets it would show with the other groups' filters kept.
+    const c=new Map();for(const t of T)if(passes(t,ANY.has(g)?g:null))for(const v of vals(t,g))c.set(v,(c.get(v)||0)+1);
+    for(const v of wanted(g))if(!c.has(v))c.set(v,0);
+    if(!c.size)continue;
+    let vs=[...c].sort((a,b)=>b[1]-a[1]||fname(g,a[0]).localeCompare(fname(g,b[0])));
+    const cut=!fmore.has(g)&&vs.length>14?vs.length-12:0;if(cut)vs=vs.filter((v,i)=>i<12||F.has(g+':'+v[0]));
+    h+=`<div class="fg"><span class="fl">${l}</span>${vs.map(([v,n])=>{const k=g+':'+v,e=g==='epic'&&EP.get(v);
+      return `<button class="fchip${F.has(k)?' on':''}${n?'':' zero'}" data-f="${esc(k)}" aria-pressed="${F.has(k)}" title="${esc((e&&e.title?v+': ':'')+(e&&e.brief?e.brief:n+' ticket'+(n===1?'':'s')))}">${esc(fname(g,v))}<span class="n">${n}</span></button>`}).join('')}${cut?`<button class="more" data-fmore="${g}">+${cut} more</button>`:''}</div>`;
+  }
+  if(F.size)h+=`<button class="ghost" data-fclear>Clear filters</button>`;
+  el.innerHTML=h||'<span class="muted">No epics, types or labels on these tickets yet. Agents add them when they write tickets; by hand: swairm ticket set &lt;id&gt; epic=… labels=…</span>';
+}
+function tags(t){const x=[];if(t.epic)x.push(['epic',t.epic,'ep']);if(t.type)x.push(['type',t.type,'ty']);for(const a of t.areas||[])x.push(['area',a,'ar']);for(const l of t.labels||[])x.push(['label',l,'']);
+  return x.length?`<div class="tags">${x.map(([g,v,c])=>{const k=g+':'+v,on=F.has(k);return `<span class="tag ${c}${on?' on':''}" data-f="${esc(k)}" title="${on?'Stop filtering by':'Show only'} ${g} ${esc(fname(g,v))}">${esc(fname(g,v))}</span>`}).join('')}</div>`:''}
+function groupKey(t){return groupBy==='epic'?(t.epic||''):groupBy==='type'?(t.type||''):(t.milestone||'(none)')}
+// Swimlanes: [key, name as HTML, tooltip], milestones in ticket order, epics in the order they were made, types by size.
+function groups(T){
+  const ks=[...new Set(T.map(groupKey))];
+  if(groupBy==='epic'){const o=new Map((st.epics||[]).map((e,i)=>[e.id,i])),r=k=>k===''?1e9:o.get(k)??1e8;ks.sort((a,b)=>r(a)-r(b))}
+  if(groupBy==='type'){const n=new Map();T.forEach(t=>n.set(groupKey(t),(n.get(groupKey(t))||0)+1));ks.sort((a,b)=>(a==='')-(b==='')||n.get(b)-n.get(a))}
+  return ks.map(k=>{if(groupBy==='milestone')return [k,esc(k),''];
+    if(!k)return [k,`<span class="muted">No ${groupBy}</span>`,''];
+    if(groupBy==='type')return [k,esc(k),''];
+    const e=EP.get(k),same=e&&e.title&&e.title.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')===k;
+    return [k,esc(epicName(k))+(e&&e.title&&!same?` <span class="eid">${esc(k)}</span>`:''),e&&e.brief||'']});
+}
+
+/* ---------- Features: how far each epic is built ---------- */
+const FS=[['landed','landed'],['review','in review'],['building','building'],['ready','ready'],['waiting','waiting'],['hold','on hold']];
+function segBar(c,n,live,label){return `<div class="seg" role="img" aria-label="${esc(label)}">${FS.filter(([k])=>c[k]).map(([k,l])=>`<i class="s-${k}${k==='building'&&live?' live':''}" style="flex:${c[k]}" title="${c[k]} ${l} (${Math.round(100*c[k]/n)}%)"></i>`).join('')}</div>`}
+function spark(ts,now){const d=14,b=new Array(d).fill(0);for(const t of ts){if(!t.landed_at)continue;const i=Math.floor((now-new Date(t.landed_at))/864e5);if(i>=0&&i<d)b[d-1-i]++}
+  const mx=Math.max(1,...b),w=6;return `<svg class="spark" viewBox="0 0 ${d*w} 22" width="${d*w}" height="22">${b.map((v,i)=>{const h=v?Math.max(3,20*v/mx):1.5;const day=new Date(now-(d-1-i)*864e5);
+    return `<rect class="${v?'':'z'}" x="${i*w}" y="${22-h}" width="${w-1.5}" height="${h}" rx="1"><title>${day.toLocaleDateString('en',{weekday:'short',day:'numeric',month:'short'})}: ${v} landed</title></rect>`}).join('')}</svg>`}
+function fparts(all,g){const m=new Map();for(const t of all)for(const v of vals(t,g)){const x=m.get(v)||{n:0,d:0};x.n++;if(t.state==='landed')x.d++;m.set(v,x)}
+  return [...m].sort((a,b)=>b[1].n-a[1].n).slice(0,5).map(([v,x])=>`<span class="fpart" data-f="${esc(g+':'+v)}" title="${esc(v)}: ${x.d} of ${x.n} landed. Click to show only ${esc(v)}"><span>${esc(v)}</span><span class="mt"><i style="width:${100*x.d/x.n}%"></i></span><span class="nn">${x.d}/${x.n}</span></span>`)}
+function renderFeatures(){
+  const m=model(), el=$('#v-features'), cur=LS.get('swairm.ms.'+repo,''), now=new Date(st.now).getTime();
+  const T=(st.tickets||[]).filter(t=>t.state!=='cancelled'&&(!cur||(t.milestone||'(none)')===cur)&&passes(t));
+  const order=new Map((st.epics||[]).map((e,i)=>[e.id,i]));
+  const keys=[...new Set(T.map(t=>t.epic||''))];
+  const rank={building:0,ready:1,waiting:2,blocked:3,held:4,done:5};
+  const rows=keys.map(k=>{
+    const all=T.filter(t=>(t.epic||'')===k), n=all.length, c={};for(const [s] of FS)c[s]=0;for(const t of all)c[t.state]=(c[t.state]||0)+1;
+    const left=all.filter(t=>t.state!=='landed'), sched=left.filter(t=>m.F.end.has(t.id)), stuck=left.length-sched.length;
+    // Held work is parked on purpose; blocked work waits on something cancelled, unknown or circular.
+    const blocked=left.filter(t=>/cancelled|unknown|loop/.test(m.why.get(t.id)||'')).length;
+    const eta=sched.length?Math.max(...sched.map(t=>m.F.end.get(t.id))):null, live=all.filter(t=>t.agent).length;
+    const last=Math.max(0,...all.map(t=>new Date(t.landed_at||t.started||0).getTime()));
+    const week=all.filter(t=>t.landed_at&&now-new Date(t.landed_at)<7*864e5).length;
+    const status=!left.length?'done':c.building||c.review?'building':sched.length?(c.ready?'ready':'waiting'):blocked?'blocked':'held';
+    return {k,all,n,c,left,eta,stuck,blocked,live,last,week,status,pct:c.landed/n};
+  });
+  const sort=LS.get('swairm.fsort','active'), showFin=$('#showfin').checked;
+  const cmp={active:(a,b)=>rank[a.status]-rank[b.status]||b.last-a.last,progress:(a,b)=>b.pct-a.pct||b.n-a.n,left:(a,b)=>b.left.length-a.left.length,
+    eta:(a,b)=>(a.eta??1e12)-(b.eta??1e12)||rank[a.status]-rank[b.status],name:(a,b)=>epicName(a.k).localeCompare(epicName(b.k))}[sort]||(()=>0);
+  rows.sort((a,b)=>(a.k==='')-(b.k==='')||cmp(a,b)||(order.get(a.k)??1e9)-(order.get(b.k)??1e9));
+  const epics=rows.filter(r=>r.k), cnt=s=>epics.filter(r=>r.status===s).length, fin=cnt('done');
+  const tc={};for(const [s] of FS)tc[s]=T.filter(t=>t.state===s).length;
+  const shown=rows.filter(r=>showFin||r.status!=='done'||fopen.has(r.k));
+  const STL={building:'Building',ready:'Ready',waiting:'Waiting',blocked:'Blocked',held:'On hold',done:'Done'};
+  const head=`<div class="fsum">
+    <div><div class="k">Features done</div><div class="big">${fin}<span class="muted" style="font-size:16px"> / ${epics.length}</span></div></div>
+    <div><div class="k">Being built</div><div class="big">${cnt('building')}</div></div>
+    <div><div class="k">Ready or waiting</div><div class="big">${cnt('ready')+cnt('waiting')}</div></div>
+    <div><div class="k">On hold</div><div class="big">${cnt('held')}</div></div>
+    ${cnt('blocked')?`<div><div class="k">Blocked</div><div class="big" style="color:var(--bad)">${cnt('blocked')}</div></div>`:''}
+    <div class="all"><div class="k">All tickets · ${tc.landed} of ${T.length} landed</div><div style="margin-top:6px">${segBar(tc,Math.max(1,T.length),(st.agents||[]).length,'all tickets by state')}</div>
+      <div class="legend2">${FS.map(([k,l])=>`<span><i class="s-${k}" style="background:${{landed:'var(--ok)',review:'var(--rev)',building:'var(--accent)',ready:'color-mix(in srgb,var(--ok) 35%,var(--panel))',waiting:'color-mix(in srgb,var(--wait) 55%,var(--panel))',hold:'color-mix(in srgb,var(--warn) 85%,var(--panel))'}[k]}"></i>${l} ${tc[k]}</span>`).join('')}</div></div></div>`;
+  const row=r=>{const e=EP.get(r.k), name=r.k?esc(epicName(r.k)):'No epic', o=fopen.has(r.k)||shown.length===1;
+    const nums=[r.c.building+r.c.review?`${r.c.building+r.c.review} in progress`:'',r.c.ready?`${r.c.ready} ready`:'',r.c.waiting?`${r.c.waiting} waiting`:'',r.c.hold?`${r.c.hold} on hold`:''].filter(Boolean).join(' · ');
+    const eta=r.status==='done'?`<div class="k">Finished</div><div class="v">${r.last?ago(new Date(r.last).toISOString())+' ago':'—'}</div>`
+      :r.eta!==null?`<div class="k">Lands about</div><div class="v">${when(m.now,r.eta)}</div>${r.stuck?`<div class="k" title="Held tickets, and work waiting on them, are not in the forecast">+ ${r.stuck} held back</div>`:''}`
+      :r.status==='blocked'?`<div class="k">Lands</div><div class="v" style="color:var(--bad)">never</div><div class="k">${r.blocked} wait on cancelled or missing work</div>`
+      :`<div class="k">Paused</div><div class="v">when released</div><div class="k">${r.stuck} held back</div>`;
+    const pa=fparts(r.all,'area'),pt=fparts(r.all,'type');
+    const parts=[...(pa.length?['<span class="fl">Area</span>',...pa]:[]),...(pt.length?[`<span class="fl"${pa.length?' style="margin-left:10px"':''}>Type</span>`,...pt]:[])];
+    let body='';
+    if(o){const L=r.all.filter(t=>t.state!=='landed').sort((a,b)=>FS.findIndex(x=>x[0]===a.state)-FS.findIndex(x=>x[0]===b.state)||(a.priority-b.priority));
+      body=`<div class="fbody">${L.map(t=>`<div class="row"><span class="dot" style="background:${t.state==='hold'?'var(--warn)':SC[t.state]}" title="${t.state==='hold'?'on hold: '+esc(t.hold_reason||'no reason given'):t.state}"></span><span class="id">${esc(t.id)}</span><span>${esc(t.title)}${t.agent?` <span class="pill acc live" data-agent="${esc(t.agent)}"><span class="livedot"></span>live</span>`:''}${m.why.get(t.id)?` <span class="pill bad" title="${esc(m.why.get(t.id))}">can't start</span>`:''}</span>${tags({...t,epic:''})}</div>`).join('')||'<div class="muted">Every ticket has landed.</div>'}
+        ${r.c.landed?`<div class="muted" style="margin-top:6px">${r.c.landed} landed${r.week?`, ${r.week} this week`:''}.</div>`:''}
+        <div class="acts"><a class="link" data-fboard="${esc(r.k)}">Open on the board →</a>${r.k?`<a class="link" data-f="epic:${esc(r.k)}">${F.has('epic:'+r.k)?'Show every feature':'Only this feature'}</a>`:''}</div></div>`}
+    return `<div class="feat ${r.status}${r.k?'':' none'}" data-fk="${esc(r.k)}"><div class="fh">
+      <div class="fname"><b>${name}</b>${e&&e.title&&e.title.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')!==r.k?`<span class="eid">${esc(r.k)}</span>`:''}<span class="fst ${r.status}">${STL[r.status]}</span>${e&&e.brief?`<div class="fbrief" title="${esc(e.brief)}">${esc(e.brief)}</div>`:''}</div>
+      <div><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px"><span class="fnums" style="margin:0"><b>${Math.round(100*r.pct)}%</b><span>${r.c.landed} of ${r.n} landed</span></span><span class="muted" style="font-size:12px">${nums}</span></div>${segBar(r.c,r.n,r.live,`${epicName(r.k)}: ${r.c.landed} of ${r.n} landed`)}</div>
+      <div class="feta">${eta}</div>
+      <div class="fsp"><div class="k">${r.week?`${r.week} landed this week`:'Last 14 days'}</div>${spark(r.all,now)}</div></div>
+      ${parts.length?`<div class="fparts">${parts.join('')}</div>`:''}${body}</div>`};
+  el.innerHTML=(T.length?head:'')+(shown.map(row).join('')||`<div class="empty">${T.length?'Every feature is finished. Tick “Show finished” to see them.':(st.tickets||[]).length?'No tickets match these filters.':'No tickets yet.'}</div>`)+
+    (!showFin&&fin&&shown.length?`<div class="muted" style="padding:6px 2px">${fin} finished feature${fin===1?'':'s'} hidden. <a class="link" id="fshowfin">Show them</a></div>`:'');
+  el.querySelectorAll('.feat>.fh').forEach(h=>h.onclick=e=>{if(e.target.closest('[data-f],[data-agent],a'))return;const k=h.parentElement.dataset.fk;fopen.has(k)?fopen.delete(k):fopen.add(k);LS.set('swairm.fopen',JSON.stringify([...fopen]));renderFeatures()});
+  $('#fshowfin')&&($('#fshowfin').onclick=()=>{$('#showfin').checked=true;LS.set('swairm.showfin','1');renderFeatures()});
+}
+
+/* ---------- Board ---------- */
+function renderBoard(){
+  const T0=st.tickets||[], showDone=$('#showdone').checked, now=Date.now(), cur=LS.get('swairm.ms.'+repo,'');
+  const T=T0.filter(t=>(!cur||(t.milestone||'(none)')===cur)&&passes(t));
+  renderQs($('#qs'));
+  $('#board').innerHTML=groups(T).map(([g,name,tip])=>{
+    const all=T.filter(t=>groupKey(t)===g), dn=all.filter(t=>t.state==='landed'||t.state==='cancelled').length;
+    const complete=dn===all.length, pct=Math.round(100*dn/Math.max(1,all.length)), m=groupBy==='milestone'?g:groupBy+'|'+g;
+    const isCol=collapsed.has(m)||(complete&&!collapsed.has('!'+m));
+    const vis=all.filter(t=>showDone||colOf(t.state)!=='done'||!t.landed_at||now-new Date(t.landed_at)<HIDE_AFTER);
+    const hidden=all.length-vis.length;
+    return `<div class="ms ${isCol?'collapsed':''}" data-m="${esc(m)}"><div class="head"><span>${isCol?'▸':'▾'}</span><span class="name" title="${esc(tip)}">${name}</span>
+      <div class="bar"><i style="width:${pct}%"></i></div><span class="muted">${dn}/${all.length} done${complete?' · complete':''}${hidden?` · ${hidden} older done hidden`:''}</span></div>
+      <div class="cols">${COLS.map(([k,l])=>{const cs=vis.filter(t=>colOf(t.state)===k);
+        return `<div class="col ${k}"><h3>${l} ${cs.length}</h3><div class="cards">${cs.map(card).join('')}</div></div>`}).join('')}</div></div>`}).join('')||(T0.length?'<div class="empty">No tickets match these filters. <a class="link" data-fclear>Clear filters</a></div>':'<div class="empty">No tickets yet. Ask an agent to plan the work: it writes tickets with swairm ticket import.</div>');
+  document.querySelectorAll('.ms>.head').forEach(h=>h.onclick=()=>{const m=h.parentElement.dataset.m, c=h.parentElement.classList.contains('collapsed');
+    if(c){collapsed.delete(m);collapsed.add('!'+m)}else{collapsed.add(m);collapsed.delete('!'+m)} save(); renderBoard()});
+  document.querySelectorAll('.card').forEach(c=>c.onclick=e=>{if(e.target.closest('.detail')||e.target.closest('[data-agent]')||e.target.closest('[data-f]'))return;const id=c.dataset.id;open.has(id)?open.delete(id):open.add(id);save();renderBoard()});
+  document.querySelectorAll('[data-prio]').forEach(x=>x.onchange=()=>act(x.dataset.prio,'priority',x.value));
+  document.querySelectorAll('.actf').forEach(f=>{const inp=f.querySelector('input');inp.onfocus=()=>typing=true;inp.onblur=()=>typing=false;
+    inp.oninput=()=>{if(ACT)ACT.val=inp.value};inp.onkeydown=e=>{if(e.key==='Escape'){ACT=null;typing=false;renderBoard()}};
+    if(document.activeElement?.tagName!=='INPUT'){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}
+    f.onsubmit=ev=>{ev.preventDefault();const v=inp.value.trim();if(!v)return;f.querySelector('button').disabled=true;act(f.dataset.id,f.dataset.actf,v)}});
+  $('#agents').innerHTML=((st.agents||[]).length?st.agents.map(a=>`<div class="ev ag" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><div><span class="livedot" style="width:6px;height:6px"></span> <b>${esc(a.name)}</b> · ${Math.round(a.context/1000)}k ctx · ${ago(a.started)}</div>${a.doing?`<div class="mono doing">${esc(a.tool?a.tool+' · ':'')}${esc(a.doing)}</div>`:''}</div>`).join(''):'<div class="ev">none running</div>')+
+    ((st.recent||[]).length?'<h2 style="margin-top:12px">Recently ended</h2>'+st.recent.map(a=>`<div class="ev ag" data-agent="${esc(a.name)}" title="Read its transcript"><b>${esc(a.name)}</b> · ${a.exit===0?'done':'exit '+a.exit} · ${ago(a.ended)} ago${a.cost_usd?` · $${a.cost_usd.toFixed(2)}`:''}</div>`).join(''):'');
+  $('#events').innerHTML=(st.events||[]).slice().reverse().map(l=>{const i=l.indexOf(' ');return `<div class="ev">${ago(l.slice(0,i))} · ${esc(l.slice(i+1)).replace(/^AGENT ([\w.-]+)/,'AGENT <a class="link" data-agent="$1">$1</a>')}</div>`}).join('')||'<div class="ev">nothing yet</div>';
+  $('#board').style.setProperty('--p',loopDelay());
+}
+function renderQs(el){
+  const Q=(st.questions||[]);
+  el.innerHTML=Q.length?`<div class="qs"><b>Questions (${Q.length})</b>`+Q.map(q=>`<div class="q"><div><span class="pill ${q.to==='human'?'warn':''}">${esc(q.from)} → ${esc(q.to)}</span> ${esc(q.text)} <span class="pill">${ago(q.at)} ago</span></div>`+
+    (q.default?`<div class="muted">Default if nobody answers: ${esc(q.default)}</div>`:'')+
+    `<form data-n="${q.n}"><input type="text" placeholder="Your answer" required><button>Answer</button></form></div>`).join('')+'</div>':'';
+  el.querySelectorAll('.q form').forEach(f=>{
+    const inp=f.querySelector('input'); inp.onfocus=()=>typing=true; inp.onblur=()=>typing=false;
+    f.onsubmit=async ev=>{ev.preventDefault();const b=f.querySelector('button');b.disabled=true;b.textContent='Sending…';
+      try{await post('/api/answer',{repo:st.repo,n:+f.dataset.n,text:inp.value});b.textContent='Sent ✓';typing=false}catch(e){b.disabled=false;b.textContent='Retry';f.insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(e.message)}</span>`)}};
+  });
+}
+
+// A card's brief, checks and log come from /api/ticket when it is opened, kept until the ticket changes.
+const DET=new Map();
+function detail(t){
+  const k=(st.repo||repo)+'|'+t.id+'|'+(t.updated||''), d=DET.get(k);
+  if(d!==undefined)return d;
+  DET.set(k,null);
+  fetch(`/api/ticket?repo=${encodeURIComponent(st.repo||repo)}&id=${encodeURIComponent(t.id)}`).then(r=>r.ok?r.json():{}).catch(()=>({}))
+    .then(v=>{DET.set(k,v);if(open.has(t.id)&&st&&mode==='plan'&&view==='board')renderBoard()});
+  return null;
+}
+// The buttons an opened card offers: each runs the CLI's own command on the daemon, as "human".
+// Hold, bounce and message ask for their text in a line under the buttons (ACT).
+let ACT=null;
+const OPEN_ST=s=>s!=='landed'&&s!=='cancelled';
+function actions(t){
+  const s=t.state,id=esc(t.id),B=(a,l,tip,cls='ghost')=>`<button type="button" class="${cls}" data-act="${a}" data-id="${id}" title="${esc(tip)}">${l}</button>`,b=[];
+  if(s==='review')b.push(B('accept','Accept and land',`Land it on ${st.base||'the base'} now (swairm review ${t.id} accept)`,''),B('bounce','Bounce…','Send it back to its builder, saying what is missing'));
+  if(s==='hold')b.push(B('release','Release','Back to ready: the next free lane builds it',''),B('hold','Change reason…','Edit why it is on hold'));
+  else if(OPEN_ST(s))b.push(B('hold','Put on hold…',s==='building'?'Its builder is told to save and stop. A reason is required':'Nothing starts it until it is released. A reason is required'));
+  if(OPEN_ST(s))b.push(B('msg','Message…',s==='review'?'Message its reviewer':t.agent?`Message ${t.agent}: it reads it after its next step`:`Left for whoever builds ${t.id} next`),
+    `<select data-prio="${id}" title="Priority" aria-label="Priority">${[1,2,3].map(n=>`<option value="${n}" ${t.priority===n?'selected':''}>P${n}</option>`).join('')}</select>`,
+    B('cancel','Cancel ticket','Drop it from the plan; Reopen brings it back'));
+  if(s==='cancelled')b.push(B('reopen','Reopen','Back to ready'));
+  if(!b.length)return '';
+  let f='';
+  if(ACT&&ACT.id===t.id&&ACT.kind){
+    const ph={hold:'Why is it on hold? Shown on the board',bounce:'Exactly what is missing',msg:s==='review'?`Message for the reviewer of ${t.id}`:t.agent?`Message to ${t.agent}`:`Message for the next builder of ${t.id}`}[ACT.kind];
+    f=`<form class="actf" data-actf="${ACT.kind}" data-id="${id}"><input type="text" required placeholder="${esc(ph)}" value="${esc(ACT.val??(ACT.kind==='hold'&&s==='hold'?t.hold_reason||'':''))}"><button>${{hold:'Put on hold',bounce:'Bounce',msg:'Send'}[ACT.kind]}</button><button type="button" class="ghost" data-actx>Cancel</button></form>`;
+  }
+  const note=ACT&&ACT.id===t.id?(ACT.err?`<div class="actnote"><span class="pill bad">${esc(ACT.err)}</span></div>`:ACT.ok?`<div class="actnote muted">${esc(ACT.ok)}</div>`:''):'';
+  return `<div class="acts">${b.join('')}</div>${f}${note}`;
+}
+async function act(id,kind,text=''){
+  try{const r=await post('/api/ticket/act',{repo:st.repo,id,act:kind,text});ACT={id,ok:r.out||'Done'}}
+  catch(e){ACT={id,kind:['hold','bounce','msg'].includes(kind)?kind:null,val:text,err:e.message}}
+  typing=false;renderBoard();
+}
+function card(t){
+  const res={};(t.results||[]).forEach(r=>res[r.id]=r);
+  const badges=[t.priority===1?'<span class="p1">P1</span>':`P${t.priority}`];
+  if(t.state==='waiting')badges.push('<span class="pill">waiting on '+esc((t.deps||[]).join(', '))+'</span>');
+  if(t.state==='hold')badges.push(`<span class="pill warn" title="${esc(t.hold_reason||'No reason given')}">on hold</span>`);
+  if(t.waiting)badges.push(`<span class="pill ${(Date.now()-new Date(t.wait_since))>6e5?'warn':''}" title="Its builder is blocked in swairm wait">waiting ${esc(t.waiting)} ${ago(t.wait_since)}</span>`);
+  if(t.files_of)badges.push('<span class="pill" title="It starts when that ticket lands or releases its files">waits on files of '+esc(t.files_of)+'</span>');
+  if(t.state==='cancelled')badges.push('<span class="pill">cancelled</span>');
+  if(t.state==='building')badges.push(`<span class="pill ${t.stale?'warn':''}">${t.stale?'stale ':''}${esc(t.heard)}</span>`);
+  if(t.agent)badges.push(`<span class="pill acc live" data-agent="${esc(t.agent)}" title="Watch ${esc(t.agent)}${t.doing?': '+esc((t.tool?t.tool+' · ':'')+t.doing):''}"><span class="livedot"></span>live</span>`);
+  const L=limits(t),done=t.state==='landed'||t.state==='cancelled',lv=done?0:L.level;
+  if(t.context)badges.push(`<span class="pill ${L.cls[L.ctxLvl]}" title="Context: it wraps up at ${Math.round(L.mx/1000)}k and is stopped at ${Math.round(L.stop/1000)}k">${Math.round(t.context/1000)}k / ${Math.round(L.mx/1000)}k</span>`);
+  if(t.tokens)badges.push(`<span class="pill ${done?'':L.cls[L.tokLvl]}" title="Tokens used on this ticket by every agent that worked on it. Flagged past ${fmtTok(L.tw)}, red past ${fmtTok(2*L.tw)}.">${fmtTok(t.tokens)} tok</span>`);
+  if(t.bounces)badges.push(`<span class="pill warn">bounced ${t.bounces}</span>`);
+  if(t.cost)badges.push(`<span class="pill">$${t.cost.toFixed(2)}</span>`);
+  if(t.landed_at)badges.push(`<span class="pill ok">${ago(t.landed_at)} ago</span>`);
+  let d='';
+  if(open.has(t.id)){
+    const x=detail(t);t={...t,...(x||{})};
+    d='<div class="detail">'+actions(t)+(!x?'<span class="muted">Loading…</span>\n':'')+(t.brief?`<b>Brief</b>\n${esc(t.brief)}\n`:'')+((t.accept||[]).length?'<b>Accept</b>\n'+t.accept.map(a=>{const r=res[a.id];return `${r?(r.pass?'✓':'✗'):'·'} ${esc(a.text)}${a.run?' — '+esc(a.run):' (reviewer)'}`}).join('\n')+'\n':'')+
+      (t.bounce?`<b>Bounce</b> ${esc(t.bounce)}\n`:'')+((t.log||[]).length?'<b>Log</b>\n'+t.log.map(l=>`${ago(l.at)} ${esc(l.text)}`).join('\n'):'')+(t.model?`\n<b>Model</b> ${esc(t.model)}`:'')+
+      ((t.agents||[]).length?'\n<b>Agents</b> '+t.agents.map(n=>`<a class="link" data-agent="${esc(n)}">${esc(n)}</a>${n===t.agent?' (live)':''}`).join(' · '):'')+
+      (t.state!=='landed'&&t.state!=='cancelled'?`\n<a class="link" data-trace="${esc(t.id)}">Trace on the map →</a>`:'')+'</div>';
+  }
+  const flag=lv?`<div class="cflag ${L.cls[lv]}">${L.why.map(w=>`<div>⚠ ${esc(w)}</div>`).join('')}</div>`:'';
+  return `<div class="card ${t.stale?'stale':''} ${t.state==='hold'?'hold':''} ${['','att-warn','att-bad'][lv]}" data-id="${esc(t.id)}"><div class="id">${esc(t.id)} ${badges.join(' ')}</div><div class="t">${esc(t.title)}</div>${t.state==='hold'?`<div class="holdwhy"><b>On hold:</b> ${esc(t.hold_reason||'no reason given')}</div>`:''}${tags(t)}${flag}${d}</div>`;
+}
+
+/* ---------- Map ---------- */
+const NW=132,NH=26,CG=58,RG=8,PAD=16;
+function renderMap(){
+  const m=model(), f=LS.get('swairm.ms.'+repo,'');
+  if(!m.U.length){$('#mapwrap').innerHTML='<div class="empty">Nothing left to build: every ticket has landed.</div>';$('#mapside').innerHTML='';return}
+  let ids=m.U.map(t=>t.id), ghost=new Set();
+  if(f||F.size){const core=new Set(m.U.filter(t=>(!f||(t.milestone||'(none)')===f)&&passes(t)).map(t=>t.id));
+    for(const id of [...core]){for(const d of m.by.get(id).deps||[])if(m.kids.has(d)&&!core.has(d))ghost.add(d);for(const k of m.kids.get(id))if(!core.has(k))ghost.add(k)}
+    ids=[...core,...ghost]}
+  if(!ids.length){$('#mapwrap').innerHTML=`<div class="empty">Nothing left to build ${F.size?'that matches these filters':'in this milestone'}.</div>`;mapSide(m,new Set());return}
+  let inMap=new Set(ids);
+  const loners=ids.filter(id=>!(m.by.get(id).deps||[]).some(d=>inMap.has(d))&&!m.kids.get(id).some(k=>inMap.has(k)));
+  ids=ids.filter(id=>!loners.includes(id));inMap=new Set(ids);
+  const lvl=new Map(ids.map(id=>[id,m.depth.get(id)]));
+  for(const id of ids)if(!(m.by.get(id).deps||[]).some(d=>inMap.has(d))){const ks=m.kids.get(id).filter(k=>inMap.has(k));if(ks.length)lvl.set(id,Math.max(0,Math.min(...ks.map(k=>m.depth.get(k)))-1))}
+  const depthOf=new Map(), levels=[...new Set(ids.map(id=>lvl.get(id)))].sort((a,b)=>a-b);
+  levels.forEach((d,i)=>ids.filter(id=>lvl.get(id)===d).forEach(id=>depthOf.set(id,i)));
+  const cols=levels.map((_,i)=>ids.filter(id=>depthOf.get(id)===i).sort((a,b)=>{const A=m.by.get(a),B=m.by.get(b);return (A.milestone||'').localeCompare(B.milestone||'')||(A.priority-B.priority)||(a<b?-1:1)}));
+  const pos=new Map(); const idx=()=>cols.forEach(c=>c.forEach((id,i)=>pos.set(id,i)));idx();
+  const bary=(id,nb)=>{const ps=nb.filter(x=>inMap.has(x)&&pos.has(x)).map(x=>pos.get(x));return ps.length?ps.reduce((a,b)=>a+b,0)/ps.length:pos.get(id)};
+  for(let pass=0;pass<4;pass++){
+    for(let c=1;c<cols.length;c++){cols[c].sort((a,b)=>bary(a,m.by.get(a).deps||[])-bary(b,m.by.get(b).deps||[]));idx()}
+    for(let c=cols.length-2;c>=0;c--){cols[c].sort((a,b)=>bary(a,m.kids.get(a))-bary(b,m.kids.get(b)));idx()}
+  }
+  const rows=Math.max(...cols.map(c=>c.length)), W=PAD*2+cols.length*(NW+CG)-CG, H=PAD*2+rows*(NH+RG)-RG;
+  const xy=new Map();cols.forEach((c,ci)=>{const off=(rows-c.length)*(NH+RG)/2;c.forEach((id,ri)=>xy.set(id,[PAD+ci*(NW+CG),PAD+off+ri*(NH+RG)]))});
+  let up=new Set(),dn=new Set();
+  if(sel&&inMap.has(sel)){const u=id=>{for(const d of m.by.get(id).deps||[])if(inMap.has(d)&&!up.has(d)){up.add(d);u(d)}};u(sel);dn=m.down.get(sel)||new Set()}
+  const hi=id=>id===sel||up.has(id)||dn.has(id);
+  let E='',N='';
+  for(const id of ids)for(const d of m.by.get(id).deps||[])if(xy.has(d)){
+    const [x1,y1]=xy.get(d),[x2,y2]=xy.get(id),a=x1+NW,b=y1+NH/2,c2=y2+NH/2,mx=(a+x2)/2;
+    const cr=m.crit.has(id)&&m.crit.has(d), U2=x=>x===sel||up.has(x), D2=x=>x===sel||dn.has(x);
+    const h=sel&&(U2(d)&&U2(id)||D2(d)&&D2(id));
+    E+=`<path class="edge${cr?' crit':''}${h?' hi':''}" d="M${a},${b} C${mx},${b} ${mx},${c2} ${x2},${c2}"/>`}
+  for(const id of ids){const t=m.by.get(id),[x,y]=xy.get(id),n=m.down.get(id).size,bl=m.why.get(id);
+    N+=`<g class="node${m.crit.has(id)?' crit':''}${bl?' blocked':''}${id===sel?' sel':''}${ghost.has(id)?' ghost':''}${sel&&hi(id)?' hi':''}" data-id="${esc(id)}" tabindex="0" transform="translate(${x},${y})">`+
+      `<title>${esc(id)}: ${esc(t.title)} (${t.state}${n?`, unblocks ${n}`:''})</title><rect width="${NW}" height="${NH}" rx="6"/>`+
+      `<circle class="dot s-${t.state}" cx="11" cy="${NH/2}" r="4.5"/><text x="21" y="${NH/2+4}">${esc(id.length>13?id.slice(0,12)+'…':id)}</text>`+
+      (n?`<text class="cnt" x="${NW-6}" y="${NH/2+4}" text-anchor="end">+${n}</text>`:'')+`</g>`}
+  const wrap=$('#mapwrap'),sl=wrap.scrollLeft,stp=wrap.scrollTop;
+  const strip=loners.length?`<div style="padding:10px 14px;border-bottom:1px solid var(--line)"><span class="muted">${loners.length} tickets with no unfinished links:</span> <span class="chips" style="display:inline-flex">${loners.map(id=>chip(m,id)).join('')}</span></div>`:'';
+  if(!ids.length){wrap.innerHTML=strip;mapSide(m,inMap);return}
+  wrap.innerHTML=strip+`<svg class="${sel&&inMap.has(sel)?'focus':''}" width="${W*zoom}" height="${H*zoom}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Dependency map">${E}${N}</svg>`;
+  wrap.scrollLeft=sl;wrap.scrollTop=stp;
+  wrap.querySelectorAll('.node').forEach(g=>{g.onclick=()=>{sel=sel===g.dataset.id?null:g.dataset.id;renderMap()};g.onkeydown=e=>{if(e.key==='Enter'){g.onclick()}}});
+  mapSide(m,inMap);
+}
+function chip(m,id){const t=m.by.get(id);return `<span class="chip" data-go="${esc(id)}" title="${esc(t?t.title:'unknown')}"><i style="background:${t?SC[t.state]:'var(--bad)'}"></i>${esc(id)}</span>`}
+function mapSide(m,inMap){
+  const side=$('#mapside');
+  if(!sel||!m.by.get(sel)){
+    side.innerHTML=`<h2>How to read it</h2><p class="muted">Each box is an unfinished ticket; arrows run from a ticket to the work waiting on it. <b>+N</b> is how many tickets it unblocks in total. The orange chain is the critical path: ${m.chain.length} tickets, about ${dur(m.floor)} of work that has to run one after another, so no number of lanes finishes sooner.</p>`+
+      `<h2>Critical path</h2><div class="path">${m.chain.map(id=>chip(m,id)).join('<span class="arr">→</span>')}</div>`;
+  }else{
+    const t=m.by.get(sel),F=m.F,deps=t.deps||[],kids=m.kids.get(sel)||[],w=m.why.get(sel)||(t.state==='hold'&&!m.o.hold?'on hold':'');
+    side.innerHTML=`<h2>${esc(sel)}</h2><div><b>${esc(t.title)}</b></div>
+      <dl class="kv"><dt>State</dt><dd><span class="pill" style="color:${SC[t.state]}">${esc(t.state)}</span>${m.crit.has(sel)?' <span class="pill warn">critical path</span>':''}</dd>${t.state==='hold'?`<dt>On hold</dt><dd>${esc(t.hold_reason||'no reason given')}</dd>`:''}
+      <dt>Milestone</dt><dd>${esc(t.milestone||'—')}${t.epic?' · '+esc(epicName(t.epic)):''}</dd><dt>Model</dt><dd>${esc(t.model||'default')}${t.size?' · ~'+t.size+' lines':''}</dd>
+      <dt>Forecast</dt><dd>${w?`<span class="pill bad">won't start: ${esc(w)}</span>`:F.start.has(sel)?`starts ${when(m.now,F.start.get(sel))}, lands ${when(m.now,F.end.get(sel))}<div class="muted">with ${m.o.lanes} lanes</div>`:'—'}</dd>
+      <dt>Unblocks</dt><dd>${m.down.get(sel).size} tickets</dd></dl>
+      ${deps.length?`<h2>Waits on</h2><div class="chips">${deps.map(d=>chip(m,d)).join('')}</div><br>`:''}
+      ${kids.length?`<h2>Next in line</h2><div class="chips">${kids.map(d=>chip(m,d)).join('')}</div><br>`:''}
+      <a class="link" data-board="${esc(sel)}">Open on the board →</a> · <a class="link" id="clr">Clear</a>`;
+    $('#clr').onclick=()=>{sel=null;renderMap()};
+  }
+}
+
+/* ---------- Timeline ---------- */
+function renderTimeline(){
+  const m=model(),F=m.F,el=$('#v-timeline');
+  if(!m.U.length){el.innerHTML='<div class="empty">Nothing left to build: every ticket has landed.</div>';return}
+  const span=Math.max(F.span,1), pct=x=>(100*x/span).toFixed(3)+'%';
+  const steps=[15,30,60,120,240,360,720,1440,2880,10080], step=steps.find(s=>span/s<=10)||10080;
+  let ticks='';for(let x=0;x<=span;x+=step)ticks+=`<span class="tick" style="left:${pct(x)}">${x===0?'now':when(m.now,x)}</span>`;
+  let grid='';for(let x=step;x<=span;x+=step)grid+=`<span class="gl" style="left:${pct(x)}"></span>`;
+  const sched=m.U.filter(t=>F.start.has(t.id)), byMs=new Map();
+  for(const t of sched){const k=t.milestone||'(none)';if(!byMs.has(k))byMs.set(k,[]);byMs.get(k).push(t)}
+  const T=st.tickets||[], msEnd=k=>Math.max(...byMs.get(k).map(t=>F.end.get(t.id)));
+  const order=[...byMs.keys()].sort((a,b)=>msEnd(a)-msEnd(b));
+  if(tlOpen===null)tlOpen=new Set(sched.length<=60?order:[]);
+  let rows='';
+  for(const k of order){
+    const ts=byMs.get(k).sort((a,b)=>F.start.get(a.id)-F.start.get(b.id)), s0=Math.min(...ts.map(t=>F.start.get(t.id))), e0=msEnd(k);
+    const all=T.filter(t=>(t.milestone||'(none)')===k), dn=all.filter(t=>t.state==='landed').length, op=tlOpen.has(k);
+    rows+=`<div class="tl-row msr" data-ms="${esc(k)}"><div class="lab">${op?'▾':'▸'} ${esc(k)} <span class="eta">${dn}/${all.length} · lands ${when(m.now,e0)}</span></div><div class="trk">${grid}<span class="msbar" style="left:${pct(s0)};width:${pct(e0-s0)}"></span></div></div>`;
+    if(op)for(const t of ts){const s=F.start.get(t.id),e=F.end.get(t.id);
+      rows+=`<div class="tl-row"><div class="lab mono" title="${esc(t.title)}">${esc(t.id)} <span class="muted">${esc(t.title)}</span></div><div class="trk">${grid}<span class="tb s-${t.state}${m.crit.has(t.id)?' crit':''}" data-go="${esc(t.id)}" style="left:${pct(s)};width:${pct(e-s)};background-color:${SC[t.state]}" title="${esc(t.id)}: ${when(m.now,s)} → ${when(m.now,e)} (${dur(e-s)})${m.crit.has(t.id)?' · critical path':''}"></span></div></div>`}
+  }
+  const bl=m.blocked;
+  el.innerHTML=`<div class="tl"><div class="tl-in"><div class="tl-row tl-axis"><div class="lab muted">${sched.length} tickets · ${m.o.lanes} lanes · done ${when(m.now,F.span)}</div><div class="trk">${ticks}</div></div>${rows}</div></div>`+
+    (bl.length?`<div class="cardx" style="margin-top:14px"><h2>Not on the timeline (${bl.length})</h2><div class="rank">${bl.slice(0,40).map(t=>`${chip(m,t.id)}<span class="muted">${esc(m.why.get(t.id)||(t.hold_reason?'on hold: '+t.hold_reason:'on hold'))}</span><span></span>`).join('')}</div>${bl.length>40?`<div class="muted">and ${bl.length-40} more</div>`:''}</div>`:'')+
+    `<p class="muted">A forecast, not a promise: each ticket takes the pace above, scaled by its size, and lanes take the most important ready ticket first (priority, then the one that unblocks most). Click a bar to trace it on the map.</p>`;
+  el.querySelectorAll('.msr').forEach(r=>r.onclick=()=>{const k=r.dataset.ms;tlOpen.has(k)?tlOpen.delete(k):tlOpen.add(k);renderTimeline()});
+}
+
+/* ---------- Insights ---------- */
+function renderInsights(){
+  const m=model(),F=m.F,o=m.o,el=$('#v-insights'),T=st.tickets||[];
+  const best=Math.min(...m.curve), knee=m.curve.findIndex(v=>v<=best*1.1)+1;
+  const ready=m.U.filter(t=>t.state==='ready').sort((a,b)=>m.down.get(b.id).size-m.down.get(a.id).size).slice(0,8);
+  const held=m.U.filter(t=>t.state==='hold').sort((a,b)=>m.down.get(b.id).size-m.down.get(a.id).size);
+  const never=m.U.filter(t=>/cancelled|unknown|loop/.test(m.why.get(t.id)||''));
+  const trouble=m.U.filter(t=>(t.attempts||0)>=2||(t.bounces||0)>=2||t.stale);
+  const maxR=Math.max(1,...ready.map(t=>m.down.get(t.id).size)), maxH=Math.max(1,...held.map(t=>m.down.get(t.id).size));
+  const landed=T.filter(t=>t.state==='landed'&&t.landed_at).map(t=>new Date(t.landed_at).getTime()).sort((a,b)=>a-b);
+  const msRows=[...new Set(T.map(t=>t.milestone||'(none)'))].map(k=>{const all=T.filter(t=>(t.milestone||'(none)')===k),dn=all.filter(t=>t.state==='landed'||t.state==='cancelled').length,
+    left=all.filter(t=>F.end.has(t.id)),eta=left.length?Math.max(...left.map(t=>F.end.get(t.id))):null,stuck=all.filter(t=>t.state!=='landed'&&t.state!=='cancelled'&&!F.end.has(t.id)).length;
+    return {k,all:all.length,dn,eta,stuck,crit:all.some(t=>m.crit.has(t.id))}}).filter(r=>r.dn<r.all).sort((a,b)=>(a.eta??1e12)-(b.eta??1e12));
+  const spent=T.reduce((a,t)=>a+(t.cost||0),0), paid=T.filter(t=>t.state==='landed'&&t.cost>0);
+  el.innerHTML=`<div class="grid">
+   <div class="cardx"><h2>Finish line</h2><div class="big">${F.end.size?when(m.now,F.span):'—'}</div>
+     <div class="sub">${F.end.size} tickets in about ${dur(F.span)} with ${o.lanes} lanes, at ${o.pace} min a ticket.</div>
+     <div class="sub">With unlimited lanes: ${dur(m.floor)}. The critical path is ${m.chain.length} tickets long.</div>
+     ${m.blocked.length?`<div class="sub"><span class="pill bad">${m.blocked.length} can't start</span> they wait on held, cancelled or unknown tickets.</div>`:''}</div>
+   <div class="cardx"><h2>How many lanes pay</h2>${lanesChart(m.curve,o.lanes,knee)}
+     <div class="sub">${knee<12?`${knee} lanes get within 10% of the fastest finish; past that the critical path sets the pace (and the machine's load decides how many it can take).`:'More lanes keep helping: the work is wide, not deep.'}${st.conduct&&knee!==st.lanes?` <a class="link" data-lanes="${knee}">Run ${knee} lanes</a>`:''}</div></div>
+   <div class="cardx wide"><h2>Burn-up</h2>${burnChart(landed,m,T)}</div>
+   <div class="cardx"><h2>Land these first</h2><div class="sub">Ready tickets that unblock the most work.</div>
+     <div class="rank">${ready.map(t=>`${chip(m,t.id)}<div class="b" style="width:${100*m.down.get(t.id).size/maxR}%"></div><span class="muted">+${m.down.get(t.id).size}</span>`).join('')||'<span class="muted">Nothing ready.</span>'}</div></div>
+   <div class="cardx"><h2>Stuck work</h2>
+     ${held.length?`<div class="sub">Held tickets and what waits behind them.</div><div class="rank">${held.slice(0,8).map(t=>`${chip(m,t.id)}<div class="b bad" style="width:${100*m.down.get(t.id).size/maxH}%"></div><span class="muted" title="${esc(t.hold_reason||'No reason given')}">blocks ${m.down.get(t.id).size}${t.hold_reason?' · '+esc(t.hold_reason):''}</span>`).join('')}</div>`:'<div class="sub">Nothing on hold.</div>'}
+     ${never.length?`<div class="sub" style="margin-top:8px"><b>Will never start</b> unless a dependency changes:</div><div class="rank">${never.slice(0,8).map(t=>`${chip(m,t.id)}<span class="muted" style="grid-column:span 2">${esc(m.why.get(t.id))}</span>`).join('')}</div>`:''}
+     ${trouble.length?`<div class="sub" style="margin-top:8px"><b>Struggling</b>: repeated attempts, bounces or silence:</div><div class="chips">${trouble.map(t=>chip(m,t.id)).join('')}</div>`:''}</div>
+   <div class="cardx"><h2>Milestones</h2><table class="t"><tr><th>Milestone</th><th>Done</th><th>Lands</th></tr>${msRows.map(r=>`<tr><td>${esc(r.k)}${r.crit?' <span class="pill warn">critical</span>':''}</td><td>${r.dn}/${r.all}</td><td class="mono">${r.eta!==null?when(m.now,r.eta):'—'}${r.stuck?` <span class="pill bad">${r.stuck} stuck</span>`:''}</td></tr>`).join('')}</table></div>
+   <div class="cardx"><h2>Critical path</h2><div class="sub">${dur(m.floor)} of work that runs one ticket after another.</div><div class="path" style="margin-top:6px">${m.chain.map(id=>chip(m,id)).join('<span class="arr">→</span>')}</div></div>
+   <div class="cardx"><h2>Velocity</h2>${velChart(landed,m.now)}</div>
+   ${spent?`<div class="cardx"><h2>Spend</h2><div class="big">$${spent.toFixed(2)}</div><div class="sub">${paid.length?`$${(paid.reduce((a,t)=>a+t.cost,0)/paid.length).toFixed(2)} a landed ticket over ${paid.length}.`:''} ${(st.agents||[]).length} agents running now.</div></div>`:''}
+  </div>`;
+}
+function lanesChart(curve,cur,knee){
+  const W=320,H=130,l=34,b=20,t=8,mx=Math.max(...curve),bw=(W-l-6)/curve.length;
+  const hs=mx/60>=2?60:1,unit=hs===60?'h':'m', top=Math.max(1,Math.ceil(mx/hs));
+  let s=`<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Finish time by lanes"><line class="ax" x1="${l}" y1="${H-b}" x2="${W}" y2="${H-b}"/>`;
+  [0,.5,1].forEach(f=>{const y=H-b-(H-b-t)*f;s+=`<text x="${l-4}" y="${y+3}" text-anchor="end">${Math.round(top*f)}${unit}</text>`});
+  curve.forEach((v,i)=>{const h=(H-b-t)*(v/hs)/top,x=l+i*bw+2;s+=`<rect class="lb${i+1===cur?' now':i+1===knee?' knee':''}" x="${x}" y="${H-b-h}" width="${bw-4}" height="${h}" data-lanes="${i+1}" style="cursor:pointer"><title>${i+1} lanes: ${dur(v)}</title></rect><text x="${x+(bw-4)/2}" y="${H-6}" text-anchor="middle">${i+1}</text>`});
+  return s+'</svg>';
+}
+function burnChart(landed,m,T){
+  if(!landed.length)return '<div class="sub">No landing times yet. <span class="mono">swairm doctor --fix</span> fills them in from the landing commits.</div>';
+  const W=700,H=180,l=36,r=10,t=10,b=22, total=T.filter(t=>t.state!=='cancelled').length;
+  const from=Math.max(landed[0],m.now-14*864e5), base=landed.filter(x=>x<from).length;
+  const fc=[...m.F.end.values()].sort((a,b)=>a-b).map(x=>m.now+x*6e4), to=Math.max(m.now,fc.length?fc[fc.length-1]:m.now);
+  const X=v=>l+(W-l-r)*(v-from)/Math.max(1,to-from), Y=v=>H-b-(H-b-t)*v/Math.max(1,total);
+  let p=`M${X(from)},${Y(base)}`,n=base;for(const x of landed)if(x>=from){p+=` H${X(x)} V${Y(++n)}`}p+=` H${X(m.now)}`;
+  let q=`M${X(m.now)},${Y(n)}`,k=n;for(const x of fc){q+=` H${X(x)} V${Y(++k)}`}
+  let s=`<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Tickets landed over time, with the forecast"><line class="ax" x1="${l}" y1="${H-b}" x2="${W-r}" y2="${H-b}"/><line class="scope" x1="${l}" y1="${Y(total)}" x2="${W-r}" y2="${Y(total)}"/><text x="${l+4}" y="${Y(total)-4}">scope ${total}</text>`;
+  [0,.5,1].forEach(f=>s+=`<text x="${l-4}" y="${Y(total*f)+3}" text-anchor="end">${Math.round(total*f)}</text>`);
+  const days=(to-from)/864e5,stepD=days>20?7:days>8?2:1;for(let d=new Date(from);d<=to;d=new Date(d.getTime()+stepD*864e5)){const dd=new Date(d.getFullYear(),d.getMonth(),d.getDate());if(dd<from)continue;s+=`<text x="${X(dd)}" y="${H-6}" text-anchor="middle">${dd.getDate()} ${dd.toLocaleString('en',{month:'short'})}</text>`}
+  s+=`<line class="nowl" x1="${X(m.now)}" y1="${t}" x2="${X(m.now)}" y2="${H-b}"/><path class="done" d="${p}"/>${fc.length?`<path class="fc" d="${q}"/>`:''}</svg>`;
+  return s+`<div class="sub">Green: landed. Dashed: the forecast with ${m.o.lanes} lanes. ${m.blocked.length?`It stops ${m.blocked.length} short of scope: those tickets can't start yet.`:''}</div>`;
+}
+function velChart(landed,now){
+  if(!landed.length)return '<div class="sub">Nothing landed with a time yet.</div>';
+  const days=14,W=320,H=120,l=26,b=20,t=8,c=Array(days).fill(0),d0=new Date(now);d0.setHours(0,0,0,0);
+  for(const x of landed){const i=days-1-Math.floor((d0.getTime()+864e5-x)/864e5);if(i>=0&&i<days)c[i]++}
+  const mx=Math.max(1,...c),bw=(W-l)/days,avg=c.reduce((a,b)=>a+b,0)/days;
+  let s=`<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Tickets landed a day"><line class="ax" x1="${l}" y1="${H-b}" x2="${W}" y2="${H-b}"/><text x="${l-4}" y="${t+6}" text-anchor="end">${mx}</text><text x="${l-4}" y="${H-b}" text-anchor="end">0</text>`;
+  c.forEach((v,i)=>{const h=(H-b-t)*v/mx,x=l+i*bw+1,d=new Date(d0.getTime()-(days-1-i)*864e5);s+=`<rect class="vb" x="${x}" y="${H-b-h}" width="${bw-2}" height="${h}"><title>${d.toDateString()}: ${v}</title></rect>`;if(i%2===1)s+=`<text x="${x+bw/2}" y="${H-6}" text-anchor="middle">${d.getDate()}</text>`});
+  return s+`</svg><div class="sub">${c[days-1]} landed today · ${avg.toFixed(1)} a day over two weeks.</div>`;
+}
+
+/* ---------- Build mode: what is being built right now ---------- */
+const PH=['Claimed','Building','Checks','Review','Landed'];
+const phaseOf=t=>t.state==='review'?3:/job:check|swairm done/.test((t.waiting||'')+' '+(t.tool==='Bash'?t.doing||'':''))?2:1;
+// Looping animations all divide 4 s; an element made now with this delay is in step with every other one.
+const loopDelay=()=>-(Date.now()%4000)+'ms';
+let built=false;
+function gateHTML(){
+  const g=st.gate||{};
+  if(!st.gate_on)return '';
+  return g.pid?'<span class="pill">gate running</span>':g.state==='red'?`<span class="pill bad">base red · ${esc(g.fix_ticket||'')}</span>`:g.state==='green'?'<span class="pill ok">base green</span>':'<span class="pill">gate not run</span>';
+}
+function renderBuild(){
+  const T=st.tickets||[], m=model(), agents=st.agents||[];
+  renderQs($('#bqs'));
+  const act=T.filter(t=>t.state==='building'||t.state==='review').sort((a,b)=>(Date.parse(a.started||0)||0)-(Date.parse(b.started||0)||0)||(a.id<b.id?-1:1));
+  const builders=agents.filter(a=>a.role==='builder').length, free=st.conduct?Math.max(0,st.lanes-builders):0;
+  const ready=m.U.filter(t=>t.state==='ready').sort((a,b)=>((a.priority||2)-(b.priority||2))||(m.down.get(b.id).size-m.down.get(a.id).size)||(a.id<b.id?-1:1));
+  const d0=new Date();d0.setHours(0,0,0,0);
+  const today=T.filter(t=>t.landed_at&&Date.parse(t.landed_at)>=d0.getTime()).length, nb=act.filter(t=>t.state==='building').length;
+  $('#bhero').innerHTML=`<div class="hstat live${act.length?' on':''}"><span class="livedot"></span>${act.length?'Live':'Idle'}</div>
+    <div class="hstat"><b>${nb}</b><span>building</span></div><div class="hstat"><b>${act.length-nb}</b><span>in review</span></div>
+    ${st.conduct?`<div class="hstat"><b>${free}</b><span>of ${st.lanes} lane${st.lanes===1?'':'s'} free</span></div>`:'<div class="hstat"><b>off</b><span>agents</span></div>'}
+    <div class="hstat"><b>${ready.length}</b><span>ready</span></div>${gateHTML()}<span class="hsp"></span>
+    <div class="hstat"><b>${today}</b><span>landed today</span></div>
+    <div class="hstat"><b>${m.F.end.size?when(m.now,m.F.span):'—'}</b><span>all landed (forecast)</span></div>
+    <div class="hstat"><b>$${(st.cost||0).toFixed(2)}</b><span>spent</span></div>`;
+  const crew=agents.filter(a=>!a.ticket);
+  $('#crew').innerHTML=crew.length?'<span class="muted">Also running</span>'+crew.map(a=>`<button class="crewc" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><span class="livedot"></span><b>${esc(a.role)}</b><span class="muted">${esc(a.tool?a.tool+' · ':'')}${esc(a.doing||'starting')}</span></button>`).join(''):'';
+  const items=act.map(t=>{const rev=t.state==='review'&&!t.agent&&agents.find(a=>a.role==='reviewer');const ag=t.agent||(rev?rev.name:'');
+    const quiet=!!t.agent&&!t.waiting&&(t.stale||(t.doing_at&&Date.now()-Date.parse(t.doing_at)>10*60e3));
+    return {key:t.id,agent:ag,board:ag?'':t.id,cls:`tile s-${t.state}${quiet?' quiet':t.waiting||!ag?' held':''}${ag&&!t.waiting?' live':''}${['',' att-warn',' att-bad'][limits(t).level]}`,html:tileInner(t,m,rev,quiet)}});
+  ready.slice(0,free).forEach((t,i)=>items.push({key:'free'+i,cls:'tile free',html:freeInner(t)}));
+  for(let i=Math.min(free,ready.length);i<free;i++)items.push({key:'free'+i,cls:'tile free',html:freeInner(null)});
+  if(!items.length){
+    const w=m.U.filter(t=>t.state==='waiting').length,h=m.U.filter(t=>t.state==='hold').length;
+    items.push({key:'empty',cls:'tile empty',html:!st.conduct?`<b>Agents are off for this repository.</b><div>Nothing is being built. ${ready.length?`${ready.length} ticket${ready.length===1?' is':'s are'} ready.`:''}</div><div><a class="btnl" data-lanes="${opts().lanes}">Start ${opts().lanes} lanes</a></div>`
+      :m.U.length?`<b>Nothing is being built right now.</b><div>${w} ticket${w===1?' waits':'s wait'} on others${h?`, ${h} on hold`:''}. <a class="link" data-mode="plan">Plan</a> shows what blocks them.</div>`
+      :`<b>Everything has landed.</b><div>Ask an agent to plan more work; it shows up here as it is built.</div>`});
+  }
+  reconcile($('#tiles'),items);built=true;
+  $('#upnext').innerHTML=ready.slice(0,8).map((t,i)=>`<div class="nx" data-board="${esc(t.id)}" title="${esc(t.summary||t.title)}"><span class="pos">${i+1}</span><div style="min-width:0"><div class="nxt"><span class="mono">${esc(t.id)}</span> ${esc(t.title)}</div><div class="nxs">${t.priority===1?'<span class="p1">P1</span> · ':''}${t.files_of?'waits on the files of '+esc(t.files_of):esc(t.milestone||'')}</div></div><span class="muted small" title="Tickets it unblocks">+${m.down.get(t.id).size}</span></div>`).join('')+(ready.length>8?`<div class="muted small" style="padding-top:6px">and ${ready.length-8} more ready</div>`:'')||'<div class="muted">Nothing ready.</div>';
+  const landed=T.filter(t=>t.state==='landed'&&t.landed_at).sort((a,b)=>Date.parse(b.landed_at)-Date.parse(a.landed_at)).slice(0,8);
+  $('#justl').innerHTML=landed.map(t=>{const a=(t.agents||[]).slice(-1)[0];return `<div class="ld" ${a?`data-agent="${esc(a)}"`:`data-board="${esc(t.id)}"`} title="${a?'Watch the agent that built it':'Open the ticket'}"><span class="ck">✓</span><span class="nxt"><span class="mono">${esc(t.id)}</span> ${esc(t.title)}</span><span class="muted small">${ago(t.landed_at)}</span></div>`}).join('')||'<div class="muted">Nothing landed yet.</div>';
+  tick();
+}
+function tileInner(t,m,rev,quiet){
+  const p=phaseOf(t), failed=(t.results||[]).some(r=>!r.pass);
+  const started=t.started?Date.parse(t.started):0, el=started?(Date.now()-started)/60000:0, est=m.est(t), over=est?el/est:0;
+  const R=19,C=2*Math.PI*R, frac=Math.round(Math.min(1,over)*50)/50, rc=over>1.5?'var(--bad)':over>1?'var(--warn)':'var(--c)';
+  const ring=`<div class="ring" title="${started?`${dur(el)} so far, about ${dur(est)} expected at this pace`:'not started'}"><svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><circle cx="24" cy="24" r="${R}" class="rt"/><circle cx="24" cy="24" r="${R}" class="ra" style="stroke:${rc};stroke-dasharray:${(C*frac).toFixed(1)} ${C.toFixed(1)}"/></svg><span ${started?`data-since="${esc(t.started)}"`:''}></span></div>`;
+  const ph=`<ol class="phases">${PH.map((n,i)=>`<li class="${i<p?'done':i===p?'on':''}${i===2&&failed?' bad':''}">${n}</li>`).join('')}</ol>`;
+  const fresh=t.doing_at&&Date.now()-Date.parse(t.doing_at)<45e3;
+  let now;
+  if(t.waiting)now=`<div class="now held"><span class="tn">wait</span><span class="nt">${esc(t.waiting)}</span><span class="age" data-since="${esc(t.wait_since)}"></span></div>`;
+  else if(t.agent&&t.doing)now=`<div class="now${fresh?' typing':''}"><span class="tn">${esc(t.tool||'says')}</span><span class="nt" title="${esc(t.doing)}">${esc(t.doing)}</span><span class="age" ${quiet?'title="quiet this long"':''} data-since="${esc(t.doing_at)}"></span></div>`;
+  else if(rev)now=`<div class="now"><span class="tn">review</span><span class="nt">${esc(rev.name)}: ${esc(rev.doing||'reviewing the queue')}</span></div>`;
+  else if(t.state==='review')now='<div class="now held"><span class="tn">queue</span><span class="nt">waiting for a reviewer</span></div>';
+  else now=`<div class="now held"><span class="tn">—</span><span class="nt">no daemon agent on it${t.heard?' · heard '+esc(t.heard)+' ago':''}</span></div>`;
+  const L=limits(t),k=n=>Math.round(n/1000)+'k';
+  const flag=L.level?`<div class="flag ${L.level===2?'bad':'warn'}">${L.why.map(w=>`<span>⚠ ${esc(w)}</span>`).join('')}</div>`:'';
+  const meta=`${flag}<div class="meta">${t.agent?`<span class="gauge ${L.cls[L.ctxLvl]}" title="Context ${k(L.ctx)}. At ${k(L.mx)} (the mark) it is told to wrap up and hand over; at ${k(L.stop)} it is stopped."><i style="width:${Math.min(100,100*L.ctx/L.stop).toFixed(0)}%"></i><b style="left:${(100/1.4).toFixed(1)}%"></b></span><span class="${L.cls[L.ctxLvl]}">${k(L.ctx)} / ${k(L.mx)}</span>`:''}${t.tokens?`<span class="${L.cls[L.tokLvl]}" title="Tokens used on this ticket so far by every agent that worked on it (input, output and cache). Flagged past ${fmtTok(L.tw)}, red past ${fmtTok(2*L.tw)}: set token_warn in swairm.json.">${fmtTok(t.tokens)} tokens</span>`:''}${t.cost?`<span>$${t.cost.toFixed(2)}</span>`:''}${t.attempts>1?`<span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?`<span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?'<span class="pill bad">a check failed</span>':''}<span style="flex:1"></span><span class="go">${t.agent||rev?'Watch the agent ›':'Open the ticket ›'}</span></div>`;
+  return `<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${esc(t.title)}</div>${desc(t)}${ph}${now}${meta}`;
+}
+// limits: how close a ticket is to the context limit (its agent wraps up at max_context and is stopped at 1.4×)
+// and to the token budget (token_warn, red at twice). level 0 fine, 1 worth a look, 2 needs a look.
+function limits(t){
+  const ctx=t.agent?t.context||0:0,mx=st.max_context||150000,stop=mx*1.4,tw=st.token_warn||5e6,tok=t.tokens||0,k=n=>Math.round(n/1000)+'k';
+  const ctxLvl=ctx>=mx?2:ctx>=mx*.8?1:0,tokLvl=tok>=2*tw?2:tok>=tw?1:0,why=[];
+  if(ctxLvl===2)why.push(`Over the context limit (${k(ctx)} of ${k(mx)}): told to wrap up, stopped at ${k(stop)}`);
+  else if(ctxLvl)why.push(`Nearing the context limit: ${k(ctx)} of ${k(mx)}`);
+  if(tokLvl)why.push(`${fmtTok(tok)} tokens used${tokLvl===2?`, over twice the ${fmtTok(tw)} budget`:`, past the ${fmtTok(tw)} budget`}: is it going round in circles?`);
+  return {ctx,mx,stop,tw,ctxLvl,tokLvl,level:Math.max(ctxLvl,tokLvl),why,cls:['','warn','bad']};
+}
+const desc=t=>t.summary?`<div class="tdesc" title="Described on this Mac by Apple’s on-device model">${esc(t.summary)}</div>`:'<div class="tdesc wait" title="Apple’s on-device model describes tickets in the background">Waiting for an AI description…</div>';
+function freeInner(t){
+  return t?`<div class="free-l">Lane free</div><div>Next up <b class="mono">${esc(t.id)}</b></div><div class="free-t">${esc(t.title)}</div>${desc(t)}<div class="muted small">${t.files_of?'it waits for the files of '+esc(t.files_of):'the daemon starts it in a few seconds'}</div>`
+    :'<div class="free-l">Lane free</div><div class="muted small">Nothing is ready to start.</div>';
+}
+// Tiles keep their element from one refresh to the next, so their animations run on instead of restarting; a
+// ticket that lands stays a moment to show it.
+function reconcile(box,items){
+  const have=new Map();for(const el of box.children)if(el.dataset.key&&!el._leaving)have.set(el.dataset.key,el);
+  let prev=null;
+  items.forEach((it,i)=>{
+    let el=have.get(it.key);
+    if(!el){el=document.createElement('div');el.dataset.key=it.key;el.tabIndex=0;el.style.setProperty('--d',loopDelay());el._enter=true;
+      if(!built)el.style.animationDelay=Math.min(i,12)*45+'ms';
+      el.addEventListener('animationend',ev=>{if(ev.target===el&&ev.animationName==='rise'){el._enter=false;el.classList.remove('enter')}})}
+    have.delete(it.key);
+    const cls=it.cls+(el._enter?' enter':'');if(el.className!==cls)el.className=cls;
+    for(const k of ['agent','board'])if(it[k])el.dataset[k]=it[k];else delete el.dataset[k];
+    if(el._h!==it.html){el.innerHTML=it.html;el._h=it.html;el.style.setProperty('--p',loopDelay())}
+    const want=prev?prev.nextSibling:box.firstChild;if(want!==el)box.insertBefore(el,want);
+    prev=el;
+  });
+  for(const [k,el] of have){
+    const t=(st.tickets||[]).find(x=>x.id===k);
+    if(t&&t.state==='landed'){el._leaving=true;el.className='tile landed';delete el.dataset.agent;el.insertAdjacentHTML('beforeend','<div class="stamp"><span>✓</span>Landed</div>');setTimeout(()=>el.remove(),2600)}
+    else el.remove();
+  }
+}
+function tick(){document.querySelectorAll('[data-since]').forEach(e=>{const v=e.dataset.since;if(v&&!v.startsWith('0001'))e.textContent=ago(v)})}
+setInterval(tick,1000);
+
+/* ---------- agent transcripts
+   Activity (messages; each tool call paired with its result; runs of steps folded into one summary line; Bash as
+   a terminal, Edit as a diff; filters and search), Result, Files (every file it changed, with diffs), Task (the
+   prompt). Follows a running agent; ⤢ for full screen; every row has its own link (&row=N). ---------- */
+const TOOL={Bash:{icon:'›_',cat:'command'},Edit:{icon:'✎',cat:'edit'},MultiEdit:{icon:'✎',cat:'edit'},Write:{icon:'✚',cat:'edit'},NotebookEdit:{icon:'✎',cat:'edit'},
+  Read:{icon:'◫',cat:'read'},Grep:{icon:'⌕',cat:'search'},Glob:{icon:'⌕',cat:'search'},Agent:{icon:'◎',cat:'agent'},Task:{icon:'◎',cat:'agent'},
+  StructuredOutput:{icon:'✓',cat:'report'},WebFetch:{icon:'⇣',cat:'web'},WebSearch:{icon:'⌕',cat:'web'}};
+const toolInfo=n=>TOOL[n]||{icon:'•',cat:'other'};
+const tbase=p=>String(p||'').split('/').filter(Boolean).pop()||'';
+const dirOf=p=>String(p||'').split('/').slice(0,-1).join('/');
+const humanKey=k=>k.replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase());
+const clock=t=>t?new Date(t).toLocaleTimeString():'';
+const plural=(n,one,many=one+'s')=>`${n} ${n===1?one:many}`;
+const nlines=s=>s?String(s).split('\n').length:0;
+const fmtDur=ms=>{if(ms==null||ms<0)return '';const s=Math.floor(ms/1000);if(s<60)return s+'s';const m=Math.floor(s/60);return m<60?`${m}m ${s%60}s`:`${Math.floor(m/60)}h ${m%60}m`};
+const fmtTok=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?Math.round(n/1e3)+'k':String(n);
+
+// Plain-English description of a shell command.
+const cbase=p=>String(p).replace(/\/+$/,'').split('/').pop();
+const looksLikeFile=w=>!/\s/.test(w)&&!/^s[/|#]/.test(w)&&(/[\w-]\.[A-Za-z0-9]{1,6}$/.test(w)||w.includes('/'));
+function splitCommand(cmd){
+  const out=[];let cur='',q=null,piped=false;
+  for(let i=0;i<cmd.length;i++){const c=cmd[i];
+    if(q){cur+=c;if(c===q)q=null;continue}
+    if(c==="'"||c==='"'){q=c;cur+=c;continue}
+    if(c==='\n'){out.push({text:cur,piped});cur='';piped=false;continue}
+    if(c===';'||(c==='&'&&cmd[i+1]==='&')||(c==='|'&&cmd[i+1]==='|')){out.push({text:cur,piped});cur='';piped=false;if(c!==';')i++;continue}
+    if(c==='|'){out.push({text:cur,piped});cur='';piped=true;continue}
+    cur+=c}
+  out.push({text:cur,piped});
+  return out.map(s=>({...s,text:s.text.trim()})).filter(s=>s.text);
+}
+function cwords(s){const out=[];s.replace(/'([^']*)'|"([^"]*)"|(\S+)/g,(m,a,b,c)=>{out.push(a??b??c);return m});return out}
+function describePart(text){
+  const w=cwords(text.replace(/\s*\d?>\s*\S+/g,'').replace(/2>&1/g,''));
+  while(w.length&&/^[A-Za-z_]\w*=/.test(w[0]))w.shift();
+  if(!w.length)return null;
+  let cmd=cbase(w[0]||'');
+  if(cmd==='sudo'||cmd==='env'||cmd==='timeout'){w.shift();if(cmd==='timeout')w.shift();cmd=cbase(w[0]||'')}
+  const args=w.slice(1), files=args.filter(a=>!a.startsWith('-')&&looksLikeFile(a)).map(cbase);
+  switch(cmd){
+    case 'cd':case 'echo':case 'printf':case 'true':case 'set':case 'export':case 'sleep':return null;
+    case 'sed':{const range=args.find(a=>/^\d+,\d+p$/.test(a)||/^\d+p$/.test(a));
+      if(args.includes('-i'))return {kind:'edit',text:`edited ${files.join(', ')}`,files};
+      return {kind:'read',files,ranges:range?{[files[0]]:range.replace('p','').replace(',','–')}:{}}}
+    case 'cat':case 'head':case 'tail':case 'less':case 'nl':case 'wc':case 'bat':return {kind:'read',files,ranges:{}};
+    case 'awk':return {kind:'read',files:files.filter(f=>!f.includes('{')),ranges:{}};
+    case 'grep':case 'rg':case 'egrep':case 'ag':{
+      const pat=args.find((a,i)=>!a.startsWith('-')&&!(i>0&&/^-[ABCme]$/.test(args[i-1]))&&!/^\d+$/.test(a));
+      const where=files.filter(f=>f!==pat);
+      if(args.includes('-v')&&where.length)return {kind:'read',files:where,ranges:{}};
+      return {kind:'search',pattern:pat,files:where}}
+    case 'ls':case 'find':case 'tree':case 'du':case 'stat':{const where=args.filter(a=>!a.startsWith('-')&&!a.startsWith('(')&&!/^[fdl]$/.test(a)).slice(0,2).map(cbase);
+      return {kind:'list',text:`listed ${where.join(', ')||'.'}`}}
+    case 'git':{const sub=args.find(a=>!a.startsWith('-'))||'';return {kind:'git',text:sub}}
+    case 'python':case 'python3':case 'node':case 'ruby':case 'bash':case 'sh':case 'zsh':case 'deno':case 'bun':{
+      const lang={python:'Python',python3:'Python',node:'Node',ruby:'Ruby',deno:'Deno',bun:'Bun'}[cmd]||'shell';
+      if(args.includes('-m')){const mod=args[args.indexOf('-m')+1];return mod==='pytest'?{kind:'test',text:'ran tests'}:{kind:'run',text:`ran ${mod}`}}
+      if(args.includes('-c')||args.includes('-e'))return {kind:'script',text:`ran a ${lang} one-liner`};
+      if(args.includes('-')||text.includes('<<'))return {kind:'script',text:`ran a ${lang} script`};
+      const f=files[0];if(f&&/test/.test(f))return {kind:'test',text:`ran ${f}`};
+      return {kind:'run',text:f?`ran ${f}`:`ran ${cmd}`}}
+    case 'pytest':case 'jest':case 'vitest':return {kind:'test',text:'ran tests'};
+    case 'npm':case 'pnpm':case 'yarn':case 'npx':{const sub=args.filter(a=>!a.startsWith('-'));
+      if(sub[0]==='test'||sub[1]==='test')return {kind:'test',text:'ran tests'};
+      if(sub[0]==='run')return {kind:'build',text:`${cmd} run ${sub[1]||''}`.trim()};
+      return {kind:'build',text:`${cmd} ${sub.slice(0,2).join(' ')}`.trim()}}
+    case 'cargo':case 'go':case 'make':case 'cmake':case 'idf.py':case 'tsc':case 'swift':case 'xcodebuild':case 'gcc':case 'cc':case 'clang':{
+      const sub=args.find(a=>!a.startsWith('-'))||'';return {kind:/test/.test(sub)?'test':'build',text:`${cmd} ${sub}`.trim()}}
+    case 'curl':case 'wget':return {kind:'web',text:`fetched ${args.find(a=>/^https?:/.test(a))||'a URL'}`};
+    case 'ssh':case 'scp':case 'rsync':return {kind:'remote',text:`${cmd} ${args.find(a=>!a.startsWith('-'))||''}`.trim()};
+    case 'docker':return {kind:'build',text:`docker ${args.find(a=>!a.startsWith('-'))||''}`.trim()};
+    case 'mkdir':case 'cp':case 'mv':case 'rm':case 'touch':case 'chmod':case 'ln':
+      return {kind:'files',text:`${{mkdir:'made',cp:'copied',mv:'moved',rm:'removed',touch:'touched',chmod:'chmod',ln:'linked'}[cmd]} ${files.slice(0,2).join(', ')||args.filter(a=>!a.startsWith('-')).slice(0,2).map(cbase).join(', ')}`.trim()};
+    default:{const sub=args.find(a=>!a.startsWith('-')&&!looksLikeFile(a)&&/^[\w:-]+$/.test(a));return {kind:'run',text:`ran ${cmd}${sub?' '+sub:''}`}}
+  }
+}
+function describeCommand(command){
+  let cmd=String(command||''),note='';
+  const HD=/<<-?\s*['"]?(\w+)['"]?[^\n]*\n([\s\S]*?)\n\s*\1\b/;
+  for(let hd=cmd.match(HD);hd;hd=cmd.match(HD)){
+    if(!note){const first=hd[2].split('\n').map(l=>l.trim()).find(l=>l&&!/^(import|from|const|let|use|#!)/.test(l))||'';
+      if(first.startsWith('#')||first.startsWith('//'))note=first.replace(/^(#|\/\/)\s*/,'')}
+    cmd=cmd.replace(hd[0],hd[0].split('\n')[0].replace(/<<-?\s*['"]?\w+['"]?/,''));
+  }
+  const parts=splitCommand(cmd).filter(s=>!(s.piped&&/^(head|tail|sort|uniq|wc|grep|cut|tr|awk|sed|less|column|xargs|tee|jq)\b/.test(s.text))).map(s=>describePart(s.text)).filter(Boolean);
+  if(!parts.length)return {kind:'run',verb:'Ran a command',detail:''};
+  const reads=parts.filter(p=>p.kind==='read'),searches=parts.filter(p=>p.kind==='search'),others=parts.filter(p=>p.kind!=='read'&&p.kind!=='search');
+  const phrases=[];
+  if(reads.length){const seen=new Map();
+    reads.forEach(r=>r.files.forEach(f=>{const rg=r.ranges[f];seen.set(f,[...(seen.get(f)||[]),...(rg?[rg]:[])])}));
+    const list=[...seen].map(([f,rg])=>rg.length?`${f} (${rg.slice(0,3).join(', ')}${rg.length>3?', …':''})`:f);
+    phrases.push({kind:'read',text:list.length>3?`${list.slice(0,3).join(', ')} +${list.length-3} more`:list.join(', ')||'output'})}
+  if(searches.length){const pats=[...new Set(searches.map(s=>s.pattern).filter(Boolean))],where=[...new Set(searches.flatMap(s=>s.files))];
+    const pat=pats.slice(0,2).map(p=>p.length>40?p.slice(0,40)+'…':p).join(', ')+(pats.length>2?` +${pats.length-2}`:'');
+    phrases.push({kind:'search',text:`${pat||'files'}${where.length?` in ${where.slice(0,2).join(', ')}${where.length>2?` +${where.length-2}`:''}`:''}`})}
+  const gits=others.filter(o=>o.kind==='git').map(o=>o.text);
+  if(gits.length)phrases.push({kind:'git',text:[...new Set(gits)].join(', ')});
+  others.filter(o=>o.kind!=='git').forEach(o=>phrases.push({kind:o.kind,text:o.text}));
+  const order=['edit','test','build','script','run','git','web','remote','files','search','read','list'];
+  const lead=[...phrases].sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind))[0], rest=phrases.filter(p=>p!==lead);
+  let verb,leadText;
+  if(lead.kind==='read')[verb,leadText]=['Read',lead.text];
+  else if(lead.kind==='search')[verb,leadText]=['Searched for',lead.text];
+  else if(lead.kind==='git')[verb,leadText]=['Git:',lead.text];
+  else if(lead.kind==='script')[verb,leadText]=[lead.text.replace(/^ran/,'Ran'),note];
+  else if(lead.kind==='test')[verb,leadText]=lead.text==='ran tests'?['Ran tests',note]:['Ran tests:',lead.text.replace(/^ran\s+/,'')];
+  else{const m=lead.text.match(/^(ran|fetched|listed|made|copied|moved|removed|touched|linked|edited|chmod)\s+(.*)$/);[verb,leadText]=m?[m[1][0].toUpperCase()+m[1].slice(1),m[2]]:['Ran',lead.text]}
+  const detail=[leadText,...rest.map(p=>p.kind==='read'?`read ${p.text}`:p.kind==='search'?`searched ${p.text}`:p.kind==='git'?`git ${p.text}`:p.text)].filter(Boolean).join(' · ');
+  return {kind:lead.kind,verb,detail,kinds:phrases.map(p=>p.kind),files:reads.flatMap(r=>r.files)};
+}
+
+// Markdown, the subset agents write (GitHub-flavoured).
+function mdInline(s){
+  const codes=[];
+  let t=esc(s).replace(/`([^`]+)`/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000'});
+  t=t.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g,'$1<i>$2</i>')
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g,'$1<a href="$2" target="_blank" rel="noreferrer">$2</a>');
+  return t.replace(/\u0000(\d+)\u0000/g,(m,n)=>'<code>'+codes[n]+'</code>');
+}
+function mdBlocks(src){
+  const L=String(src||'').replace(/\r/g,'').split('\n');let out='',i=0;
+  const isList=l=>/^\s*([-*+]|\d+[.)])\s+/.test(l), isRow=l=>/^\s*\|.*\|\s*$/.test(l);
+  const cells=l=>l.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
+  while(i<L.length){const l=L[i];let m;
+    if(/^\s*```/.test(l)){const buf=[];i++;while(i<L.length&&!/^\s*```/.test(L[i]))buf.push(L[i++]);i++;out+=`<pre><code>${esc(buf.join('\n'))}</code></pre>`;continue}
+    if(!l.trim()){i++;continue}
+    if(m=l.match(/^(#{1,6})\s+(.*)/)){const n=Math.min(4,m[1].length);out+=`<h${n}>${mdInline(m[2])}</h${n}>`;i++;continue}
+    if(/^\s*(---+|\*\*\*+)\s*$/.test(l)){out+='<hr>';i++;continue}
+    if(/^\s*>/.test(l)){const buf=[];while(i<L.length&&/^\s*>/.test(L[i]))buf.push(L[i++].replace(/^\s*>\s?/,''));out+=`<blockquote>${mdBlocks(buf.join('\n'))}</blockquote>`;continue}
+    if(isRow(l)&&i+1<L.length&&/^\s*\|?\s*:?-{2,}/.test(L[i+1])){const head=cells(l);i+=2;const rows=[];while(i<L.length&&isRow(L[i]))rows.push(cells(L[i++]));
+      out+=`<table><thead><tr>${head.map(c=>`<th>${mdInline(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${mdInline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;continue}
+    if(isList(l)){const ord=/^\s*\d/.test(l),its=[];
+      while(i<L.length&&(isList(L[i])||(L[i].trim()&&/^\s{2,}/.test(L[i])&&its.length))){if(isList(L[i]))its.push(L[i].replace(/^\s*([-*+]|\d+[.)])\s+/,''));else its[its.length-1]+='\n'+L[i].trim();i++}
+      out+=`<${ord?'ol':'ul'}>${its.map(x=>`<li>${mdInline(x)}</li>`).join('')}</${ord?'ol':'ul'}>`;continue}
+    const buf=[];while(i<L.length&&L[i].trim()&&!/^\s*(```|#{1,6}\s|>)/.test(L[i])&&!isList(L[i])&&!(isRow(L[i])&&i+1<L.length&&/^\s*\|?\s*:?-{2,}/.test(L[i+1])))buf.push(L[i++]);
+    out+=`<p>${buf.map(mdInline).join('\n')}</p>`;
+  }
+  return out;
+}
+const md=s=>`<div class="md">${mdBlocks(s)}</div>`;
+
+// Line diff: common ends trimmed, the middle by longest common subsequence.
+function diffLines(a,b){
+  const A=String(a).replace(/\n$/,''),B=String(b).replace(/\n$/,'');
+  const X=A?A.split('\n'):[],Y=B?B.split('\n'):[];
+  let s=0;while(s<X.length&&s<Y.length&&X[s]===Y[s])s++;
+  let e=0;while(e<X.length-s&&e<Y.length-s&&X[X.length-1-e]===Y[Y.length-1-e])e++;
+  const x=X.slice(s,X.length-e),y=Y.slice(s,Y.length-e),ops=[];
+  for(let k=0;k<s;k++)ops.push(['=',X[k]]);
+  if(x.length*y.length>4e6){x.forEach(l=>ops.push(['-',l]));y.forEach(l=>ops.push(['+',l]))}
+  else{const n=x.length,m=y.length,W=m+1,dp=new Uint32Array((n+1)*W);
+    for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)dp[i*W+j]=x[i]===y[j]?dp[(i+1)*W+j+1]+1:Math.max(dp[(i+1)*W+j],dp[i*W+j+1]);
+    let i=0,j=0;while(i<n||j<m){if(i<n&&j<m&&x[i]===y[j]){ops.push(['=',x[i]]);i++;j++}else if(j>=m||(i<n&&dp[(i+1)*W+j]>=dp[i*W+j+1]))ops.push(['-',x[i++]]);else ops.push(['+',y[j++]])}}
+  for(let k=X.length-e;k<X.length;k++)ops.push(['=',X[k]]);
+  const parts=[];for(const [o,l] of ops){const p=parts[parts.length-1];if(p&&p.o===o){p.ls.push(l)}else parts.push({o,ls:[l]})}
+  return parts.map(p=>({added:p.o==='+',removed:p.o==='-',count:p.ls.length,ls:p.ls}));
+}
+function Diff(o='',n=''){
+  const parts=diffLines(o??'',n??'');let added=0,removed=0;
+  parts.forEach(p=>{if(p.added)added+=p.count;if(p.removed)removed+=p.count});
+  const rows=parts.map(p=>{const shown=!p.added&&!p.removed&&p.ls.length>6?[...p.ls.slice(0,3),'⋯',...p.ls.slice(-3)]:p.ls;
+    return shown.map(l=>`<div class="${p.added?'add':p.removed?'del':'ctx'}"><span class="sign">${p.added?'+':p.removed?'−':' '}</span>${esc(l)}</div>`).join('')}).join('');
+  return `<div class="diff"><pre>${rows}</pre><div class="diff-stat small"><span class="t-add">+${added}</span> <span class="t-del">−${removed}</span></div></div>`;
+}
+const diffStat=(o,n)=>{let a=0,r=0;diffLines(String(o||''),String(n||'')).forEach(p=>{if(p.added)a+=p.count;if(p.removed)r+=p.count});return {a,r}};
+
+// a <pre> that is cut short until you ask for all of it
+function Out(text,key,max=40,cls=''){
+  if(!text)return '<div class="muted small out-empty">(no output)</div>';
+  const ls=String(text).split('\n'),all=TX.outAll.has(key),cut=!all&&ls.length>max;
+  return `<div class="out ${cls}"><pre>${esc(cut?ls.slice(0,max).join('\n'):text)}</pre>${ls.length>max?`<button class="link" data-outall="${esc(key)}">${all?'show less':`show all ${ls.length} lines`}</button>`:''}</div>`;
+}
+const KeyVals=obj=>`<table class="kv"><tbody>${Object.entries(obj||{}).map(([k,v])=>`<tr><th>${esc(k)}</th><td><pre>${esc(typeof v==='string'?v:JSON.stringify(v,null,2))}</pre></td></tr>`).join('')}</tbody></table>`;
+const Images=s=>s.result?.images?`<div class="muted small">${plural(s.result.images,'image')} in the result, not shown here.</div>`:'';
+
+function stepTitle(s){
+  const inp=s.input||{};
+  switch(s.name){
+    case 'Bash':{if(inp.description)return {verb:inp.description,detail:String(inp.command||'').split('\n')[0].replace(/^(cd\s+\S+\s*(&&|;)\s*)+/,''),mono:true};
+      const d=describeCommand(inp.command);return {verb:d.verb,detail:d.detail,path:String(inp.command||'').split('\n')[0]}}
+    case 'Edit':return {verb:'Edited',detail:tbase(inp.file_path),path:inp.file_path};
+    case 'MultiEdit':return {verb:`Edited (${(inp.edits||[]).length} changes)`,detail:tbase(inp.file_path),path:inp.file_path};
+    case 'Write':return {verb:'Wrote',detail:tbase(inp.file_path),path:inp.file_path};
+    case 'Read':return {verb:'Read',detail:tbase(inp.file_path)+(inp.offset?` · from line ${inp.offset}`:''),path:inp.file_path};
+    case 'Grep':return {verb:'Searched for',detail:inp.pattern,mono:true};
+    case 'Glob':return {verb:'Listed files',detail:inp.pattern,mono:true};
+    case 'Agent':case 'Task':return {verb:'Asked a subagent',detail:inp.description||inp.subagent_type};
+    case 'StructuredOutput':return {verb:'Returned its result',detail:''};
+    case 'WebFetch':return {verb:'Fetched',detail:inp.url,mono:true};
+    case 'WebSearch':return {verb:'Searched the web',detail:inp.query};
+    default:return {verb:s.name,detail:s.summary!==s.name?s.summary:''};
+  }
+}
+function StepBody(s,k){
+  const inp=s.input||{},out=s.result?.text,err=s.result?.error;
+  switch(s.name){
+    case 'Bash':return `<div class="term"><pre><span class="ps">$ </span>${esc(inp.command)}</pre></div>`+Out(out,k+'o',40,err?'err':'');
+    case 'Edit':return `<div class="path">${esc(inp.file_path)}${inp.replace_all?' · every occurrence':''}</div>`+Diff(inp.old_string,inp.new_string)+(err?Out(out,k+'o',40,'err'):'');
+    case 'MultiEdit':return `<div class="path">${esc(inp.file_path)}</div>`+(inp.edits||[]).map(e=>Diff(e.old_string,e.new_string)).join('');
+    case 'Write':return `<div class="path">${esc(inp.file_path)} · ${plural(nlines(inp.content),'line')}</div>`+Out(inp.content,k+'w',30);
+    case 'Read':return `<div class="path">${esc(inp.file_path)}${inp.limit?` · ${inp.limit} lines`:''}</div>`+((out||!s.result?.images)?Out(out,k+'o',20):'');
+    case 'Grep':case 'Glob':return `<div class="path">${esc([inp.path,inp.glob,inp.type,inp.output_mode].filter(Boolean).join(' · '))}</div>`+Out(out,k+'o',25);
+    case 'StructuredOutput':return ResultView(inp);
+    case 'Agent':case 'Task':return md(inp.prompt)+Out(out,k+'o');
+    default:return KeyVals(inp)+(out!=null?Out(out,k+'o'):'');
+  }
+}
+function Step(s,running=false,defOpen=false,pre=''){
+  const k=pre+s.i,open=defOpen?!TX.closed.has(k):TX.open.has(k),t=stepTitle(s),{icon,cat}=toolInfo(s.name);
+  const state=s.result?(s.result.error?'err':'ok'):running?'busy':'none', took=s.result?.ts&&s.ts?s.result.ts-s.ts:null;
+  let extra='';
+  if(s.name==='Edit'){const d=s._ds||(s._ds=diffStat(s.input?.old_string,s.input?.new_string));extra=`<span class="small"><span class="t-add">+${d.a}</span> <span class="t-del">−${d.r}</span></span>`}
+  if(s.name==='Write')extra=`<span class="small t-add">+${nlines(s.input?.content)}</span>`;
+  return `<div data-row="${s.i}" class="step cat-${cat} st-${state} ${open?'open':''} ${TX.sel===s.i?'sel':''}"><button class="step-head" data-step="${esc(k)}"${defOpen?' data-def="1"':''} data-pick="${s.i}" title="${esc(s.name)} · ${clock(s.ts)}">`+
+    `<span class="step-icon">${icon}</span><span class="step-verb">${esc(t.verb)}</span>${t.detail?`<span class="step-detail ${t.mono?'mono':''}" title="${esc(t.path||t.detail)}">${esc(t.detail)}</span>`:''}${extra}`+
+    `<span class="step-right">${took!=null&&took>1500?`<span class="muted small">${fmtDur(took)}</span>`:''}<span class="step-state ${state}">${state==='ok'?'✓':state==='err'?'✗':state==='busy'?'<i class="spin"></i>':'–'}</span></span></button>`+
+    (open?`<div class="step-body">${StepBody(s,k)}${Images(s)}</div>`:'')+'</div>';
+}
+// turn raw items into: messages, and runs of steps (tool call + result, thinking) between them
+function buildEntries(items){
+  const results=new Map();for(const it of items)if(it.kind==='result')results.set(it.id,it);
+  const entries=[];let group=null;
+  for(const it of items){
+    if(it.kind==='result')continue;
+    if(it.kind==='tool'||it.kind==='thinking'){const step=it.kind==='tool'?{...it,result:results.get(it.id)}:it;
+      if(!group){group={kind:'group',i:it.i,steps:[]};entries.push(group)}group.steps.push(step)}
+    else{group=null;entries.push(it)}
+  }
+  return entries;
+}
+function groupSummary(steps){
+  const c={},files={read:new Set(),edit:new Set()},cmd={};let errors=0;
+  for(const s of steps){
+    if(s.kind==='thinking')continue;
+    const {cat}=toolInfo(s.name);c[cat]=(c[cat]||0)+1;
+    if(cat==='read')files.read.add(s.input?.file_path);
+    if(cat==='command'){const d=describeCommand(s.input?.command);(d.files||[]).forEach(f=>files.read.add(f));
+      for(const k of new Set(d.kinds||[d.kind]))if(k!=='read')cmd[k]=(cmd[k]||0)+1;
+      if(!(d.kinds||[]).length||(d.kinds.length===1&&d.kinds[0]==='read'))cmd._readOnly=(cmd._readOnly||0)+1}
+    if(cat==='edit')files.edit.add(s.input?.file_path);
+    if(s.result?.error)errors++;
+  }
+  const parts=[];
+  if(files.edit.size)parts.push(`edited ${plural(files.edit.size,'file')}`);
+  if(cmd.test)parts.push(plural(cmd.test,'test run'));
+  if(cmd.build)parts.push(plural(cmd.build,'build'));
+  if(files.read.size)parts.push(`read ${plural(files.read.size,'file')}`);
+  const searches=(c.search||0)+(cmd.search||0);if(searches)parts.push(plural(searches,'search','searches'));
+  if(cmd.script)parts.push(plural(cmd.script,'script'));
+  if(cmd.git)parts.push(`${cmd.git} git`);
+  const otherCmds=(cmd.run||0)+(cmd.remote||0)+(cmd.web||0)+(cmd.files||0)+(cmd.list||0)+(cmd.edit||0);
+  if(otherCmds)parts.push(`ran ${plural(otherCmds,'other command')}`);
+  if(c.web)parts.push(`${c.web} web`);if(c.agent)parts.push(plural(c.agent,'subagent'));if(c.other)parts.push(`${c.other} other`);if(c.report)parts.push('returned its result');
+  return {text:parts.join(' · '),errors,count:steps.filter(s=>s.kind!=='thinking').length};
+}
+function Thinking(it){
+  const k=String(it.i),open=TX.open.has(k);
+  return `<div data-row="${it.i}" class="thinking ${open?'open':''} ${TX.sel===it.i?'sel':''}"><button class="step-head" data-step="${k}" data-pick="${it.i}"><span class="step-icon">∴</span><span class="muted ellipsis">${open?'Thinking':esc(it.text.replace(/\s+/g,' ').slice(0,160))}</span></button>${open?`<div class="step-body">${md(it.text)}</div>`:''}</div>`;
+}
+function Group(g,running,last){
+  const sum=g._sum||(g._sum=groupSummary(g.steps));
+  if(!sum.count)return g.steps.map(Thinking).join('');
+  const holdsSel=TX.sel!=null&&g.steps.some(s=>s.i===TX.sel);
+  if((last&&running)||holdsSel)if(!TX.gopen.has(g.i))TX.gopen.set(g.i,true); // it opened while live (or holds the linked row) and stays open
+  const open=TX.gopen.has(g.i)?TX.gopen.get(g.i):sum.count<=3;
+  return `<div class="group-steps ${open?'open':''}"><button class="group-sum" data-group="${g.i}"><span class="chev">${open?'▾':'▸'}</span><b>${plural(sum.count,'step')}</b><span class="muted ellipsis">${esc(sum.text)}</span>${sum.errors>0?`<span class="t-del small">${plural(sum.errors,'error')}</span>`:''}${last&&running?'<i class="spin"></i>':''}</button>`+
+    (open?`<div class="steps">${g.steps.map((s,i)=>s.kind==='thinking'?Thinking(s):Step(s,running&&last&&i===g.steps.length-1)).join('')}</div>`:'')+'</div>';
+}
+function Message(it,t0){
+  const who=it.kind==='text'?'Agent':it.kind==='prompt'?'Task':'Message to the agent';
+  return `<div data-row="${it.i}" data-msg="${it.i}" class="msg msg-${it.kind} linkable ${TX.sel===it.i?'sel':''}"><div class="msg-head"><span class="msg-who">${who}</span><span class="muted small" title="${clock(it.ts)}">${it.ts&&t0?'+'+fmtDur(it.ts-t0):''}</span></div>${md(it.text)}</div>`;
+}
+function PromptCard(it){
+  const first=it.text.split('\n').filter(l=>l.trim()).slice(0,3).join('\n');
+  return `<button class="msg msg-prompt prompt-card" data-txtab="task"><div class="msg-head"><span class="msg-who">Task</span><span class="muted small">${plural(nlines(it.text),'line')} · open the Task tab</span></div><div class="prompt-preview">${esc(first)}</div></button>`;
+}
+function Value(v){
+  if(v==null||v==='')return '<span class="muted">—</span>';
+  if(typeof v==='string')return md(v);
+  if(typeof v!=='object')return `<span>${esc(String(v))}</span>`;
+  if(Array.isArray(v)){if(!v.length)return '<span class="muted">none</span>';
+    if(v.every(x=>typeof x!=='object'||x===null))return `<ul class="rlist">${v.map(x=>`<li>${md(String(x))}</li>`).join('')}</ul>`;
+    return `<div class="rcards">${v.map(x=>`<div class="rcard">${Value(x)}</div>`).join('')}</div>`}
+  return `<dl class="rdl">${Object.entries(v).map(([k,x])=>`<dt>${esc(humanKey(k))}</dt><dd>${Value(x)}</dd>`).join('')}</dl>`;
+}
+function ResultView(result){
+  if(result==null)return '<p class="muted">No result yet.</p>';
+  if(typeof result!=='object')return md(String(result));
+  const lead=['summary','report','verdict','title'].find(k=>typeof result[k]==='string');
+  const rest=Object.entries(result).filter(([k])=>k!==lead&&k!=='status');
+  return `<div class="result">${result.status?`<span class="pill s-${result.status==='failed'?'failed':'done'}">${esc(result.status)}</span>`:''}${lead?`<div class="result-lead">${md(result[lead])}</div>`:''}`+
+    rest.map(([k,v])=>`<section class="rsec"><h4>${esc(humanKey(k))}${Array.isArray(v)?`<span class="muted"> · ${v.length}</span>`:''}</h4>${Value(v)}</section>`).join('')+'</div>';
+}
+// The agent's last message: the result of a headless claude -p run.
+function AgentResult(r){
+  if(!r)return `<p class="muted">${TX.live?'No result yet: it is still working.':'No result: it ended without one (stopped, or it hit a limit).'}</p>`;
+  let body=r.text;try{const j=JSON.parse(r.text);if(j&&typeof j==='object')return ResultView(j)}catch(e){}
+  return `<div class="result"><span class="pill s-${r.error?'failed':'done'}">${r.error?'ended with an error':'finished'}</span><div class="result-lead">${md(body||'(no text)')}</div>`+
+    `<div class="muted small">${[r.turns?plural(r.turns,'turn'):'',r.ms?fmtDur(r.ms):'',r.cost?'$'+r.cost.toFixed(2):''].filter(Boolean).join(' · ')}</div></div>`;
+}
+function Files(steps){
+  const m=new Map();
+  for(const s of steps){if(toolInfo(s.name).cat!=='edit')continue;
+    const p=s.input?.file_path||s.input?.notebook_path||'?',f=m.get(p)||{path:p,steps:[],a:0,r:0,created:false};
+    if(s.name==='Write'){f.a+=nlines(s.input?.content);f.created=f.steps.length===0}
+    else if(s.name==='Edit'){const d=s._ds||(s._ds=diffStat(s.input?.old_string,s.input?.new_string));f.a+=d.a;f.r+=d.r}
+    f.steps.push(s);m.set(p,f)}
+  const files=[...m.values()];
+  if(!files.length)return '<p class="muted">This agent did not change any files.</p>';
+  return `<div class="files">${files.map(f=>`<div class="file"><button class="file-head" data-file="${esc(f.path)}"><span class="chev">${TX.fileOpen===f.path?'▾':'▸'}</span><b>${esc(tbase(f.path))}</b><span class="muted small mono ellipsis">${esc(dirOf(f.path))}</span>`+
+    `<span class="step-right small">${f.created?'<span class="tag">new</span>':''} ${plural(f.steps.length,'change')} <span class="t-add">+${f.a}</span> <span class="t-del">−${f.r}</span></span></button>`+
+    (TX.fileOpen===f.path?`<div class="file-body">${f.steps.map(s=>Step(s,false,true,'f')).join('')}</div>`:'')+'</div>').join('')}</div>`;
+}
+
+const FILTERS=[['all','Everything'],['messages','Messages'],['edit','Edits'],['command','Commands'],['errors','Errors']];
+const TX={name:null,gen:0,full:false};
+function txReset(name,row){
+  Object.assign(TX,{name,row,items:[],data:null,missing:false,tab:'activity',filter:'all',q:'',atBottom:row==null,sel:row,scrollSel:row!=null,next:0,live:true,limited:null,loaded:false,
+    open:new Set(row!=null?[String(row)]:[]),closed:new Set(),gopen:new Map(),outAll:new Set(),fileOpen:null,m:null,mN:-1,f:null,fKey:''});
+  TX.gen++;
+}
+function pageURL(){const p=new URLSearchParams();if(repo)p.set('repo',repo);if(F.size)p.set('f',[...F].join(','));if(groupBy!=='milestone')p.set('group',groupBy);if(TX.name){p.set('agent',TX.name);if(TX.sel!=null)p.set('row',TX.sel)}return '?'+p+'#'+(mode==='build'?'build':view)}
+function openAgent(name,row=null){
+  if(!name)return;
+  clearTimeout(TX.timer);txReset(name,row);
+  $('#txQ').value='';$('#tx').hidden=false;
+  history.replaceState(null,'',pageURL());
+  txRender();txPull(TX.gen);
+}
+function closeAgent(){
+  if(!TX.name)return;
+  clearTimeout(TX.timer);TX.name=null;TX.gen++;TX.full=false;$('#tx').classList.remove('full');$('#tx').hidden=true;
+  history.replaceState(null,'',pageURL());
+}
+// One request at a time, the next 2 s after the last one answered: a fixed interval stacked requests while the
+// daemon was slow, and each one that came back appended the same rows again. A finished agent's transcript
+// does not change, so it is fetched until it has loaded once after the agent finished.
+async function txPull(gen){
+  const wasLive=TX.live;let ok=false;
+  try{
+    const r=await fetch(`/api/agent?repo=${encodeURIComponent(st?.repo||repo)}&name=${encodeURIComponent(TX.name)}&after=${TX.next}`);
+    if(gen!==TX.gen)return;
+    if(r.status===404){TX.missing=true;TX.loaded=true;txRender();return}
+    if(r.ok){const d=await r.json();if(gen!==TX.gen)return;ok=true;
+      TX.data=d;TX.live=d.live;if(d.limited)TX.limited=d.limited;
+      if(d.items.length){TX.next=d.total;TX.items=TX.items.concat(d.items)}
+      TX.loaded=true;txRender()}
+  }catch(e){/* try again on the next tick */}
+  if(gen!==TX.gen||(ok&&!wasLive&&!TX.live))return;
+  TX.timer=setTimeout(()=>txPull(gen),2000);
+}
+function txModel(){
+  if(TX.m&&TX.mN===TX.items.length)return TX.m;
+  const entries=buildEntries(TX.items), steps=entries.flatMap(e=>e.kind==='group'?e.steps.filter(s=>s.kind==='tool'):[]);
+  TX.m={entries,steps,prompt:TX.items.find(i=>i.kind==='prompt'),t0:TX.items.find(i=>i.ts)?.ts,errors:steps.filter(s=>s.result?.error).length,
+    fileCount:new Set(steps.filter(s=>toolInfo(s.name).cat==='edit').map(s=>s.input?.file_path)).size};
+  TX.mN=TX.items.length;return TX.m;
+}
+// filtered / searched: a flat list instead of groups
+function txFlat(m){
+  if(TX.filter==='all'&&!TX.q)return null;
+  const key=TX.filter+'\u0001'+TX.q+'\u0001'+TX.mN;if(TX.fKey===key)return TX.f;
+  const ql=TX.q.toLowerCase(),match=x=>!ql||JSON.stringify([x.text,x.input,x.result?.text,x.summary]).toLowerCase().includes(ql),out=[];
+  for(const e of m.entries){
+    if(e.kind==='group'){for(const s of e.steps){
+      if(s.kind==='thinking'){if(TX.filter==='all'&&match(s))out.push(s);continue}
+      const cat=toolInfo(s.name).cat,ok=TX.filter==='all'||(TX.filter==='errors'&&s.result?.error)||TX.filter===cat;
+      if(ok&&match(s))out.push(s)}}
+    else if(e.kind!=='prompt'&&(TX.filter==='all'||TX.filter==='messages')&&match(e))out.push(e);
+  }
+  TX.f=out;TX.fKey=key;return out;
+}
+function txStatus(){const d=TX.data,a=d?.agent;if(!d)return TX.missing?'missing':'loading';if(d.live)return 'running';if(a.ended)return a.exit===0?'done':'failed';return 'stopped'}
+const setHTML=(sel,h)=>{const e=$(sel);if(e._h!==h){e.innerHTML=h;e._h=h}};
+function txRender(){
+  if(!TX.name)return;
+  const d=TX.data,a=d?.agent||{name:TX.name},m=txModel(),flat=txFlat(m),status=txStatus(),running=status==='running';
+  const tk=a.ticket&&(st?.tickets||[]).find(t=>t.id===a.ticket);
+  const start=a.started?Date.parse(a.started):null,end=running?Date.now():a.ended?Date.parse(a.ended):null;
+  $('#tx').classList.toggle('full',TX.full);
+  setHTML('#txTitle',`<i class="sw s-${status}"></i><h3>${esc(a.name)}</h3><span class="pill s-${status}">${status==='failed'?'exit '+a.exit:status}</span><span class="muted small">${esc(a.role||'')}</span><span class="right"></span>`+
+    `<button class="icon-btn" data-txfull title="${TX.full?'Back to the sidebar':'Full screen'}">${TX.full?'⤡':'⤢'}</button><button class="icon-btn" data-txclose title="Close (Esc)">✕</button>`);
+  setHTML('#txStats',[a.ticket?`<span><a class="link" data-board="${esc(a.ticket)}" title="Open the ticket on the board"><b>${esc(a.ticket)}</b></a> ${esc(tk?.title||'')}</span>`:`<span><b>${esc(a.role||'agent')}</b></span>`,
+    start&&end?`<span>⏱ ${fmtDur(end-start)}</span>`:'',`<span>${plural(m.steps.length,'step')}</span>`,m.fileCount?`<span>${plural(m.fileCount,'file')} changed</span>`:'',
+    m.errors?`<span class="t-del">${plural(m.errors,'error')}</span>`:'',d?.model?`<span>${esc(d.model)}</span>`:'',
+    d?.usage&&d.usage.output?`<span title="input ${d.usage.input} · output ${d.usage.output} · cache read ${d.usage.cacheRead} · cache write ${d.usage.cacheWrite}">${fmtTok(d.usage.output)} out · ${fmtTok(d.usage.cacheRead)} cached</span>`:'',
+    a.context?`<span>${Math.round(a.context/1000)}k context</span>`:'',(d?.result?.cost||a.cost_usd)?`<span>$${(d?.result?.cost||a.cost_usd).toFixed(2)}</span>`:''].join(''));
+  let why='';if(d?.resume){if(running)why='It is still running: resume it after it ends, or two sessions would work in one worktree.';else if(d.cwd_gone)why='Its worktree was removed after it landed, so the session cannot be resumed there. This transcript is the record.'}
+  setHTML('#txActions',(d?.resume?`<button data-copy="${esc(d.resume)}" ${why?'disabled':''} title="${esc(why||d.resume)}">Copy resume command</button>`:'')+
+    (d?`<a href="/api/agent/log?repo=${encodeURIComponent(st?.repo||repo)}&name=${encodeURIComponent(a.name)}" target="_blank" title="The agent's stream log, as the daemon wrote it">Raw log</a>`:'')+
+    `<button data-copy="${esc(location.origin+location.pathname+pageURL())}" title="A link to this transcript${TX.sel!=null?' at the selected row':''}">Copy link</button>`+
+    (d?.file?`<button data-copy="${esc(d.file)}" title="${esc(d.file)}">Copy session file path</button>`:''));
+  {const can=a.ticket&&a.role==='builder'&&tk&&OPEN_ST(tk.state),f=$('#txSend'),inp=$('#txSendIn');f.hidden=!can;
+    if(can){f.dataset.id=a.ticket;inp.placeholder=running?`Message ${a.name}: it reads it after its next step`:`Message for the next builder of ${a.ticket}`}}
+  setHTML('#txTabs',`<button data-txtab="activity" class="${TX.tab==='activity'?'on':''}">Activity</button><button data-txtab="result" class="${TX.tab==='result'?'on':''}">Result${d?.result?' ✓':''}</button>`+
+    `<button data-txtab="files" class="${TX.tab==='files'?'on':''}">Files${m.fileCount?' '+m.fileCount:''}</button><button data-txtab="task" class="${TX.tab==='task'?'on':''}">Task</button>`);
+  $('#txFilters').hidden=TX.tab!=='activity';
+  setHTML('#txFbtns',FILTERS.map(([k,l])=>`<button data-txf="${k}" class="${TX.filter===k?'on':''}">${l}</button>`).join(''));
+  let h='';
+  if(TX.missing)h='<p class="muted center">There is no record of this agent in this repository.</p>';
+  else if(TX.tab==='activity'){
+    if(TX.limited)h+=`<div class="tx-limited">This transcript is too big to show whole (${(TX.limited.bytes/1048576).toFixed(1)} MB): only the newest ${TX.limited.shown} of ${TX.limited.of} entries are here, so the step and file counts cover only those. The full transcript is at <code>${esc(TX.limited.file)}</code></div>`;
+    if(!TX.items.length)h+=`<p class="muted center">${!TX.loaded?'Loading transcript…':running?'Starting…':'Nothing in this transcript.'}</p>`;
+    if(flat)h+=flat.length?flat.map(x=>x.kind==='tool'?Step(x):x.kind==='thinking'?Thinking(x):Message(x,m.t0)).join(''):'<p class="muted center">Nothing matches.</p>';
+    else h+=m.entries.map((e,i)=>e.kind==='prompt'?PromptCard(e):e.kind==='group'?Group(e,running,i===m.entries.length-1):Message(e,m.t0)).join('');
+    if(!flat&&d?.result)h+=`<button class="msg msg-final${d.result.error?' bad':''}" data-txtab="result"><div class="msg-head"><span class="msg-who">${d.result.error?'✗ Ended with an error':'✓ Finished'}</span><span class="muted small">open the Result tab</span></div>${d.result.text?`<div class="prompt-preview">${esc(d.result.text.split('\n')[0])}</div>`:''}</button>`;
+    if(!flat&&running)h+=`<div class="working"><i class="spin"></i><span>${esc(d.doing?(d.tool?d.tool+' · ':'')+d.doing:'working…')}</span></div>`;
+  }
+  else if(TX.tab==='result')h=AgentResult(d?.result);
+  else if(TX.tab==='files')h=Files(m.steps);
+  else h=m.prompt?`<div class="task">${md(m.prompt.text)}</div>`:'<p class="muted">No task text.</p>';
+  const b=$('#txBody');if(b._h!==h){b.innerHTML=h;b._h=h}
+  if(TX.scrollSel&&TX.sel!=null){const el=b.querySelector(`[data-row="${TX.sel}"]`);
+    if(el){TX.scrollSel=false;requestAnimationFrame(()=>{const r=el.getBoundingClientRect(),bb=b.getBoundingClientRect();if(r.top<bb.top||r.top>bb.bottom-40)el.scrollIntoView({block:'center'})})}}
+  else if(TX.atBottom&&TX.tab==='activity')b.scrollTop=b.scrollHeight;
+  $('#txJump').hidden=TX.atBottom||TX.tab!=='activity'||!!flat;
+}
+function txPick(i){if(TX.sel===i)return;TX.sel=i;history.replaceState(null,'',pageURL())}
+const toggle=(set,k)=>set.has(k)?set.delete(k):set.add(k);
+$('#tx').addEventListener('click',e=>{
+  const t=e.target;let x;
+  if(t.closest('[data-txclose]'))return closeAgent();
+  if(t.closest('[data-txfull]')){TX.full=!TX.full;return txRender()}
+  if(x=t.closest('[data-txtab]')){TX.tab=x.dataset.txtab;if(TX.tab==='activity')TX.atBottom=TX.sel==null;return txRender()}
+  if(x=t.closest('[data-txf]')){TX.filter=x.dataset.txf;return txRender()}
+  if(x=t.closest('[data-copy]')){navigator.clipboard.writeText(x.dataset.copy).then(()=>txFlash('Copied.'),()=>txFlash('Could not copy: '+x.dataset.copy));return}
+  if(x=t.closest('[data-outall]')){toggle(TX.outAll,x.dataset.outall);return txRender()}
+  if(x=t.closest('[data-group]')){TX.gopen.set(+x.dataset.group,!x.parentElement.classList.contains('open'));return txRender()}
+  if(x=t.closest('[data-step]')){const k=x.dataset.step,open=x.parentElement.classList.contains('open');
+    if(!open)txPick(+x.dataset.pick);toggle(x.dataset.def?TX.closed:TX.open,k);return txRender()}
+  if(x=t.closest('[data-file]')){TX.fileOpen=TX.fileOpen===x.dataset.file?null:x.dataset.file;return txRender()}
+  // a click that ends a text selection is not a pick
+  if(x=t.closest('[data-msg]')){if(!getSelection()?.toString()&&!t.closest('a')){txPick(+x.dataset.msg);txRender()}}
+});
+$('#txSendIn').onfocus=()=>typing=true;$('#txSendIn').onblur=()=>typing=false;
+$('#txSend').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,inp=$('#txSendIn'),v=inp.value.trim(),b=f.querySelector('button');if(!v)return;b.disabled=true;
+  try{const r=await post('/api/ticket/act',{repo:st.repo,id:f.dataset.id,act:'msg',text:v});inp.value='';txFlash(r.out||'Sent')}catch(e){txFlash(e.message)}finally{b.disabled=false}};
+function txFlash(s){const e=$('#txMsg');e.textContent=s;clearTimeout(txFlash.t);txFlash.t=setTimeout(()=>e.textContent='',2500)}
+$('#txBody').addEventListener('scroll',()=>{const b=$('#txBody'),at=b.scrollHeight-b.scrollTop-b.clientHeight<60;if(at!==TX.atBottom){TX.atBottom=at;$('#txJump').hidden=at||TX.tab!=='activity'||!!txFlat(txModel())}});
+$('#txJump').onclick=()=>{const b=$('#txBody');b.scrollTop=b.scrollHeight};
+$('#txQ').oninput=e=>{TX.q=e.target.value;txRender()};
+// Esc leaves full screen first, then closes the panel
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||!TX.name)return;if(TX.full){TX.full=false;txRender()}else closeAgent()});
+
+/* ---------- wiring ---------- */
+let mode='plan';
+function setView(v){view=v;mode='plan';LS.set('swairm.mode','plan');LS.set('swairm.view',v);history.replaceState(null,'',pageURL());renderToolbar();render()}
+function setMode(m){mode=m;LS.set('swairm.mode',m);history.replaceState(null,'',pageURL());renderToolbar();render()}
+document.addEventListener('click',e=>{
+  const fc=e.target.closest('[data-f]');if(fc&&!e.target.closest('#tx')){toggleF(fc.dataset.f);return}
+  const fm=e.target.closest('[data-fmore]');if(fm){fmore.add(fm.dataset.fmore);renderFilters();return}
+  const fb=e.target.closest('[data-fboard]');if(fb){for(const x of [...F])if(x.startsWith('epic:'))F.delete(x);if(fb.dataset.fboard)F.add('epic:'+fb.dataset.fboard);groupBy='milestone';$('#grp').value=groupBy;setView('board');return}
+  if(e.target.closest('[data-fclear]')){F.clear();history.replaceState(null,'',pageURL());render();return}
+  const ag=e.target.closest('[data-agent]');if(ag&&ag.dataset.agent&&!e.target.closest('#tx')){e.preventDefault();openAgent(ag.dataset.agent);return}
+  const mo=e.target.closest('[data-mode]');if(mo&&!e.target.closest('#mode')){setMode(mo.dataset.mode);return}
+  const g=e.target.closest('[data-go]');if(g){sel=g.dataset.go;setView('map');return}
+  const ac=e.target.closest('[data-act]');if(ac){const id=ac.dataset.id,k=ac.dataset.act;
+    if(['hold','bounce','msg'].includes(k)){ACT={id,kind:k};renderBoard();return}
+    if(k==='accept'&&!confirm(`Land ${id} on ${st.base||'the base'} now?`))return;
+    ac.disabled=true;act(id,k);return}
+  if(e.target.closest('[data-actx]')){ACT=null;typing=false;renderBoard();return}
+  const tr=e.target.closest('[data-trace]');if(tr){sel=tr.dataset.trace;setView('map');return}
+  const bd=e.target.closest('[data-board]');if(bd){const t=model().by.get(bd.dataset.board);if(!t)return;closeAgent();open.add(t.id);save();LS.set('swairm.ms.'+repo,t.milestone||'');setView('board');return}
+  const ln=e.target.closest('[data-lanes]');if(ln&&st){const n=+ln.dataset.lanes;LS.set('swairm.whatif.'+repo,n);M=null;if(e.target.closest('a'))post('/api/lanes',{repo:st.repo,lanes:n});else render()}
+});
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)setView(b.dataset.v)};
+$('#mode').onclick=e=>{const b=e.target.closest('[data-mode]');if(b&&b.dataset.mode!==mode)setMode(b.dataset.mode)};
+document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='b'&&mode!=='build')setMode('build');else if(e.key==='p'&&mode!=='plan')setMode('plan')});
+window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(v==='build'){if(mode!=='build')setMode('build')}else if(VIEWS.includes(v)&&(v!==view||mode!=='plan'))setView(v)});
+$('#repo').onchange=e=>{repo=e.target.value;if(ctl)ctl.abort();$('main').classList.toggle('switching',true);$('#stats').innerHTML=`<span class="muted">Loading ${esc(repo)}…</span>`;F.clear();fmore.clear();LS.set('swairm.repo',repo);collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));sel=null;tlOpen=null;closeAgent();built=false;$('#tiles').innerHTML='';history.replaceState(null,'',pageURL());lastJSON='';load()};
+$('#msf').onchange=e=>{LS.set('swairm.ms.'+repo,e.target.value);render()};
+$('#grp').value=groupBy;
+$('#fsort').value=LS.get('swairm.fsort','active');$('#showfin').checked=LS.get('swairm.showfin','0')==='1';
+$('#fsort').onchange=e=>{LS.set('swairm.fsort',e.target.value);render()};
+$('#showfin').onchange=e=>{LS.set('swairm.showfin',e.target.checked?'1':'0');render()};
+$('#grp').onchange=e=>{groupBy=e.target.value;LS.set('swairm.group',groupBy);history.replaceState(null,'',pageURL());render()};
+$('#showdone').onchange=e=>{LS.set('swairm.showdone',e.target.checked?'1':'0');render()};
+$('#wl').onchange=e=>{const n=Math.max(1,Math.min(20,+e.target.value||1));LS.set('swairm.whatif.'+repo,n);M=null;render()};
+$('#pace').onchange=e=>{const n=Math.max(1,+e.target.value||30);LS.set('swairm.pace.'+repo,n);M=null;render()};
+$('#inhold').onchange=e=>{LS.set('swairm.inhold',e.target.checked?'1':'0');M=null;render()};
+$('#applyl').onclick=()=>post('/api/lanes',{repo:st.repo,lanes:opts().lanes});
+$('#zi').onclick=()=>{zoom=Math.min(2,zoom*1.25);LS.set('swairm.zoom',zoom);renderMap()};
+$('#zo').onclick=()=>{zoom=Math.max(.3,zoom/1.25);LS.set('swairm.zoom',zoom);renderMap()};
+{const h=location.hash.slice(1),vs=VIEWS;
+  view=(vs.includes(h)&&h)||LS.get('swairm.view','features');
+  mode=h==='build'?'build':vs.includes(h)?'plan':LS.get('swairm.mode','plan')==='build'?'build':'plan';}
+renderToolbar();poll();
+if(params.get('agent'))openAgent(params.get('agent'),params.get('row')!=null&&params.get('row')!==''?+params.get('row'):null);
+</script>
+</body>
+</html>

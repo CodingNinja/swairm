@@ -1,0 +1,841 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Ticket states. "ready" and "waiting" are shown for open tickets depending on their deps.
+const (
+	Open      = "open"
+	Building  = "building"
+	InReview  = "review"
+	Landed    = "landed"
+	Hold      = "hold"
+	Cancelled = "cancelled"
+)
+
+type Check struct {
+	ID   string `json:"id,omitempty"`
+	Text string `json:"text"`
+	Run  string `json:"run,omitempty"`
+}
+
+// Checks accepts the kit's forms: "text :: run", an object, or a list of either.
+type Checks []Check
+
+func (c *Checks) UnmarshalJSON(b []byte) error {
+	var raw []json.RawMessage
+	if len(b) > 0 && b[0] == '[' {
+		if err := json.Unmarshal(b, &raw); err != nil {
+			return err
+		}
+	} else {
+		raw = []json.RawMessage{b}
+	}
+	*c = nil
+	for _, r := range raw {
+		var s string
+		if json.Unmarshal(r, &s) == nil {
+			*c = append(*c, parseCheck(s))
+			continue
+		}
+		var ch Check
+		if err := json.Unmarshal(r, &ch); err != nil {
+			return err
+		}
+		*c = append(*c, ch)
+	}
+	for i := range *c {
+		if (*c)[i].ID == "" {
+			(*c)[i].ID = "a" + strconv.Itoa(i+1)
+		}
+	}
+	return nil
+}
+
+func parseCheck(s string) Check {
+	if t, r, ok := strings.Cut(s, "::"); ok {
+		return Check{Text: strings.TrimSpace(t), Run: strings.TrimSpace(r)}
+	}
+	return Check{Text: strings.TrimSpace(s)}
+}
+
+// Flag is true for true, a non-empty string or a non-empty list (the kit's review forms).
+type Flag bool
+
+func (f *Flag) UnmarshalJSON(b []byte) error {
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	switch x := v.(type) {
+	case bool:
+		*f = Flag(x)
+	case string:
+		*f = Flag(x != "" && x != "false" && x != "no")
+	case []any:
+		*f = Flag(len(x) > 0)
+	}
+	return nil
+}
+
+type Result struct {
+	ID   string  `json:"id"`
+	Pass bool    `json:"pass"`
+	Exit int     `json:"exit"`
+	Secs float64 `json:"secs"`
+	Log  string  `json:"log"`
+}
+
+type Note struct {
+	At   time.Time `json:"at"`
+	Text string    `json:"text"`
+}
+
+type Ticket struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Milestone string   `json:"milestone,omitempty"`
+	Epic      string   `json:"epic,omitempty"`
+	Type      string   `json:"type,omitempty"`   // feature, bug, test, fix, docs ...
+	Labels    List     `json:"labels,omitempty"` // cross-cutting tags: backend, ui, tests
+	Priority  int      `json:"priority,omitempty"`
+	Deps      []string `json:"deps,omitempty"`
+	Scope     []string `json:"scope,omitempty"`
+	Read      []string `json:"read,omitempty"`
+	Accept    Checks   `json:"accept,omitempty"`
+	Brief     string   `json:"brief,omitempty"`
+	Review    Flag     `json:"review,omitempty"`
+	Model     string   `json:"model,omitempty"`
+
+	// Live state.
+	State      string    `json:"state"`
+	Created    time.Time `json:"created"`
+	Started    time.Time `json:"started,omitzero"`
+	Updated    time.Time `json:"updated,omitzero"`
+	LandedAt   time.Time `json:"landed_at,omitzero"`
+	Commit     string    `json:"commit,omitempty"`
+	Bounces    int       `json:"bounces,omitempty"`
+	Bounce     string    `json:"bounce,omitempty"`
+	HoldReason string    `json:"hold_reason,omitempty"` // why it is on hold: required to put one there, shown on the board
+	ResultsFor string    `json:"results_for,omitempty"` // the commit the results were run on
+	Results    []Result  `json:"results,omitempty"`
+	Log        []Note    `json:"log,omitempty"`
+	Refused    int       `json:"refused,omitempty"`    // swairm done refused in a row on the same failing checks
+	RefusedOn  string    `json:"refused_on,omitempty"` // those checks
+	Attempts   int       `json:"attempts,omitempty"`   // agent runs that ended without landing or submitting
+	NotBefore  time.Time `json:"not_before,omitzero"`  // conduct backs off a ticket whose agents keep stopping
+	Cost       float64   `json:"cost_usd,omitempty"`   // what its agents cost, as headless runs report it
+
+	Extra map[string]json.RawMessage `json:"-"` // fields we do not know are kept on rewrite
+}
+
+type ticketAlias Ticket
+
+var knownFields = func() map[string]bool {
+	m := map[string]bool{}
+	for _, k := range []string{"id", "title", "milestone", "epic", "type", "labels", "priority", "deps", "scope", "read", "accept",
+		"brief", "review", "model", "state", "created", "started", "updated", "landed_at", "commit", "bounces",
+		"bounce", "hold_reason", "results_for", "results", "log", "attempts", "not_before", "cost_usd"} {
+		m[k] = true
+	}
+	return m
+}()
+
+func (t *Ticket) UnmarshalJSON(b []byte) error {
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(b, &all); err != nil {
+		return err
+	}
+	// The kit's state names and fields.
+	if v, ok := all["tier"]; ok && all["model"] == nil {
+		all["model"] = v
+	}
+	var a ticketAlias
+	clean, _ := json.Marshal(all)
+	if err := json.Unmarshal(clean, &a); err != nil {
+		return err
+	}
+	*t = Ticket(a)
+	t.Model = modelFor(t.Model)
+	t.Extra = map[string]json.RawMessage{}
+	for k, v := range all {
+		if !knownFields[k] && k != "tier" {
+			t.Extra[k] = v
+		}
+	}
+	return nil
+}
+
+func (t Ticket) MarshalJSON() ([]byte, error) {
+	b, err := json.Marshal(ticketAlias(t))
+	if err != nil || len(t.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	_ = json.Unmarshal(b, &m)
+	for k, v := range t.Extra {
+		if _, ok := m[k]; !ok {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+var idRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+
+func (r *Repo) ticketFile(id string) string { return r.p("tickets", id+".json") }
+
+func (r *Repo) load(id string) (*Ticket, error) {
+	var t Ticket
+	if err := readJSON(r.ticketFile(id), &t); err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("no ticket %s", id)
+		}
+		return nil, err
+	}
+	return &t, nil
+}
+
+func (r *Repo) save(t *Ticket) error {
+	t.Updated = time.Now()
+	if t.State != Hold {
+		t.HoldReason = "" // a reason only says why it is on hold now
+	}
+	return writeJSON(r.ticketFile(t.ID), t)
+}
+
+// update reads, changes and writes one ticket under its lock.
+func (r *Repo) update(id string, fn func(t *Ticket) error) (*Ticket, error) {
+	var out *Ticket
+	err := withLock(r.p("tickets", id+".lock"), func() error {
+		t, err := r.load(id)
+		if err != nil {
+			return err
+		}
+		if err := fn(t); err != nil {
+			return err
+		}
+		out = t
+		return r.save(t)
+	})
+	return out, err
+}
+
+func (r *Repo) all() []*Ticket {
+	var ts []*Ticket
+	for _, f := range listJSON(r.p("tickets")) {
+		var t Ticket
+		if readJSON(f, &t) == nil {
+			ts = append(ts, &t)
+		}
+	}
+	return ts
+}
+
+func byID(ts []*Ticket) map[string]*Ticket {
+	m := map[string]*Ticket{}
+	for _, t := range ts {
+		m[t.ID] = t
+	}
+	return m
+}
+
+// shown is the state to display: open tickets are "ready" when every dep has landed, else "waiting".
+func shown(t *Ticket, idx map[string]*Ticket) string {
+	if t.State != Open {
+		return t.State
+	}
+	for _, d := range t.Deps {
+		if dt := idx[d]; dt == nil || dt.State != Landed {
+			return "waiting"
+		}
+	}
+	return "ready"
+}
+
+func prio(t *Ticket) int {
+	if t.Priority <= 0 {
+		return 2
+	}
+	return t.Priority
+}
+
+func sortTickets(ts []*Ticket) {
+	sort.SliceStable(ts, func(i, j int) bool {
+		if ts[i].Milestone != ts[j].Milestone {
+			return ts[i].Milestone < ts[j].Milestone
+		}
+		return ts[i].ID < ts[j].ID
+	})
+}
+
+// addTicket stores a new ticket; it refuses an id that exists unless replace is set.
+func (r *Repo) addTicket(t *Ticket, replace bool) error {
+	if t.ID == "" {
+		n, err := r.next("ticket")
+		if err != nil {
+			return err
+		}
+		t.ID = fmt.Sprintf("t-%d", n)
+	}
+	if !idRe.MatchString(t.ID) {
+		return fmt.Errorf("bad ticket id %q (lowercase letters, digits, . _ -)", t.ID)
+	}
+	if t.Title == "" {
+		return fmt.Errorf("%s: a title is required", t.ID)
+	}
+	return withLock(r.p("tickets", t.ID+".lock"), func() error {
+		old, err := r.load(t.ID)
+		if err == nil {
+			if !replace {
+				return fmt.Errorf("%s exists (use import --replace to overwrite its definition)", t.ID)
+			}
+			// Keep live state; replace the definition.
+			t.State, t.Created, t.Started, t.LandedAt, t.Commit = old.State, old.Created, old.Started, old.LandedAt, old.Commit
+			t.Bounces, t.Bounce, t.Results, t.ResultsFor, t.Log = old.Bounces, old.Bounce, old.Results, old.ResultsFor, old.Log
+			t.HoldReason = old.HoldReason
+		}
+		was := t.State
+		if t.State == "" || !validState(t.State) {
+			t.State = kitState(t.State)
+		}
+		if t.State == Hold && t.HoldReason == "" {
+			t.HoldReason = "imported on hold (" + was + ") without a reason"
+		}
+		if t.Created.IsZero() {
+			t.Created = time.Now()
+		}
+		return r.save(t)
+	})
+}
+
+func validState(s string) bool {
+	switch s {
+	case Open, Building, InReview, Landed, Hold, Cancelled:
+		return true
+	}
+	return false
+}
+
+// kitState maps the kit's state names; anything unknown starts open.
+func kitState(s string) string {
+	switch s {
+	case "landed", "done", "merged":
+		return Landed
+	case "cancelled", "descoped":
+		return Cancelled
+	case "hold", "blocked", "backlog":
+		return Hold
+	}
+	return Open
+}
+
+func cmdTicket(e *Env, r *Repo, args []string) int {
+	if len(args) == 0 {
+		return e.usage("ticket new|import|list|show|set|export")
+	}
+	sub, args := args[0], args[1:]
+	switch sub {
+	case "new":
+		return ticketNew(e, r, args)
+	case "import":
+		return ticketImport(e, r, args)
+	case "export":
+		return ticketExport(e, r, args)
+	case "list", "ls":
+		return ticketList(e, r, args)
+	case "show":
+		if len(args) != 1 {
+			return e.usage("ticket show <id>")
+		}
+		t, err := r.load(args[0])
+		if err != nil {
+			return e.fail(err)
+		}
+		b, _ := json.MarshalIndent(t, "", " ")
+		e.say("%s", b)
+		return 0
+	case "set":
+		return ticketSet(e, r, args)
+	}
+	return e.usage("ticket new|import|list|show|set|export")
+}
+
+func ticketNew(e *Env, r *Repo, args []string) int {
+	if len(args) == 1 && args[0] == "-" {
+		return importReader(e, r, os.Stdin, "stdin", false)
+	}
+	t := &Ticket{}
+	for i := 0; i < len(args); i++ {
+		k := args[i]
+		if !strings.HasPrefix(k, "--") || i+1 >= len(args) && k != "--review" {
+			return e.usage(`ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M]   (or: ticket new - < ticket.json)`)
+		}
+		if k == "--review" {
+			t.Review = true
+			continue
+		}
+		v := args[i+1]
+		i++
+		switch k {
+		case "--title":
+			t.Title = v
+		case "--id":
+			t.ID = v
+		case "--milestone":
+			t.Milestone = v
+		case "--epic":
+			t.Epic = v
+		case "--type":
+			t.Type = v
+		case "--labels", "--label":
+			t.Labels = splitList(v)
+		case "--priority":
+			t.Priority, _ = strconv.Atoi(v)
+		case "--deps":
+			t.Deps = splitList(v)
+		case "--scope":
+			t.Scope = splitList(v)
+		case "--read":
+			t.Read = splitList(v)
+		case "--accept":
+			t.Accept = append(t.Accept, parseCheck(v))
+			t.Accept[len(t.Accept)-1].ID = "a" + strconv.Itoa(len(t.Accept))
+		case "--brief":
+			t.Brief = v
+		case "--model":
+			t.Model = modelFor(v)
+		default:
+			return e.usage("ticket new: unknown flag " + k)
+		}
+	}
+	if err := r.refuseGateChecks(t); err != nil {
+		return e.fail(err)
+	}
+	before := r.vocab(r.all())
+	v := before.clone()
+	if err := r.tidy(t, &v); err != nil {
+		return e.fail(err)
+	}
+	if err := r.addTicket(t, false); err != nil {
+		return e.fail(err)
+	}
+	r.event("NEW %s %s", t.ID, t.Title)
+	e.say("NEW %s", t.ID)
+	e.vocabNotes(r, before, []*Ticket{t})
+	noRunNote(e, t)
+	e.autoConduct(r)
+	return 0
+}
+
+// splitList reads "a,b" or a JSON list '["a","b"]'. Agents write either; read as plain text, a JSON list became
+// paths with brackets and quotes in them that matched nothing.
+func splitList(s string) []string {
+	var out []string
+	if s = strings.TrimSpace(s); strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]") {
+		if json.Unmarshal([]byte(s), &out) == nil {
+			return out
+		}
+		s = s[1 : len(s)-1]
+	}
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.Trim(strings.TrimSpace(p), `"'`); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// noRunNote says which acceptance lines have no command: they go to a reviewer, which is easy to miss when a
+// line reads like a check ("make check passes").
+func noRunNote(e *Env, ts ...*Ticket) {
+	var lines []string
+	for _, t := range ts {
+		for i, c := range t.Accept {
+			if c.Run == "" {
+				id := c.ID
+				if id == "" {
+					id = "a" + strconv.Itoa(i+1)
+				}
+				lines = append(lines, t.ID+" "+id)
+			}
+		}
+	}
+	if len(lines) > 0 {
+		e.say("NOTE no run, so a reviewer checks it: %s. To make one a check: swairm ticket set <id> accept.<line>.run=\"cmd\"", strings.Join(lines, ", "))
+	}
+}
+
+func ticketImport(e *Env, r *Repo, args []string) int {
+	replace := false
+	var paths []string
+	for _, a := range args {
+		if a == "--replace" {
+			replace = true
+		} else {
+			paths = append(paths, a)
+		}
+	}
+	if len(paths) == 0 {
+		return e.usage("ticket import [--replace] <file.json|dir>...   (a file holds one ticket, a list, or a plan with \"tasks\")")
+	}
+	var files []string
+	for _, p := range paths {
+		if st, err := os.Stat(p); err == nil && st.IsDir() {
+			fs, _ := filepath.Glob(filepath.Join(p, "*.json"))
+			files = append(files, fs...)
+		} else {
+			files = append(files, p)
+		}
+	}
+	rc := 0
+	for _, f := range files {
+		fh, err := os.Open(f)
+		if err != nil {
+			e.say("ERROR %v", err)
+			rc = 1
+			continue
+		}
+		if importReader(e, r, fh, f, replace) != 0 {
+			rc = 1
+		}
+		fh.Close()
+	}
+	return rc
+}
+
+func importReader(e *Env, r *Repo, rd interface{ Read([]byte) (int, error) }, name string, replace bool) int {
+	var raw json.RawMessage
+	if err := json.NewDecoder(rd).Decode(&raw); err != nil {
+		return e.fail(fmt.Errorf("%s: %v", name, err))
+	}
+	var ts []*Ticket
+	switch {
+	case len(raw) > 0 && raw[0] == '[':
+		if err := json.Unmarshal(raw, &ts); err != nil {
+			return e.fail(fmt.Errorf("%s: %v", name, err))
+		}
+	default:
+		var plan struct {
+			Milestone string    `json:"milestone"`
+			Tasks     []*Ticket `json:"tasks"`
+		}
+		if json.Unmarshal(raw, &plan) == nil && plan.Tasks != nil {
+			for _, t := range plan.Tasks {
+				if t.Milestone == "" {
+					t.Milestone = plan.Milestone
+				}
+			}
+			ts = plan.Tasks
+		} else {
+			var t Ticket
+			if err := json.Unmarshal(raw, &t); err != nil {
+				return e.fail(fmt.Errorf("%s: %v", name, err))
+			}
+			ts = []*Ticket{&t}
+		}
+	}
+	added, bad := 0, 0
+	var ok []*Ticket
+	before := r.vocab(r.all())
+	v := before.clone()
+	for _, t := range ts {
+		if err := r.refuseGateChecks(t); err != nil {
+			e.say("SKIP %v", err)
+			bad++
+			continue
+		}
+		if err := r.tidy(t, &v); err != nil {
+			e.say("SKIP %s: %v", t.ID, err)
+			bad++
+			continue
+		}
+		if err := r.addTicket(t, replace); err != nil {
+			e.say("SKIP %v", err)
+			bad++
+			continue
+		}
+		added++
+		ok = append(ok, t)
+	}
+	e.say("IMPORTED %d from %s%s", added, filepath.Base(name), map[bool]string{true: fmt.Sprintf(" (%d skipped)", bad)}[bad > 0])
+	e.vocabNotes(r, before, ok)
+	noRunNote(e, ok...)
+	if added > 0 {
+		e.autoConduct(r)
+	}
+	if bad > 0 {
+		return 1
+	}
+	return 0
+}
+
+func ticketExport(e *Env, r *Repo, args []string) int {
+	if len(args) != 1 {
+		return e.usage("ticket export <dir>   (writes one <id>.json per ticket, with live state)")
+	}
+	if err := os.MkdirAll(args[0], 0o755); err != nil {
+		return e.fail(err)
+	}
+	n := 0
+	for _, t := range r.all() {
+		if err := writeJSON(filepath.Join(args[0], t.ID+".json"), t); err != nil {
+			return e.fail(err)
+		}
+		n++
+	}
+	e.say("EXPORTED %d to %s", n, args[0])
+	return 0
+}
+
+func ticketList(e *Env, r *Repo, args []string) int {
+	var state, ms, epic, label, typ string
+	showAll := false
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--all":
+			showAll = true
+		case "--state":
+			if i+1 < len(args) {
+				state = args[i+1]
+				i++
+			}
+		case "--milestone", "-m", "--epic", "--label", "--type":
+			if i+1 >= len(args) {
+				return e.usage("ticket list: " + args[i] + " needs a value")
+			}
+			switch v := args[i+1]; args[i] {
+			case "--epic":
+				epic = v
+			case "--label":
+				label = slug(v)
+			case "--type":
+				typ = slug(v)
+			default:
+				ms = v
+			}
+			i++
+		default:
+			return e.usage("ticket list [--state ready|waiting|building|review|landed|hold|cancelled] [--milestone M] [--epic E] [--label L] [--type T] [--all]")
+		}
+	}
+	ts := r.all()
+	idx := byID(ts)
+	sortTickets(ts)
+	n := 0
+	for _, t := range ts {
+		s := shown(t, idx)
+		if state != "" && s != state || ms != "" && t.Milestone != ms || epic != "" && !strings.EqualFold(t.Epic, epic) ||
+			typ != "" && t.Type != typ || label != "" && !slices.Contains(t.Labels, label) && !slices.Contains(areasOf(t, r.Cfg.Areas), label) {
+			continue
+		}
+		if state == "" && !showAll && (s == Landed || s == Cancelled) {
+			continue
+		}
+		extra := ""
+		if s == Building {
+			extra = " (heard " + ago(r.heard(t.ID)) + " ago)"
+		}
+		if s == "waiting" {
+			extra = " (deps " + strings.Join(t.Deps, ",") + ")"
+		}
+		if s == Hold && t.HoldReason != "" {
+			extra = " (" + t.HoldReason + ")"
+		}
+		e.say("%-10s %-8s p%d %-4s %s%s", t.ID, s, prio(t), t.Milestone, t.Title, extra)
+		n++
+	}
+	if n == 0 {
+		e.say("NONE")
+	}
+	return 0
+}
+
+func ticketSet(e *Env, r *Repo, args []string) int {
+	if len(args) < 2 {
+		return e.usage("ticket set <id> key=value...   keys: state (open|hold|cancelled|landed), reason (required with state=hold), title, priority, milestone, epic, type, labels (labels+=x, labels-=x), deps, scope, brief, review, model, attempts, accept.<id>.run, accept.<id>.text")
+	}
+	id := args[0]
+	force := false
+	var kvs []string
+	for _, a := range args[1:] {
+		if a == "--force" {
+			force = true
+		} else {
+			kvs = append(kvs, a)
+		}
+	}
+	args = append([]string{id}, kvs...)
+	var changed []string
+	wasState := ""
+	liveTs := r.liveTickets()
+	who := e.identity(r)
+	before := r.vocab(r.all())
+	voc := before.clone()
+	after, err := r.update(id, func(t *Ticket) error {
+		reason, setHold := "", false
+		wasState = t.State
+		for _, kv := range args[1:] {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok {
+				return fmt.Errorf("expected key=value, got %q", kv)
+			}
+			switch k {
+			case "state":
+				if v == "ready" {
+					v = Open
+				}
+				if !validState(v) {
+					return fmt.Errorf("unknown state %q", v)
+				}
+				setHold = v == Hold && t.State != Hold || v == Hold && t.HoldReason == ""
+				t.State = v
+				if v == Open { // a fresh start: no back-off left from earlier agents
+					t.Attempts, t.NotBefore = 0, time.Time{}
+				}
+				if v == Landed && t.LandedAt.IsZero() {
+					t.LandedAt = time.Now()
+				}
+			case "reason", "hold_reason":
+				reason = strings.TrimSpace(v)
+			case "title":
+				t.Title = v
+			case "priority":
+				t.Priority, _ = strconv.Atoi(v)
+			case "milestone":
+				t.Milestone = v
+			case "epic":
+				t.Epic = v
+			case "type":
+				t.Type = v
+			case "labels":
+				t.Labels = splitList(v)
+			case "labels+":
+				t.Labels = append(t.Labels, splitList(v)...)
+			case "labels-":
+				drop := slugs(splitList(v))
+				t.Labels = slices.DeleteFunc(slugs(t.Labels), func(l string) bool { return slices.Contains(drop, l) })
+			case "deps":
+				t.Deps = splitList(v)
+			case "scope":
+				had := map[string]bool{}
+				for _, s := range t.Scope {
+					had[s] = true
+				}
+				for _, s := range splitList(v) {
+					if o := r.ownsInside(s, t.ID, liveTs); live(t) && !had[s] && !force && o != "" {
+						return fmt.Errorf("OVERLAP %s is being built by %s: two builders would edit it. Let %s finish first (deps=%s on a follow-up ticket), or ask %s to make the change (swairm msg %s). --force adds it anyway", s, o, o, o, o, o)
+					}
+				}
+				t.Scope = splitList(v)
+			case "brief":
+				t.Brief = v
+			case "review":
+				t.Review = Flag(v == "true" || v == "yes" || v == "1")
+			case "model":
+				t.Model = modelFor(v)
+			case "attempts":
+				t.Attempts, _ = strconv.Atoi(v)
+				t.NotBefore = time.Time{}
+			default:
+				// accept.a3.run="cmd" or accept.a3.text="words": one acceptance line is corrected in place, on the
+				// record. An empty run hands the line to a reviewer. Never by the ticket's own builder.
+				p := strings.Split(k, ".")
+				if len(p) != 3 || p[0] != "accept" || (p[2] != "run" && p[2] != "text") {
+					return errors.New("unknown key " + k)
+				}
+				if who == t.ID {
+					return fmt.Errorf("a builder does not change its own acceptance: swairm ask conductor \"...\"")
+				}
+				var c *Check
+				for i := range t.Accept {
+					if t.Accept[i].ID == p[1] {
+						c = &t.Accept[i]
+					}
+				}
+				if p[2] == "text" && v == "" {
+					return errors.New("an acceptance line needs its text")
+				}
+				if p[2] == "run" && r.isGate(v) {
+					return r.refuseGateChecks(&Ticket{ID: t.ID, Accept: Checks{{ID: p[1], Run: v}}})
+				}
+				was := "(new line)"
+				if c == nil { // a new line, only as the next id (a typo must not add one); its text is the command
+					if next := "a" + strconv.Itoa(len(t.Accept)+1); p[1] != next || v == "" {
+						return fmt.Errorf("no acceptance line %s on %s (add one: accept.%s.run=\"cmd\")", p[1], t.ID, next)
+					}
+					t.Accept = append(t.Accept, Check{ID: p[1], Text: v})
+					c = &t.Accept[len(t.Accept)-1]
+				} else if p[2] == "run" {
+					was = c.Run
+				} else {
+					was = c.Text
+				}
+				if p[2] == "run" {
+					c.Run = v
+				} else {
+					c.Text = v
+				}
+				t.Results, t.ResultsFor = nil, "" // checks run again with the new line
+				t.Log = append(t.Log, Note{At: time.Now(), Text: fmt.Sprintf("%s changed accept %s %s, was: %s", who, p[1], p[2], was)})
+				changed = append(changed, t.ID+" "+p[1])
+			}
+		}
+		if setHold && t.State == Hold && reason == "" {
+			return fmt.Errorf("HOLD needs a reason, shown on the board: swairm ticket set %s state=hold reason=\"why\"", t.ID)
+		}
+		if reason != "" && t.State != Hold {
+			return fmt.Errorf("reason= is the hold reason: only with state=hold")
+		}
+		if reason != "" {
+			t.HoldReason = reason
+			t.Log = append(t.Log, Note{At: time.Now(), Text: who + " put it on hold: " + reason})
+		}
+		return r.tidy(t, &voc)
+	})
+	if err != nil {
+		return e.fail(err)
+	}
+	e.vocabNotes(r, before, []*Ticket{after})
+	if strings.Contains(strings.Join(args[1:], " "), "state=") {
+		r.releaseLocks(id)
+	}
+	for _, c := range changed {
+		r.event("ACCEPT %s changed by %s", c, who)
+	}
+	if (wasState == Hold || wasState == Cancelled) && after.State == Open {
+		ms, _ := r.unread(id)
+		for _, m := range ms {
+			if strings.HasPrefix(m.Text, "STOP "+id+" ") {
+				r.send(who, id, fmt.Sprintf("RESUMED %s was released by %s: the STOP above no longer holds. Build it.", id, who))
+				break
+			}
+		}
+	}
+	if wasState == Building && (after.State == Hold || after.State == Cancelled) {
+		why := ""
+		if after.HoldReason != "" {
+			why = ": " + after.HoldReason
+		}
+		r.send(who, id, fmt.Sprintf("STOP %s was put %s by %s%s. swairm save \"where you got to\", then end.", id, map[string]string{Hold: "on hold", Cancelled: "cancelled"}[after.State], who, why))
+		r.event("%s %s by %s%s", strings.ToUpper(after.State), id, who, why)
+	}
+	if len(changed) > 0 {
+		if t, err := r.load(id); err == nil && live(t) {
+			r.send(who, id, "ACCEPTANCE CHANGED on your ticket: run swairm ticket show "+id+" and check against it; swairm done runs the checks again")
+		}
+	}
+	e.say("SET %s %s", id, strings.Join(args[1:], " "))
+	return 0
+}

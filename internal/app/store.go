@@ -1,0 +1,216 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Repo is one repository's swarm: its main checkout, git common dir and state dir.
+type Repo struct {
+	Main   string // main worktree (where the base branch normally lives)
+	Common string // absolute git common dir
+	State  string // <common>/swarm
+	Cfg    Config
+	Ticket string // ticket of the worktree we were run in, "" in the main checkout
+	Cwd    string
+}
+
+func (r *Repo) p(parts ...string) string {
+	return filepath.Join(append([]string{r.State}, parts...)...)
+}
+
+// Name is a short, machine-unique label for the repository.
+func (r *Repo) Name() string { return filepath.Base(r.Main) }
+
+func (r *Repo) WorktreePath(id string) string { return filepath.Join(r.Main, ".worktrees", id) }
+func (r *Repo) Branch(id string) string       { return "swarm/" + id }
+
+// openRepo finds the repository that dir belongs to and makes sure the state dir exists.
+func openRepo(dir string) (*Repo, error) {
+	top, err := git(dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil, errors.New("not in a git repository")
+	}
+	common, err := git(dir, "rev-parse", "--git-common-dir")
+	if err != nil {
+		return nil, err
+	}
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(dir, common)
+	}
+	common = clean(common)
+	top = clean(top)
+	r := &Repo{Common: common, State: filepath.Join(common, "swarm"), Cwd: dir}
+	// The main checkout is the directory holding the common dir (non-bare repos).
+	r.Main = filepath.Dir(common)
+	if filepath.Base(common) != ".git" {
+		r.Main = top
+	}
+	if rel, err := filepath.Rel(filepath.Join(r.Main, ".worktrees"), top); err == nil && !strings.HasPrefix(rel, "..") && rel != "." {
+		r.Ticket = strings.Split(rel, string(filepath.Separator))[0]
+	}
+	for _, d := range []string{"tickets", "epics", "alive", "locks", "msgs", "questions", "seen", "jobs", "runs", "seq"} {
+		if err := os.MkdirAll(r.p(d), 0o755); err != nil {
+			return nil, err
+		}
+	}
+	r.Cfg = loadConfig(r.Main)
+	ensureExcluded(common)
+	return r, nil
+}
+
+func clean(p string) string {
+	if e, err := filepath.EvalSymlinks(p); err == nil {
+		return e
+	}
+	return filepath.Clean(p)
+}
+
+// ensureExcluded keeps .worktrees/ out of git status without touching any committed file.
+func ensureExcluded(common string) {
+	f := filepath.Join(common, "info", "exclude")
+	b, _ := os.ReadFile(f)
+	if strings.Contains(string(b), "/.worktrees/") {
+		return
+	}
+	_ = os.MkdirAll(filepath.Dir(f), 0o755)
+	s := string(b)
+	if s != "" && !strings.HasSuffix(s, "\n") {
+		s += "\n"
+	}
+	_ = os.WriteFile(f, []byte(s+"/.worktrees/\n"), 0o644)
+}
+
+// writeJSON writes v atomically (temp file and rename), so readers never see half a record.
+func writeJSON(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", " ")
+	if err != nil {
+		return err
+	}
+	tmp := fmt.Sprintf("%s.tmp%d", path, os.Getpid())
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func readJSON(path string, v any) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, v)
+}
+
+// next allocates the next number of a sequence (messages, questions, ticket ids). Caller holds no lock.
+func (r *Repo) next(kind string) (int, error) {
+	n := 0
+	err := withLock(r.p("seq", kind+".lock"), func() error {
+		f := r.p("seq", kind)
+		b, _ := os.ReadFile(f)
+		n, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+		n++
+		return os.WriteFile(f, []byte(strconv.Itoa(n)), 0o644)
+	})
+	return n, err
+}
+
+// listJSON returns the record files in dir sorted by name.
+func listJSON(dir string) []string {
+	es, _ := os.ReadDir(dir)
+	var out []string
+	for _, e := range es {
+		if strings.HasSuffix(e.Name(), ".json") {
+			out = append(out, filepath.Join(dir, e.Name()))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// touch records that the agent working on a ticket is alive.
+func (r *Repo) touch(id string) {
+	f := r.p("alive", id)
+	now := time.Now()
+	if err := os.Chtimes(f, now, now); err != nil {
+		_ = os.WriteFile(f, nil, 0o644)
+	}
+}
+
+// heard returns how long ago the ticket's agent was last heard from (a large value if never).
+func (r *Repo) heard(id string) time.Duration {
+	st, err := os.Stat(r.p("alive", id))
+	if err != nil {
+		return 1000 * time.Hour
+	}
+	return time.Since(st.ModTime())
+}
+
+func (r *Repo) stale() time.Duration {
+	return time.Duration(r.Cfg.StaleMinutes) * time.Minute
+}
+
+// event appends one line to the activity log the board shows.
+func (r *Repo) event(format string, a ...any) {
+	f, err := os.OpenFile(r.p("events.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "%s %s\n", time.Now().Format(time.RFC3339), fmt.Sprintf(format, a...))
+}
+
+func ago(d time.Duration) string {
+	switch {
+	case d >= 999*time.Hour:
+		return "never"
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
+}
+
+// machineHome is the per-machine directory (repo registry, heavy slots).
+func machineHome() string {
+	if h := os.Getenv("SWAIRM_HOME"); h != "" {
+		return h
+	}
+	h, _ := os.UserHomeDir()
+	return filepath.Join(h, ".swarm")
+}
+
+// register adds the repository to the machine registry the board reads.
+func (r *Repo) register() {
+	home := machineHome()
+	_ = os.MkdirAll(home, 0o755)
+	f := filepath.Join(home, "repos.json")
+	_ = withLock(f+".lock", func() error {
+		var repos map[string]string
+		_ = readJSON(f, &repos)
+		if repos == nil {
+			repos = map[string]string{}
+		}
+		if repos[r.Main] != "" {
+			return nil
+		}
+		repos[r.Main] = r.Name()
+		return writeJSON(f, repos)
+	})
+}
+
+func registeredRepos() map[string]string {
+	var repos map[string]string
+	_ = readJSON(filepath.Join(machineHome(), "repos.json"), &repos)
+	return repos
+}
