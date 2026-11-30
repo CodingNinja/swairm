@@ -9,6 +9,10 @@
 <meta property="og:description" content="Write the tickets. A swarm of agents builds them.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://codingninja.github.io/swairm/">
+<meta property="og:image" content="https://codingninja.github.io/swairm/img/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232d5fa8'/%3E%3Ccircle cx='10' cy='11' r='3' fill='%23fff'/%3E%3Ccircle cx='22' cy='11' r='3' fill='%23fff'/%3E%3Ccircle cx='16' cy='21' r='3' fill='%23fff'/%3E%3Ccircle cx='8' cy='23' r='2' fill='%23fff' opacity='.6'/%3E%3Ccircle cx='24' cy='23' r='2' fill='%23fff' opacity='.6'/%3E%3C/svg%3E">
 <style>
@@ -84,32 +88,19 @@
   .steps { counter-reset: step; }
   .step::before { content: counter(step); display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 700 14px var(--sans); margin-bottom: 12px; }
 
-  /* board mock */
-  .board { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-  .board-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
-  .board-bar b { font-size: 15px; }
-  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
-  .pill { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--code); color: var(--muted); border: 1px solid var(--line); }
-  .pill.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
-  .lane { padding: 14px 16px 18px; }
-  .lane + .lane { border-top: 1px dashed var(--line); }
-  .lane-h { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; font-size: 14px; }
-  .lane-h b { font-size: 15px; }
-  .lane-h span { color: var(--muted); }
-  .cols { display: grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 4px; }
-  .col-h { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; }
-  .col { background: var(--bg); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 60px; }
-  .t { background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13px; line-height: 1.4; }
-  .t .id { font-family: var(--mono); font-size: 12px; color: var(--muted); }
-  .t .ti { display: block; font-weight: 600; margin: 2px 0 4px; }
-  .t .meta { color: var(--muted); font-size: 12px; }
-  .t.b { border-left-color: var(--accent); }
-  .t.r { border-left-color: var(--violet); }
-  .t.l { border-left-color: var(--ok); opacity: 0.85; }
-  .t.q { border-left-color: var(--warn); }
-  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 5px; vertical-align: 1px; }
-  .ask { margin-top: 6px; background: var(--warn-soft); color: var(--warn); border-radius: 4px; padding: 3px 6px; font-size: 12px; font-weight: 600; }
-  .caption { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  /* screenshots */
+  .shot { margin: 0; }
+  .shot a { display: block; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--card);
+    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 12px 32px -12px rgba(0,0,0,.18); transition: transform .15s ease, box-shadow .15s ease; }
+  .shot a:hover { transform: translateY(-2px); box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 18px 40px -14px rgba(0,0,0,.28); }
+  .shot img { display: block; width: 100%; height: auto; }
+  .shot figcaption { font-size: 14px; color: var(--muted); margin-top: 10px; }
+  .shot figcaption b { color: var(--ink); font-weight: 600; }
+  .hero-shot { margin-top: 48px; }
+  .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px; margin-top: 32px; }
+  .gallery .wide { grid-column: 1 / -1; }
+  @media (max-width: 760px) { .gallery { grid-template-columns: 1fr; } }
+  .caption { font-size: 13px; color: var(--muted); margin-top: 16px; }
 
   /* tokens */
   .tok b { display: block; font-family: var(--mono); font-size: 14px; color: var(--accent); margin-bottom: 6px; }
@@ -171,6 +162,13 @@
       <a class="btn" href="https://github.com/CodingNinja/swairm">View on GitHub</a>
       <a class="btn" href="https://github.com/CodingNinja/swairm#readme">Read the README</a>
     </div>
+
+    <figure class="shot hero-shot">
+      <a href="img/build.png"><picture>
+        <source srcset="img/build-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="img/build.png" width="2160" height="1350" alt="The swairm board's Build view: questions waiting for the owner, live stats, a card per building ticket with its progress and current step, up next and just landed">
+      </picture></a>
+    </figure>
   </div>
 
   <section id="how">
@@ -201,57 +199,43 @@
   <section id="board">
     <div class="wrap">
       <h2>One board for every repository</h2>
-      <p class="sub">A local web page at <code>127.0.0.1:8770</code>. It's grouped by milestone, updates live and costs no tokens to look at. You answer the agents' questions here, and every agent links to its transcript.</p>
+      <p class="sub">A local web page at <code>127.0.0.1:8770</code> for every repository on the machine. It updates live and costs no tokens to look at. <b>Build</b> shows the work in progress (above); <b>Plan</b> shows everything else. You answer the agents' questions here, and every agent links to its transcript.</p>
 
-      <div class="board" role="img" aria-label="Illustration of the swairm board with tickets in ready, building, review and landed columns">
-        <div class="board-bar">
-          <b>tide-tables</b>
-          <div class="pills"><span class="pill">Plan</span><span class="pill on">Build</span><span class="pill">3 lanes</span><span class="pill">base green</span></div>
-        </div>
-        <div class="lane">
-          <div class="lane-h"><b>M1 · Tide tables</b><span>5 of 9 landed</span></div>
-          <div class="cols">
-            <div>
-              <div class="col-h"><span>Ready</span><span>2</span></div>
-              <div class="col">
-                <div class="t"><span class="id">m1-07</span><span class="ti">Chart the week ahead</span><span class="meta">ui · deps landed</span></div>
-                <div class="t"><span class="id">m1-08</span><span class="ti">Offline cache for stations</span><span class="meta">backend</span></div>
-              </div>
-            </div>
-            <div>
-              <div class="col-h"><span>Building</span><span>3</span></div>
-              <div class="col">
-                <div class="t b"><span class="id">m1-03</span><span class="ti">Parse the tide table</span><span class="meta"><span class="dot"></span>builder · 6 min · 41k ctx</span></div>
-                <div class="t b"><span class="id">m1-05</span><span class="ti">Station search</span><span class="meta"><span class="dot"></span>builder · 2 min · 18k ctx</span></div>
-                <div class="t q"><span class="id">m1-06</span><span class="ti">Units: metres or feet</span><span class="meta"><span class="dot"></span>builder · 11 min</span><div class="ask">Question for you: default unit?</div></div>
-              </div>
-            </div>
-            <div>
-              <div class="col-h"><span>Review</span><span>1</span></div>
-              <div class="col">
-                <div class="t r"><span class="id">m1-04</span><span class="ti">Readable high/low labels</span><span class="meta">reviewer checking</span></div>
-              </div>
-            </div>
-            <div>
-              <div class="col-h"><span>Landed</span><span>5</span></div>
-              <div class="col">
-                <div class="t l"><span class="id">m1-01</span><span class="ti">Station data model</span><span class="meta">checks passed</span></div>
-                <div class="t l"><span class="id">m1-02</span><span class="ti">Fetch the harbour feed</span><span class="meta">checks passed</span></div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="lane">
-          <div class="lane-h"><b>M2 · Alerts</b><span>waits on M1</span></div>
-          <div class="cols">
-            <div><div class="col-h"><span>Ready</span><span>0</span></div><div class="col"></div></div>
-            <div><div class="col-h"><span>Building</span><span>0</span></div><div class="col"></div></div>
-            <div><div class="col-h"><span>Review</span><span>0</span></div><div class="col"></div></div>
-            <div><div class="col-h"><span>Landed</span><span>0</span></div><div class="col"></div></div>
-          </div>
-        </div>
+      <div class="gallery">
+        <figure class="shot">
+          <a href="img/board.png"><img src="img/board.png" loading="lazy" alt="The Board view: tickets from backlog to done, grouped by feature, with agents and activity on the side"></a>
+          <figcaption><b>Board.</b> Tickets from backlog to done, grouped by feature or milestone.</figcaption>
+        </figure>
+        <figure class="shot">
+          <a href="img/ticket.png"><img src="img/ticket.png" loading="lazy" alt="An opened ticket card with actions, brief, accept checks, log and agents"></a>
+          <figcaption><b>A ticket.</b> Its brief, checks, log and agents; hold it, message its builder or cancel it.</figcaption>
+        </figure>
+        <figure class="shot wide">
+          <a href="img/agent.png"><img src="img/agent.png" loading="lazy" alt="An agent transcript: grouped steps, edits, test runs and the command running now, with a box to message the agent"></a>
+          <figcaption><b>Agent transcripts.</b> Follow any agent live: messages, edits, commands and their results. Message it from the box at the bottom.</figcaption>
+        </figure>
+        <figure class="shot">
+          <a href="img/features.png"><img src="img/features.png" loading="lazy" alt="The Features view: progress and a forecast per epic"></a>
+          <figcaption><b>Features.</b> Progress and a landing forecast for each feature.</figcaption>
+        </figure>
+        <figure class="shot">
+          <a href="img/map.png"><img src="img/map.png" loading="lazy" alt="The dependency map with the critical path in orange"></a>
+          <figcaption><b>Map.</b> What waits on what, and the critical path.</figcaption>
+        </figure>
+        <figure class="shot">
+          <a href="img/timeline.png"><img src="img/timeline.png" loading="lazy" alt="The timeline forecast per milestone"></a>
+          <figcaption><b>Timeline.</b> A forecast of when each ticket lands with the lanes you run.</figcaption>
+        </figure>
+        <figure class="shot">
+          <a href="img/insights.png"><img src="img/insights.png" loading="lazy" alt="Insights: finish line, how many lanes pay, burn-up, stuck work, milestones, velocity and spend"></a>
+          <figcaption><b>Insights.</b> How many lanes pay, burn-up, stuck work and spend.</figcaption>
+        </figure>
+        <figure class="shot wide">
+          <a href="img/board-dark.png"><img src="img/board-dark.png" loading="lazy" alt="The Board view in dark mode"></a>
+          <figcaption><b>Dark mode</b> follows your system setting.</figcaption>
+        </figure>
       </div>
-      <p class="caption">An illustration with an invented project. Completed work hides after a few hours, and the Build view shows only the work in progress.</p>
+      <p class="caption">Screenshots of the real board with an invented project. Completed work hides after a few hours.</p>
     </div>
   </section>
 

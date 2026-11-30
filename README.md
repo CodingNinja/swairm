@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="site/img/banner.png" alt="swairm: Write the tickets. A swarm of agents builds them." width="100%">
+</p>
+
 # swairm
 
 **Write the tickets. A swarm of agents builds them.**
@@ -67,6 +71,40 @@ swairm conduct off     # pause the agents for this repository (conduct on --lane
 
 When an agent asks something only you can decide, you get a notification. You answer it on the board or with
 `swairm answer <n> "..."`.
+
+### The board
+
+One local page for every repository on the machine. It costs no tokens to look at. (Screenshots use an invented project.)
+
+**Build** shows the work in progress: each live agent, where its ticket is between claimed and landed, what it is doing
+right now, its context and cost, and the questions waiting for you.
+
+<p align="center"><img src="site/img/build.png" alt="The Build view: questions for the owner, live stats, a card per building ticket with its progress and current step, up next and just landed" width="100%"></p>
+
+**Board** groups tickets by feature or milestone, from backlog to done. Open a card for its brief, checks, log and
+agents, and to put it on hold, message its builder or cancel it.
+
+| Board | An opened ticket |
+| --- | --- |
+| <img src="site/img/board.png" alt="The Board view: tickets in backlog, ready, building, review and done columns, with agents and activity on the side"> | <img src="site/img/ticket.png" alt="An opened ticket card with actions, brief, accept checks, log and agents"> |
+
+**Agent transcripts.** Click any agent to follow its session live: messages, edits, commands and their results, and a
+box to message it.
+
+<p align="center"><img src="site/img/agent.png" alt="An agent transcript panel showing grouped steps, edits, test runs and the running command" width="100%"></p>
+
+**Plan** views: features with progress and forecasts, a dependency map with the critical path, a timeline forecast
+and insights (how many lanes pay, burn-up, stuck work, spend).
+
+| Features | Map |
+| --- | --- |
+| <img src="site/img/features.png" alt="The Features view: progress per epic with forecasts"> | <img src="site/img/map.png" alt="The dependency map with the critical path in orange"> |
+| **Timeline** | **Insights** |
+| <img src="site/img/timeline.png" alt="The timeline forecast per milestone"> | <img src="site/img/insights.png" alt="Insights: finish line, how many lanes pay, burn-up, stuck work, milestones, velocity and spend"> |
+
+It follows your system's dark mode.
+
+<p align="center"><img src="site/img/build-dark.png" alt="The Build view in dark mode" width="100%"></p>
 
 ### A ticket
 
