@@ -77,16 +77,22 @@ its deps start. [work.go](work.go)'s `startOrder` is the one place that ranks wh
 
 ### Jobs and heavy slots
 
-[job.go](job.go) runs a command detached, with its output in a log, so it outlives the agent's tool
-call. `--heavy` takes one of the machine-wide slots (three unless the machine's `heavy_slots` says otherwise), which are file locks: a dead job frees its slot. A free
-slot goes to the waiting repository that holds the fewest. The owner can start a waiting job at once without a
-slot (`run --now`, the board's Run now): the waiting process, which has not started the command, is stopped and
-the job started again marked `now`, so it takes no slot. A process started before a deploy needs nothing new. A `run`
-that must queue for a slot returns at once with `QUEUED job:N` instead of blocking; one inside a check, the gate
-(both run through `runShell`, which sets `SWAIRM_CHECK`) or another job (`SWAIRM_JOB`) still waits for its result. [load.go](load.go) holds the default slot count,
-`swairm jobs` and the one use of the machine's load: `run --quiet` runs only on a quiet machine. A job's
-description (`--desc`, set at its start or while it runs, from a terminal or the board) is markdown shown under it
-on the board's Jobs. The job's process keeps it when it saves its own state (`saveJob`, under the job's lock).
+[job.go](job.go) runs a command detached, with its output in a log, so it outlives the agent's tool call.
+`--heavy` takes one of the machine-wide slots (three unless the machine's `heavy_slots` says otherwise). Slots are
+file locks, so a dead job frees its slot, and a free slot goes to the waiting repository that holds the fewest.
+
+- **Queueing.** A `run` that must queue for a slot returns at once with `QUEUED job:N` instead of blocking
+  (decision 0045). One inside a check, the gate (both run through `runShell`, which sets `SWAIRM_CHECK`) or another
+  job (`SWAIRM_JOB`) still waits for its result.
+- **Run now.** The owner can start a waiting job at once without a slot (`run --now`, the board's Run now; decision
+  0044). The waiting process, which has not started the command yet, is stopped, and the job is started again
+  marked `now`, so it takes no slot. A waiting process started before a deploy needs nothing new for this.
+- **Descriptions.** A job's description (`--desc`, set at its start or while it runs, from a terminal or the
+  board) is markdown shown under it on the board's Jobs. The job's process keeps it when it saves its own state
+  (`saveJob`, under the job's lock).
+
+[load.go](load.go) holds the default slot count, `swairm jobs` and the one use of the machine's load:
+`run --quiet` runs only on a quiet machine.
 
 ### Waiting
 
@@ -99,17 +105,24 @@ and keeps Claude Code's command timeouts long enough for it.
 
 ### Talking
 
-[talk.go](talk.go) holds `msg`, `ask`, `answer` and `inbox`. Messages are numbered files with a read
-cursor for each reader. A question to `human` notifies the owner. [notify.go](notify.go) tells the owner through
-Herald: a question as a notification they answer from, and every ticket event, job and new wait in its ticket's
-thread (decision 0037). A ticket's questions, messages and alerts are in that thread too, each event told once
-(decision 0038). The repository's `notify_tags` is the boxes ticked in the board's Settings, or a profile naming a set of them:
-what a notification is about and the ticket priorities sent (decision 0041). One question notification is shown on the machine at a time, because Herald
-does not say which notification a click was for (decision 0040). Every notification about an open question is
-answered from: a question to `human`, the "Asked" one when an agent asks another, and the alert when a ticket waits
-too long for an answer (decision 0047). A click opens the board at what a
-notification is about: a ticket's sheet, a job in Jobs, a question ready to answer (decision 0042). [hook.go](hook.go) is the hook the
-daemon gives its agents: after every tool call an agent's unread messages are added to its context.
+[talk.go](talk.go) holds `msg`, `ask`, `answer` and `inbox`. Messages are numbered files with a read cursor for
+each reader. A question to `human` notifies the owner. [notify.go](notify.go) tells the owner through Herald, or
+through the repository's own `notify` command when it sets one; with neither, nothing is sent (decision 0037).
+
+- **Answering.** A question is a notification the owner answers from, and so is every notification about an open
+  question: the "Asked" one when an agent asks another, and the alert when a ticket waits too long for an answer
+  (decision 0047).
+- **Threads.** Every ticket event, job and new wait is a notification in its ticket's thread, with the ticket's
+  questions, messages and alerts, each event told once (decision 0038).
+- **What is sent.** The repository's `notify_tags` is the boxes ticked in the board's Settings, or a profile naming
+  a set of them: what a notification is about and the ticket priorities sent (decision 0041).
+- **One question at a time.** One question notification is shown on the machine at a time, because Herald does not
+  say which notification a click was for (decision 0040).
+- **Clicks.** A click opens the board at what a notification is about: a ticket's sheet, a job in Jobs, a question
+  ready to answer (decision 0042).
+
+[hook.go](hook.go) is the hook the daemon gives its agents: after every tool call an agent's unread messages are
+added to its context.
 
 ### The gate and doctor
 
@@ -121,14 +134,17 @@ runs. `doctor` checks the machine's setup and, inside a repository, what crashed
 
 ### The supervisor
 
-[conduct.go](conduct.go) is the loop the daemon runs for each repository, with no model. It fills the
-builder lanes (three by default); beside full lanes, a builder waiting on a ticket that has not landed lends its
-lane, and the ticket it waits on starts in its place (decision 0048). It starts a reviewer when the review queue has work, and starts a coordinator
-shift only when there are messages or questions for the conductor, and never while a conductor session of the
-owner's is active. Each agent writes its stream to a log file, so it outlives a daemon restart and the next
-daemon adopts it. On SIGTERM (a deploy) the daemon finishes its tick before it exits; a ticket whose start was
-cut off anyway (see `starting/<id>`) counts as never heard from and is started again in the next free lane. The loop reads each log as it grows: at `max_context` it sends `WRAP UP`, at `stop_context` (1.4 times that) it
-stops the agent. Unfinished work goes back with a back-off, and on hold after `max_tries` (four).
+[conduct.go](conduct.go) is the loop the daemon runs for each repository, with no model. It fills the builder
+lanes (three by default). When they are full, a builder waiting on a ticket that has not landed lends its lane, and
+the ticket it waits on starts beside them (decision 0048). It starts a reviewer when the review queue has work, and
+starts a coordinator shift only when there are messages or questions for the conductor, and never while a conductor
+session of the owner's is active.
+
+Each agent writes its stream to a log file, so it outlives a daemon restart and the next daemon adopts it. On
+SIGTERM (a deploy) the daemon finishes its tick before it exits; a ticket whose start was cut off anyway (see
+`starting/<id>`) counts as never heard from and is started again in the next free lane. The loop reads each log as
+it grows: at `max_context` it sends `WRAP UP`, at `stop_context` (1.4 times that) it stops the agent. Unfinished
+work goes back with a back-off, and on hold after `max_tries` (four).
 
 [stuck.go](stuck.go) is the watcher for stuck work: three plain rules on building tickets every 30
 seconds, and a short investigator agent only for a ticket that trips one.
@@ -183,7 +199,8 @@ the board's cached repository so it reads the new values. Under All projects it 
 ### The store
 
 [store.go](store.go) finds the repository and its state directory, writes each record as a whole
-file (a temporary file, then a rename), and keeps the machine's registry of repositories.
+file (a temporary file, then a rename), and keeps the machine's registry of repositories. [git.go](git.go) runs
+git for every part, with no editor and no terminal prompt.
 [lock_unix.go](lock_unix.go) and [lock_windows.go](lock_windows.go) are the file locks.
 
 ## What is on disk
@@ -229,6 +246,7 @@ The [Makefile](../../Makefile) has every command:
 - `make pkg` builds the macOS installer, and `make release` builds every release asset.
 
 Pushing a `v*` tag runs `make release` in GitHub Actions and publishes the release
-([release.yml](../../.github/workflows/release.yml)). The website is [site/index.html](../../site/index.html), published by
-[pages.yml](../../.github/workflows/pages.yml). [ci.yml](../../.github/workflows/ci.yml) runs the checks on every push to the
-base branch and on pull requests.
+([release.yml](../../.github/workflows/release.yml)). The website is [site/](../../site/index.html): a home page,
+a page per feature area in `site/features/`, and one stylesheet and script in `site/assets/`, all plain HTML,
+published by [pages.yml](../../.github/workflows/pages.yml). [ci.yml](../../.github/workflows/ci.yml) runs the
+checks on every push to the base branch and on pull requests.

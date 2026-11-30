@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>swairm: a swarm of Claude Code agents builds your codebase, on a fraction of the tokens</title>
-<meta name="description" content="Run many Claude Code agents on one codebase at once without collisions. Coordination costs no tokens, every agent is kept to its ticket and a context budget, and you can message any agent while it works.">
-<meta property="og:title" content="swairm">
-<meta property="og:description" content="A swarm of Claude Code agents builds your codebase, on a fraction of the tokens.">
+<title>swairm: a swarm of Claude Code agents builds your codebase</title>
+<meta name="description" content="Run many Claude Code agents on one repository at once, without collisions. Coordination costs no tokens, every agent is kept to its ticket and a context budget, and you can talk to any of them while it works.">
+<meta property="og:title" content="swairm: a swarm of Claude Code agents builds your codebase">
+<meta property="og:description" content="Run many Claude Code agents on one repository at once, without collisions. Coordination costs no tokens, every agent is kept to its ticket and a context budget, and you can talk to any of them while it works.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://codingninja.github.io/swairm/">
 <meta property="og:image" content="https://codingninja.github.io/swairm/img/social.png">
@@ -15,353 +15,332 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232d5fa8'/%3E%3Ccircle cx='10' cy='11' r='3' fill='%23fff'/%3E%3Ccircle cx='22' cy='11' r='3' fill='%23fff'/%3E%3Ccircle cx='16' cy='21' r='3' fill='%23fff'/%3E%3Ccircle cx='8' cy='23' r='2' fill='%23fff' opacity='.6'/%3E%3Ccircle cx='24' cy='23' r='2' fill='%23fff' opacity='.6'/%3E%3C/svg%3E">
-<style>
-  :root {
-    --bg: #f8f9f7; --ink: #1b1d1c; --muted: #5d635f; --line: #d9ddd8; --card: #ffffff; --code: #f0f2ef;
-    --accent: #2d5fa8; --accent-ink: #ffffff; --accent-soft: #e4ecf8; --ok: #1f7a4d; --ok-soft: #e0f2e8;
-    --warn: #8a5200; --warn-soft: #fbefd9; --violet: #6a3fa0; --violet-soft: #efe7f8;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #121413; --ink: #e9ebe8; --muted: #a2a9a3; --line: #2f3330; --card: #1a1d1b; --code: #202421;
-      --accent: #84aef0; --accent-ink: #0d1a2c; --accent-soft: #1b2a40; --ok: #6fcf9c; --ok-soft: #173326;
-      --warn: #e5b566; --warn-soft: #3a2e17; --violet: #c4a6ee; --violet-soft: #2c2140;
-    }
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); }
-  a { color: var(--accent); text-underline-offset: 2px; }
-  a:hover { text-decoration-thickness: 2px; }
-  code, pre { font-family: var(--mono); font-size: 0.9em; }
-  :not(pre) > code { background: var(--code); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-
-  /* header */
-  header.top { border-bottom: 1px solid var(--line); }
-  header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 60px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: var(--ink); text-decoration: none; letter-spacing: -0.01em; }
-  .brand svg { width: 26px; height: 26px; }
-  nav.links { display: flex; gap: 20px; font-size: 14px; }
-  nav.links a { color: var(--muted); text-decoration: none; }
-  nav.links a:hover { color: var(--ink); }
-  @media (max-width: 640px) { nav.links a.opt { display: none; } }
-
-  /* hero */
-  .hero { padding-block: 72px 48px; }
-  .hero h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1.08; letter-spacing: -0.025em; margin: 0 0 18px; max-width: 16ch; text-wrap: balance; }
-  .hero .lead { font-size: clamp(17px, 2.2vw, 20px); color: var(--muted); max-width: 62ch; margin: 0 0 32px; }
-  .install { max-width: 820px; }
-  .cmd { display: flex; align-items: stretch; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-  .cmd pre { margin: 0; padding: 14px 16px; overflow-x: auto; flex: 1; font-size: 14px; line-height: 1.5; }
-  .cmd pre::before { content: "$ "; color: var(--muted); user-select: none; }
-  .copy { flex: none; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 13px var(--sans); padding: 0 16px; cursor: pointer; min-width: 76px; }
-  .copy:hover { color: var(--ink); background: var(--code); }
-  .copy.done { color: var(--ok); }
-  .install .label { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.06em; }
-  .install .label + .cmd { margin-bottom: 18px; }
-  .note { font-size: 14px; color: var(--muted); max-width: 72ch; margin: 4px 0 28px; }
-  .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
-  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 15px; text-decoration: none; border: 1px solid var(--line); color: var(--ink); background: var(--card); }
-  .btn:hover { border-color: var(--muted); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  .btn.primary:hover { filter: brightness(1.08); }
-
-  /* sections */
-  section { padding: 56px 0; border-top: 1px solid var(--line); }
-  section h2 { font-size: clamp(24px, 3.4vw, 32px); letter-spacing: -0.015em; line-height: 1.2; margin: 0 0 10px; text-wrap: balance; }
-  section .sub { color: var(--muted); max-width: 66ch; margin: 0 0 32px; }
-  .grid { display: grid; gap: 16px; }
-  .g4 { grid-template-columns: repeat(4, 1fr); }
-  .g2 { grid-template-columns: repeat(2, 1fr); }
-  @media (max-width: 920px) { .g4 { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 600px) { .g4, .g2 { grid-template-columns: 1fr; } }
-  .grid > * { min-width: 0; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
-  .card h3 { font-size: 16px; margin: 0 0 6px; }
-  .card p { margin: 0; color: var(--muted); font-size: 15px; }
-  .step { counter-increment: step; position: relative; }
-  .steps { counter-reset: step; }
-  .step::before { content: counter(step); display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 700 14px var(--sans); margin-bottom: 12px; }
-
-  /* screenshots */
-  .shot { margin: 0; }
-  .shot a { display: block; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--card);
-    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 12px 32px -12px rgba(0,0,0,.18); transition: transform .15s ease, box-shadow .15s ease; }
-  .shot a:hover { transform: translateY(-2px); box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 18px 40px -14px rgba(0,0,0,.28); }
-  .shot img { display: block; width: 100%; height: auto; }
-  .shot figcaption { font-size: 14px; color: var(--muted); margin-top: 10px; }
-  .shot figcaption b { color: var(--ink); font-weight: 600; }
-  .hero-shot { margin-top: 48px; }
-  .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px; margin-top: 32px; }
-  .gallery .wide { grid-column: 1 / -1; }
-  @media (max-width: 760px) { .gallery { grid-template-columns: 1fr; } }
-  .caption { font-size: 13px; color: var(--muted); margin-top: 16px; }
-
-
-  /* code blocks */
-  pre.block { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; overflow-x: auto; margin: 0; font-size: 13.5px; line-height: 1.6; }
-  .k { color: var(--accent); }
-  .s { color: var(--ok); }
-  .c { color: var(--muted); }
-
-  /* command reference */
-  table.ref { width: 100%; border-collapse: collapse; font-size: 14.5px; }
-  table.ref th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 14px 12px 6px 0; font-weight: 700; }
-  table.ref td { padding: 7px 12px 7px 0; border-top: 1px solid var(--line); vertical-align: top; }
-  table.ref td:first-child { white-space: nowrap; width: 1%; padding-right: 20px; }
-  table.ref td code { font-size: 13px; }
-  @media (max-width: 600px) { table.ref td:first-child { white-space: normal; } }
-
-  ul.req { margin: 0; padding-left: 20px; }
-  ul.req li { margin: 4px 0; }
-  ul.req li::marker { color: var(--muted); }
-
-  footer { border-top: 1px solid var(--line); padding: 28px 0 40px; font-size: 14px; color: var(--muted); }
-  footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-  /* proof strip */
-  ul.proof { list-style: none; padding: 0; margin: 0 0 32px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 900px; }
-  ul.proof li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
-  ul.proof b { display: block; font-size: 22px; letter-spacing: -0.02em; color: var(--accent); line-height: 1.2; }
-  ul.proof span { display: block; font-size: 13.5px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
-  @media (max-width: 760px) { ul.proof { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-
-  /* why */
-  .power { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  @media (max-width: 920px) { .power { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 600px) { .power { grid-template-columns: 1fr; } }
-  .pw { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px 22px 18px; }
-  .pw .ic { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: 20px; margin-bottom: 12px; }
-  .pw h3 { font-size: 18px; letter-spacing: -0.01em; line-height: 1.3; margin: 0 0 6px; }
-  .pw > p { margin: 0 0 12px; color: var(--ink); font-size: 15px; }
-  .pw ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
-  .pw li { margin: 5px 0; }
-  .pw li::marker { color: var(--accent); }
-
-  /* lightbox */
-  dialog.lb { border: 0; padding: 0; background: transparent; max-width: 100vw; max-height: 100vh; width: 100vw; height: 100vh; margin: 0; overflow: hidden; }
-  dialog.lb::backdrop { background: rgba(10,12,11,.88); }
-  dialog.lb[open] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 56px 72px 24px; }
-  dialog.lb img { max-width: 100%; max-height: calc(100vh - 120px); width: auto; height: auto; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.5); background: var(--card); }
-  dialog.lb p { margin: 0; color: #e9ebe8; font-size: 14px; text-align: center; max-width: 80ch; }
-  dialog.lb button { position: absolute; border: 0; background: rgba(255,255,255,.12); color: #fff; width: 44px; height: 44px; border-radius: 50%; font: 22px/1 var(--sans); cursor: pointer; display: grid; place-items: center; }
-  dialog.lb button:hover { background: rgba(255,255,255,.24); }
-  dialog.lb .x { top: 12px; right: 12px; }
-  dialog.lb .prev { left: 14px; top: 50%; transform: translateY(-50%); }
-  dialog.lb .next { right: 14px; top: 50%; transform: translateY(-50%); }
-  @media (max-width: 600px) { dialog.lb[open] { padding: 56px 8px 16px; } dialog.lb .prev, dialog.lb .next { top: auto; bottom: 12px; transform: none; } }
-</style>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js" defer></script>
 </head>
 <body>
-
+<a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="./" aria-label="swairm home">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2d5fa8"/><circle cx="10" cy="11" r="3" fill="#fff"/><circle cx="22" cy="11" r="3" fill="#fff"/><circle cx="16" cy="21" r="3" fill="#fff"/><circle cx="8" cy="23" r="2" fill="#fff" opacity=".6"/><circle cx="24" cy="23" r="2" fill="#fff" opacity=".6"/></svg>
-      swairm
-    </a>
-    <nav class="links" aria-label="Sections">
-      <a class="opt" href="#why">Why swairm</a>
+    <a class="brand" href="./" aria-label="swairm home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2d5fa8"/><circle cx="10" cy="11" r="3" fill="#fff"/><circle cx="22" cy="11" r="3" fill="#fff"/><circle cx="16" cy="21" r="3" fill="#fff"/><circle cx="8" cy="23" r="2" fill="#fff" opacity=".6"/><circle cx="24" cy="23" r="2" fill="#fff" opacity=".6"/></svg>swairm</a>
+    <nav class="links" aria-label="Site">
+      <details class="menu">
+        <summary>Features</summary>
+        <ul class="mega"><li><a href="features/planning.html"><span class="mi accent"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/></svg></span><span><b>Plan &amp; tickets</b><small>Plan in plain words: “plan this into swairm tickets”</small></span></a></li><li><a href="features/builders.html"><span class="mi ok"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="7" cy="18" r="2" fill="currentColor"/></svg></span><span><b>Builders &amp; lanes</b><small>Builders in parallel, each in its own worktree and branch</small></span></a></li><li><a href="features/landing.html"><span class="mi violet"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 4-12 6"/></svg></span><span><b>Files &amp; landing</b><small>One building ticket per file: scopes and locks</small></span></a></li><li><a href="features/jobs.html"><span class="mi warn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg></span><span><b>Jobs &amp; heavy slots</b><small>Detached jobs with logs, CPU and memory</small></span></a></li><li><a href="features/waiting.html"><span class="mi accent"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span><b>Waiting &amp; hurry</b><small>One blocking call, up to 9 minutes: no sleep loops</small></span></a></li><li><a href="features/talk.html"><span class="mi violet"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg></span><span><b>Questions &amp; notifications</b><small>Messages reach an agent after its next tool call</small></span></a></li><li><a href="features/gate.html"><span class="mi ok"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span><b>The gate</b><small>Four modes: schedule, idle, every N landings, manual</small></span></a></li><li><a href="features/stuck.html"><span class="mi warn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span><b>Stuck work</b><small>Three plain rules, checked every 30 seconds</small></span></a></li><li><a href="features/focus.html"><span class="mi accent"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></span><span><b>Focus &amp; urgent</b><small>Focus on a feature, label, area, type or milestone</small></span></a></li><li><a href="features/board.html"><span class="mi ok"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16M5.5 8h1.5M11 8h2M17 8h1.5M11 11h2"/></svg></span><span><b>The board</b><small>Build: every live agent, its step, context, tokens, CPU and memory</small></span></a></li><li><a href="features/settings.html"><span class="mi violet"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span><span><b>Settings</b><small>swairm config lists every value and where it comes from</small></span></a></li></ul>
+      </details>
       <a class="opt" href="#how">How it works</a>
       <a class="opt" href="#board">Board</a>
       <a class="opt" href="#commands">Commands</a>
-      <a href="https://github.com/CodingNinja/swairm">GitHub</a>
+      <a class="opt" href="https://github.com/CodingNinja/swairm#readme">Docs</a>
+      <a class="gh" href="https://github.com/CodingNinja/swairm" aria-label="swairm on GitHub"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a>
+      <a class="btn small primary" href="https://github.com/CodingNinja/swairm/releases/latest">Download</a>
     </nav>
   </div>
 </header>
-
-<main>
-  <div class="hero wrap">
-    <h1>A swarm of Claude Code agents builds your codebase.</h1>
+<main id="main">
+<section class="hero">
+  <div class="swarm" aria-hidden="true"><i class="a" style="left:33.1%;top:17.9%;width:10px;height:10px;animation-delay:-0.6s;animation-duration:16.4s"></i><i class="o" style="left:37.1%;top:9.3%;width:8px;height:8px;animation-delay:-2.6s;animation-duration:9.8s"></i><i class="a" style="left:8.7%;top:12.3%;width:7px;height:7px;animation-delay:-0.7s;animation-duration:14.1s"></i><i class="a" style="left:62.5%;top:57.6%;width:4px;height:4px;animation-delay:-6.9s;animation-duration:12.6s"></i><i class="v" style="left:6.5%;top:83.0%;width:6px;height:6px;animation-delay:-5.0s;animation-duration:13.9s"></i><i class="a" style="left:31.6%;top:79.1%;width:5px;height:5px;animation-delay:-1.2s;animation-duration:14.1s"></i><i class="o" style="left:37.8%;top:54.4%;width:4px;height:4px;animation-delay:-6.8s;animation-duration:14.6s"></i><i class="a" style="left:67.3%;top:43.3%;width:6px;height:6px;animation-delay:-5.6s;animation-duration:17.3s"></i><i class="a" style="left:30.8%;top:77.1%;width:10px;height:10px;animation-delay:-9.4s;animation-duration:9.7s"></i><i class="a" style="left:52.4%;top:84.5%;width:10px;height:10px;animation-delay:-5.4s;animation-duration:14.5s"></i><i class="a" style="left:13.3%;top:42.5%;width:6px;height:6px;animation-delay:-1.8s;animation-duration:13.4s"></i><i class="a" style="left:94.4%;top:11.1%;width:8px;height:8px;animation-delay:-6.9s;animation-duration:16.9s"></i><i class="a" style="left:34.7%;top:36.2%;width:7px;height:7px;animation-delay:-7.0s;animation-duration:13.1s"></i><i class="a" style="left:92.7%;top:47.6%;width:10px;height:10px;animation-delay:-0.8s;animation-duration:15.6s"></i><i class="a" style="left:64.1%;top:95.4%;width:7px;height:7px;animation-delay:-3.4s;animation-duration:12.5s"></i><i class="a" style="left:4.2%;top:46.5%;width:5px;height:5px;animation-delay:-7.3s;animation-duration:13.4s"></i><i class="o" style="left:75.8%;top:15.9%;width:5px;height:5px;animation-delay:-4.8s;animation-duration:17.3s"></i><i class="o" style="left:9.7%;top:45.3%;width:8px;height:8px;animation-delay:-3.3s;animation-duration:10.2s"></i><i class="o" style="left:84.9%;top:29.6%;width:7px;height:7px;animation-delay:-11.8s;animation-duration:15.1s"></i><i class="a" style="left:93.9%;top:17.9%;width:5px;height:5px;animation-delay:-1.8s;animation-duration:14.9s"></i><i class="v" style="left:48.6%;top:58.2%;width:6px;height:6px;animation-delay:-3.4s;animation-duration:10.3s"></i><i class="v" style="left:37.4%;top:56.1%;width:5px;height:5px;animation-delay:-8.3s;animation-duration:13.6s"></i><i class="v" style="left:64.9%;top:72.1%;width:7px;height:7px;animation-delay:-10.8s;animation-duration:16.0s"></i><i class="a" style="left:39.7%;top:40.7%;width:4px;height:4px;animation-delay:-5.8s;animation-duration:12.6s"></i><i class="a" style="left:8.5%;top:23.2%;width:5px;height:5px;animation-delay:-1.3s;animation-duration:14.4s"></i><i class="a" style="left:2.0%;top:17.9%;width:4px;height:4px;animation-delay:-11.4s;animation-duration:14.5s"></i><i class="v" style="left:85.9%;top:60.5%;width:5px;height:5px;animation-delay:-7.6s;animation-duration:17.6s"></i><i class="o" style="left:37.0%;top:15.3%;width:7px;height:7px;animation-delay:-11.9s;animation-duration:13.2s"></i><i class="a" style="left:31.9%;top:17.3%;width:10px;height:10px;animation-delay:-4.1s;animation-duration:11.4s"></i><i class="a" style="left:51.6%;top:22.9%;width:8px;height:8px;animation-delay:-4.3s;animation-duration:15.2s"></i><i class="a" style="left:74.8%;top:31.4%;width:10px;height:10px;animation-delay:-10.4s;animation-duration:15.3s"></i><i class="v" style="left:51.8%;top:87.6%;width:6px;height:6px;animation-delay:-9.3s;animation-duration:13.8s"></i><i class="a" style="left:33.6%;top:24.5%;width:5px;height:5px;animation-delay:-9.7s;animation-duration:16.4s"></i><i class="a" style="left:21.2%;top:49.3%;width:10px;height:10px;animation-delay:-0.3s;animation-duration:9.3s"></i><i class="a" style="left:47.3%;top:21.8%;width:8px;height:8px;animation-delay:-11.5s;animation-duration:13.0s"></i><i class="a" style="left:93.7%;top:37.5%;width:5px;height:5px;animation-delay:-1.2s;animation-duration:13.2s"></i><i class="a" style="left:21.6%;top:61.4%;width:8px;height:8px;animation-delay:-10.1s;animation-duration:13.3s"></i><i class="a" style="left:78.8%;top:11.8%;width:10px;height:10px;animation-delay:-1.4s;animation-duration:12.5s"></i><i class="o" style="left:47.9%;top:20.4%;width:10px;height:10px;animation-delay:-4.0s;animation-duration:16.2s"></i><i class="a" style="left:46.5%;top:72.4%;width:4px;height:4px;animation-delay:-8.7s;animation-duration:10.5s"></i><i class="v" style="left:4.6%;top:58.4%;width:7px;height:7px;animation-delay:-9.7s;animation-duration:10.3s"></i><i class="a" style="left:96.1%;top:64.5%;width:6px;height:6px;animation-delay:-1.9s;animation-duration:13.9s"></i><i class="a" style="left:3.4%;top:93.3%;width:10px;height:10px;animation-delay:-1.2s;animation-duration:15.7s"></i><i class="v" style="left:43.6%;top:84.2%;width:5px;height:5px;animation-delay:-0.3s;animation-duration:10.9s"></i><i class="a" style="left:25.1%;top:58.0%;width:6px;height:6px;animation-delay:-6.5s;animation-duration:16.5s"></i><i class="v" style="left:89.4%;top:36.5%;width:7px;height:7px;animation-delay:-7.9s;animation-duration:16.3s"></i></div>
+  <div class="wrap">
+    <a class="pill" href="https://github.com/CodingNinja/swairm/blob/master/CHANGELOG.md"><b>New</b> Answer any question from its notification, lane lending, Run now <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <h1>A <span class="grad">swarm</span> of Claude Code agents builds your codebase.</h1>
     <p class="lead">Run many agents on one repository at once, without collisions. Coordination costs no tokens, every agent is kept to its ticket and a context budget, and you can talk to any of them while it works. One Go binary, one local board.</p>
+    <div class="install" data-tabs>
+  <div class="itabs" role="tablist" aria-label="Install">
+    <button role="tab" aria-selected="true" aria-controls="i-mac" id="t-mac" type="button">macOS package</button>
+    <button role="tab" aria-selected="false" aria-controls="i-go" id="t-go" type="button" tabindex="-1">Go</button>
+  </div>
+  <div class="cmd" role="tabpanel" id="i-mac" aria-labelledby="t-mac"><pre id="c1">curl -LO https://github.com/CodingNinja/swairm/releases/latest/download/swairm-macos.pkg &amp;&amp; sudo installer -pkg swairm-macos.pkg -target /</pre><button class="copy" data-for="c1" type="button">Copy</button></div>
+  <div class="cmd" role="tabpanel" id="i-go" aria-labelledby="t-go" hidden><pre id="c2">go install github.com/CodingNinja/swairm/cmd/swairm@latest &amp;&amp; swairm install</pre><button class="copy" data-for="c2" type="button">Copy</button></div>
+</div>
+    <p class="note">The installer puts <code>swairm</code> in <code>/usr/local/bin</code>, writes the Claude Code skill and starts a background daemon. The package isn't signed yet; downloading it with <code>curl</code> avoids the Gatekeeper prompt. Linux and Windows archives are on every <a href="https://github.com/CodingNinja/swairm/releases/latest">release</a>.</p>
+    <div class="buttons">
+      <a class="btn primary" href="https://github.com/CodingNinja/swairm/releases/latest">Download the latest release</a>
+      <a class="btn" href="https://github.com/CodingNinja/swairm"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> View on GitHub</a>
+      <a class="btn ghost" href="#features">See every feature <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    </div>
+    <div class="hero-shot"><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/build.png" data-caption="The swairm board&#x27;s Build view: questions for the owner, live stats, a card per building ticket with its progress and current step, up next and just landed"><picture><source srcset="img/build-dark.png" media="(prefers-color-scheme: dark)"><img src="img/build.png" width="2160" height="1350" alt="The swairm board&#x27;s Build view: questions for the owner, live stats, a card per building ticket with its progress and current step, up next and just landed" loading="lazy"></picture></a></figure></div>
     <ul class="proof" aria-label="At a glance">
       <li><b>Many</b><span>builders in parallel, each in its own git worktree</span></li>
       <li><b>0</b><span>tokens spent on coordination, waiting or watching</span></li>
       <li><b>150k</b><span>context cap per agent; a fresh one carries on</span></li>
       <li><b>Live</b><span>messages reach an agent after its next tool call</span></li>
     </ul>
-
-    <div class="install">
-      <p class="label">Install on macOS</p>
-      <div class="cmd"><pre id="c1">curl -LO https://github.com/CodingNinja/swairm/releases/latest/download/swairm-macos.pkg &amp;&amp; sudo installer -pkg swairm-macos.pkg -target /</pre><button class="copy" data-for="c1" type="button">Copy</button></div>
-      <p class="label">Or with Go</p>
-      <div class="cmd"><pre id="c2">go install github.com/CodingNinja/swairm/cmd/swairm@latest &amp;&amp; swairm install</pre><button class="copy" data-for="c2" type="button">Copy</button></div>
-      <p class="note">The installer puts <code>swairm</code> in <code>/usr/local/bin</code>, writes the Claude Code skill and starts a background daemon. The package isn't signed yet. Downloading it with <code>curl</code> avoids the Gatekeeper prompt. If you download it in a browser instead, open it with right-click &rarr; Open.</p>
-    </div>
-
-    <div class="buttons">
-      <a class="btn primary" href="https://github.com/CodingNinja/swairm/releases/latest">Download the latest release</a>
-      <a class="btn" href="https://github.com/CodingNinja/swairm">View on GitHub</a>
-      <a class="btn" href="https://github.com/CodingNinja/swairm#readme">Read the README</a>
-    </div>
-
-    <figure class="shot hero-shot">
-      <a href="img/build.png"><picture>
-        <source srcset="img/build-dark.png" media="(prefers-color-scheme: dark)">
-        <img src="img/build.png" width="2160" height="1350" alt="The swairm board's Build view: questions waiting for the owner, live stats, a card per building ticket with its progress and current step, up next and just landed">
-      </picture></a>
-    </figure>
   </div>
+</section>
 
-  <section id="why">
-    <div class="wrap">
-      <h2>Why swairm</h2>
-      <p class="sub">Most agent swarms spend their tokens managing themselves: manager agents checking on workers, polling loops, long prompts, and sessions that drift until their context is full. swairm moves all of that into the binary and keeps each Claude Code session small and on task.</p>
-      <div class="power">
-        <div class="pw">
-          <span class="ic" aria-hidden="true">⇉</span>
-          <h3>Big agent orchestration on real codebases</h3>
-          <p>Set the number of lanes and the daemon keeps them full: a builder starts for every ready ticket, each in its own git worktree and branch.</p>
-          <ul>
-            <li>Tickets own their files and take locks, so agents never edit the same thing</li>
-            <li>Work lands only after its checks pass: rebased, squashed, fast-forwarded</li>
-            <li>A gate runs the full suite daily, or when you ask, and files a fix ticket if the base goes red</li>
-            <li>One daemon serves every repository on the machine and shares a few slots for heavy builds; commands that share data run one at a time</li>
-          </ul>
-        </div>
-        <div class="pw">
-          <span class="ic" aria-hidden="true">◎</span>
-          <h3>Far fewer tokens</h3>
-          <p>Coordination happens in the binary, where it is free. Agents spend their tokens on the code.</p>
-          <ul>
-            <li>No manager agents: a plain loop with no model keeps the lanes full</li>
-            <li><code>swairm wait</code> blocks inside the binary until something happens: no sleep loops, no polling</li>
-            <li>Every output is one short line that starts with a keyword and names the next command</li>
-            <li>Role cards are about 2 KB, and each ticket can name its model: Haiku, Sonnet or Opus</li>
-          </ul>
-        </div>
-        <div class="pw">
-          <span class="ic" aria-hidden="true">⌁</span>
-          <h3>Claude Code on a short leash</h3>
-          <p>Each agent is a headless <code>claude</code> run, started with only what its job needs, and watched as it runs.</p>
-          <ul>
-            <li>Four tools (Bash, Read, Edit, Write) and no MCP servers, unless the repository turns them on</li>
-            <li>Its role goes in the system prompt; auto memory and git status snapshots are off</li>
-            <li>Its context is read live: at 150k it is told to wrap up, and stopped if it ignores that</li>
-            <li>A fresh agent resumes from the ticket's log, so no session drags a bloated context</li>
-          </ul>
-        </div>
-        <div class="pw">
-          <span class="ic" aria-hidden="true">✓</span>
-          <h3>Tasks stay on track</h3>
-          <p>A ticket says what to build, which files it owns and what proves it is done. swairm holds the agent to that.</p>
-          <ul>
-            <li>A builder that tries to stop before its ticket lands is sent back to finish it</li>
-            <li>Accept checks are commands; work without one goes to a reviewer agent</li>
-            <li>A builder that goes quiet is taken over; a ticket four agents could not finish is put on hold to split or rewrite</li>
-            <li>A builder blocked behind a long job or a wait is noticed by a plain check; a short investigator agent stops a useless, duplicate or hung job, and you hear about what it could not fix</li>
-            <li>A stuck agent asks the conductor agent first; only decisions that are yours reach you</li>
-          </ul>
-        </div>
-        <div class="pw">
-          <span class="ic" aria-hidden="true">✉</span>
-          <h3>Talk to agents while they work</h3>
-          <p>Steer a running agent without stopping it: your message is in its context right after its next tool call.</p>
-          <ul>
-            <li>Message any agent from the board, or from the terminal with <code>swairm msg</code></li>
-            <li>Agents ask you only what only you can answer, as a clickable macOS notification</li>
-            <li>A question with a default never blocks the build while it waits for you</li>
-            <li>Focus on a feature, a label or any filter and its tickets start first; other work fills free lanes</li>
-            <li>Mark a ticket urgent and only it and its deps start, filling every lane, until it lands</li>
-          </ul>
-        </div>
-        <div class="pw">
-          <span class="ic" aria-hidden="true">▦</span>
-          <h3>See everything, for free</h3>
-          <p>A live local board for every repository on the machine. Looking at it costs no tokens.</p>
-          <ul>
-            <li>Every agent's transcript, context, tokens, CPU and memory (its jobs included), as it runs</li>
-            <li>One project at a time, or every project's tickets and agents on one board</li>
-            <li>Board, features, dependency map, timeline forecast and insights</li>
-            <li>Hold, reprioritise or cancel a ticket, or change the number of lanes, with one click</li>
-          </ul>
-        </div>
+<section id="features" class="showcase-sec">
+  <div class="wrap">
+    <p class="eyebrow">Features</p>
+    <h2>Everything a swarm needs, <span class="grad">nothing it doesn't.</span></h2>
+    <p class="sub">Eleven parts, each a page of its own. Pick one, or use the arrows.</p>
+    <div class="showcase" data-carousel>
+      <div class="tabrow">
+        <button class="nav prev" type="button" aria-label="Previous feature"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <div class="tabs" role="tablist" aria-label="Features"><button role="tab" id="tab-planning" aria-controls="panel-planning" aria-selected="true" type="button" class="accent"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/></svg><span>Plan &amp; tickets</span></button><button role="tab" id="tab-builders" aria-controls="panel-builders" aria-selected="false" tabindex="-1" type="button" class="ok"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="7" cy="18" r="2" fill="currentColor"/></svg><span>Builders &amp; lanes</span></button><button role="tab" id="tab-landing" aria-controls="panel-landing" aria-selected="false" tabindex="-1" type="button" class="violet"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 4-12 6"/></svg><span>Files &amp; landing</span></button><button role="tab" id="tab-jobs" aria-controls="panel-jobs" aria-selected="false" tabindex="-1" type="button" class="warn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg><span>Jobs &amp; heavy slots</span></button><button role="tab" id="tab-waiting" aria-controls="panel-waiting" aria-selected="false" tabindex="-1" type="button" class="accent"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Waiting &amp; hurry</span></button><button role="tab" id="tab-talk" aria-controls="panel-talk" aria-selected="false" tabindex="-1" type="button" class="violet"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><span>Questions &amp; notifications</span></button><button role="tab" id="tab-gate" aria-controls="panel-gate" aria-selected="false" tabindex="-1" type="button" class="ok"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>The gate</span></button><button role="tab" id="tab-stuck" aria-controls="panel-stuck" aria-selected="false" tabindex="-1" type="button" class="warn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Stuck work</span></button><button role="tab" id="tab-focus" aria-controls="panel-focus" aria-selected="false" tabindex="-1" type="button" class="accent"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg><span>Focus &amp; urgent</span></button><button role="tab" id="tab-board" aria-controls="panel-board" aria-selected="false" tabindex="-1" type="button" class="ok"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16M5.5 8h1.5M11 8h2M17 8h1.5M11 11h2"/></svg><span>The board</span></button><button role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1" type="button" class="violet"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>Settings</span></button></div>
+        <button class="nav next" type="button" aria-label="Next feature"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       </div>
-    </div>
-  </section>
-
-  <section id="how">
-    <div class="wrap">
-      <h2>How it works</h2>
-      <p class="sub">You talk to one Claude session. You don't run the swarm yourself: the daemon keeps it moving and asks you only what only you can answer.</p>
-      <div class="grid g4 steps">
-        <div class="card step">
-          <h3>Ask for a plan</h3>
-          <p>Tell Claude "plan this". It follows the planner card and writes small tickets, then imports them with <code>swairm ticket import</code>.</p>
-        </div>
-        <div class="card step">
-          <h3>Tickets own files</h3>
-          <p>Each ticket names its <code>scope</code> (the files it owns), its deps, and <code>accept</code> checks: commands that prove it's done.</p>
-        </div>
-        <div class="card step">
-          <h3>Builders in parallel</h3>
-          <p>The daemon starts a fresh builder agent for every ready ticket, each in its own git worktree, holding file locks. An agent is told to wrap up at 150k tokens of context, and its ticket resumes in a new one.</p>
-        </div>
-        <div class="card step">
-          <h3>Land only when green</h3>
-          <p><code>swairm done</code> runs the checks, then rebases, squashes and fast-forwards the base. A gate runs the full suite daily, or when you ask. If the base goes red, the gate files a priority-1 fix ticket.</p>
-        </div>
+      <div class="panels"><div class="panel" role="tabpanel" id="panel-planning" aria-labelledby="tab-planning" tabindex="0">
+      <div class="ptext">
+        <span class="kicker accent"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/></svg>Plan</span>
+        <h3>Say what you want. Get small tickets that prove themselves.</h3>
+        <p>Ask your Claude Code session to plan the work. It writes small tickets: what to build, the files each one owns, and the checks that prove it is done. Building starts the moment they are imported.</p>
+        <ul class="hl"><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Plan in plain words: “plan this into swairm tickets”</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Every ticket names its scope, its deps and its accept checks</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Search every ticket, in any state, before writing a new one</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Group by feature, label, type, area and milestone</span></li></ul>
+        <a class="more" href="features/planning.html">Everything in Plan &amp; tickets <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       </div>
-    </div>
-  </section>
-
-  <section id="board">
-    <div class="wrap">
-      <h2>One board for every repository</h2>
-      <p class="sub">A local web page at <code>127.0.0.1:8770</code> for every repository on the machine. It updates live and costs no tokens to look at. <b>Build</b> shows the work in progress (above); <b>Plan</b> shows everything else. You answer the agents' questions here, and every agent links to its transcript.</p>
-
-      <div class="gallery">
-        <figure class="shot">
-          <a href="img/board.png"><img src="img/board.png" loading="lazy" alt="The Board view: tickets from backlog to done, grouped by feature, with agents and activity on the side"></a>
-          <figcaption><b>Board.</b> Tickets from backlog to done, grouped by feature or milestone.</figcaption>
-        </figure>
-        <figure class="shot">
-          <a href="img/ticket.png"><img src="img/ticket.png" loading="lazy" alt="An opened ticket card with actions, brief, accept checks, log and agents"></a>
-          <figcaption><b>A ticket.</b> Its brief, checks, log and agents; hold it, message its builder or cancel it.</figcaption>
-        </figure>
-        <figure class="shot wide">
-          <a href="img/agent.png"><img src="img/agent.png" loading="lazy" alt="An agent transcript: grouped steps, edits, test runs and the command running now, with a box to message the agent"></a>
-          <figcaption><b>Agent transcripts.</b> Follow any agent live: messages, edits, commands and their results. Message it from the box at the bottom.</figcaption>
-        </figure>
-        <figure class="shot wide">
-          <a href="img/projects.png"><img src="img/projects.png" loading="lazy" alt="All projects: the project menu with each project's lanes, work in progress and questions, over one Build view of every project's tickets"></a>
-          <figcaption><b>All projects.</b> Every project's tickets and agents on one board. The menu shows each project's lanes, work in progress and questions.</figcaption>
-        </figure>
-        <figure class="shot">
-          <a href="img/features.png"><img src="img/features.png" loading="lazy" alt="The Features view: progress and a forecast per epic"></a>
-          <figcaption><b>Features.</b> Progress and a landing forecast for each feature.</figcaption>
-        </figure>
-        <figure class="shot">
-          <a href="img/map.png"><img src="img/map.png" loading="lazy" alt="The dependency map with the critical path in orange"></a>
-          <figcaption><b>Map.</b> What waits on what, and the critical path.</figcaption>
-        </figure>
-        <figure class="shot">
-          <a href="img/timeline.png"><img src="img/timeline.png" loading="lazy" alt="The timeline forecast per milestone"></a>
-          <figcaption><b>Timeline.</b> A forecast of when each ticket lands with the lanes you run.</figcaption>
-        </figure>
-        <figure class="shot">
-          <a href="img/insights.png"><img src="img/insights.png" loading="lazy" alt="Insights: finish line, how many lanes pay, burn-up, stuck work, milestones, velocity and spend"></a>
-          <figcaption><b>Insights.</b> How many lanes pay, burn-up, stuck work and spend.</figcaption>
-        </figure>
-        <figure class="shot wide">
-          <a href="img/board-dark.png"><img src="img/board-dark.png" loading="lazy" alt="The Board view in dark mode"></a>
-          <figcaption><b>Dark mode</b> follows your system setting.</figcaption>
-        </figure>
+      <div class="pmedia"><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/ticket.png" data-caption="An opened ticket in a side sheet: actions, brief, accept checks, log and the agents that worked on it"><img src="img/ticket.png" width="2160" height="1350" alt="An opened ticket in a side sheet: actions, brief, accept checks, log and the agents that worked on it" loading="lazy"></a></figure></div>
+    </div><div class="panel" role="tabpanel" id="panel-builders" aria-labelledby="tab-builders" tabindex="0">
+      <div class="ptext">
+        <span class="kicker ok"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="7" cy="18" r="2" fill="currentColor"/></svg>Build</span>
+        <h3>Every lane full, and no manager agent.</h3>
+        <p>Pick the number of lanes. A plain loop in the daemon, with no model, starts a fresh builder for every ready ticket, each in its own git worktree and branch, and keeps every lane busy until the work is done.</p>
+        <ul class="hl"><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Builders in parallel, each in its own worktree and branch</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>A zero-token loop fills the lanes: no lead-dev or PM agents</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Told to wrap up at 150k context; a fresh agent carries on</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Four tools and no MCP servers: about 8k tokens to start</span></li></ul>
+        <a class="more" href="features/builders.html">Everything in Builders &amp; lanes <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       </div>
-      <p class="caption">Screenshots of the real board with invented projects. Completed work hides after a few hours.</p>
+      <div class="pmedia"><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/build.png" data-caption="The Build view: a card per building ticket with its progress, current step, context, tokens, CPU and memory"><picture><source srcset="img/build-dark.png" media="(prefers-color-scheme: dark)"><img src="img/build.png" width="2160" height="1350" alt="The Build view: a card per building ticket with its progress, current step, context, tokens, CPU and memory" loading="lazy"></picture></a></figure></div>
+    </div><div class="panel" role="tabpanel" id="panel-landing" aria-labelledby="tab-landing" tabindex="0">
+      <div class="ptext">
+        <span class="kicker violet"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 4-12 6"/></svg>Land</span>
+        <h3>Nothing lands until its checks pass.</h3>
+        <p>Two builders never edit the same file, every check runs against the exact commit it tested, and landing is the only step that moves your base branch, one ticket at a time.</p>
+        <ul class="hl"><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>One building ticket per file: scopes and locks</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Accept checks run in a clean environment, on the exact commit</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Rebased first, then squashed, rebased or merged: your choice</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>A conflict names the tickets that changed your files</span></li></ul>
+        <a class="more" href="features/landing.html">Everything in Files &amp; landing <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+      <div class="pmedia"><div class="term" role="img" aria-label="Terminal example"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="p">$</span> <span class="cmdl">swairm save &quot;parser reads the header row&quot;</span>
+<span class="kw warn">BUSY</span> src/tide/units.go is owned by m1-02 (it has been told).
+<span class="cm"># undo that change, or ask m1-02 for it</span>
+<span class="p">$</span> <span class="cmdl">swairm done</span>
+<span class="kw info">RUNNING</span> checks for m1-03 (job:check-m1-03). Wait: swairm wait job:check-m1-03, then swairm done again.
+<span class="p">$</span> <span class="cmdl">swairm wait job:check-m1-03</span>
+<span class="kw ok">DONE</span> job:check-m1-03 exit 0 in 41.2s
+<span class="p">$</span> <span class="cmdl">swairm done</span>
+<span class="kw ok">LANDED</span> m1-03 a41c9e2</pre></div></div>
+    </div><div class="panel" role="tabpanel" id="panel-jobs" aria-labelledby="tab-jobs" tabindex="0">
+      <div class="ptext">
+        <span class="kicker warn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg>Run</span>
+        <h3>Long commands in the background. Heavy ones take turns.</h3>
+        <p>Builds and test suites run as detached jobs with their output in a log, so they outlive the agent&#x27;s tool call. A few machine-wide heavy slots, shared fairly across every repository, keep ten builds from running at once.</p>
+        <ul class="hl"><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Detached jobs with logs, CPU and memory</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Three heavy slots per machine, shared fairly</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>A queued run returns at once: QUEUED job:N</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Run now, Restart, Stop and Log from the board</span></li></ul>
+        <a class="more" href="features/jobs.html">Everything in Jobs &amp; heavy slots <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+      <div class="pmedia"><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/jobs.png" data-caption="The Jobs menu: every job with how long it has run, its CPU and memory, who holds the heavy slots, and Log, Restart and Stop"><img src="img/jobs.png" width="2160" height="1350" alt="The Jobs menu: every job with how long it has run, its CPU and memory, who holds the heavy slots, and Log, Restart and Stop" loading="lazy"></a></figure></div>
+    </div><div class="panel" role="tabpanel" id="panel-waiting" aria-labelledby="tab-waiting" tabindex="0">
+      <div class="ptext">
+        <span class="kicker accent"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Wait</span>
+        <h3>Waiting costs nothing, and the holdup gets help.</h3>
+        <p>Agents never sleep in a loop. <code>swairm wait</code> blocks inside the binary until something happens, and when a builder waits on another ticket, swairm moves that ticket to the front.</p>
+        <ul class="hl"><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>One blocking call, up to 9 minutes: no sleep loops</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Deadlocks found and reported, once per ring</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>A waiting builder lends its lane to the ticket it waits on</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>The holdup is told to land what it has, and file the rest</span></li></ul>
+        <a class="more" href="features/waiting.html">Everything in Waiting &amp; hurry <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+      <div class="pmedia"><div class="term" role="img" aria-label="Terminal example"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="p">$</span> <span class="cmdl">swairm wait landed:m1-02</span>
+<span class="cm"># every lane is busy: m1-03 lends its lane, and m1-02 starts beside the full lanes</span>
+<span class="cm"># two minutes on, m1-02&#x27;s builder gets one HURRY: land what you have</span>
+<span class="p">$</span> <span class="cmdl">swairm ticket new --follow-up --title &quot;Cache parsed tables&quot; --brief &quot;...&quot;</span>
+<span class="kw info">FOCUS</span> + id:m1-09 (follow-up of m1-02, which m1-03 waits on)
+<span class="kw ok">LANDED</span> m1-02 7d0b3f1</pre></div></div>
+    </div><div class="panel" role="tabpanel" id="panel-talk" aria-labelledby="tab-talk" tabindex="0">
+      <div class="ptext">
+        <span class="kicker violet"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>Talk</span>
+        <h3>Steer any agent while it works. Answer from anywhere.</h3>
+        <p>Message a running agent and it reads it after its next tool call. Agents ask you only what only you can decide, and you answer from the notification, the board or the terminal.</p>
+        <ul class="hl"><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Messages reach an agent after its next tool call</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Questions go to the conductor first; only yours reach you</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Answer from the notification: reply, Yes, No or the default</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Pick what you hear: Quiet, Standard or Verbose</span></li></ul>
+        <a class="more" href="features/talk.html">Everything in Questions &amp; notifications <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+      <div class="pmedia"><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/agent.png" data-caption="An agent&#x27;s live transcript: grouped steps, edits, test runs, the running command, and a box to message it"><img src="img/agent.png" width="2160" height="1350" alt="An agent&#x27;s live transcript: grouped steps, edits, test runs, the running command, and a box to message it" loading="lazy"></a></figure></div>
+    </div><div class="panel" role="tabpanel" id="panel-gate" aria-labelledby="tab-gate" tabindex="0">
+      <div class="ptext">
+        <span class="kicker ok"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Gate</span>
+        <h3>Keep the base green without slowing anyone down.</h3>
+        <p>Per-ticket checks stay narrow and fast. The gate runs your full test suite on the base in the background, when you choose, and files a fix ticket the moment it turns red.</p>
+        <ul class="hl"><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Four modes: schedule, idle, every N landings, manual</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Runs only when tickets have landed since its last run</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>A red base files a priority-1 fix ticket, naming the suspects</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Reruns only the failed tests, with gate_rerun</span></li></ul>
+        <a class="more" href="features/gate.html">Everything in The gate <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+      <div class="pmedia"><div class="term" role="img" aria-label="Terminal example"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="p">$</span> <span class="cmdl">swairm gate</span>
+<span class="kw ok">STARTED</span> gate
+<span class="kw bad">RED</span> base 9c2e41a fails the gate since m2-04. Fix ticket fix-3 is filed: keep building.
+<span class="cm"># fix-3 starts first; with gate_rerun it reruns only the tests that failed</span>
+<span class="kw ok">LANDED</span> fix-3 4be0d17
+<span class="kw ok">GREEN</span> 4be0d17 gate passed in 312s</pre></div></div>
+    </div><div class="panel" role="tabpanel" id="panel-stuck" aria-labelledby="tab-stuck" tabindex="0">
+      <div class="ptext">
+        <span class="kicker warn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Watch</span>
+        <h3>Stuck work is noticed without a model.</h3>
+        <p>A builder blocked in a job or a wait looks alive. Every 30 seconds the daemon checks three plain rules, and only for a ticket that trips one does a short investigator agent take a look.</p>
+        <ul class="hl"><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Three plain rules, checked every 30 seconds</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>A short investigator: one tool, a small model</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>It may stop a hung or duplicate job, or message the builder</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>You hear only what it could not fix</span></li></ul>
+        <a class="more" href="features/stuck.html">Everything in Stuck work <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+      <div class="pmedia"><div class="term" role="img" aria-label="Terminal example"><div class="bar"><i></i><i></i><i></i><span>zsh</span></div><pre><span class="p">$</span> <span class="cmdl">swairm status</span>
+<span class="kw warn">SUSPECT</span> m2-07 a job has run 34m: job:e2e
+<span class="cm"># an investigator looks: one tool, a small model</span>
+<span class="cm"># it stops a hung or duplicate job, or tells the builder</span>
+<span class="cm"># and ends with fixed: or not fixed: (you hear about the latter)</span></pre></div></div>
+    </div><div class="panel" role="tabpanel" id="panel-focus" aria-labelledby="tab-focus" tabindex="0">
+      <div class="ptext">
+        <span class="kicker accent"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>Steer</span>
+        <h3>Decide what gets built first.</h3>
+        <p>Point the swarm at a feature, a label or any filter and its tickets start first, while other work fills free lanes. Or mark one ticket urgent and push it through.</p>
+        <ul class="hl"><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Focus on a feature, label, area, type or milestone</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>What the focus waits on starts first too</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Urgent tickets fill every lane until they land</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>One start order ranks it all, shown on the board</span></li></ul>
+        <a class="more" href="features/focus.html">Everything in Focus &amp; urgent <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+      <div class="pmedia"><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/features.png" data-caption="The Features view: progress per feature with landing forecasts"><img src="img/features.png" width="2160" height="960" alt="The Features view: progress per feature with landing forecasts" loading="lazy"></a></figure></div>
+    </div><div class="panel" role="tabpanel" id="panel-board" aria-labelledby="tab-board" tabindex="0">
+      <div class="ptext">
+        <span class="kicker ok"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16M5.5 8h1.5M11 8h2M17 8h1.5M11 11h2"/></svg>See</span>
+        <h3>One live board for every repository on your machine.</h3>
+        <p>A local web page that updates live and costs no tokens to look at. Follow any agent&#x27;s transcript, open any ticket, see every job, and answer the agents&#x27; questions.</p>
+        <ul class="hl"><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Build: every live agent, its step, context, tokens, CPU and memory</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Board, Features, Map, Timeline, Insights and Jobs</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Follow any agent&#x27;s transcript live, and message it</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>One project, or All projects on one board</span></li></ul>
+        <a class="more" href="features/board.html">Everything in The board <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+      <div class="pmedia"><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/board.png" data-caption="The Board view: tickets from backlog to done, grouped by feature, with agents and activity on the side"><picture><source srcset="img/board-dark.png" media="(prefers-color-scheme: dark)"><img src="img/board.png" width="2160" height="1350" alt="The Board view: tickets from backlog to done, grouped by feature, with agents and activity on the side" loading="lazy"></picture></a></figure></div>
+    </div><div class="panel" role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" tabindex="0">
+      <div class="ptext">
+        <span class="kicker violet"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Tune</span>
+        <h3>Every limit is a setting.</h3>
+        <p>Defaults that work, and every number the daemon acts on is yours to change: from the terminal, in <code>swairm.json</code>, or in one window on the board.</p>
+        <ul class="hl"><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>swairm config lists every value and where it comes from</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>The board&#x27;s cog edits them all in one window</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>swairm.json is committed with your repository</span></li><li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Machine settings are shared by every repository</span></li></ul>
+        <a class="more" href="features/settings.html">Everything in Settings <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+      <div class="pmedia"><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/settings.png" data-caption="The board&#x27;s Settings window with the notification profiles"><img src="img/settings.png" width="2160" height="1350" alt="The board&#x27;s Settings window with the notification profiles" loading="lazy"></a></figure></div>
+    </div></div>
+      <div class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section id="ticket">
-    <div class="wrap">
-      <h2>A ticket</h2>
-      <p class="sub">Tickets are plain JSON in <code>.git/swarm/</code>. That folder is shared by every worktree and never committed. Accept lines with <code>::</code> run a command and land with no reviewer. Lines without one go to a reviewer.</p>
+<section id="tokens" class="tokens">
+  <div class="wrap">
+    <p class="eyebrow">Why swairm</p>
+    <h2>Agent swarms spend their tokens managing themselves. <span class="grad">This one doesn't.</span></h2>
+    <p class="sub">swairm was rebuilt after reading 3,135 transcripts from its earlier bash-and-Python version. Every big cost went into the binary, where it is free.</p>
+    <div class="ba">
+      <div class="bacard"><p class="was">Role cards of 7.3 KB, read 3,393 times</p><svg class="ar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><p class="now">Four cards of about 2 KB, already in each agent's prompt</p></div>
+      <div class="bacard"><p class="was">3,864 <code>sleep</code> calls, and a polling turn every few minutes</p><svg class="ar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><p class="now">One <code>swairm wait</code> that blocks in the binary: one turn per wait</p></div>
+      <div class="bacard"><p class="was">548 lead-dev agents checking tickets</p><svg class="ar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><p class="now">Accept commands prove a ticket; a reviewer only where none can</p></div>
+      <div class="bacard"><p class="was">A fresh agent at 38k tokens before its first step</p><svg class="ar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><p class="now">About 8k: four tools, no MCP servers, role in the system prompt</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <p class="eyebrow">How it works</p>
+    <h2>You talk to one Claude session. The daemon runs the swarm.</h2>
+    <p class="sub">You never drive the agents yourself. The daemon keeps the work moving and asks you only what only you can answer.</p>
+    <ol class="steps">
+      <li><span class="n">1</span><h3>Ask for a plan</h3><p>Tell Claude “plan this”. It follows the planner card, writes small tickets and imports them.</p></li>
+      <li><span class="n">2</span><h3>Tickets own files</h3><p>Each ticket names its scope, its deps, and accept checks: commands that prove it's done.</p></li>
+      <li><span class="n">3</span><h3>Builders in parallel</h3><p>A fresh builder for every ready ticket, each in its own worktree, holding file locks, wrapping up at 150k tokens.</p></li>
+      <li><span class="n">4</span><h3>Land only when green</h3><p><code>swairm done</code> runs the checks, then rebases and fast-forwards the base. The gate keeps the base green.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="board">
+  <div class="wrap">
+    <p class="eyebrow">The board</p>
+    <h2>Watch every agent. It costs nothing to look.</h2>
+    <p class="sub">A local page at <code>127.0.0.1:8770</code> for every repository on the machine, live, in light and dark. Click any screenshot to enlarge it.</p>
+    <div class="gallery">
+      <figure><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/board.png" data-caption="Board: tickets from backlog to done, grouped by feature or milestone"><picture><source srcset="img/board-dark.png" media="(prefers-color-scheme: dark)"><img src="img/board.png" width="2160" height="1350" alt="Board: tickets from backlog to done, grouped by feature or milestone" loading="lazy"></picture></a></figure><figcaption><b>Board.</b> Tickets from backlog to done, by feature or milestone.</figcaption></figure>
+      <figure><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/ticket.png" data-caption="A ticket in a side sheet: its brief, checks, log and agents"><img src="img/ticket.png" width="2160" height="1350" alt="A ticket in a side sheet: its brief, checks, log and agents" loading="lazy"></a></figure><figcaption><b>A ticket.</b> Its brief, checks, log and agents, in a side sheet with an editor.</figcaption></figure>
+      <figure><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/agent.png" data-caption="An agent&#x27;s transcript, live"><img src="img/agent.png" width="2160" height="1350" alt="An agent&#x27;s transcript, live" loading="lazy"></a></figure><figcaption><b>Agent transcripts.</b> Follow any agent live, and message it from the box at the bottom.</figcaption></figure>
+      <figure><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/projects.png" data-caption="All projects on one board"><img src="img/projects.png" width="2160" height="1350" alt="All projects on one board" loading="lazy"></a></figure><figcaption><b>All projects.</b> Every project's tickets and agents on one board.</figcaption></figure>
+      <figure><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/features.png" data-caption="Features: progress and a landing forecast per feature"><img src="img/features.png" width="2160" height="960" alt="Features: progress and a landing forecast per feature" loading="lazy"></a></figure><figcaption><b>Features.</b> Progress and a landing forecast for each feature.</figcaption></figure>
+      <figure><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/map.png" data-caption="Map: what waits on what, and the critical path"><img src="img/map.png" width="2160" height="705" alt="Map: what waits on what, and the critical path" loading="lazy"></a></figure><figcaption><b>Map.</b> What waits on what, and the critical path.</figcaption></figure>
+      <figure><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/timeline.png" data-caption="Timeline: when each ticket should land"><img src="img/timeline.png" width="2160" height="1230" alt="Timeline: when each ticket should land" loading="lazy"></a></figure><figcaption><b>Timeline.</b> When each ticket should land with the lanes you run.</figcaption></figure>
+      <figure><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/insights.png" data-caption="Insights: lanes, burn-up, stuck work and spend"><img src="img/insights.png" width="2160" height="1350" alt="Insights: lanes, burn-up, stuck work and spend" loading="lazy"></a></figure><figcaption><b>Insights.</b> How many lanes pay, burn-up, stuck work and spend.</figcaption></figure>
+      <figure><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/jobs.png" data-caption="Jobs: every job with its description, CPU, memory, heavy slots and Run now"><img src="img/jobs.png" width="2160" height="1350" alt="Jobs: every job with its description, CPU, memory, heavy slots and Run now" loading="lazy"></a></figure><figcaption><b>Jobs.</b> Every job, who holds the heavy slots, and Run now for one that waits.</figcaption></figure>
+      <figure><figure class="window"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8770</span></div><a class="zoom" href="img/settings.png" data-caption="Settings: every setting in one window, here the notification profiles"><img src="img/settings.png" width="2160" height="1350" alt="Settings: every setting in one window, here the notification profiles" loading="lazy"></a></figure><figcaption><b>Settings.</b> Every setting in one window, here the notification profiles.</figcaption></figure>
+    </div>
+    <p class="caption">Screenshots of the real board with invented projects.</p>
+  </div>
+</section>
+
+<section id="all">
+  <div class="wrap">
+    <p class="eyebrow">In the box</p>
+    <h2>Every feature, by area.</h2>
+    <p class="sub">Open an area for all its features, its commands, its settings and the decisions behind it.</p>
+    <div class="areas"><a class="acard" href="features/planning.html">
+      <span class="mi accent"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/></svg></span>
+      <h3>Plan &amp; tickets</h3>
+      <p>Say what you want. Get small tickets that prove themselves.</p>
+      <ul><li>Plan from a sentence</li><li>Scope: the files a ticket owns</li><li>Accept checks that run</li><li>Deps</li><li>Features, labels and types</li></ul>
+      <span class="go">10 features <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a><a class="acard" href="features/builders.html">
+      <span class="mi ok"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="7" cy="18" r="2" fill="currentColor"/></svg></span>
+      <h3>Builders &amp; lanes</h3>
+      <p>Every lane full, and no manager agent.</p>
+      <ul><li>Lanes</li><li>Its own worktree</li><li>Fresh contexts</li><li>A lean start</li><li>No early exits</li></ul>
+      <span class="go">10 features <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a><a class="acard" href="features/landing.html">
+      <span class="mi violet"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 4-12 6"/></svg></span>
+      <h3>Files &amp; landing</h3>
+      <p>Nothing lands until its checks pass.</p>
+      <ul><li>File ownership</li><li>Locks follow the branch</li><li>Files give way</li><li>Checks you can trust</li><li>Narrow checks</li></ul>
+      <span class="go">10 features <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a><a class="acard" href="features/jobs.html">
+      <span class="mi warn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg></span>
+      <h3>Jobs &amp; heavy slots</h3>
+      <p>Long commands in the background. Heavy ones take turns.</p>
+      <ul><li>Detached jobs</li><li>Heavy slots</li><li>Shared fairly</li><li>Queued, not blocked</li><li>Run now</li></ul>
+      <span class="go">10 features <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a><a class="acard" href="features/waiting.html">
+      <span class="mi accent"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+      <h3>Waiting &amp; hurry</h3>
+      <p>Waiting costs nothing, and the holdup gets help.</p>
+      <ul><li>Wait in the binary</li><li>Long enough, never too long</li><li>Deadlocks</li><li>Awaited work first</li><li>Lane lending</li></ul>
+      <span class="go">8 features <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a><a class="acard" href="features/talk.html">
+      <span class="mi violet"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg></span>
+      <h3>Questions &amp; notifications</h3>
+      <p>Steer any agent while it works. Answer from anywhere.</p>
+      <ul><li>Messages</li><li>Questions that don&#x27;t block</li><li>Whoever can answer</li><li>Answer from the notification</li><li>One thread per ticket</li></ul>
+      <span class="go">9 features <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a><a class="acard" href="features/gate.html">
+      <span class="mi ok"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span>
+      <h3>The gate</h3>
+      <p>Keep the base green without slowing anyone down.</p>
+      <ul><li>schedule (default)</li><li>idle</li><li>every</li><li>manual</li><li>Its own worktree</li></ul>
+      <span class="go">9 features <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a><a class="acard" href="features/stuck.html">
+      <span class="mi warn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
+      <h3>Stuck work</h3>
+      <p>Stuck work is noticed without a model.</p>
+      <ul><li>Jobs that run too long</li><li>Waits that never end</li><li>Silence</li><li>The investigator</li><li>You hear what&#x27;s left</li></ul>
+      <span class="go">7 features <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a><a class="acard" href="features/focus.html">
+      <span class="mi accent"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></span>
+      <h3>Focus &amp; urgent</h3>
+      <p>Decide what gets built first.</p>
+      <ul><li>Focus</li><li>From the board</li><li>Urgent</li><li>One start order</li><li>Hold and reprioritise</li></ul>
+      <span class="go">6 features <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a><a class="acard" href="features/board.html">
+      <span class="mi ok"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16M5.5 8h1.5M11 8h2M17 8h1.5M11 11h2"/></svg></span>
+      <h3>The board</h3>
+      <p>One live board for every repository on your machine.</p>
+      <ul><li>Build</li><li>Board</li><li>Agent transcripts</li><li>Features, Map, Timeline</li><li>Insights</li></ul>
+      <span class="go">10 features <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a><a class="acard" href="features/settings.html">
+      <span class="mi violet"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>
+      <h3>Settings</h3>
+      <p>Every limit is a setting.</p>
+      <ul><li>swairm config</li><li>help config</li><li>One window</li><li>Per repository</li><li>Per machine</li></ul>
+      <span class="go">6 features <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a></div>
+  </div>
+</section>
+
+<section id="ticket">
+  <div class="wrap split">
+    <div>
+      <p class="eyebrow">A ticket</p>
+      <h2>Plain JSON. It says what proves it's done.</h2>
+      <p class="sub">Tickets live in <code>.git/swarm/</code>, shared by every worktree and never committed. Accept lines with <code>::</code> run a command, and the ticket lands with no reviewer. Lines without one go to a reviewer.</p>
+      <a class="more" href="features/planning.html">Plan &amp; tickets <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    </div>
 <pre class="block">{
-  <span class="k">"id"</span>: <span class="s">"m1-03"</span>, <span class="k">"title"</span>: <span class="s">"Parse the tide table"</span>, <span class="k">"milestone"</span>: <span class="s">"M1"</span>, <span class="k">"priority"</span>: 2,
+  <span class="k">"id"</span>: <span class="s">"m1-03"</span>, <span class="k">"title"</span>: <span class="s">"Parse the tide table"</span>,
+  <span class="k">"milestone"</span>: <span class="s">"M1"</span>, <span class="k">"priority"</span>: 2,
   <span class="k">"epic"</span>: <span class="s">"tide-app"</span>, <span class="k">"type"</span>: <span class="s">"feature"</span>, <span class="k">"labels"</span>: [<span class="s">"backend"</span>],
   <span class="k">"deps"</span>: [<span class="s">"m1-01"</span>],
   <span class="k">"scope"</span>: [<span class="s">"src/tide/**"</span>, <span class="s">"tests/tide/**"</span>],
@@ -373,109 +352,92 @@
   ],
   <span class="k">"model"</span>: <span class="s">"sonnet"</span>
 }</pre>
-    </div>
-  </section>
+  </div>
+</section>
 
-  <section id="commands">
-    <div class="wrap">
-      <h2>Commands</h2>
-      <p class="sub">The agents run these. Your own session mostly needs <code>status</code> and <code>board</code>. <code>swairm --help</code> fits on one screen.</p>
-      <table class="ref">
-        <tr><th colspan="2">The builder loop</th></tr>
-        <tr><td><code>start &lt;id&gt;</code> · <code>start --next</code></td><td>Claim a ticket, create or resume its worktree and branch, and print a short card.</td></tr>
-        <tr><td><code>save "note"</code></td><td>Commit, take file locks, log the note, rebase onto the base.</td></tr>
-        <tr><td><code>done</code></td><td>Run every accept check, then land: rebase, squash (or your merge strategy) and fast-forward.</td></tr>
-        <tr><td><code>review &lt;id&gt; accept|bounce</code></td><td>The reviewer's packet and verdict.</td></tr>
-        <tr><th colspan="2">Talking</th></tr>
-        <tr><td><code>msg &lt;to&gt; "text"</code></td><td>Send a message to a ticket, a role, <code>all</code> or <code>human</code>.</td></tr>
-        <tr><td><code>ask &lt;to&gt; "q" --default "x"</code></td><td>Ask a question. One for <code>human</code> notifies you, and with a default it never blocks.</td></tr>
-        <tr><td><code>answer &lt;n&gt; "text"</code> · <code>inbox</code></td><td>Answer a question, or read your messages.</td></tr>
-        <tr><th colspan="2">Waiting and long commands</th></tr>
-        <tr><td><code>wait landed:ID|msg|job:N|…</code></td><td>Block, using no tokens, until something happens or the deadline passes.</td></tr>
-        <tr><td><code>run --heavy -- make test</code> · <code>jobs</code></td><td>Run a command with its output going to a log. <code>--heavy</code> shares a few machine-wide slots between agents; <code>jobs</code> lists what runs and who holds them.</td></tr>
-        <tr><th colspan="2">Seeing it</th></tr>
-        <tr><td><code>status</code> · <code>board</code></td><td>One screen in the terminal, or the web board.</td></tr>
-        <tr><td><code>conduct on --lanes N</code> · <code>off</code></td><td>Start or stop the agents for this repository.</td></tr>
-        <tr><td><code>ticket search &lt;words&gt;</code></td><td>The tickets about some words, in any state, best match first. Agents run it before they write a ticket.</td></tr>
-        <tr><td><code>focus epic:&lt;e&gt;</code> · <code>off</code></td><td>Build some work first: a feature, label, area, type or milestone, and what it waits for.</td></tr>
-        <tr><td><code>ticket set &lt;id&gt; urgent=true</code></td><td>Push one ticket through: only it and its deps start until it lands.</td></tr>
-        <tr><td><code>gate</code> · <code>help config</code></td><td>Run the full suite on the base now; list every <code>swairm.json</code> setting.</td></tr>
-      </table>
-    </div>
-  </section>
-
-  <section id="requirements">
-    <div class="wrap">
-      <h2>Requirements</h2>
-      <div class="grid g2">
-        <ul class="req">
-          <li>macOS first. On Linux the daemon runs as a detached process. Windows compiles but is untested.</li>
-          <li>The <a href="https://claude.com/claude-code">Claude Code</a> CLI, <code>claude</code>, on your PATH</li>
-          <li>git</li>
-        </ul>
-        <ul class="req">
-          <li>Optional: <a href="https://github.com/mdsakalu/herald">Herald</a>, so that the swarm's events and questions for you show up as notifications you can answer from</li>
-          <li>Optional: Xcode command line tools, for one-line summaries of tasks on the board from Apple's on-device model</li>
-          <li>Building from source needs Go and nothing else: swairm uses only the standard library</li>
-        </ul>
-      </div>
-    </div>
-  </section>
-</main>
-
-<footer>
+<section id="commands">
   <div class="wrap">
-    <span>swairm · Apache-2.0</span>
-    <span><a href="https://github.com/CodingNinja/swairm/blob/master/CHANGELOG.md">Changelog</a> · <a href="https://github.com/CodingNinja/swairm">github.com/CodingNinja/swairm</a></span>
+    <p class="eyebrow">Commands</p>
+    <h2>Short commands, one-line answers.</h2>
+    <p class="sub">The agents run these. Your own session mostly needs <code>status</code> and <code>board</code>. Every answer starts with a keyword and names the next command, and <code>swairm help</code> fits on one screen.</p>
+    <div class="cmdgrid">
+      <div class="card"><h3>The builder loop</h3><dl>
+        <dt><code>start &lt;id&gt;</code> · <code>start --next</code></dt><dd>Claim a ticket, create or resume its worktree, print a short card.</dd>
+        <dt><code>save "note"</code></dt><dd>Commit, take file locks, log the note, rebase onto the base.</dd>
+        <dt><code>done</code></dt><dd>Run every accept check, then land.</dd>
+        <dt><code>review &lt;id&gt; accept|bounce</code></dt><dd>The reviewer's packet and verdict.</dd></dl></div>
+      <div class="card"><h3>Talking</h3><dl>
+        <dt><code>msg &lt;to&gt; "text"</code></dt><dd>A message to a ticket, a role, all or human.</dd>
+        <dt><code>ask &lt;to&gt; "q" --default "x"</code></dt><dd>A question; with a default it never blocks.</dd>
+        <dt><code>answer &lt;n&gt; "text"</code> · <code>inbox</code></dt><dd>Answer a question, or read your messages.</dd></dl></div>
+      <div class="card"><h3>Waiting and long commands</h3><dl>
+        <dt><code>wait landed:ID|job:N|free:PATH|…</code></dt><dd>Block, using no tokens, until something happens.</dd>
+        <dt><code>run --heavy -- make test</code></dt><dd>A detached job; heavy ones share a few slots and queue at once.</dd>
+        <dt><code>jobs</code> · <code>run --now N</code></dt><dd>What runs and who holds the slots; start a waiting job now.</dd></dl></div>
+      <div class="card"><h3>Steering</h3><dl>
+        <dt><code>status</code> · <code>board --open</code></dt><dd>One screen in the terminal, or the web board.</dd>
+        <dt><code>conduct on --lanes N</code> · <code>off</code></dt><dd>Start or pause the agents for this repository.</dd>
+        <dt><code>focus epic:&lt;e&gt;</code> · <code>ticket set &lt;id&gt; urgent=true</code></dt><dd>Build some work first, or push one ticket through.</dd>
+        <dt><code>gate</code> · <code>config</code></dt><dd>Run the full suite now; every setting and its value.</dd></dl></div>
+    </div>
+  </div>
+</section>
+
+<section id="requirements">
+  <div class="wrap split">
+    <div>
+      <p class="eyebrow">Requirements</p>
+      <h2>A Mac, git and Claude Code.</h2>
+    </div>
+    <ul class="req">
+      <li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><b>macOS first.</b> On Linux the daemon runs as a detached process. Windows compiles but is untested.</span></li>
+      <li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>The <a href="https://claude.com/claude-code">Claude Code</a> CLI, <code>claude</code>, on your PATH, and git.</span></li>
+      <li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><b>Optional:</b> <a href="https://github.com/mdsakalu/herald">Herald</a>, so the swarm's events and your questions arrive as notifications you answer from.</span></li>
+      <li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><b>Optional:</b> Xcode command line tools, for one-line task summaries from Apple's on-device model.</span></li>
+      <li><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Building from source needs Go and nothing else: swairm uses only the standard library.</span></li>
+    </ul>
+  </div>
+</section>
+<section class="cta">
+  <div class="wrap">
+    <h2>Write the tickets. <span class="grad">Let the swarm build them.</span></h2>
+    <p>Install once. Every repository on your machine gets a swarm and a board.</p>
+    <div class="install" data-tabs>
+  <div class="itabs" role="tablist" aria-label="Install">
+    <button role="tab" aria-selected="true" aria-controls="i-mac" id="t-mac" type="button">macOS package</button>
+    <button role="tab" aria-selected="false" aria-controls="i-go" id="t-go" type="button" tabindex="-1">Go</button>
+  </div>
+  <div class="cmd" role="tabpanel" id="i-mac" aria-labelledby="t-mac"><pre id="c1">curl -LO https://github.com/CodingNinja/swairm/releases/latest/download/swairm-macos.pkg &amp;&amp; sudo installer -pkg swairm-macos.pkg -target /</pre><button class="copy" data-for="c1" type="button">Copy</button></div>
+  <div class="cmd" role="tabpanel" id="i-go" aria-labelledby="t-go" hidden><pre id="c2">go install github.com/CodingNinja/swairm/cmd/swairm@latest &amp;&amp; swairm install</pre><button class="copy" data-for="c2" type="button">Copy</button></div>
+</div>
+    <div class="buttons center">
+      <a class="btn primary" href="https://github.com/CodingNinja/swairm/releases/latest">Download the latest release</a>
+      <a class="btn" href="https://github.com/CodingNinja/swairm"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> View on GitHub</a>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <div class="fbrand"><a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2d5fa8"/><circle cx="10" cy="11" r="3" fill="#fff"/><circle cx="22" cy="11" r="3" fill="#fff"/><circle cx="16" cy="21" r="3" fill="#fff"/><circle cx="8" cy="23" r="2" fill="#fff" opacity=".6"/><circle cx="24" cy="23" r="2" fill="#fff" opacity=".6"/></svg>swairm</a>
+      <p>Write the tickets. A swarm of Claude Code agents builds them.</p>
+      <p class="muted">Apache-2.0 · one Go binary, standard library only</p></div>
+    <div><h4>Features</h4><ul class="fcols"><li><a href="features/planning.html">Plan &amp; tickets</a></li><li><a href="features/builders.html">Builders &amp; lanes</a></li><li><a href="features/landing.html">Files &amp; landing</a></li><li><a href="features/jobs.html">Jobs &amp; heavy slots</a></li><li><a href="features/waiting.html">Waiting &amp; hurry</a></li><li><a href="features/talk.html">Questions &amp; notifications</a></li><li><a href="features/gate.html">The gate</a></li><li><a href="features/stuck.html">Stuck work</a></li><li><a href="features/focus.html">Focus &amp; urgent</a></li><li><a href="features/board.html">The board</a></li><li><a href="features/settings.html">Settings</a></li></ul></div>
+    <div><h4>Project</h4><ul>
+      <li><a href="https://github.com/CodingNinja/swairm">GitHub</a></li>
+      <li><a href="https://github.com/CodingNinja/swairm/releases/latest">Releases</a></li>
+      <li><a href="https://github.com/CodingNinja/swairm/blob/master/CHANGELOG.md">Changelog</a></li>
+      <li><a href="https://github.com/CodingNinja/swairm#readme">README</a></li>
+      <li><a href="https://github.com/CodingNinja/swairm/blob/master/internal/app/ARCHITECTURE.md">Architecture</a></li>
+      <li><a href="https://github.com/CodingNinja/swairm/tree/master/decisions">Decisions</a></li>
+    </ul></div>
   </div>
 </footer>
-
 <dialog class="lb" aria-label="Screenshot">
-  <img alt="">
-  <p></p>
   <button class="x" type="button" aria-label="Close">&times;</button>
-  <button class="prev" type="button" aria-label="Previous screenshot">&#8249;</button>
-  <button class="next" type="button" aria-label="Next screenshot">&#8250;</button>
+  <button class="prev" type="button" aria-label="Previous">&#8249;</button>
+  <button class="next" type="button" aria-label="Next">&#8250;</button>
+  <img alt=""><p></p>
 </dialog>
-
-<script>
-  document.querySelectorAll('.copy').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var text = document.getElementById(b.dataset.for).textContent;
-      navigator.clipboard.writeText(text).then(function () {
-        b.textContent = 'Copied'; b.classList.add('done');
-        setTimeout(function () { b.textContent = 'Copy'; b.classList.remove('done'); }, 1600);
-      });
-    });
-  });
-  (function () {
-    var lb = document.querySelector('dialog.lb');
-    if (!lb || !lb.showModal) return;
-    var links = Array.prototype.slice.call(document.querySelectorAll('.shot a'));
-    var big = lb.querySelector('img'), cap = lb.querySelector('p'), i = 0;
-    function show(n) {
-      i = (n + links.length) % links.length;
-      var a = links[i], img = a.querySelector('img'), fig = a.closest('figure').querySelector('figcaption');
-      big.src = img.currentSrc || a.href;
-      big.alt = img.alt;
-      cap.textContent = fig ? fig.textContent : img.alt;
-    }
-    links.forEach(function (a, n) {
-      a.addEventListener('click', function (e) {
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-        e.preventDefault(); show(n); lb.showModal();
-      });
-    });
-    lb.querySelector('.x').addEventListener('click', function () { lb.close(); });
-    lb.querySelector('.prev').addEventListener('click', function () { show(i - 1); });
-    lb.querySelector('.next').addEventListener('click', function () { show(i + 1); });
-    lb.addEventListener('click', function (e) { if (e.target === lb) lb.close(); });
-    lb.addEventListener('keydown', function (e) {
-      if (e.key === 'ArrowLeft') show(i - 1);
-      if (e.key === 'ArrowRight') show(i + 1);
-    });
-    lb.addEventListener('close', function () { links[i].focus(); });
-  })();
-</script>
 </body>
 </html>

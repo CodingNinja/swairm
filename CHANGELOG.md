@@ -10,6 +10,23 @@ What changed in each release of swairm. Newest first.
   how many more ("a,b,c and 397 more"), as is the status line; the brief keeps the whole list. On the board, every
   ticket title wraps, a card's stops at three lines and the ticket sheet's at four (the whole title on hover).
 
+## 0.10.1 (2026-12-01)
+
+### Fixed
+
+- **Long ticket titles on the board.** A red base's fix ticket was titled with every landing since the base went
+  red, hundreds of ids in one line that broke the board's layout. Its title and the status line now name three and
+  how many more; the brief keeps the whole list. Every title on the board wraps.
+- **`swairm help`** shows `ticket new --follow-up`, `run --now` and `wait free:PATH`, which it left out.
+
+### Docs
+
+- The README says how swairm helps a ticket that other builders wait on (files give way, a lent lane, `HURRY`
+  and follow-ups) and that a heavy run that must queue returns `QUEUED`, with a table of every feature area. The
+  architecture page and its code map cover notifications, settings, queued runs and Run now.
+- **A new website.** A feature showcase and a page for each of eleven areas, each with its features, commands,
+  settings and the decisions behind it, and screenshots retaken with the current board.
+
 ## 0.10.0 (2026-12-01)
 
 ### Added

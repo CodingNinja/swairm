@@ -30,6 +30,24 @@ and manager agents checking on other agents. swairm keeps coordination in the bi
 - **Stuck work is noticed without a model.** A plain check finds a builder blocked behind a long job or a wait; only
   then does a short investigator agent look, and you hear about what it could not fix.
 
+## Features
+
+Each area has a page on the website with all its features, commands, settings and the decisions behind it.
+
+| Area | What you get |
+| --- | --- |
+| [Plan & tickets](https://codingninja.github.io/swairm/features/planning.html) | ask for a plan in plain words; tickets that own their files and prove themselves with checks; search, features, labels, a model per ticket |
+| [Builders & lanes](https://codingninja.github.io/swairm/features/builders.html) | a builder per ready ticket in its own worktree, lanes kept full by a loop with no model, fresh contexts at 150k, no early exits |
+| [Files & landing](https://codingninja.github.io/swairm/features/landing.html) | one building ticket per file, checks in a clean environment, landing under one lock, your merge strategy, conflicts that name who changed the files |
+| [Jobs & heavy slots](https://codingninja.github.io/swairm/features/jobs.html) | detached jobs with logs, three heavy slots per machine shared fairly, `QUEUED` runs, Run now, one-at-a-time jobs |
+| [Waiting & hurry](https://codingninja.github.io/swairm/features/waiting.html) | `swairm wait` blocks in the binary, deadlocks reported, lane lending, `HURRY` and follow-ups |
+| [Questions & notifications](https://codingninja.github.io/swairm/features/talk.html) | message a running agent, questions that don't block, answers from a Herald notification, Quiet, Standard or Verbose |
+| [The gate](https://codingninja.github.io/swairm/features/gate.html) | your full suite on the base on a schedule, when idle, every N landings or on request; a fix ticket when it turns red |
+| [Stuck work](https://codingninja.github.io/swairm/features/stuck.html) | three plain rules every 30 seconds, then a short investigator agent; you hear what it could not fix |
+| [Focus & urgent](https://codingninja.github.io/swairm/features/focus.html) | build a feature, label or any filter first; push one ticket through every lane |
+| [The board](https://codingninja.github.io/swairm/features/board.html) | Build, Board, Features, Map, Timeline, Insights and Jobs for every repository; live agent transcripts; All projects |
+| [Settings](https://codingninja.github.io/swairm/features/settings.html) | every limit is a setting: `swairm config`, `swairm.json`, or one window on the board |
+
 ## Install
 
 macOS is the main platform.
@@ -75,10 +93,11 @@ swairm ticket set m1-03 urgent=true   # push one ticket through: only it and its
 ```
 
 When an agent asks something only you can decide, you get a notification. You answer it from the notification
-(type a reply, or pick Yes, No or the agent's default), on the board, or with `swairm answer <n> "..."`. So it is
-for a question an agent asked another agent (tick `asked` to get these) and for a ticket that has waited too long
-for an answer. The reply box and buttons show when Herald's notification style is Alerts (System Settings,
-Notifications, Herald).
+(type a reply, or pick Yes, No or the agent's default), on the board, or with `swairm answer <n> "..."`. You can
+also answer from the notification when one agent asks another (tick `asked` in Settings to get these), and from the
+alert when a ticket has waited too long for an answer. The reply box and buttons show when Herald's notification
+style is Alerts (System Settings, Notifications, Herald). Without Herald nothing is sent: the questions wait on the
+board and in `swairm status`, or set `notify` to a command of your own.
 
 ### The board
 
@@ -86,7 +105,8 @@ One local page for every repository on the machine: pick a project from the menu
 project's tickets and agents on one board. It costs no tokens to look at. (Screenshots use invented projects.)
 
 **Build** shows the work in progress: each live agent, where its ticket is between claimed and landed, what it is doing
-right now, its context, tokens, CPU and memory (its jobs included), and the questions waiting for you.
+right now, its context, tokens, CPU and memory (its jobs included), and the questions waiting for you. A builder
+that waits says what for (a job, a ticket to land), with a button to it.
 
 <p align="center"><img src="site/img/build.png" alt="The Build view: questions for the owner, live stats, a card per building ticket with its progress and current step, up next and just landed" width="100%"></p>
 
@@ -117,6 +137,13 @@ memory, who holds the heavy slots).
 | <img src="site/img/features.png" alt="The Features view: progress per epic with forecasts"> | <img src="site/img/map.png" alt="The dependency map with the critical path in orange"> |
 | **Timeline** | **Insights** |
 | <img src="site/img/timeline.png" alt="The timeline forecast per milestone"> | <img src="site/img/insights.png" alt="Insights: finish line, how many lanes pay, burn-up, stuck work, milestones, velocity and spend"> |
+
+**Jobs** and **Settings**: every job with its description, CPU, memory and heavy slot, and Run now for one that
+waits; every setting in one window (the cog, or `,`), notifications included.
+
+| Jobs | Settings |
+| --- | --- |
+| <img src="site/img/jobs.png" alt="The Jobs menu: every job with its description, CPU and memory, who holds the heavy slots, and Run now for a job waiting for a slot"> | <img src="site/img/settings.png" alt="The Settings window on Notifications: the Quiet, Standard, Verbose and Custom profiles"> |
 
 It follows your system's dark mode.
 
@@ -156,9 +183,26 @@ A ticket can carry any other key you like (`"size": 120`, `"design": "..."` in t
 | `swairm review <id>` | a reviewer's diff, checks and verdict (`accept` or `bounce "why"`) |
 
 Agents talk to each other with `msg`, `ask`, `answer` and `inbox`. `run [--heavy] -- <cmd>` runs a long command in
-the background, and `--heavy` shares a few machine-wide slots between agents, so ten builds don't run at once.
+the background, and `--heavy` shares a few machine-wide slots between agents, so ten builds don't run at once. A
+heavy run that has to wait for a slot returns at once with `QUEUED job:N` and its place in line: the job starts by
+itself, and `swairm wait job:N` waits for its result.
 `swairm jobs` lists what is running, for how long and with how much CPU and memory, and who holds the slots;
-`swairm jobs --all` lists every repository's jobs. The board's **Jobs** tab shows the same, with Log, Restart and Stop on every job.
+`swairm jobs --all` lists every repository's jobs. The board's **Jobs** menu (key `j`) shows the same, with Log, Describe, Restart and Stop on every job, and Run
+now on one that waits for a slot.
+
+### When a builder waits on another ticket
+
+A builder often needs another ticket's work first, and waits for it with `swairm wait landed:<id>` (or `ticket:<id>`,
+or `free:<path>` for a file another ticket holds). swairm helps the awaited ticket through, with no model:
+
+- **Files give way.** A building ticket's scope and file locks don't stop one of its deps, or a ticket its builder
+  waits on, from starting and editing those files. Two tickets that wait on each other both keep theirs.
+- **The lane is lent.** When every lane is busy, the awaited ticket starts beside the full lanes in the waiting
+  builder's place, and nothing else does. Nothing is lent while tickets are urgent.
+- **The holdup is told to hurry.** After two minutes (`hurry_after`), the awaited ticket's builder gets one `HURRY`
+  message: land what its acceptance lines need now, and file the rest with `swairm ticket new --follow-up`. A
+  follow-up waits for its ticket and joins its feature. While someone waits on that ticket it goes into the focus,
+  so it starts first once its ticket lands.
 
 ### Stuck work
 
@@ -211,7 +255,7 @@ settings go in `swairm.json` at the repository root (commit it); the common ones
 | `notify_tags` | the notifications you get: a profile, `quiet`, `standard` (the default) or `verbose`, or boxes you tick in the board's Settings, under Notifications, by kind (`question`, `landed`, `job-failed`, ...) and ticket priority (`p1` to `p3`); by default questions, messages, alerts and what needs a look |
 
 The limits the daemon acts on are settings too: `stop_context`, `max_tries`, `stop_blocks`, `pause_minutes`,
-`review_every`, `review_batch`, `conductor_away`, `dir_lock_at` and `stuck.investigators`.
+`review_every`, `review_batch`, `conductor_away`, `dir_lock_at`, `hurry_after` and `stuck.investigators`.
 
 At most three heavy jobs (builds, test suites) run on the machine at once, across every repository. That number
 (`heavy_slots`) and the board's port (`board_port`) are machine settings, kept in `~/.swarm/config.json`:

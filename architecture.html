@@ -278,7 +278,9 @@ deliberately few.</p>
     <p>Two builders must never edit the same file. A live ticket owns a file by its declared scope or by a lock taken at
     save. When a ticket changes many files in one directory it locks the directory instead. Lockfiles and generated files
     (<code>shared</code> in <code>swairm.json</code>) are never locked. A builder whose scope overlaps a live ticket waits
-    for it rather than colliding later. Locks follow the branch: undoing a change gives the file back.</p>
+    for it rather than colliding later. Locks follow the branch: undoing a change gives the file back. A ticket's files
+    give way to the ticket it waits on: one of its deps, or a ticket its builder waits for, may start and edit them.
+    Two tickets that wait on each other both keep theirs.</p>
   </div>
   <div class="card">
     <h3>Landing <span class="tag">work.go</span></h3>
@@ -311,8 +313,8 @@ deliberately few.</p>
   <div class="card">
     <h3>Talking <span class="tag">talk.go</span></h3>
     <p><code>msg</code>, <code>ask</code>, <code>answer</code> and <code>inbox</code> address a ticket, a role, <code>all</code>
-    or <code>human</code>. Messages are numbered files with a read cursor per reader. A question to <code>human</code> sends
-    a macOS notification that opens the board; a question with <code>--default</code> never blocks. A question has one
+    or <code>human</code>. Messages are numbered files with a read cursor per reader. A question to <code>human</code>
+    notifies the owner, who can answer it from the notification; a question with <code>--default</code> never blocks. A question has one
     answer: a second one needs <code>--replace</code>, and the asker is told.</p>
   </div>
   <div class="card">
@@ -332,7 +334,10 @@ deliberately few.</p>
     the fewest, then to a red base's fix, then to the longest wait. A repo's <code>heavy_alone</code> words name commands
     that work on data outside their worktree: jobs whose command has the same word run one at a time, the later one standing
     aside while others pass it; a server (a job <code>stuck.servers</code> names) is left out. <code>swairm jobs</code>
-    lists what runs, and <code>run --quiet</code> runs perf tests only on a quiet machine.</p>
+    lists what runs, and <code>run --quiet</code> runs perf tests only on a quiet machine. A heavy <code>run</code> that
+    must queue returns at once with <code>QUEUED job:N</code>, so the builder never sits in a queue it cannot see; one
+    inside a check, the gate or another job still waits. The owner can start a waiting job at once without a slot
+    (<code>run --now</code>, or Run now on the board); agents cannot.</p>
   </div>
   <div class="card">
     <h3>Status, board, doctor <span class="tag">status.go</span> <span class="tag">board.go</span> <span class="tag">gate.go</span></h3>
@@ -341,6 +346,24 @@ deliberately few.</p>
     Build view of the work in progress, Plan views by feature or milestone, the running jobs, and every agent's transcript.
     Landed work hides after 3 hours, and the owner answers questions there. <code>doctor --fix</code> returns stale claims
     to ready (keeping the worktree), drops dead locks and checks the machine setup.</p>
+  </div>
+  <div class="card">
+    <h3>Notifications <span class="tag">notify.go</span></h3>
+    <p>The owner hears through <a href="https://github.com/mdsakalu/herald">Herald</a>, or through the repository's own
+    <code>notify</code> command. Each ticket is one thread in Notification Center: its events, jobs, waits, questions,
+    messages and alerts, each told once. A question arrives with a reply box, Yes and No, and the asker's default, and
+    so does every notification about an open question. One question is shown at a time, because Herald does not say
+    which notification a click was for, and a click opens the board at the ticket, job or question. The owner picks
+    what is sent in Settings: a profile (Quiet, Standard, Verbose) or boxes by kind and ticket priority
+    (<code>notify_tags</code>).</p>
+  </div>
+  <div class="card">
+    <h3>Settings <span class="tag">config.go</span> <span class="tag">settings.go</span></h3>
+    <p>A repository's settings are in its committed <code>swairm.json</code>, the machine's (<code>heavy_slots</code>,
+    <code>board_port</code>) in <code>~/.swarm/config.json</code>, and every limit the daemon acts on is one of them.
+    <code>swairm config</code> lists each with the value in effect and where it comes from; <code>config key=value</code>
+    checks the type and writes it to the right file. The board's cog edits the same settings through the same checks,
+    and the daemon rereads <code>swairm.json</code> when it changes.</p>
   </div>
 </div>
 
@@ -353,11 +376,13 @@ deliberately few.</p>
       <li><b>fills lanes</b>: claims the next ready ticket and starts a builder with the card already in its prompt (default 3
       lanes); the owner's focus <span class="tag">focus.go</span> goes first, and while a ticket is marked urgent
       <span class="tag">urgent.go</span>, only it and its deps start;</li>
+      <li><b>lends a lane</b>: when every lane is busy, a builder waiting on a ticket that has not landed lends its lane,
+      and that ticket starts beside the full lanes; nothing else does;</li>
       <li><b>starts a reviewer</b> when the review queue changed, or every 15 minutes while it has work;</li>
       <li><b>starts a coordinator shift</b> only when there are unread messages or questions for the conductor, and never while the
       owner's own conductor session is active (two answers to the same question once disagreed);</li>
       <li><b>reports deadlocks</b>, once per ring, to the conductor and to each ticket in it;</li>
-      <li><b>hurries a blocker</b>: a building ticket that has held up another builder's wait for two minutes is told once to land what it has;</li>
+      <li><b>hurries a blocker</b> <span class="tag">hurry.go</span>: a building ticket that has held up another builder's wait for two minutes is told once to land what it has;</li>
       <li><b>watches for stuck work</b> <span class="tag">stuck.go</span>: three plain rules on building tickets (a job running 30 minutes, a wait of
       30 minutes, nothing saved for 60). Only for a ticket that trips one does it start a short investigator agent, which may
       stop a job or message the builder and ends with <code>fixed:</code> or <code>not fixed:</code>; the owner is notified of the latter.</li>
@@ -404,10 +429,10 @@ a reader never sees half a record. It lives in the git common dir, so every work
 </table>
 </div>
 <p class="small" style="margin-top:8px">Settings are optional, in <code>swairm.json</code> in the main checkout (committed by the team):
-<code>base</code>, <code>gate</code>, <code>gate_mode</code>, <code>gate_at</code>, <code>gate_load</code>, <code>gate_every</code>, <code>gate_rerun</code>, <code>heavy_checks</code>, <code>heavy_alone</code>,
-<code>stale_minutes</code>, <code>stuck</code>, <code>notify</code>, <code>shared</code>, <code>dir_lock_at</code>, <code>agent</code>,
+<code>base</code>, <code>merge_strategy</code>, <code>gate</code>, <code>gate_mode</code>, <code>gate_at</code>, <code>gate_load</code>, <code>gate_every</code>, <code>gate_rerun</code>, <code>heavy_checks</code>, <code>heavy_alone</code>,
+<code>stale_minutes</code>, <code>stuck</code>, <code>notify</code>, <code>notify_tags</code>, <code>shared</code>, <code>dir_lock_at</code>, <code>agent</code>,
 <code>lanes</code>, <code>max_context</code>, <code>stop_context</code>, <code>max_tries</code>, <code>stop_blocks</code>,
-<code>pause_minutes</code>, <code>review_every</code>, <code>review_batch</code>, <code>conductor_away</code>,
+<code>hurry_after</code>, <code>pause_minutes</code>, <code>review_every</code>, <code>review_batch</code>, <code>conductor_away</code>,
 <code>token_warn</code>, <code>agent_models</code>, <code>conduct</code>,
 <code>agent_tools</code>, <code>agent_mcp</code>, <code>env</code>, <code>brief_common</code>, <code>know_cmd</code>, <code>areas</code>.
 The machine's own, in <code>~/.swarm/config.json</code>: <code>heavy_slots</code>, <code>board_port</code>.
@@ -456,27 +481,33 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
 <div class="tablewrap">
 <table>
   <tr><th>File in <code>internal/app/</code></th><th class="n">Lines</th><th>What it does</th></tr>
-  <tr><td><code>work.go</code></td><td class="n">1,038</td><td>start, save, done, review, bounce; file ownership and locks; checks; landing; ports</td></tr>
-  <tr><td><code>conduct.go</code></td><td class="n">884</td><td>the supervisor: lanes, reviewer, coordinator shifts, context limits, reaping, adoption</td></tr>
-  <tr><td><code>ticket.go</code></td><td class="n">830</td><td>the ticket record, states, the ticket forms, ticket new/import/list/show/set/export</td></tr>
-  <tr><td><code>board.go</code> + <code>board.html</code></td><td class="n">684 + 1,844</td><td>the machine-wide board, its JSON state and the page itself</td></tr>
-  <tr><td><code>job.go</code></td><td class="n">587</td><td>detached jobs, fair heavy slots, one-at-a-time jobs, the checks' cut-down environment</td></tr>
-  <tr><td><code>transcript.go</code></td><td class="n">449</td><td>an agent's transcript for the board, read from Claude Code's session file</td></tr>
-  <tr><td><code>load.go</code></td><td class="n">444</td><td>the heavy-slot count, <code>swairm jobs</code>, and the quiet-machine test for <code>run --quiet</code></td></tr>
+  <tr><td><code>work.go</code></td><td class="n">1,251</td><td>start, save, done, review, bounce; file ownership and locks; checks; landing; ports</td></tr>
+  <tr><td><code>ticket.go</code></td><td class="n">1,125</td><td>the ticket record, states, the ticket forms, ticket new/import/list/show/set/export</td></tr>
+  <tr><td><code>board.go</code> + <code>board.html</code></td><td class="n">974 + 2,721</td><td>the machine-wide board, its JSON state, its actions and the page itself</td></tr>
+  <tr><td><code>conduct.go</code></td><td class="n">924</td><td>the supervisor: lanes and lent lanes, reviewer, coordinator shifts, context limits, reaping, adoption</td></tr>
+  <tr><td><code>config.go</code> + <code>settings.go</code></td><td class="n">749 + 234</td><td><code>swairm.json</code> and the machine's settings, <code>help config</code>, <code>swairm config</code>, the board's Settings window</td></tr>
+  <tr><td><code>job.go</code></td><td class="n">721</td><td>detached jobs, fair heavy slots, queued runs and Run now, one-at-a-time jobs, the checks' cut-down environment</td></tr>
+  <tr><td><code>notify.go</code></td><td class="n">588</td><td>notifications through Herald or a <code>notify</code> command: threads, what is sent, answers from a notification</td></tr>
+  <tr><td><code>transcript.go</code></td><td class="n">576</td><td>an agent's transcript for the board, read from Claude Code's session file</td></tr>
   <tr><td><code>gate.go</code></td><td class="n">556</td><td>the gate and its modes, its fix ticket, the refusal of whole-suite checks, and doctor</td></tr>
-  <tr><td><code>epic.go</code></td><td class="n">414</td><td>epics, types and labels: how tickets are grouped and filtered</td></tr>
-  <tr><td><code>stuck.go</code></td><td class="n">375</td><td>the watcher for stuck work, the investigator's brief and what becomes of its answer</td></tr>
-  <tr><td><code>talk.go</code></td><td class="n">346</td><td>messages, questions, answers, inbox, the banner, notifications</td></tr>
-  <tr><td><code>wait.go</code></td><td class="n">322</td><td>blocking waits and deadlock detection</td></tr>
-  <tr><td><code>search.go</code></td><td class="n">283</td><td><code>ticket search</code>: the tickets about some words, in any state, ranked</td></tr>
-  <tr><td><code>daemon.go</code></td><td class="n">255</td><td>the launchd agent, start on demand, restart on a newer binary</td></tr>
-  <tr><td><code>store.go</code></td><td class="n">218</td><td>finding the repo and state dir, atomic JSON, sequences, heartbeats, the machine registry</td></tr>
-  <tr><td><code>allrepos.go</code></td><td class="n">205</td><td>the board's All projects view: one board over every registered repository</td></tr>
-  <tr><td><code>app.go</code></td><td class="n">202</td><td>the command table, identity, the help text</td></tr>
-  <tr><td><code>summary.go</code> + <code>summarize.swift</code></td><td class="n">201</td><td>one-line task descriptions for the Build view, from the Mac's on-device model</td></tr>
-  <tr><td><code>hook.go</code></td><td class="n">191</td><td>the hook that adds an agent's unread messages to its context after every tool call</td></tr>
-  <tr><td><code>status.go</code>, <code>config.go</code>, <code>machine.go</code>, <code>git.go</code>, <code>install.go</code>, <code>focus.go</code>, <code>urgent.go</code>, <code>roles.go</code>, <code>lock_*.go</code></td><td class="n">811</td><td>status screen, <code>swairm.json</code> and <code>help config</code>, Claude Code timeout settings, git helpers, skill install, the owner's focus and urgent tickets, role cards, file locks</td></tr>
-  <tr><td>27 <code>*_test.go</code> files</td><td class="n"></td><td>97 tests, most of them driving real git repositories in temp dirs</td></tr>
+  <tr><td><code>usage.go</code> + <code>hoststat.go</code> + <code>quota.go</code></td><td class="n">385 + 217 + 158</td><td>the header's CPU, memory and weekly-limit meters; CPU and memory measured as Activity Monitor does</td></tr>
+  <tr><td><code>load.go</code></td><td class="n">504</td><td>the heavy-slot count, <code>swairm jobs</code>, and the quiet-machine test for <code>run --quiet</code></td></tr>
+  <tr><td><code>epic.go</code></td><td class="n">463</td><td>epics, types and labels: how tickets are grouped and filtered</td></tr>
+  <tr><td><code>wait.go</code></td><td class="n">414</td><td>blocking waits and deadlock detection</td></tr>
+  <tr><td><code>stuck.go</code></td><td class="n">394</td><td>the watcher for stuck work, the investigator's brief and what becomes of its answer</td></tr>
+  <tr><td><code>talk.go</code></td><td class="n">363</td><td>messages, questions, answers, inbox, the banner</td></tr>
+  <tr><td><code>focus.go</code></td><td class="n">363</td><td>the owner's focus: the tickets some filter terms match, and their deps, start first</td></tr>
+  <tr><td><code>summary.go</code> + <code>summarize.swift</code></td><td class="n">315 + 48</td><td>one-line task descriptions for the Build view, from the Mac's on-device model</td></tr>
+  <tr><td><code>daemon.go</code></td><td class="n">343</td><td>the launchd agent, start on demand, restart on a newer binary, the daemon's clean environment</td></tr>
+  <tr><td><code>search.go</code></td><td class="n">340</td><td><code>ticket search</code>: the tickets about some words, in any state, ranked</td></tr>
+  <tr><td><code>store.go</code></td><td class="n">246</td><td>finding the repo and state dir, atomic JSON, sequences, heartbeats, the machine registry</td></tr>
+  <tr><td><code>allrepos.go</code></td><td class="n">220</td><td>the board's All projects view: one board over every registered repository</td></tr>
+  <tr><td><code>app.go</code></td><td class="n">218</td><td>the command table, identity, the help text</td></tr>
+  <tr><td><code>hook.go</code></td><td class="n">197</td><td>the hook that adds an agent's unread messages to its context after every tool call</td></tr>
+  <tr><td><code>status.go</code></td><td class="n">176</td><td>the status screen</td></tr>
+  <tr><td><code>hurry.go</code></td><td class="n">166</td><td><code>HURRY</code> for a ticket that holds up a builder, and follow-up tickets</td></tr>
+  <tr><td><code>machine.go</code>, <code>git.go</code>, <code>install.go</code>, <code>urgent.go</code>, <code>roles.go</code>, <code>lock_*.go</code></td><td class="n">431</td><td>Claude Code timeout settings, git helpers, skill install, urgent tickets, role cards, file locks</td></tr>
+  <tr><td>42 <code>*_test.go</code> files</td><td class="n"></td><td>139 tests, most of them driving real git repositories in temp dirs</td></tr>
 </table>
 </div>
 <p class="small" style="margin-top:8px">To ship a change: <code>make check</code> (gofmt, vet, tests), commit, <code>make deploy</code>.
