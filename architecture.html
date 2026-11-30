@@ -297,9 +297,13 @@ deliberately few.</p>
   </div>
   <div class="card">
     <h3>The gate <span class="tag">gate.go</span></h3>
-    <p>Per-ticket checks are narrow and fast; the full test command runs in the background on the base once a day (at
-    <code>gate_at</code>, 03:00 by default) and on request (<code>swairm gate</code>, or the board's button), in its own
-    detached worktree. A landing never starts it. When the gate turns red, Swairm files a priority-1 <code>fix-N</code>
+    <p>Per-ticket checks are narrow and fast; the full test command runs in the background on the base, in its own
+    detached worktree: on request (<code>swairm gate</code>, or the board's button) and by itself in the repository's
+    <code>gate_mode</code>, whenever tickets have landed since its last run. <code>schedule</code> (the default) is once
+    a day at <code>gate_at</code>, 03:00 by default; <code>idle</code> is when the machine's load is under
+    <code>gate_load</code> percent of its cores, at most once an hour and at the latest a day after the last run;
+    <code>every</code> is after <code>gate_every</code> landings; <code>manual</code> is never. The board's gate control
+    picks a mode for one project or for all of them. When the gate turns red, Swairm files a priority-1 <code>fix-N</code>
     ticket naming the landings since the last green and tells everyone to keep building; with <code>gate_rerun</code> the
     fix ticket reruns only the tests that failed. When it turns green again, everyone hears that too.</p>
   </div>
@@ -393,7 +397,7 @@ a reader never sees half a record. It lives in the git common dir, so every work
 </table>
 </div>
 <p class="small" style="margin-top:8px">Settings are optional, in <code>swairm.json</code> in the main checkout (committed by the team):
-<code>base</code>, <code>gate</code>, <code>gate_at</code>, <code>gate_rerun</code>, <code>heavy_checks</code>, <code>heavy_alone</code>,
+<code>base</code>, <code>gate</code>, <code>gate_mode</code>, <code>gate_at</code>, <code>gate_load</code>, <code>gate_every</code>, <code>gate_rerun</code>, <code>heavy_checks</code>, <code>heavy_alone</code>,
 <code>stale_minutes</code>, <code>stuck</code>, <code>notify</code>, <code>shared</code>, <code>dir_lock_at</code>, <code>agent</code>,
 <code>lanes</code>, <code>max_context</code>, <code>stop_context</code>, <code>max_tries</code>, <code>stop_blocks</code>,
 <code>pause_minutes</code>, <code>review_every</code>, <code>review_batch</code>, <code>conductor_away</code>,
@@ -452,7 +456,7 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
   <tr><td><code>job.go</code></td><td class="n">587</td><td>detached jobs, fair heavy slots, one-at-a-time jobs, the checks' cut-down environment</td></tr>
   <tr><td><code>transcript.go</code></td><td class="n">449</td><td>an agent's transcript for the board, read from Claude Code's session file</td></tr>
   <tr><td><code>load.go</code></td><td class="n">444</td><td>the heavy-slot count, <code>swairm jobs</code>, and the quiet-machine test for <code>run --quiet</code></td></tr>
-  <tr><td><code>gate.go</code></td><td class="n">438</td><td>the daily gate, its fix ticket, the refusal of whole-suite checks, and doctor</td></tr>
+  <tr><td><code>gate.go</code></td><td class="n">556</td><td>the gate and its modes, its fix ticket, the refusal of whole-suite checks, and doctor</td></tr>
   <tr><td><code>epic.go</code></td><td class="n">414</td><td>epics, types and labels: how tickets are grouped and filtered</td></tr>
   <tr><td><code>stuck.go</code></td><td class="n">375</td><td>the watcher for stuck work, the investigator's brief and what becomes of its answer</td></tr>
   <tr><td><code>talk.go</code></td><td class="n">346</td><td>messages, questions, answers, inbox, the banner, notifications</td></tr>

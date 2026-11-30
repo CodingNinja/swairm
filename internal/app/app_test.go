@@ -368,7 +368,7 @@ func TestGateFilesFixTicket(t *testing.T) {
 	out, c = sw(t, wf, "", "done", "removed bad.txt")
 	must(t, "LANDED fix-1", out, c)
 	out, _ = sw(t, d, "", "status")
-	must(t, "red, fix-1 landed, not re-tested yet: swairm gate, or daily at 03:00", out, 0)
+	must(t, "red, fix-1 landed, not re-tested yet: the gate runs daily at 03:00, or swairm gate", out, 0)
 	out, c = sw(t, d, "", "gate")
 	must(t, "GREEN", out, c)
 	out, _ = sw(t, d, "", "status")

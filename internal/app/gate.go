@@ -1,9 +1,11 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -19,6 +21,105 @@ type GateState struct {
 	Suspects  []string  `json:"suspects,omitempty"` // landings in the batch that went red
 	FixTicket string    `json:"fix_ticket,omitempty"`
 	Pid       int       `json:"pid,omitempty"`
+	Picked    *gatePick `json:"picked,omitempty"` // the mode chosen on the board
+}
+
+// GateMode is when the gate runs by itself; it never does unless tickets have landed since its last run. On
+// request (swairm gate, the board's button) it runs in every mode.
+type GateMode struct {
+	Mode  string `json:"mode"`  // one of gateModes
+	At    string `json:"at"`    // schedule: local "HH:MM", once a day
+	Load  int    `json:"load"`  // idle: the 1-minute load is under this percent of the cores
+	Every int    `json:"every"` // every: this many landings since the last run
+}
+
+// gateModes: schedule is the default. idle is for a suite that should not compete with the builders for the
+// machine, every for a suite cheap enough to find a break within a few landings, manual for one the owner starts.
+var gateModes = []string{"schedule", "idle", "every", "manual"}
+
+const (
+	gateIdleGap = time.Hour      // idle: at most one run in this long, so a quiet machine does not gate every landing
+	gateIdleMax = 24 * time.Hour // idle: a machine that is never quiet still runs it this long after the last run
+)
+
+// gatePick is a mode chosen on the board, with what swairm.json said then: the pick holds until the file's gate
+// keys change, so whichever was changed last is in force.
+type gatePick struct {
+	Mode GateMode `json:"mode"`
+	Was  GateMode `json:"was"`
+}
+
+// String says when the gate runs by itself, in a few words.
+func (m GateMode) String() string {
+	switch m.Mode {
+	case "idle":
+		return fmt.Sprintf("when load is under %d%%", m.Load)
+	case "every":
+		if m.Every == 1 {
+			return "every landing"
+		}
+		return fmt.Sprintf("every %d landings", m.Every)
+	case "manual":
+		return "on request only"
+	}
+	return "daily at " + m.At
+}
+
+// again says when the gate next runs, for a line of output: by itself in its mode, or asked for.
+func (m GateMode) again() string {
+	if m.Mode == "manual" {
+		return "on request only: swairm gate"
+	}
+	return m.String() + ", or swairm gate"
+}
+
+// cfgGateMode is the mode swairm.json gives.
+func (r *Repo) cfgGateMode() GateMode {
+	return GateMode{Mode: r.Cfg.GateMode, At: r.Cfg.GateAt, Load: r.Cfg.GateLoad, Every: r.Cfg.GateEvery}
+}
+
+// mode is the mode in force: the one picked on the board while swairm.json says what it said then, else the file's.
+func (g GateState) mode(cfg GateMode) GateMode {
+	if g.Picked != nil && g.Picked.Was == cfg {
+		return g.Picked.Mode
+	}
+	return cfg
+}
+
+func (r *Repo) gateMode() GateMode { return r.gateState().mode(r.cfgGateMode()) }
+
+// pickGateMode is the board's choice: a mode and the value it needs. A value left out (empty, 0) keeps what it was.
+func (r *Repo) pickGateMode(mode, at string, load, every int) (GateMode, error) {
+	cfg := r.cfgGateMode()
+	m := r.gateMode()
+	if !slices.Contains(gateModes, mode) {
+		return m, errors.New("mode is one of " + strings.Join(gateModes, ", "))
+	}
+	m.Mode = mode
+	if at != "" {
+		if _, err := time.Parse("15:04", at); err != nil {
+			return m, errors.New(`at is a local time "HH:MM"`)
+		}
+		m.At = at
+	}
+	if load != 0 {
+		if load < 1 || load > 1000 {
+			return m, errors.New("load is a percent of the cores, 1 to 1000")
+		}
+		m.Load = load
+	}
+	if every != 0 {
+		if every < 1 || every > 1000 {
+			return m, errors.New("every is a number of landings, 1 to 1000")
+		}
+		m.Every = every
+	}
+	r.gateUpdate(func(g *GateState) {
+		if g.Picked = (&gatePick{Mode: m, Was: cfg}); m == cfg {
+			g.Picked = nil
+		}
+	})
+	return m, nil
 }
 
 func (g GateState) Running() bool { return g.Pid != 0 && alive(g.Pid) }
@@ -46,7 +147,7 @@ func (r *Repo) gateUpdate(fn func(g *GateState)) GateState {
 }
 
 // afterLanding records the landing for the next gate run. It starts nothing, not even for a red base's fix
-// ticket: the gate runs daily (gateByTime) and on request (swairm gate), never per landing.
+// ticket: the supervisor starts the gate when its mode says (gateByMode), and swairm gate on request.
 func (r *Repo) afterLanding(id string) {
 	r.gateUpdate(func(g *GateState) { g.Since = append(g.Since, id) })
 }
@@ -65,18 +166,35 @@ func gateMoment(at string, now time.Time) (last, next time.Time) {
 	return last, last.AddDate(0, 0, 1)
 }
 
-// gateDue says whether the daily gate should start: landings are untested and the last run was before the most
-// recent gate_at moment (so a machine that was off at gate_at runs it at its next tick).
-func gateDue(g GateState, at string, now time.Time) bool {
-	last, _ := gateMoment(at, now)
-	return len(g.Since) > 0 && g.Ran.Before(last)
+// gateDue says whether the gate should start by itself: never without landings since its last run, then by mode.
+// schedule: the last run was before the most recent gate_at moment (so a machine that was off then runs it at its
+// next tick). idle: the machine is quiet and the last run was over an hour ago, or it was over a day ago, quiet
+// or not (also where the load cannot be read: ok false). every: that many landings. manual: never.
+func gateDue(g GateState, m GateMode, now time.Time, load loadAvg, ok bool) bool {
+	if len(g.Since) == 0 {
+		return false
+	}
+	switch m.Mode {
+	case "manual":
+		return false
+	case "every":
+		return len(g.Since) >= m.Every
+	case "idle":
+		since := now.Sub(g.Ran)
+		quiet := ok && load.L1*100 < float64(m.Load*load.Cores)
+		return quiet && since >= gateIdleGap || since >= gateIdleMax
+	}
+	last, _ := gateMoment(m.At, now)
+	return g.Ran.Before(last)
 }
 
-// gateByTime is the daily gate job: it starts the gate in the background when gateDue and none is running.
-// Called by the supervisor's loop.
-func (r *Repo) gateByTime() {
+// gateByMode starts the gate in the background when gateDue and none is running. Called by the supervisor's loop.
+func (r *Repo) gateByMode() {
 	g := r.gateState()
-	if r.Cfg.Gate == "" || g.Running() || !gateDue(g, r.Cfg.GateAt, time.Now()) {
+	if r.Cfg.Gate == "" || g.Running() {
+		return
+	}
+	if load, ok := machineLoad(); !gateDue(g, g.mode(r.cfgGateMode()), time.Now(), load, ok) {
 		return
 	}
 	r.startJob("gate", []string{selfPath(), "--as", "gate", "gate"}, r.Main, true, aloneWord(r.Cfg, r.Cfg.Gate), "gate")
@@ -99,8 +217,8 @@ func gateParts(run string) []string {
 
 // wholeSuite says why a check is the whole suite, or "". The repository's own gate is the only definition of the
 // whole suite (swairm knows no test runner or build tool): a check is whole-suite when one of its commands is a
-// command the gate runs. A check tests only its ticket's changes; what two tickets break together is the daily
-// gate's job.
+// command the gate runs. A check tests only its ticket's changes; what two tickets break together is the gate's
+// job.
 func (r *Repo) wholeSuite(run string) string {
 	if r.Cfg.Gate == "" {
 		return ""
@@ -125,7 +243,7 @@ func (r *Repo) isGate(run string) bool { return r.wholeSuite(run) != "" }
 func (r *Repo) refuseGateChecks(t *Ticket) error {
 	for _, c := range t.Accept {
 		if p := r.wholeSuite(c.Run); p != "" {
-			return fmt.Errorf("REFUSED %s: check %s runs `%s`, which the gate runs (the whole suite). A check tests only this ticket's changes: name the test files, packages or paths it touches. The full suite runs daily on %s and on request (swairm gate)", t.ID, c.ID, p, r.Cfg.Base)
+			return fmt.Errorf("REFUSED %s: check %s runs `%s`, which the gate runs (the whole suite). A check tests only this ticket's changes: name the test files, packages or paths it touches. The gate runs the full suite on %s %s", t.ID, c.ID, p, r.Cfg.Base, r.gateMode().again())
 		}
 	}
 	return nil
@@ -275,7 +393,7 @@ func cmdGate(e *Env, r *Repo, args []string) int {
 		n, _ := r.next("fix")
 		fix = fmt.Sprintf("fix-%d", n)
 		accept, narrowed := r.fixChecks(readFile(log))
-		how := "Its checks rerun only the tests that failed; the full gate runs again daily at " + r.Cfg.GateAt + ", or swairm gate."
+		how := "Its checks rerun only the tests that failed; the full gate runs again " + r.gateMode().again() + "."
 		if !narrowed {
 			how = "The failures could not be read as test names, so its check is the full gate: ask the conductor to narrow it to what failed (swairm ask conductor \"...\")."
 		}

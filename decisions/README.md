@@ -40,7 +40,8 @@ ADR-NNNN": a decision is never edited into a different decision.
 
 ## Keeping the base and the machine healthy
 
-- [0014 The gate runs daily and on request](0014-the-gate-runs-daily-and-on-request.md)
+- [0025 The gate has a mode per repository](0025-the-gate-has-a-mode-per-repository.md)
+- [0014 The gate runs daily and on request](0014-the-gate-runs-daily-and-on-request.md), superseded by 0025
 - [0016 Tickets keep landing while the base is red](0016-tickets-keep-landing-while-the-base-is-red.md)
 - [0017 Three heavy jobs per machine, whatever the load](0017-three-heavy-jobs-per-machine.md)
 - [0020 Stuck work: plain rules first, then a short investigator](0020-stuck-work-plain-rules-then-a-short-investigator.md)

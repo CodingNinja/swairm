@@ -222,7 +222,7 @@ func (s *supervisor) tick(stopping bool) bool {
 		s.reportDeadlocks()
 		s.watchStuck(time.Now(), can)
 		s.removeLandedWorktrees()
-		s.r.gateByTime()
+		s.r.gateByMode()
 	}
 	return launched
 }

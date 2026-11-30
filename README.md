@@ -168,8 +168,18 @@ The same thing is not looked at again for two hours. `swairm status` shows these
 
 ### Keeping the base green
 
-Once a day (at `gate_at`, 03:00 by default) and whenever you run `swairm gate`, the gate runs your full test suite
-on the base branch in the background. If it fails, it files a priority-1 fix ticket naming the landings since the
+The gate runs your full test suite on the base branch in the background. You choose when, per project, with
+`gate_mode` in `swairm.json` or the gate control in the board's header (under All projects it sets every project):
+
+| Mode | The gate runs |
+| --- | --- |
+| `schedule` (default) | once a day at `gate_at`, 03:00 by default |
+| `idle` | when the machine is quiet: load under `gate_load` percent of its cores (50 by default), at most once an hour, and at the latest a day after the last run |
+| `every` | after `gate_every` tickets have landed (5 by default) |
+| `manual` | only when you ask |
+
+It only runs by itself when tickets have landed since its last run, and `swairm gate` or Run gate now on the board
+runs it at once in any mode. If it fails, it files a priority-1 fix ticket naming the landings since the
 last green run, and tells every agent; with `gate_rerun` the fix ticket reruns only the tests that failed.
 `swairm doctor --fix` returns stale claims to `ready` and cleans up finished worktrees.
 
@@ -181,7 +191,8 @@ explains each. Repository settings go in `swairm.json` at the repository root (c
 
 | Key | What it sets |
 | --- | --- |
-| `base`, `gate`, `gate_at`, `gate_rerun` | the base branch, the full test command, when it runs daily, how a fix ticket reruns only failed tests |
+| `base`, `gate`, `gate_rerun` | the base branch, the full test command, how a fix ticket reruns only failed tests |
+| `gate_mode`, `gate_at`, `gate_load`, `gate_every` | when the gate runs by itself: `schedule` (daily at `gate_at`), `idle` (load under `gate_load` percent of the cores), `every` (`gate_every` landings) or `manual` |
 | `lanes`, `agent_models`, `max_context` | builders at once, a model per role, the context size at which an agent wraps up |
 | `heavy_checks` | words that make a check heavy, so it waits for a heavy slot |
 | `heavy_alone` | words: jobs and checks whose command has the same one run one at a time (for a command that works on data outside its worktree); never a server, a job whose name `stuck.servers` matches |

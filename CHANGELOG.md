@@ -6,6 +6,14 @@ What changed in each release of swairm. Newest first.
 
 ### Added
 
+- **Gate modes.** Each project chooses when its full test suite runs by itself: `schedule` (once a day at
+  `gate_at`, the default and what it did before), `idle` (when the machine's load is under `gate_load` percent of
+  its cores, at most once an hour and at the latest a day after the last run), `every` (after `gate_every`
+  landings) or `manual` (only when asked). Set `gate_mode` in `swairm.json`, or pick it on the board: the gate
+  control in the header has a menu with the four modes and each one's value, and under All projects it sets every
+  project that has a gate. A pick on the board holds until one of those settings is changed. The gate still runs
+  only when tickets have landed since its last run, and `swairm gate` and Run gate now work in every mode.
+  `swairm status` says when it next runs.
 - **`swairm config`.** It lists every setting with the value in effect and where it comes from (its default,
   `swairm.json` or the machine's file), and flags keys in `swairm.json` that swairm does not know. `swairm config
   key=value` sets one, in the right file: `key=` puts the default back, `stuck.job=45` or `env.GOFLAGS=-mod=mod`

@@ -71,9 +71,13 @@ func TestFixTicketNoRuleMatchIsFullGate(t *testing.T) {
 	must(t, "the full gate passes", out, 0)
 }
 
-// The gate is a daily job: a landing never starts it; it is due once after gate_at when landings are untested.
+// The default mode, schedule: a landing never starts the gate; it is due once after gate_at when landings are
+// untested.
 func TestGateDaily(t *testing.T) {
 	at := func(h, m int) time.Time { return time.Date(2030, 5, 10, h, m, 0, 0, time.Local) }
+	gateDue := func(g GateState, gateAt string, now time.Time) bool {
+		return gateDue(g, GateMode{Mode: "schedule", At: gateAt}, now, loadAvg{}, false)
+	}
 	landed := GateState{Since: []string{"a"}}
 	if gateDue(GateState{}, "03:00", at(12, 0)) {
 		t.Fatal("nothing landed: not due")
@@ -117,4 +121,137 @@ func TestGateDaily(t *testing.T) {
 	}
 	out, _ = sw(t, d, "", "status")
 	must(t, "1 landed since last gate (gate daily at 03:00, or swairm gate)", out, 0)
+}
+
+// The other modes. idle: the machine is quiet and the last run is over an hour old, or it is over a day old on a
+// machine that is never quiet or whose load cannot be read. every: that many landings. manual: never. None runs
+// without landings since the last run.
+func TestGateModesDue(t *testing.T) {
+	now := time.Date(2030, 5, 10, 12, 0, 0, 0, time.Local)
+	quiet, busy := loadAvg{L1: 4.9, Cores: 10}, loadAvg{L1: 5, Cores: 10}
+	landed := func(n int, ran time.Duration) GateState {
+		return GateState{Since: make([]string, n), Ran: now.Add(-ran)}
+	}
+	idle := GateMode{Mode: "idle", Load: 50}
+	for _, c := range []struct {
+		why  string
+		g    GateState
+		m    GateMode
+		load loadAvg
+		ok   bool
+		want bool
+	}{
+		{"idle: quiet, last run two hours ago", landed(1, 2*time.Hour), idle, quiet, true, true},
+		{"idle: quiet, but it ran ten minutes ago", landed(1, 10*time.Minute), idle, quiet, true, false},
+		{"idle: load at the limit is not under it", landed(1, 2*time.Hour), idle, busy, true, false},
+		{"idle: never quiet, a day since the last run", landed(1, 25*time.Hour), idle, busy, true, true},
+		{"idle: load unreadable, two hours", landed(1, 2*time.Hour), idle, loadAvg{}, false, false},
+		{"idle: load unreadable, a day", landed(1, 25*time.Hour), idle, loadAvg{}, false, true},
+		{"idle: nothing landed", landed(0, 48*time.Hour), idle, quiet, true, false},
+		{"every 3: two landed", landed(2, 48*time.Hour), GateMode{Mode: "every", Every: 3}, quiet, true, false},
+		{"every 3: three landed", landed(3, time.Minute), GateMode{Mode: "every", Every: 3}, busy, true, true},
+		{"manual: never by itself", landed(9, 48*time.Hour), GateMode{Mode: "manual"}, quiet, true, false},
+	} {
+		if got := gateDue(c.g, c.m, now, c.load, c.ok); got != c.want {
+			t.Errorf("%s: due %v, want %v", c.why, got, c.want)
+		}
+	}
+}
+
+// swairm.json picks the mode and its value; a wrong mode is the default. The supervisor's pass starts the gate
+// when the mode says, and status and a refused whole-suite check say when it runs.
+func TestGateModeFromConfig(t *testing.T) {
+	r := mustRepo(t, newRepo(t, `{"gate": "true", "gate_mode": "sometimes"}`))
+	if m := r.gateMode(); m != (GateMode{Mode: "schedule", At: "03:00", Load: 50, Every: 5}) {
+		t.Fatalf("defaults: %+v", m)
+	}
+	d := newRepo(t, `{"conduct": false, "gate": "true", "gate_mode": "every", "gate_every": 2}`)
+	r = mustRepo(t, d)
+	r.afterLanding("a")
+	out, _ := sw(t, d, "", "status")
+	must(t, "1 landed since last gate (gate every 2 landings, or swairm gate)", out, 0)
+	r.gateByMode()
+	if _, err := r.job("gate"); err == nil {
+		t.Fatal("every 2: the gate started after one landing")
+	}
+	r.afterLanding("b")
+	r.gateByMode()
+	if _, err := r.job("gate"); err != nil {
+		t.Fatalf("every 2: no gate job after two landings: %v", err)
+	}
+	if out, c := sw(t, d, "", "ticket", "new", "--id", "g", "--title", "g", "--accept", "all :: true"); c == 0 || !strings.Contains(out, "every 2 landings, or swairm gate") {
+		t.Fatalf("a refused whole-suite check says when the gate runs, got %d %q", c, out)
+	}
+
+	d = newRepo(t, `{"conduct": false, "gate": "true", "gate_mode": "manual"}`)
+	r = mustRepo(t, d)
+	r.afterLanding("a")
+	r.gateByMode()
+	if _, err := r.job("gate"); err == nil {
+		t.Fatal("manual: the gate started by itself")
+	}
+	out, _ = sw(t, d, "", "status")
+	must(t, "(gate on request only: swairm gate)", out, 0)
+
+	d = newRepo(t, `{"conduct": false, "gate": "true", "gate_mode": "idle", "gate_load": 30}`)
+	r = mustRepo(t, d)
+	r.afterLanding("a")
+	t.Setenv("SWAIRM_LOAD", "999 999")
+	r.gateUpdate(func(g *GateState) { g.Ran = time.Now().Add(-2 * time.Hour) })
+	r.gateByMode()
+	if _, err := r.job("gate"); err == nil {
+		t.Fatal("idle: the gate started on a busy machine")
+	}
+	t.Setenv("SWAIRM_LOAD", "0 0")
+	r.gateByMode()
+	if _, err := r.job("gate"); err != nil {
+		t.Fatalf("idle: no gate job on a quiet machine: %v", err)
+	}
+}
+
+// A mode picked on the board is kept in the repository's state and holds until swairm.json's gate keys change:
+// whichever was changed last is in force.
+func TestGateModePickedHoldsUntilFileChanges(t *testing.T) {
+	d := newRepo(t, `{"conduct": false, "gate": "true", "gate_at": "04:30"}`)
+	r := mustRepo(t, d)
+	if _, err := r.pickGateMode("often", "", 0, 0); err == nil {
+		t.Fatal("an unknown mode was taken")
+	}
+	if _, err := r.pickGateMode("schedule", "25:00", 0, 0); err == nil {
+		t.Fatal("a wrong time was taken")
+	}
+	m, err := r.pickGateMode("idle", "", 40, 0)
+	if err != nil || m != (GateMode{Mode: "idle", At: "04:30", Load: 40, Every: 5}) {
+		t.Fatalf("picked %+v %v", m, err)
+	}
+	if got := mustRepo(t, d).gateMode(); got != m {
+		t.Fatalf("the pick is not in force after reopening: %+v", got)
+	}
+	r.afterLanding("a") // the gate's state is rewritten: the pick stays
+	out, _ := sw(t, d, "", "status")
+	must(t, "(gate when load is under 40%, or swairm gate)", out, 0)
+
+	write(t, filepath.Join(d, "swairm.json"), `{"conduct": false, "gate": "true", "gate_at": "04:30", "gate_mode": "every"}`)
+	if got := mustRepo(t, d).gateMode(); got.Mode != "every" {
+		t.Fatalf("swairm.json changed after the pick, so it is in force: got %+v", got)
+	}
+	r = mustRepo(t, d)
+	if m, _ := r.pickGateMode("every", "", 0, 0); m != r.cfgGateMode() || r.gateState().Picked != nil {
+		t.Fatalf("picking what the file says keeps no pick: %+v %+v", m, r.gateState().Picked)
+	}
+
+	// swairm config says a pick is in force, and a gate setting written there drops it, even one that writes the
+	// value already in effect.
+	d = newRepo(t, `{"conduct": false, "gate": "true"}`)
+	mustRepo(t, d).pickGateMode("manual", "", 0, 0)
+	out, _ = sw(t, d, "", "config")
+	must(t, "NOTE the gate runs on request only: picked on the board", out, 0)
+	out, c := sw(t, d, "", "config", "gate_mode=schedule")
+	must(t, "SET gate_mode", out, c)
+	if got := mustRepo(t, d).gateMode(); got.Mode != "schedule" {
+		t.Fatalf("after swairm config gate_mode=schedule: %+v", got)
+	}
+	if out, _ := sw(t, d, "", "config", "gate_mode"); strings.Contains(out, "NOTE the gate runs") {
+		t.Fatalf("the pick is gone, yet the listing names it: %s", out)
+	}
 }

@@ -24,8 +24,8 @@ fails on a file that is not the builder's, the builder asks the conductor and do
 ## Consequences
 
 - A ticket lands on proof about its own change and is not blocked by somebody else's red test.
-- Two changes that pass alone can still break together. The daily gate catches that
-  ([0014](0014-the-gate-runs-daily-and-on-request.md)).
+- Two changes that pass alone can still break together. The gate catches that
+  ([0025](0025-the-gate-has-a-mode-per-repository.md)).
 
 ## Considered options
 

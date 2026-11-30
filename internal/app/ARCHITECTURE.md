@@ -92,7 +92,8 @@ daemon gives its agents: after every tool call an agent's unread messages are ad
 
 ### The gate and doctor
 
-[gate.go](gate.go) runs the repository's full test command on the base, daily and on request, and
+[gate.go](gate.go) runs the repository's full test command on the base, by itself when the repository's gate mode
+says (daily at a set time, when the machine is quiet, after a number of landings, or never) and on request, and
 files a priority-1 fix ticket when it turns red. It also refuses a ticket check that runs a command the gate
 runs. `doctor` checks the machine's setup and, inside a repository, what crashed or forgotten agents left behind;
 `doctor --fix` returns stale claims to `ready` and cleans up finished worktrees.
@@ -155,7 +156,7 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `jobs/`, `runs/<id>/` | detached jobs with their logs and exit codes; each check's output |
 | `waits/` | live waits, for deadlock detection |
 | `agents/` | each agent the daemon started: role, ticket, context size, cost, stream log |
-| `gate.json`, `gate.log` | the base's health and the last gate run |
+| `gate.json`, `gate.log` | the base's health, a gate mode picked on the board, and the last gate run |
 | `stuck.json` | what the stuck-work watcher has already looked at |
 | `events.log` | one line per event; the board shows it |
 | `conduct.on`, `conduct.off` | whether the daemon runs agents for this repository |

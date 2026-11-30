@@ -148,6 +148,8 @@ type boardState struct {
 	Base      string        `json:"base"`
 	Gate      GateState     `json:"gate"`
 	GateOn    bool          `json:"gate_on"`
+	GateMode  *GateMode     `json:"gate_mode,omitempty"` // when the gate runs by itself; under All "mixed" when projects differ
+	GateWhen  string        `json:"gate_when,omitempty"` // the same in a few words
 	Conduct   bool          `json:"conduct"`
 	Lanes     int           `json:"lanes"`
 	On        int           `json:"on,omitempty"` // All projects only: how many of its Of projects have agents on
@@ -491,6 +493,11 @@ func boardHandler() http.Handler {
 			http.Error(w, "repo is required", http.StatusBadRequest)
 			return
 		}
+		w.Header().Set("Content-Type", "application/json")
+		if in.Repo == allRepos { // a gate belongs to one repository
+			json.NewEncoder(w).Encode(map[string]string{"out": "Pick a project to run its gate"})
+			return
+		}
 		r, _, err := repoByName(in.Repo)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusNotFound)
@@ -498,8 +505,65 @@ func boardHandler() http.Handler {
 		}
 		out := r.boardGate()
 		forget(r)
-		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"out": out})
+	})
+	// When the gate runs by itself: a mode and its one value, for one repository or, under All projects, for every
+	// repository that has a gate. Kept in the repository's state; swairm.json is not written.
+	mux.HandleFunc("POST /api/gate/mode", func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("X-Swairm") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var in struct {
+			Repo  string `json:"repo"`
+			Mode  string `json:"mode"`
+			At    string `json:"at"`
+			Load  int    `json:"load"`
+			Every int    `json:"every"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&in); err != nil || in.Repo == "" {
+			http.Error(w, "repo and mode are required", http.StatusBadRequest)
+			return
+		}
+		targets, how := []string{in.Repo}, "set on the board"
+		if in.Repo == allRepos {
+			_, targets, _ = repoByName("")
+			how = "set for all projects on the board"
+		}
+		var errs []string
+		when := ""
+		for _, n := range targets {
+			r, _, err := repoByName(n)
+			if err != nil {
+				if in.Repo != allRepos {
+					http.Error(w, err.Error(), http.StatusNotFound)
+					return
+				}
+				errs = append(errs, n+": "+err.Error())
+				continue
+			}
+			if r.Cfg.Gate == "" {
+				if in.Repo != allRepos {
+					http.Error(w, `no gate: set "gate" in swairm.json first`, http.StatusBadRequest)
+					return
+				}
+				continue
+			}
+			m, err := r.pickGateMode(in.Mode, in.At, in.Load, in.Every)
+			if err != nil { // a bad mode or value is the same for every repository
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			when = m.String()
+			r.event("GATE runs %s (%s)", when, how)
+			forget(r)
+		}
+		if len(errs) > 0 {
+			http.Error(w, strings.Join(errs, "; "), http.StatusConflict)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"ok": true, "when": when})
 	})
 	return mux
 }
@@ -521,6 +585,10 @@ func (r *Repo) boardGate() string {
 
 func (r *Repo) boardState() boardState {
 	st := boardState{Repo: r.Name(), Base: r.Cfg.Base, Gate: r.gateState(), GateOn: r.Cfg.Gate != "", Now: time.Now()}
+	if st.GateOn {
+		m := st.Gate.mode(r.cfgGateMode())
+		st.GateMode, st.GateWhen = &m, m.String()
+	}
 	f, on := r.conductFlag()
 	st.Conduct, st.Lanes, st.MaxCtx, st.TokWarn = on, f.Lanes, r.Cfg.MaxContext, r.Cfg.TokenWarn
 	st.Jobs, st.Machine = r.boardJobs(), machineNow()

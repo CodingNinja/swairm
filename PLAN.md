@@ -96,13 +96,25 @@ command that resumes it; a Jobs view of every running job with how long it has r
 when it last wrote output, sortable, for one repository or all) · `jobs [--all]` (the same in the terminal, for
 this repository or every one on the machine).
 
-**Keeping the base healthy:** `gate` runs the full test command on the base daily (at `gate_at`, local "HH:MM", default 03:00; the
-supervisor starts it in the background when landings are untested and the last run was before that moment, so a
-machine that was off at that time runs it at its next tick) and on request (`swairm gate`). A landing never
-starts it, nor does the fix ticket's. On red it files a priority-1 fix ticket naming the landings since the last
+**Keeping the base healthy:** `gate` runs the full test command on the base on request (`swairm gate`, the board's
+button) and by itself in the repository's `gate_mode`, which the supervisor checks on its loop; in every mode only
+when tickets have landed since the last run
+([decision 0025](decisions/0025-the-gate-has-a-mode-per-repository.md)):
+
+- `schedule` (default): once a day at `gate_at` (local "HH:MM", default 03:00); a machine that was off then runs it
+  at its next tick.
+- `idle`: when the machine's 1-minute load is under `gate_load` percent of its cores (default 50), at most once an
+  hour and at the latest a day after the last run.
+- `every`: after `gate_every` landings (default 5).
+- `manual`: never by itself.
+
+The board's gate control picks a mode and its value for one project, or under All projects for every project with
+a gate; the pick is kept in the repository's state and holds until one of those settings is changed in
+`swairm.json` or with `swairm config`. A landing itself never
+starts the gate, nor does the fix ticket's. On red it files a priority-1 fix ticket naming the landings since the last
 green and tells everyone; tickets keep landing while the base is red. The fix ticket checks only the tests that
 failed (read from the log by the repository's own `gate_rerun` rules; none matching: the full gate); landing it does not rerun the gate: status
-says "red, fix landed, not re-tested yet" until the next daily run or `swairm gate`. No ticket checks with the gate command: it would run the full suite beside the gate and pass only on a
+says "red, fix landed, not re-tested yet" until the next run. No ticket checks with the gate command: it would run the full suite beside the gate and pass only on a
 green base. `doctor [--fix]` returns stale claims to `ready` (worktree kept, so the next builder resumes),
 drops locks of finished tickets, and prunes landed worktrees.
 
@@ -137,7 +149,7 @@ landing hit them.
 sets one part), checks its type and says when a value cannot be used. A limit swairm acts on is a setting, not a
 constant ([decision 0024](decisions/0024-every-limit-is-a-setting.md)). Machine settings, in `~/.swarm/config.json`,
 shared by every repository: `heavy_slots` (3) and `board_port` (8770). Repository settings (`swairm.json`, all
-optional): `base`, `gate` (command), `gate_at`, `gate_rerun`
+optional): `base`, `gate` (command), `gate_mode`, `gate_at`, `gate_load`, `gate_every`, `gate_rerun`
 (rules by a name you pick: `{"unit": {"match": "^FAILED (\\S+)", "run": "runtests {tests}"}}`; on the gate log, colours stripped,
 each line `match` fits is one failed test, its one group's text, once each in order; the fix ticket's check is `run`
 with `{tests}` replaced by the quoted tests, one check per rule that found any, rules in name order; a plain string

@@ -119,6 +119,15 @@ func mergeInto(st *boardState, s boardState, n string, events *[]string, paceSum
 	if s.Conduct {
 		st.Conduct, st.Lanes, st.On = true, max(st.Lanes, s.Lanes), st.On+1
 	}
+	if s.GateOn && s.GateMode != nil { // the projects' common gate mode, or "mixed"
+		switch m := *s.GateMode; {
+		case !st.GateOn:
+			st.GateOn, st.GateMode, st.GateWhen = true, &m, s.GateWhen
+		case st.GateWhen != s.GateWhen:
+			st.GateMode = &GateMode{Mode: "mixed", At: defaultGateAt, Load: defaultGateLoad, Every: defaultGateEvery}
+			st.GateWhen = "differs by project"
+		}
+	}
 	st.MaxCtx, st.TokWarn = max(st.MaxCtx, s.MaxCtx), max(st.TokWarn, s.TokWarn)
 	st.Cost += s.Cost
 	st.PaceN += s.PaceN

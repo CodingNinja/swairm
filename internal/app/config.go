@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -17,8 +18,15 @@ import (
 // the keys in this order.
 const configHelp = `swairm.json, in the main checkout. Every key is optional; swairm config key=value sets one.
 base           branch tickets land on (default main, else master)
-gate           the full test command, run on the base daily and on request
-gate_at        local "HH:MM" of the daily gate (default 03:00)
+gate           the full test command, run on the base by itself (gate_mode) and on request (swairm gate)
+gate_mode      when the gate runs by itself, always only if tickets have landed since its last run:
+               "schedule" (default) once a day at gate_at; "idle" when the machine is quiet (gate_load), at most
+               once an hour and at the latest a day after the last run; "every" after gate_every landings;
+               "manual" never. A mode picked on the board is kept in the repository's state and holds until one
+               of these keys changes
+gate_at        schedule: local "HH:MM" of the daily gate (default 03:00)
+gate_load      idle: the 1-minute load must be under this percent of the cores (default 50)
+gate_every     every: landings between runs (default 5)
 gate_rerun     how a red gate's fix ticket reruns only the failed tests, one rule per test runner:
                "pytest": {"run": "pytest {tests}", "match": "^FAILED (\\S+?)(?: - |$)"}
                match: a pattern with one group, applied to each gate log line (colours stripped); run: {tests} is
@@ -66,9 +74,13 @@ board_port     the board's port (default 8770); the daemon moves to it when it n
 
 // Config is swairm.json in the main checkout. Every key is optional; unknown keys are ignored.
 type Config struct {
-	Base   string `json:"base"`    // base branch; default: main, else master, else the main checkout's branch
-	Gate   string `json:"gate"`    // the full test command run on the base daily and on request
-	GateAt string `json:"gate_at"` // local time "HH:MM" of the daily gate run (default 03:00)
+	Base string `json:"base"` // base branch; default: main, else master, else the main checkout's branch
+	Gate string `json:"gate"` // the full test command run on the base, by itself in its mode and on request
+	// When the gate runs by itself (see GateMode): the mode, and one value for each mode that has one.
+	GateMode  string `json:"gate_mode"`  // schedule (default), idle, every, manual
+	GateAt    string `json:"gate_at"`    // schedule: local time "HH:MM" of the daily run (default 03:00)
+	GateLoad  int    `json:"gate_load"`  // idle: percent of the cores the 1-minute load must be under (default 50)
+	GateEvery int    `json:"gate_every"` // every: landings between runs (default 5)
 	// GateRerun reruns only the tests a red gate failed: rules by a name the repository picks. A red base's fix
 	// ticket checks with the rules' commands instead of the whole gate.
 	GateRerun    map[string]RerunRule `json:"gate_rerun"`
@@ -151,12 +163,19 @@ func (r RerunRule) pattern() *regexp.Regexp {
 	return re
 }
 
-const defaultGateAt = "03:00"
+const (
+	defaultGateAt    = "03:00"
+	defaultGateLoad  = 50
+	defaultGateEvery = 5
+)
 
 func loadConfig(main string) Config {
 	var c Config
 	if b, err := os.ReadFile(filepath.Join(main, "swairm.json")); err == nil {
 		_ = json.Unmarshal(b, &c)
+	}
+	if !slices.Contains(gateModes, c.GateMode) {
+		c.GateMode = gateModes[0]
 	}
 	if _, err := time.Parse("15:04", c.GateAt); err != nil {
 		c.GateAt = defaultGateAt
@@ -177,7 +196,8 @@ func loadConfig(main string) Config {
 	for _, f := range []struct {
 		v   *int
 		def int
-	}{{&c.StaleMinutes, 20}, {&c.DirLockAt, dirLockAt}, {&c.Lanes, 3}, {&c.MaxContext, 150000}, {&c.MaxTries, 4},
+	}{{&c.GateLoad, defaultGateLoad}, {&c.GateEvery, defaultGateEvery},
+		{&c.StaleMinutes, 20}, {&c.DirLockAt, dirLockAt}, {&c.Lanes, 3}, {&c.MaxContext, 150000}, {&c.MaxTries, 4},
 		{&c.PauseMinutes, 5}, {&c.ReviewEvery, 15}, {&c.ReviewBatch, 10}, {&c.TokenWarn, 5_000_000},
 		{&c.ConductorAway, int(conductorAway / time.Minute)}} {
 		if *f.v <= 0 {
@@ -427,7 +447,18 @@ func showConfig(e *Env, r *Repo, gets []string) int {
 		}
 		e.say("%-15s %-40s %s", s.key, v, src)
 	}
+	if r != nil && (len(gets) == 0 || slices.ContainsFunc(gets, isGateModeSet)) {
+		if g := r.gateState(); g.Picked != nil && g.Picked.Was == r.cfgGateMode() {
+			e.say("NOTE the gate runs %s: picked on the board, in force until a gate_ setting is set here", g.Picked.Mode)
+		}
+	}
 	return 0
+}
+
+// isGateModeSet: a `key` or `key=value` argument for one of the settings that say when the gate runs.
+func isGateModeSet(arg string) bool {
+	k, _, _ := strings.Cut(arg, "=")
+	return slices.Contains([]string{"gate_mode", "gate_at", "gate_load", "gate_every"}, k)
 }
 
 // effective is a settings struct as key -> JSON value.
@@ -565,6 +596,10 @@ func setConfig(e *Env, r *Repo, sets []string) int {
 		if err := writeJSON(path, files[path]); err != nil {
 			return e.fail(err)
 		}
+	}
+	// A gate setting written here is the last word on when the gate runs: a mode picked on the board is dropped.
+	if r != nil && slices.ContainsFunc(sets, isGateModeSet) {
+		r.gateUpdate(func(g *GateState) { g.Picked = nil })
 	}
 	for _, l := range said {
 		e.say("%s", l)

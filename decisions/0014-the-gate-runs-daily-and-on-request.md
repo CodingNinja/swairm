@@ -4,7 +4,7 @@ date: 2026-11-30
 
 # The gate runs daily and on request
 
-Status: Accepted
+Status: Superseded by ADR-0025
 
 ## Context
 

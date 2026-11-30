@@ -42,7 +42,7 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 	case g.Running():
 		base += " gate RUNNING"
 	case g.State == "red" && g.FixTicket != "" && r.isLanded(g.FixTicket) && r.Cfg.Gate != "":
-		base += fmt.Sprintf(" red, %s landed, not re-tested yet: swairm gate, or daily at %s", g.FixTicket, r.Cfg.GateAt)
+		base += fmt.Sprintf(" red, %s landed, not re-tested yet: the gate runs %s", g.FixTicket, r.gateMode().again())
 	case g.State == "red":
 		base += " RED since " + g.Culprits() + " (fix ticket " + g.FixTicket + ")"
 	case g.State == "green":
@@ -51,7 +51,7 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 	if r.Cfg.Gate != "" {
 		base += fmt.Sprintf(", %d landed since last gate", len(g.Since))
 		if len(g.Since) > 0 && !g.Running() {
-			base += fmt.Sprintf(" (gate daily at %s, or swairm gate)", r.Cfg.GateAt)
+			base += fmt.Sprintf(" (gate %s)", r.gateMode().again())
 		}
 	}
 	e.say("%s · %s", r.Name(), base)

@@ -60,6 +60,9 @@ evidence each. Build one only when it shows up again.
 - Park a builder on a long job: `swairm save --after job:N` ends the agent and the daemon restarts the ticket when
   the job ends, instead of a builder holding its context through a 30-minute suite (2026-11-30). Revisit once the
   55-minute waits (fixed 2026-11-30) have been seen under load.
+- Gate every few hours: a gate mode that runs the full suite at a fixed interval, or at several times a day,
+  beside schedule, idle, every and manual. Nothing asked for it when the modes were added. Revisit when a
+  repository needs its base tested more often than daily on a machine that is rarely quiet.
 
 ## Open questions
 
