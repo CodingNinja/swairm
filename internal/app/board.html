@@ -160,13 +160,14 @@ main{padding:14px 18px;transition:opacity .12s}main.switching{opacity:.35;pointe
 .col h3{margin:4px 2px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600}
 .col.done .cards{max-height:260px;overflow:auto}
 .card{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 8px;margin-bottom:6px;cursor:pointer}
-/* A card's timeline: its dates as dots on its top border, oldest on the left. Each gap is a fixed minimum plus a
+/* A card's (and a Build tile's) timeline: its dates as dots on its top border, oldest on the left. Each gap is a fixed minimum plus a
    share of the rest by the log of the time between the two, so a burst of changes stays readable beside a gap of
    days. Hovering a dot shows its time and note in #tlt. */
-.cards{padding-top:5px}.tl{position:absolute;left:16px;right:16px;top:-1px;height:1px;pointer-events:none}
-.tl i{position:absolute;top:0;width:8px;height:8px;margin:-3.5px 0 0 -4px;border-radius:50%;background:var(--c,var(--wait));box-shadow:0 0 0 2px var(--bg);pointer-events:auto;cursor:default;transition:transform .12s}
-.tl i::before{content:"";position:absolute;inset:-5px}.tl i:hover,.tl i.on{transform:scale(1.35)}
-.tl i.ring{background:var(--bg);box-shadow:inset 0 0 0 2px var(--c),0 0 0 2px var(--bg)}
+.cards{padding-top:5px}.ctl,#tlt{--c:var(--wait)}.ctl{position:absolute;left:16px;right:16px;top:-1px;height:1px;pointer-events:none}
+.ctl i{position:absolute;top:0;width:8px;height:8px;margin:-3.5px 0 0 -4px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--ctlbg,var(--bg));pointer-events:auto;cursor:default;transition:transform .12s}
+.ctl i::before{content:"";position:absolute;inset:-5px}.ctl i:hover,.ctl i.on{transform:scale(1.35)}
+.ctl i.ring{background:var(--ctlbg,var(--bg));box-shadow:inset 0 0 0 2px var(--c),0 0 0 2px var(--ctlbg,var(--bg))}
+.tile .ctl{--ctlbg:var(--panel);left:24px;right:24px} /* a Build tile: its own background, rounder corners */
 .k-started{--c:var(--accent)}.k-review{--c:var(--rev)}.k-landed{--c:var(--ok)}.k-hold{--c:var(--bad)}.k-bounced,.k-reopened,.k-updated{--c:var(--warn)}.k-cancelled{--c:var(--muted)}.k-messaged{--c:var(--accent)}
 #tlt{position:fixed;z-index:60;left:0;top:0;width:max-content;max-width:290px;padding:9px 12px 10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.07);font-size:12px;line-height:1.4;pointer-events:none;opacity:0;transition:opacity .12s}
 #tlt.on{opacity:1}#tlt .h{display:flex;align-items:center;gap:7px;font-weight:650;color:var(--ink)}#tlt .h i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--wait))}#tlt .h i.ring{background:none;box-shadow:inset 0 0 0 2px var(--c)}
@@ -1027,13 +1028,13 @@ function timeline(t){
   const all=t.dates||[], D=all.slice(-16), n=D.length;if(!n)return '';
   const gap=11, w=D.slice(1).map((x,i)=>Math.log1p(Math.max(0,x[0]-D[i][0])/60)), tot=w.reduce((a,b)=>a+b,0);
   let cum=0;
-  return `<div class="tl">${D.map(([at,k,note],i)=>{if(i)cum+=w[i-1];const f=n===1?0:tot?cum/tot:i/(n-1);
+  return `<div class="ctl">${D.map(([at,k,note],i)=>{if(i)cum+=w[i-1];const f=n===1?0:tot?cum/tot:i/(n-1);
     return `<i class="k-${esc(k)}${tlRing(k)?' ring':''}" style="left:calc(${i*gap}px + (100% - ${(n-1)*gap}px) * ${f.toFixed(4)})" data-tl="${at}" data-tw="${esc(k)}" data-tn="${esc(note||'')}" data-tp="${i?D[i-1][0]:''}" data-ti="${all.length-n+i+1}/${all.length}"></i>`}).join('')}</div>`;
 }
 const TLT=document.createElement('div');TLT.id='tlt';TLT.setAttribute('role','tooltip');document.body.appendChild(TLT);
 let tlOn=null;
 document.addEventListener('pointerover',e=>{
-  const i=e.target.closest&&e.target.closest('.tl i');if(i===tlOn)return;
+  const i=e.target.closest&&e.target.closest('.ctl i');if(i===tlOn)return;
   tlOn?.classList.remove('on');tlOn=i;if(!i){TLT.classList.remove('on');return}
   i.classList.add('on');
   const at=+i.dataset.tl, k=i.dataset.tw, p=+i.dataset.tp, now=Date.now()/1000;
@@ -1454,7 +1455,7 @@ function tileInner(t,m,rev,quiet){
     (t.agent?usage(t,stat):'');
   const pills=`${t.attempts>1?` <span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?` <span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?' <span class="pill bad">a check failed</span>':''}`;
   const foot=`<div class="tfoot">${stats?`<div class="tstats">${stats}</div>`:''}<div class="tbar">${urgentBtn(t,el)}<span class="fb go">${t.agent||rev?'Watch the agent':'Open the ticket'}<i aria-hidden="true">›</i></span></div></div>`;
-  return `<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${ph}${now}${relay(t)}${flag}${foot}`;
+  return `${timeline(t)}<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${ph}${now}${relay(t)}${flag}${foot}`;
 }
 // usage: the running agent's CPU and memory over the last ten minutes (everything it started and its ticket's
 // running jobs: tests, builds and swairm run jobs count too), as two stats: the latest value over a small chart, a dot on its newest point.

@@ -2,6 +2,21 @@
 
 What changed in each release of swairm. Newest first.
 
+## Unreleased
+
+### Added
+
+- **A ticket's dates.** Each ticket's file has `dates`: one entry per thing that happened to it, oldest first, with
+  its time, what happened (created, modified, started, review, bounced, landed, hold, released, reopened,
+  cancelled, updated, messaged) and a note where there is one (the keys changed, the hold reason, the bounce, the
+  commit, who sent a message and what it said). They are added as the ticket is saved, so every command that
+  changes one records it. A ticket from before starts with the times it already kept. An agent's `ticket show`
+  leaves them out.
+- **A timeline on each card.** On the board and in Build, a card's dates are dots on its top border, oldest on the
+  left, spaced by the log of the time between them with a minimum gap, so a burst of changes stays readable beside
+  a gap of days. Hovering a dot shows what happened, when, its note and how long after the one before; an opened
+  card lists them all.
+
 ## 0.4.0 (2026-11-30)
 
 ### Added
