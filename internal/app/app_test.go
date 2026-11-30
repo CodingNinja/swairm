@@ -391,6 +391,7 @@ func TestJobDescription(t *testing.T) {
 	if j, _ := r.job("web"); j.Desc != "Serves the app on **localhost:3001**" {
 		t.Fatalf("a restart dropped the description: %q", j.Desc)
 	}
+	sw(t, d, "", "wait", "--for", "0.2", "job:web") // ended before the test's folder is removed
 	if out, c := sw(t, d, "", "run", "--name", "nojob", "--desc", "x"); c == 0 {
 		t.Fatalf("described a job that does not exist: %s", out)
 	}

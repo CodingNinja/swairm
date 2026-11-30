@@ -4,7 +4,12 @@ What changed in each release of swairm. Newest first.
 
 ## Unreleased
 
-## 0.8.2 (2026-12-01)
+## 0.8.3 (2026-12-01)
+
+The 0.8.2 tag has no release: its build failed on a test that ended while a job it started was still running.
+0.8.3 is 0.8.2 with that test fixed.
+
+## 0.8.2 (2026-12-01, not released)
 
 ### Fixed
 
