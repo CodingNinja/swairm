@@ -115,8 +115,9 @@ func mergeInto(st *boardState, s boardState, n string, events *[]string, paceSum
 		}
 		return out
 	}
+	st.Of++
 	if s.Conduct {
-		st.Conduct, st.Lanes = true, max(st.Lanes, s.Lanes)
+		st.Conduct, st.Lanes, st.On = true, max(st.Lanes, s.Lanes), st.On+1
 	}
 	st.MaxCtx, st.TokWarn = max(st.MaxCtx, s.MaxCtx), max(st.TokWarn, s.TokWarn)
 	st.Cost += s.Cost

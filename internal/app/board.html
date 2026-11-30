@@ -29,11 +29,11 @@ button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visibl
 .pjb .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pjb svg{flex:none;width:10px;height:10px;fill:none;stroke:var(--muted);stroke-width:1.8}
 .pdot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--wait)}.pdot.on{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 20%,transparent)}
 .pdot.all{border-radius:2px;background:none;width:10px;height:10px;background-image:radial-gradient(circle,var(--accent) 1.6px,transparent 1.8px);background-size:5px 5px}
-.pjm{position:absolute;top:calc(100% + 6px);left:0;z-index:20;width:340px;max-height:min(70vh,520px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.18);padding:6px}
+.pjm{position:absolute;top:calc(100% + 6px);left:0;z-index:20;width:380px;text-align:left;max-height:min(70vh,520px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.18);padding:6px}
 .pjm input{width:100%;box-sizing:border-box;margin:0 0 6px;padding:6px 9px;border-radius:7px}
 .pjo{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:2px 9px;align-items:center;padding:7px 9px;border-radius:8px;cursor:pointer}
-.pjo .pdot{grid-row:1/3}.pjo b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pjo .ck{grid-row:1/3;color:var(--accent);font-weight:700}
-.pjo .sb{grid-column:2;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pjo .sb .bad{color:var(--bad);font-weight:600}.pjo .sb .warn{color:var(--warn);font-weight:600}
+.pjo .pdot{grid-column:1;grid-row:1/3;justify-self:center}.pjo b{grid-column:2;grid-row:1;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pjo .ck{grid-column:3;grid-row:1/3;color:var(--accent);font-weight:700}
+.pjo .sb{grid-column:2;grid-row:2;font-size:11.5px;line-height:1.4;color:var(--muted)}.pjo:hover{background:var(--chip)}.pjo .sb .bad{color:var(--bad);font-weight:600}.pjo .sb .warn{color:var(--warn);font-weight:600}
 .pjo.act{background:var(--chip)}.pjo.cur b{color:var(--accent)}
 .pjsep{height:1px;background:var(--line);margin:5px 4px}.pjm .none{padding:8px 10px;color:var(--muted);font-size:12.5px}
 .pill{display:inline-block;padding:1px 7px;border-radius:9px;background:var(--chip);color:var(--muted);font-size:11px}
@@ -243,6 +243,7 @@ table.t th{color:var(--muted);font-weight:500;font-size:11px;text-transform:uppe
 .gauge{position:relative;width:110px;height:7px;background:var(--chip);border-radius:4px;overflow:hidden}.gauge i{display:block;height:100%;background:var(--c);border-radius:4px}
 .gauge b{position:absolute;top:0;bottom:0;width:2px;background:var(--muted);opacity:.6}.gauge.warn i{background:var(--warn)}.gauge.bad i{background:var(--bad)}
 .tile .meta .warn{color:var(--warn);font-weight:600}.tile .meta .bad{color:var(--bad);font-weight:600}
+.tile .meta .br{flex-basis:100%;height:0}
 .tile .use{display:inline-flex;gap:4px;align-items:center;font-variant-numeric:tabular-nums}.tile .use svg{overflow:visible}
 .tile .use .ln{fill:none;stroke:var(--c);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}.tile .use .ar{fill:color-mix(in srgb,var(--c) 14%,transparent)}
 .tile .flag{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600;border-radius:9px;padding:7px 10px}
@@ -536,7 +537,7 @@ function renderHead(){
   if(!on&&builders)note=`stopping · ${builders} finishing their tickets`;
   const U=st.urgent||[];
   if(on&&U.length)note=`<span class="pill bad" title="Only urgent tickets (and what they wait for) start, one at a time; running builders finish their tickets. Lanes come back when they land.">urgent</span> only ${U.map(id=>`<a class="link" data-board="${esc(id)}">${esc(id)}</a>`).join(', ')} start${U.length===1?'s':''}; other work paused · ${builders} running`;
-  $('#lanes').innerHTML=on?`<span>Agents</span><button class="ghost" id="ldn" title="One lane fewer: a builder stops after its ticket" ${lanes<=1?'disabled':''}>−</button><b>${lanes}</b><span title="${st.repo==='*'?'Set here, every project runs this many lanes':''}">lanes${st.repo==='*'?' in every project':''}</span><button class="ghost" id="lup" title="One lane more: the daemon starts another builder" ${lanes>=20?'disabled':''}>+</button><button class="ghost" id="loff" title="Start no new agents; running ones finish">Stop</button><span class="muted">${note}</span>`
+  $('#lanes').innerHTML=on?`<span>Agents</span><button class="ghost" id="ldn" title="One lane fewer: a builder stops after its ticket" ${lanes<=1?'disabled':''}>−</button><b>${lanes}</b><span title="${st.repo==='*'?'Change it here and every project runs this many lanes':''}">lanes${st.repo==='*'?(st.on<st.of?` · ${st.on} of ${st.of} projects on`:' in every project'):''}</span><button class="ghost" id="lup" title="One lane more: the daemon starts another builder" ${lanes>=20?'disabled':''}>+</button><button class="ghost" id="loff" title="Start no new agents; running ones finish">Stop</button><span class="muted">${note}</span>`
     :`<span class="pill">agents off</span><button id="lon">Start ${opts().lanes} lanes${st.repo==='*'?' in every project':''}</button>${builders?`<span class="muted">${note}</span>`:''}`;
   const setL=n=>{pendingLanes=n;renderHead();clearTimeout(setL.t);setL.t=setTimeout(()=>post('/api/lanes',{repo:st.repo,lanes:n}).catch(e=>{$('#lanes').insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(e.message)}</span>`)}).finally(()=>{pendingLanes=null}),450)};
   $('#lup')&&($('#lup').onclick=()=>setL(Math.min(20,lanes+1)));
@@ -1013,7 +1014,7 @@ function tileInner(t,m,rev,quiet){
   const p=phaseOf(t), failed=(t.results||[]).some(r=>!r.pass);
   const started=t.started?Date.parse(t.started):0, el=started?(Date.now()-started)/60000:0, est=m.est(t), over=est?el/est:0;
   const R=19,C=2*Math.PI*R, frac=Math.round(Math.min(1,over)*50)/50, rc=over>1.5?'var(--bad)':over>1?'var(--warn)':'var(--c)';
-  const ring=`<div class="ring" title="${started?`${dur(el)} so far, about ${dur(est)} expected at this pace`:'not started'}"><svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><circle cx="24" cy="24" r="${R}" class="rt"/><circle cx="24" cy="24" r="${R}" class="ra" style="stroke:${rc};stroke-dasharray:${(C*frac).toFixed(1)} ${C.toFixed(1)}"/></svg><span ${started?`data-since="${esc(t.started)}"`:''}></span></div>`;
+  const ring=`<div class="ring" title="${started?`${dur(el)} so far, about ${dur(est)} expected at this pace`:'not started'}"><svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><circle cx="24" cy="24" r="${R}" class="rt"/><circle cx="24" cy="24" r="${R}" class="ra" style="stroke:${rc};stroke-dasharray:${(C*frac).toFixed(1)} ${C.toFixed(1)}"/></svg><span ${started?`data-since="${esc(t.started)}" data-fmt="ring"`:''}></span></div>`;
   const ph=`<ol class="phases">${PH.map((n,i)=>`<li class="${i<p?'done':i===p?'on':''}${i===2&&failed?' bad':''}">${n}</li>`).join('')}</ol>`;
   const fresh=t.doing_at&&Date.now()-Date.parse(t.doing_at)<45e3;
   let now;
@@ -1022,16 +1023,16 @@ function tileInner(t,m,rev,quiet){
   else if(rev)now=`<div class="now"><span class="tn">review</span><span class="nt">${esc(rev.name)}: ${rev.doing?say(rev.tool,rev.doing):'reviewing the queue'}</span></div>`;
   else if(t.state==='review')now='<div class="now held"><span class="tn">queue</span><span class="nt">waiting for a reviewer</span></div>';
   else now=`<div class="now held"><span class="tn">—</span><span class="nt">no daemon agent on it${t.heard?' · heard '+esc(t.heard)+' ago':''}</span></div>`;
-  const L=limits(t),k=n=>Math.round(n/1000)+'k';
+  const L=limits(t),k=n=>Math.round(n/1000)+'k',use=t.agent?usage(t):'';
   const flag=L.level?`<div class="flag ${L.level===2?'bad':'warn'}">${L.why.map(w=>`<span>⚠ ${esc(w)}</span>`).join('')}</div>`:'';
-  const meta=`${flag}<div class="meta">${t.agent?`<span class="gauge ${L.cls[L.ctxLvl]}" title="${(t.runs||[]).length>1?'This agent’s context':'Context'} ${k(L.ctx)}. At ${k(L.mx)} (the mark) it is told to wrap up and hand over; at ${k(L.stop)} it is stopped."><i style="width:${Math.min(100,100*L.ctx/L.stop).toFixed(0)}%"></i><b style="left:${(100/1.4).toFixed(1)}%"></b></span><span class="${L.cls[L.ctxLvl]}">${k(L.ctx)} / ${k(L.mx)}</span>`:''}${t.tokens?`<span class="${L.cls[L.tokLvl]}" title="Tokens used on this ticket so far by every agent that worked on it (input, output and cache). Flagged past ${fmtTok(L.tw)}, red past ${fmtTok(2*L.tw)}: set token_warn in swairm.json.">${fmtTok(t.tokens)} tokens${(t.runs||[]).length>1?` · ${t.runs.length} agents`:''}</span>`:''}${t.agent?usage(t):''}${t.cost?`<span>$${t.cost.toFixed(2)}</span>`:''}${t.attempts>1?`<span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?`<span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?'<span class="pill bad">a check failed</span>':''}<span style="flex:1"></span><span class="go">${t.agent||rev?'Watch the agent ›':'Open the ticket ›'}</span></div>`;
+  const meta=`${flag}<div class="meta">${t.agent?`<span class="gauge ${L.cls[L.ctxLvl]}" title="${(t.runs||[]).length>1?'This agent’s context':'Context'} ${k(L.ctx)}. At ${k(L.mx)} (the mark) it is told to wrap up and hand over; at ${k(L.stop)} it is stopped."><i style="width:${Math.min(100,100*L.ctx/L.stop).toFixed(0)}%"></i><b style="left:${(100/1.4).toFixed(1)}%"></b></span><span class="${L.cls[L.ctxLvl]}">${k(L.ctx)} / ${k(L.mx)}</span>`:''}<span style="flex:1"></span>${t.tokens?`<span class="${L.cls[L.tokLvl]}" title="Tokens used on this ticket so far by every agent that worked on it (input, output and cache). Flagged past ${fmtTok(L.tw)}, red past ${fmtTok(2*L.tw)}: set token_warn in swairm.json.">${fmtTok(t.tokens)} tokens${(t.runs||[]).length>1?` · ${t.runs.length} agents`:''}</span>`:''}${t.cost?`<span>$${t.cost.toFixed(2)}</span>`:''}${t.attempts>1?`<span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?`<span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?'<span class="pill bad">a check failed</span>':''}${use?'<span class="br"></span>':''}<span class="go">${t.agent||rev?'Watch the agent ›':'Open the ticket ›'}</span>${use?`<span style="flex:1"></span>${use}`:''}</div>`;
   return `<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):''}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${ph}${now}${relay(t)}${meta}${urgentBtn(t,el)}`;
 }
 // usage: the running agent's CPU and memory over the last ten minutes (its whole process group: tests and builds
 // it started count too), as two small sparklines with the latest value.
 function usage(t){
   const C=t.cpu||[],M=t.mem||[];if(!C.length)return '';
-  const line=(v,top)=>{if(v.length<2)return '';const w=40,h=12,mx=Math.max(top,...v),x=i=>(i*w/(v.length-1)).toFixed(1),y=n=>(h-h*n/mx).toFixed(1);
+  const line=(v,top)=>{if(v.length<2)return '';const w=32,h=12,mx=Math.max(top,...v),x=i=>(i*w/(v.length-1)).toFixed(1),y=n=>(h-h*n/mx).toFixed(1);
     const p=v.map((n,i)=>`${x(i)},${y(n)}`).join(' ');return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><polygon class="ar" points="0,${h} ${p} ${w},${h}"/><polyline class="ln" points="${p}"/></svg>`};
   const c=C[C.length-1],m=M[M.length-1]||0,mb=m>=1024?(m/1024).toFixed(1)+' GB':m+' MB',mins=Math.max(1,Math.round(C.length/4));
   return `<span class="use" title="CPU of this agent and everything it started (tests, builds): ${c}% now, 100% is one full core. Last ${mins} min.">${line(C,100)}${c}%</span><span class="use" title="Memory of this agent and everything it started: ${mb} now. Last ${mins} min.">${line(M,1)}${mb}</span>`;
@@ -1090,7 +1091,9 @@ function reconcile(box,items){
     else el.remove();
   }
 }
-function tick(){document.querySelectorAll('[data-since]').forEach(e=>{const v=e.dataset.since;if(v&&!v.startsWith('0001'))e.textContent=ago(v)})}
+function tick(){document.querySelectorAll('[data-since]').forEach(e=>{const v=e.dataset.since;if(v&&!v.startsWith('0001'))e.textContent=e.dataset.fmt==='ring'?ringAgo(v):ago(v)})}
+// ringAgo: the time ring is small, so 1h41 rather than 1h 41m.
+const ringAgo=t=>{const s=(Date.now()-new Date(t))/1000;return s<3600||s>=36000?ago(t):`${Math.floor(s/3600)}h${String(Math.floor(s/60)%60).padStart(2,'0')}`};
 setInterval(tick,1000);
 
 /* ---------- agent transcripts

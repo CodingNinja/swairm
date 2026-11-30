@@ -89,7 +89,7 @@ func TestBoardAllProjects(t *testing.T) {
 			t.Fatalf("%s must run 3 lanes: %v %d", r.Name(), on, f.Lanes)
 		}
 	}
-	if st := state(); !st.Conduct || st.Lanes != 3 {
+	if st := state(); !st.Conduct || st.Lanes != 3 || st.On != 2 || st.Of != 2 {
 		t.Fatalf("All shows the lanes at once: %v %d", st.Conduct, st.Lanes)
 	}
 	call("POST", "/api/lanes", map[string]any{"repo": allRepos, "lanes": 0})

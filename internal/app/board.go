@@ -148,6 +148,8 @@ type boardState struct {
 	GateOn    bool          `json:"gate_on"`
 	Conduct   bool          `json:"conduct"`
 	Lanes     int           `json:"lanes"`
+	On        int           `json:"on,omitempty"` // All projects only: how many of its Of projects have agents on
+	Of        int           `json:"of,omitempty"`
 	MaxCtx    int           `json:"max_context"`
 	TokWarn   int           `json:"token_warn"`
 	Agents    []boardAgent  `json:"agents"`
