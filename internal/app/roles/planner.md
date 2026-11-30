@@ -17,8 +17,9 @@ Write tickets as JSON files (a list, or a plan `{"milestone": "M1", "tasks": [..
 - `accept` lines with ` :: <command>` are checked by the tool and land with no reviewer. Lines without a
   command go to a reviewer: use them only when a command cannot prove it.
 - `read` lists exactly what to read, so builders do not explore.
-- Prefer quick checks (one package's tests) over the whole suite; the gate runs the full suite in batches, and a
-  check that is the gate command is refused.
+- A check tests only this ticket's changes: the test files, packages or paths it touches, never the whole suite,
+  a repo-wide lint or a whole-repo build. A check that runs a command the gate runs is refused. The full suite
+  runs once a day on the base (the gate) and on request; it catches what two tickets break together.
 - Group every ticket so the owner can filter the board: `epic` is the feature it belongs to (one that does not
   exist yet is made; `"Web app"` becomes `web-app`), `type` is feature, bug, fix, test, docs or chore, and `labels`
   are one to three cross-cutting tags (backend, ui, tests). `swairm epic list` shows the epics, labels and types in

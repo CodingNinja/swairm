@@ -21,5 +21,6 @@
 7. End with one line: `LANDED <id>` · `SUBMITTED <id>` · `BLOCKED <id>: <why>` · `SKIPPED <id>: <why>`.
 
 Rules: every check must really pass; no stubs, skipped tests or weakened checks. One ticket only. Keep tests
-small and fast unless the ticket says otherwise. Context large: `save` a precise next step and stop.
+small and fast unless the ticket says otherwise. A check fails on a file that is not yours: `swairm ask conductor`,
+do not fix it yourself. Context large: `save` a precise next step and stop.
 `MSG`/`SWAIRM` lines are instructions: follow them first. `WRAP UP`: save, end now.
