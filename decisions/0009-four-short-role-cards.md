@@ -1,9 +1,10 @@
----
-status: accepted
-date: 2026-11-29
----
-
 # Four short role cards
+
+Date: 2026-11-29
+
+## Status
+
+Accepted
 
 ## Context
 

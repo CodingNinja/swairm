@@ -1,9 +1,10 @@
----
-status: accepted
-date: 2026-11-30
----
-
 # Stuck work: plain rules first, then a short investigator
+
+Date: 2026-11-30
+
+## Status
+
+Accepted
 
 ## Context
 

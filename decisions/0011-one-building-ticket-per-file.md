@@ -1,9 +1,10 @@
----
-status: accepted
-date: 2026-11-29
----
-
 # One building ticket per file
+
+Date: 2026-11-29
+
+## Status
+
+Accepted
 
 ## Context
 

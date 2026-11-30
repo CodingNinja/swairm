@@ -1,9 +1,10 @@
----
-status: accepted
-date: 2026-11-29
----
-
 # Checks run in the repository's environment only
+
+Date: 2026-11-29
+
+## Status
+
+Accepted
 
 ## Context
 

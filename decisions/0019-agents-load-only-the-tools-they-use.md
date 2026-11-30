@@ -1,9 +1,10 @@
----
-status: accepted
-date: 2026-11-30
----
-
 # Agents load only the tools they use
+
+Date: 2026-11-30
+
+## Status
+
+Accepted
 
 ## Context
 

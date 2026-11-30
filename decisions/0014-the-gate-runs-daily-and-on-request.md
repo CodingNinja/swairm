@@ -1,9 +1,10 @@
----
-status: accepted
-date: 2026-11-30
----
-
 # The gate runs daily and on request
+
+Date: 2026-11-30
+
+## Status
+
+Accepted
 
 ## Context
 

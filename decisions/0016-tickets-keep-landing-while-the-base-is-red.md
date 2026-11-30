@@ -1,9 +1,10 @@
----
-status: accepted
-date: 2026-11-30
----
-
 # Tickets keep landing while the base is red
+
+Date: 2026-11-30
+
+## Status
+
+Accepted
 
 ## Context
 

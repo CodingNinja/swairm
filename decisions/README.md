@@ -4,9 +4,9 @@ Why swairm is the way it is: one file per decision, numbered in the order they w
 date, the context, the decision, what follows from it and the options that were considered. [PLAN.md](../PLAN.md)
 says what swairm does; these say why.
 
-To record a new decision, add the next numbered file in the same shape. To change one, write a new file that says
-`supersedes` the old one, and set the old one's status to `superseded`: a decision is never edited into a
-different decision.
+To record a new decision, add the next numbered file in the same shape. To change one, write a new file whose
+first line under the title says "Supersedes ADR-NNNN", and change the old one's status to "Superseded by
+ADR-NNNN": a decision is never edited into a different decision.
 
 ## The shape of the tool
 
