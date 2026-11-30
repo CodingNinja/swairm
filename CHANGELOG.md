@@ -2,7 +2,7 @@
 
 What changed in each release of swairm. Newest first.
 
-## Unreleased
+## 0.4.0 (2026-11-30)
 
 ### Added
 
@@ -24,12 +24,12 @@ What changed in each release of swairm. Newest first.
   `review_batch` (10), `conductor_away` (10), `dir_lock_at` (6), `stuck.investigators` (3) and
   `stuck.investigator_minutes` (15). For the machine, in `~/.swarm/config.json`: `heavy_slots` (3) and
   `board_port` (8770).
-
 - **Machine pill.** The board's header shows CPU, memory and jobs as one control. CPU and Mem chart the last ten
   minutes, the machine's against the project's (or all of swairm's); clicking either opens a table of what makes
   up the project's share, one row per agent or job with its processes, CPU and memory, adding up to the number in
   the pill, and the rest of the machine beside it. Header menus now hang from the part that opened them as one
-  joined panel, without a pointer, and do not dim the page.
+  joined panel, without a pointer, and do not dim the page. The daemon samples the machine every 15 seconds for
+  it (`GET /api/usage`); memory in use is counted as Activity Monitor counts it.
 - **Jobs view.** The board's header has a Jobs button with the number running. It opens a menu under the button,
   in Plan and in Build (also the `j` key, Build's jobs count and a `#jobs` address; a click beside it, its x or
   Escape closes it): every running job (`swairm run`,
@@ -67,7 +67,8 @@ What changed in each release of swairm. Newest first.
   - Second row (Plan only): the views as tabs, and how far the project is: a bar of every ticket by state, with
     the counts beside it.
   - An urgent ticket gets a strip of its own under the header: which tickets start, and that other work is paused.
-  - In a narrow window the gate and the counts take rows of their own. The page has a tab icon.
+  - In a narrow window the counts take rows of their own, and under 1560px the gate moves to a card at the end of
+    the page. The page has a tab icon.
   - What Run gate now answered shows beside the gate for ten seconds; it used to stay until the page was reloaded.
 
 ### Fixed
@@ -83,6 +84,10 @@ What changed in each release of swairm. Newest first.
   after the checks passed.
 - `swairm ticket import --replace` keeps what a ticket's agents cost and the owner's urgent mark; it used to drop
   both. An agent's import can no longer mark a ticket urgent.
+- **The board on a phone.** The header scrolls away instead of covering a third of the screen, each filter group
+  is one row that scrolls sideways, and the board's columns keep a readable width and scroll sideways. The
+  Board, Map and Build views no longer run off the right edge.
+- The page no longer jumps sideways when a header menu opens.
 - `heavy_alone` never applies to a server, a job whose name `stuck.servers` matches. In 0.3.0 a long-running
   server whose command had one of the words became heavy and held the one-at-a-time place until it was stopped,
   so every other job with that word waited behind it.
