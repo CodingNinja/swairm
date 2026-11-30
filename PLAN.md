@@ -66,6 +66,14 @@ happened to it (state, results, cost, the owner's urgent mark). Each ticket keep
 and when (created, modified, started, review, bounced, landed, hold, released, reopened, cancelled, updated,
 messaged), with a note where there is one; the board shows them as a timeline of dots on each card and Build tile.
 
+`ticket search <words>` lists the tickets about some words, in any state, best first: an agent runs it before it
+writes a ticket, so no work is planned twice, and to see what exists on a subject. It ranks, it does not filter: a
+ticket with only some of the words counts. A word finds its other forms (tickets, landed) and, from four letters
+on, a longer word it begins; it is worth more the fewer tickets hold it and counts for more in the title than in
+the brief, the checks, the scope or the log. Listed are the tickets whose words are worth at least half of the best
+ticket's and a quarter of the whole query, ten unless `--limit N`, each found outside its title with the text
+around the word.
+
 **The builder loop is four commands:**
 
 | Command | Does |

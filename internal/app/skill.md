@@ -17,6 +17,8 @@ owner can decide reaches them as a notification and on the board.
   Building starts by itself: the daemon keeps builder agents busy on every ticket whose deps have landed,
   starts reviewers and a short-lived coordinator when needed, and gives each agent a fresh context.
 - **Add work any time** the same way; nobody needs to be told or reorder anything.
+- **Does a ticket exist?** `swairm ticket search <words>` lists the tickets about those words, best first, in any
+  state (landed and cancelled too). Run it before adding work, so nothing is planned twice.
 - **Status:** `swairm status` (one screen) or `swairm board` (a web page; the owner answers questions there).
 - **Jobs:** `swairm jobs` lists running jobs (how long, CPU, memory) and who holds the machine's heavy slots;
   `--all` lists every repository's. The board's Jobs button shows the same. Perf tests and benchmarks:

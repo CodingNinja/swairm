@@ -425,7 +425,8 @@ reviewers, so never start agents and never build tickets yourself. Your swairm c
    Leave decisions only the owner can make (their defaults stand). Never agree to skip, weaken or narrow an
    acceptance line, and do not let a default that does so stand: make the line possible (widen the scope, add
    a ticket) or pass it on with swairm ask human. Split, rewrite or re-prioritise tickets that
-   are on hold or keep failing (swairm ticket set / ticket new); make sure fix tickets are priority 1.
+   are on hold or keep failing (swairm ticket set / ticket new); make sure fix tickets are priority 1. Before
+   a new ticket, swairm ticket search <words>: the work may have a ticket, landed or not.
 3. swairm status once, and fix what is stuck that the supervisor cannot (unknown deps, a ticket that needs
    splitting). Say nothing about what needs no action.
 Your last message is one line: what you answered and what you changed. You are restarted fresh whenever something

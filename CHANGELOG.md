@@ -16,6 +16,13 @@ What changed in each release of swairm. Newest first.
   left, spaced by the log of the time between them with a minimum gap, so a burst of changes stays readable beside
   a gap of days. Hovering a dot shows what happened, when, its note and how long after the one before; an opened
   card lists them all.
+- **`swairm ticket search <words>`.** It lists the tickets about some words, best match first, in any state, so an
+  agent can see what exists before it writes a ticket: work that has landed or was cancelled is found too. A
+  ticket with only some of the words still counts. A word finds its other forms (`tickets`, `landed`) and a longer
+  word it begins, is worth more the fewer tickets hold it, and counts for more in the title than in the brief, the
+  checks, the scope or the log. A ticket found outside its title is shown with the text around the word. Ten are
+  listed unless `--limit N` says otherwise. The planner and conductor cards and the coordinator's prompt say to run
+  it before a new ticket.
 
 ## 0.4.0 (2026-11-30)
 

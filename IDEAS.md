@@ -25,6 +25,10 @@ From the first two migrations (2026-11-29). Add one only when a repository's age
 
 ## Deferred: watchers, warnings and shared builds
 
+- A note when a new ticket looks like one that exists: `ticket new` and `ticket import` would run `ticket search`
+  on each new title and name a close ticket in any state. Asked for on 2026-11-30 as a command agents run
+  themselves; the planner and conductor cards and the coordinator's prompt tell them to. Revisit when the same
+  work is ticketed twice anyway.
 - Watcher agents: a roaming senior, architect or token reviewer, asked for on 2026-11-29. A role card plus a
   trigger (every N landings, or a schedule) in `swairm.json`, started by the daemon as a short shift like the
   coordinator, whose only output is tickets and messages. They were cut from the kit because process roles spent

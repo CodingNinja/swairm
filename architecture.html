@@ -461,6 +461,7 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
   <tr><td><code>stuck.go</code></td><td class="n">375</td><td>the watcher for stuck work, the investigator's brief and what becomes of its answer</td></tr>
   <tr><td><code>talk.go</code></td><td class="n">346</td><td>messages, questions, answers, inbox, the banner, notifications</td></tr>
   <tr><td><code>wait.go</code></td><td class="n">322</td><td>blocking waits and deadlock detection</td></tr>
+  <tr><td><code>search.go</code></td><td class="n">283</td><td><code>ticket search</code>: the tickets about some words, in any state, ranked</td></tr>
   <tr><td><code>daemon.go</code></td><td class="n">255</td><td>the launchd agent, start on demand, restart on a newer binary</td></tr>
   <tr><td><code>store.go</code></td><td class="n">218</td><td>finding the repo and state dir, atomic JSON, sequences, heartbeats, the machine registry</td></tr>
   <tr><td><code>allrepos.go</code></td><td class="n">205</td><td>the board's All projects view: one board over every registered repository</td></tr>
@@ -468,7 +469,7 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
   <tr><td><code>summary.go</code> + <code>summarize.swift</code></td><td class="n">201</td><td>one-line task descriptions for the Build view, from the Mac's on-device model</td></tr>
   <tr><td><code>hook.go</code></td><td class="n">191</td><td>the hook that adds an agent's unread messages to its context after every tool call</td></tr>
   <tr><td><code>status.go</code>, <code>config.go</code>, <code>machine.go</code>, <code>git.go</code>, <code>install.go</code>, <code>urgent.go</code>, <code>roles.go</code>, <code>lock_*.go</code></td><td class="n">811</td><td>status screen, <code>swairm.json</code> and <code>help config</code>, Claude Code timeout settings, git helpers, skill install, urgent tickets, role cards, file locks</td></tr>
-  <tr><td>22 <code>*_test.go</code> files</td><td class="n"></td><td>80 tests, most of them driving real git repositories in temp dirs</td></tr>
+  <tr><td>27 <code>*_test.go</code> files</td><td class="n"></td><td>97 tests, most of them driving real git repositories in temp dirs</td></tr>
 </table>
 </div>
 <p class="small" style="margin-top:8px">To ship a change: <code>make check</code> (gofmt, vet, tests), commit, <code>make deploy</code>.

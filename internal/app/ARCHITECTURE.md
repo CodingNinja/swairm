@@ -54,7 +54,8 @@ first prints up to five unread messages for whoever runs it.
 ### Tickets
 
 [ticket.go](ticket.go) holds the ticket record, its states and the `ticket` commands (new, import,
-list, show, set, export). [epic.go](epic.go) groups tickets by feature, type and label.
+list, show, set, export). [search.go](search.go) is `ticket search`: the tickets about some words, in any state,
+ranked by how rare each word is and where it was found. [epic.go](epic.go) groups tickets by feature, type and label.
 [urgent.go](urgent.go) pushes one ticket through: while a ticket is urgent, only it and its deps
 start.
 

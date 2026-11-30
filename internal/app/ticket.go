@@ -491,7 +491,7 @@ func validState(s string) bool {
 
 func cmdTicket(e *Env, r *Repo, args []string) int {
 	if len(args) == 0 {
-		return e.usage("ticket new|import|list|show|set|export")
+		return e.usage("ticket new|import|list|show|set|export|search")
 	}
 	sub, args := args[0], args[1:]
 	switch sub {
@@ -503,6 +503,8 @@ func cmdTicket(e *Env, r *Repo, args []string) int {
 		return ticketExport(e, r, args)
 	case "list", "ls":
 		return ticketList(e, r, args)
+	case "search", "find":
+		return ticketSearch(e, r, args)
 	case "show":
 		if len(args) != 1 {
 			return e.usage("ticket show <id>")
@@ -520,7 +522,7 @@ func cmdTicket(e *Env, r *Repo, args []string) int {
 	case "set":
 		return ticketSet(e, r, args)
 	}
-	return e.usage("ticket new|import|list|show|set|export")
+	return e.usage("ticket new|import|list|show|set|export|search")
 }
 
 func ticketNew(e *Env, r *Repo, args []string) int {
