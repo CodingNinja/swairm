@@ -71,22 +71,26 @@ button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visibl
 .lanes{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;justify-content:flex-end;color:var(--muted);white-space:nowrap}
 #gate{display:inline-flex;align-items:center;gap:10px;min-width:0}
 .hd-sys .hb{height:30px;padding:0 13px;border-radius:8px;font-weight:500;white-space:nowrap}.hd-sys button.ghost.hb{background:var(--panel)}
-/* The machine pill: CPU, Mem, Jobs, Builders and Week as one control. CPU, Mem and Jobs each open their menu. CPU and Mem chart the
-   last ten minutes on a fixed 0-100% scale: grey is the whole machine, the accent area inside it is this project's
-   agents and jobs (under All projects, everything swairm runs); the two numbers match the two colours, the
-   machine's on top, the project's under it. CPU and Mem appear once the daemon has a sample. */
+/* The machine pill: CPU, Mem, Jobs, Builders and Week as one control. CPU, Mem and Jobs each open their menu. CPU and
+   Mem show two numbers, the whole machine's on top and this project's under it in the accent colour (under All
+   projects, everything swairm runs); their menu charts the last ten minutes on a fixed 0-100% scale, grey for the
+   machine and the accent area inside it for the project, under its summary. They appear once the daemon has a
+   sample. */
 .mach{display:inline-flex;align-items:stretch;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--panel);white-space:nowrap;overflow:hidden}
 .mach .mm{display:flex;align-items:center;gap:7px;padding:0 10px 0 11px;background:none;color:var(--ink);border-radius:0;font-weight:500;transition:background .15s}
 .mach .mm:not([hidden])~.mm{border-left:1px solid var(--line)}.mach .mm:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}.mach .mm:focus-visible{outline-offset:-2px}
 #jobsb{padding:0 12px;color:var(--muted);font-variant-numeric:tabular-nums}#jobsb b{color:var(--ink);font-weight:600;margin-right:2px}
 .mach .k{color:var(--muted);font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
-.mach svg{flex:none;width:56px;height:20px;overflow:visible}
-.mach .sa{fill:color-mix(in srgb,var(--wait) 26%,transparent)}.mach .sl{fill:none;stroke:var(--wait);stroke-width:1.2;vector-effect:non-scaling-stroke}
-.mach .pa{fill:color-mix(in srgb,var(--accent) 30%,transparent)}.mach .pl{fill:none;stroke:var(--accent);stroke-width:1.4;vector-effect:non-scaling-stroke}
-.mach .base{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+.spk .sa{fill:color-mix(in srgb,var(--wait) 26%,transparent)}.spk .sl{fill:none;stroke:var(--wait);stroke-width:1.4;vector-effect:non-scaling-stroke}
+.spk .pa{fill:color-mix(in srgb,var(--accent) 30%,transparent)}.spk .pl{fill:none;stroke:var(--accent);stroke-width:1.6;vector-effect:non-scaling-stroke}
+.spk .base,.spk .grid{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}.spk .grid{stroke-dasharray:3 3}
+.uchart{margin:-4px 0 14px;padding:12px 16px 10px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.uchart svg{display:block;width:100%;height:96px;overflow:visible}
+.uchart .lg{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--muted)}.uchart .lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.uchart .lg .r{margin-left:auto}
 .mach .mv{display:flex;flex-direction:column;min-width:30px;font-size:11px;line-height:12px;font-variant-numeric:tabular-nums;text-align:right}
 .mach .mv b{color:var(--ink);font-weight:600}.mach .mv i{color:var(--accent);font-style:normal;font-weight:600}.mach .mv span{color:var(--muted)}
-/* Builders: the live dot, how many run of how many may, and a stepper for how many may, its + over its −, beside
+/* Builders: the live dot, how many run of how many may (no word: the tooltip says it), and a stepper for how many may, its + over its −, beside
    the number as a Mac stepper is; while agents are off, how many are finishing. Week: how much of the Claude plan's
    weekly limit is left and how long until it resets, in the warn colour when this week's pace would use it up
    first; it links to the plan's usage page. */
@@ -567,12 +571,12 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
 .tx .task{padding:4px 2px}
 @media (max-width:700px){.tx .step-body{padding-left:12px}}
 /* A phone. The header scrolls away with the page (sticky, it took a third of the screen), the machine pill sits
-   beside Plan and Build without its charts, the word builders or the Week bar, scrolling sideways where it is still too wide, Stop or Start beside it; the toolbar scrolls away too and
+   beside Plan and Build without the Week bar, scrolling sideways where it is still too wide, Stop or Start beside it; the toolbar scrolls away too and
    its filter menus are one row that scrolls sideways; the board's five columns keep a readable width and
    scroll sideways, as a phone kanban does; long agent lines are cut with an ellipsis. */
 @media (max-width:700px){
 header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;padding-right:14px}
-.hd-main{gap:8px}.mode{margin-left:0}.hd-sys{display:contents}.mach svg,.mach .lw,.mach .qm{display:none}.mach{max-width:100%;overflow-x:auto;scrollbar-width:none}.mach>*{flex:none}.views{gap:16px;overflow-x:auto;scrollbar-width:none}.views button{flex:none}
+.hd-main{gap:8px}.mode{margin-left:0}.hd-sys{display:contents}.mach .qm{display:none}.mach{max-width:100%;overflow-x:auto;scrollbar-width:none}.mach>*{flex:none}.views{gap:16px;overflow-x:auto;scrollbar-width:none}.views button{flex:none}
 .stats{gap:4px 14px}.toolbar{gap:8px 12px}
 .toolbar{position:relative;top:auto}.filters{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none;margin-right:0}.filters>*{flex:none}
 .cols{grid-template-columns:repeat(5,minmax(240px,1fr));overflow-x:auto;scroll-snap-type:x proximity}.cols>*{scroll-snap-align:start}
@@ -721,18 +725,22 @@ function renderQuota(q){
     +(s?` Five-hour limit: ${Math.round(s.used)}% used, resets ${full(Date.parse(s.resets))}.`:'')+` Read at ${tm(at)}; read again every 10 minutes.`+(q.err?` The last read failed: ${q.err}.`:'')+' Click for the usage page on claude.ai.';
   setH(el,`<span class="k">Week</span><span class="qm"><i style="width:${used.toFixed(0)}%"></i></span><span class="mv"><b>${left}% left</b>${early?`<i>resets in ${left2(rs)}</i>`:`<span>resets in ${left2(rs)}</span>`}</span>`);
 }
-function renderMach(){
-  const d=MU.d, n=(d.sys_cpu||[]).length;renderQuota(d.quota);$('#cpub').hidden=$('#memb').hidden=!n;if(!n)return;
-  const keep=40, w=60, h=20, all=st&&st.repo==='*', who=all?'every project':(st&&st.repo||'this project');
-  const x=i=>(w*(keep-n+i)/(keep-1)).toFixed(1), y=v=>(h-h*Math.min(100,v)/100).toFixed(1);
+// useChart: a chart of the daemon's samples on a fixed 0-100% scale, the machine's area in grey and the project's in
+// the accent colour inside it; the newest sample on the right, room left for the samples still to come.
+function useChart(sys,mine,w=60,h=20,keep=40){
+  const n=sys.length, x=i=>(w*(keep-n+i)/(keep-1)).toFixed(1), y=v=>(h-h*Math.min(100,v)/100).toFixed(1);
   const pts=v=>(v.length===1?[v[0],v[0]]:v).map((p,i)=>`${v.length===1?(i?w:w-2):x(i)},${y(p)}`).join(' ');
   const area=v=>{const p=pts(v),f=p.split(' ')[0].split(',')[0];return `${f},${h} ${p} ${w},${h}`};
-  const chart=(sys,mine)=>`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><line class="base" x1="0" y1="${h}" x2="${w}" y2="${h}"/><polygon class="sa" points="${area(sys)}"/><polyline class="sl" points="${pts(sys)}"/><polygon class="pa" points="${area(mine)}"/><polyline class="pl" points="${pts(mine)}"/></svg>`;
+  return `<svg class="spk" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${[.25,.5,.75].map(f=>`<line class="grid" x1="0" y1="${h*f}" x2="${w}" y2="${h*f}"/>`).join('')}<line class="base" x1="0" y1="${h}" x2="${w}" y2="${h}"/><polygon class="sa" points="${area(sys)}"/><polyline class="sl" points="${pts(sys)}"/><polygon class="pa" points="${area(mine)}"/><polyline class="pl" points="${pts(mine)}"/></svg>`;
+}
+function renderMach(){
+  const d=MU.d, n=(d.sys_cpu||[]).length;renderQuota(d.quota);$('#cpub').hidden=$('#memb').hidden=!n;if(!n)return;
+  const all=st&&st.repo==='*', who=all?'every project':(st&&st.repo||'this project');
   const [sc,mc,sm,mm]=d.now||[0,0,0,0], c=v=>(v/100).toFixed(1), last=a=>a[a.length-1]||0, span=Math.max(1,Math.round(n*(d.every||15)/60));
   const what=`${who} (${all?'their':'its'} agents and jobs, and everything else running in ${all?'their folders':'its folder'})`;
-  const seg=(el,k,title,sys,mine)=>{el.title=title;setH(el,`<span class="k">${k}</span>${chart(sys,mine)}<span class="mv"><b>${last(sys)}%</b><i>${last(mine)}%</i></span>`)};
-  seg($('#cpub'),'CPU',`CPU on this machine: ${c(sc)} of ${d.cores} cores busy (${last(d.sys_cpu)}%). Of that, ${what}: ${c(mc)} cores (${last(d.cpu)}%). Grey is the machine, colour is ${all?'every project':'this project'}; last ${span} min. Click for what makes it up.`,d.sys_cpu,d.cpu);
-  seg($('#memb'),'Mem',`Memory in use on this machine: ${fmtMB(sm)} of ${fmtMB(d.mem_mb||0)} (${last(d.sys_mem)}%). Of that, ${what}: ${fmtMB(mm)} (${last(d.mem)}%). Grey is the machine, colour is ${all?'every project':'this project'}; last ${span} min. Click for what makes it up.`,d.sys_mem,d.mem);
+  const seg=(el,k,title,sys,mine)=>{el.title=title;setH(el,`<span class="k">${k}</span><span class="mv"><b>${last(sys)}%</b><i>${last(mine)}%</i></span>`)};
+  seg($('#cpub'),'CPU',`CPU on this machine: ${c(sc)} of ${d.cores} cores busy (${last(d.sys_cpu)}%). Of that, ${what}: ${c(mc)} cores (${last(d.cpu)}%). The machine on top, ${all?'every project':'this project'} under it. Click for the last ${span} min and what makes it up.`,d.sys_cpu,d.cpu);
+  seg($('#memb'),'Mem',`Memory in use on this machine: ${fmtMB(sm)} of ${fmtMB(d.mem_mb||0)} (${last(d.sys_mem)}%). Of that, ${what}: ${fmtMB(mm)} (${last(d.mem)}%). The machine on top, ${all?'every project':'this project'} under it. Click for the last ${span} min and what makes it up.`,d.sys_mem,d.mem);
   if(uOn)renderUsed();
 }
 // CPU and Mem open the same menu: what makes up the share the pill shows, one row per agent, job or program (each
@@ -749,9 +757,12 @@ function renderUsed(){
   const core=v=>(v/100).toFixed(1), pc=(v,of)=>of?Math.round(100*v/of):0, who=all?'Every project':'This project';
   const meter=(v,of)=>`<span class="jm"><i style="width:${Math.max(v?2:0,Math.min(100,of?100*v/of:0)).toFixed(0)}%"></i></span>`;
   const box=(k,big,sub,t='')=>`<div${t?` title="${t}"`:''}><div class="k">${k}</div><div class="big">${big}</div><div class="sub">${sub}</div></div>`;
-  const sum=`<div class="fsum jsum">${cpu
+  let sum=`<div class="fsum jsum">${cpu
     ?box(who,`${core(mc)}<small>cores</small>`,`${pc(mc,100*cores)}% of the machine`)+box('Machine',`${core(sc)}<small>/ ${cores} cores</small>`,`${pc(sc,100*cores)}% busy`)+box('Everything else',`${core(Math.max(0,sc-mc))}<small>cores</small>`,'other apps and processes')
     :box(who,fmtMB(mm),`${pc(mm,memMB)}% of ${fmtMB(memMB)} · resident memory`)+box('Machine',`${fmtMB(sm)}<small>/ ${fmtMB(memMB)}</small>`,'in use, as Activity Monitor counts it')+box('Everything else',fmtMB(Math.max(0,sm-mm)),'other apps and processes')}</div>`;
+  const mins=Math.max(1,Math.round((d.sys_cpu||[]).length*(d.every||15)/60));
+  const chart=(d.sys_cpu||[]).length?`<div class="uchart">${useChart(cpu?d.sys_cpu:d.sys_mem,cpu?d.cpu:d.mem,400,96)}<div class="lg"><span><i style="background:color-mix(in srgb,var(--wait) 45%,transparent)"></i>Machine</span><span><i style="background:var(--accent)"></i>${who}</span><span class="r">last ${mins} min · 0–100%</span></div></div>`:'';
+  sum+=chart;
   if(!P.length){setH($('#v-used'),sum+`<div class="empty">Nothing is running ${all?'in any project':'in this project'}.</div>`);return}
   const rows=P.map(p=>`<tr><td class="un">${p.kind==='agent'?`<a class="link" data-agent="${esc(p.name)}" title="Watch ${esc(p.name)}">${esc(p.name)}</a>`:p.kind==='job'?`<a class="link" data-ujob title="Open Jobs">${esc(p.name)}</a>`:`<span title="Running in the project’s folder, started by no agent or job: your own sessions and terminals, editor helpers, a build left running">${esc(p.name)}</span>`}<span class="muted">${esc(p.kind)}</span></td>${all?`<td><a class="link" data-pjgo="${esc(p.repo)}">${esc(p.repo)}</a></td>`:''}<td>${esc(p.for||'—')}</td>
     <td class="num">${p.procs}</td><td class="num" title="100% is one full core">${p.cpu}%${meter(p.cpu,100*cores)}</td><td class="num">${fmtMB(p.mb)}${meter(p.mb,memMB)}</td></tr>`).join('');
@@ -861,7 +872,7 @@ function renderHead(){
   // Builders, in the machine pill: the live dot, how many run of how many may, and the stepper for how many may.
   const lp=$('#lanesp'), dot=`<span class="livedot${builders?'':' off'}"></span>`;
   lp.hidden=false;lp.title=on?`${note}. ${all?`Each project runs up to ${lanes}; change it here and every project runs this many`:`Up to ${lanes} may run at once`}.`:`${note}.`;
-  setH(lp,on?`${dot}<span><b>${builders}</b>${all?`<span class="lw"> builder${builders===1?'':'s'}</span> · ${lanes} each`:`/${lanes}<span class="lw"> builder${lanes===1?'':'s'}</span>`}</span><span class="vstep"><button type="button" id="lup" aria-label="One builder more" title="One builder more: the daemon starts another" ${lanes>=20?'disabled':''}>+</button><button type="button" id="ldn" aria-label="One builder fewer" title="One builder fewer: one stops after its ticket" ${lanes<=1?'disabled':''}>−</button></span>`
+  setH(lp,on?`${dot}<span><b>${builders}</b>${all?` · ${lanes} each`:`/${lanes}`}</span><span class="vstep"><button type="button" id="lup" aria-label="One builder more" title="One builder more: the daemon starts another" ${lanes>=20?'disabled':''}>+</button><button type="button" id="ldn" aria-label="One builder fewer" title="One builder fewer: one stops after its ticket" ${lanes<=1?'disabled':''}>−</button></span>`
     :`${dot}<span>${builders?`<b>${builders}</b> finishing`:'Agents off'}</span>`);
   setH($('#lanes'),on?`<button class="ghost hb" id="loff" title="Start no new agents; running ones finish">Stop</button>`
     :`<button class="hb" id="lon">Start ${opts().lanes} builders${all?' in every project':''}</button>`);
