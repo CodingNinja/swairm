@@ -16,13 +16,15 @@ import (
 // fills a lane only when none of them is ready, so no lane sits idle. A red base's fix and a ticket a live builder
 // waits on still go first, and urgent tickets still go before everything. Terms of one kind widen for epic, type and
 // milestone (either one) and narrow for areas and labels (all of them); kinds narrow each other, as on the board.
-// One focus per repository: a new one replaces it, and it ends by itself once every ticket it matches has landed or
-// been cancelled. It is the owner's. Urgent (urgent.go) is a focus on single tickets that also pauses all other
-// work until they land.
+// A focus is a list of groups, each a set of terms like one filter selection; a ticket is in it when any group picks
+// it. Setting a focus adds a group (the board's Focus buttons add to what is focused), and each group ends by
+// itself once every ticket it matches has landed or been cancelled. It is the owner's. Urgent (urgent.go) is a focus
+// on single tickets that also pauses all other work until they land.
 
 type focusRec struct {
-	Terms []string  `json:"terms"`
-	Since time.Time `json:"since"`
+	Groups [][]string `json:"groups"`
+	Terms  []string   `json:"terms,omitempty"` // a focus written before groups: one group
+	Since  time.Time  `json:"since"`
 }
 
 var focusKinds = []string{"epic", "type", "milestone", "area", "label", "id"}
@@ -32,12 +34,41 @@ var focusAny = map[string]bool{"epic": true, "type": true, "milestone": true, "i
 
 func (r *Repo) focusFile() string { return r.p("focus.json") }
 
-func (r *Repo) focusTerms() []string {
+func (r *Repo) focusGroups() [][]string {
 	var f focusRec
 	if readJSON(r.focusFile(), &f) != nil {
 		return nil
 	}
-	return f.Terms
+	if len(f.Groups) == 0 && len(f.Terms) > 0 {
+		return [][]string{f.Terms}
+	}
+	return f.Groups
+}
+
+// writeFocus keeps the groups; none removes the focus.
+func (r *Repo) writeFocus(gs [][]string) error {
+	if len(gs) == 0 {
+		err := os.Remove(r.focusFile())
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	return writeJSON(r.focusFile(), focusRec{Groups: gs, Since: time.Now()})
+}
+
+// sameTerms: two groups with the same terms, in any order.
+func sameTerms(a, b []string) bool {
+	return len(a) == len(b) && !slices.ContainsFunc(a, func(x string) bool { return !slices.Contains(b, x) })
+}
+
+// focusWords is the groups as the agent reads them: "epic:web-app, label:backend area:ui".
+func focusWords(gs [][]string) string {
+	var out []string
+	for _, g := range gs {
+		out = append(out, strings.Join(g, " "))
+	}
+	return strings.Join(out, ", ")
 }
 
 func focusVals(t *Ticket, kind string, areas map[string][]string) []string {
@@ -93,35 +124,72 @@ func allOf(ws []string, f func(string) bool) bool {
 	return true
 }
 
-// focus is the focus's terms and the tickets it puts first: the unfinished tickets it matches and the unlanded
-// tickets they wait for. finished: it matches tickets and every one has landed or been cancelled.
-func (r *Repo) focus(ts []*Ticket) (terms []string, first map[string]bool, finished bool) {
-	terms = r.focusTerms()
-	if len(terms) == 0 {
-		return nil, nil, false
-	}
-	areas := loadConfig(r.Main).Areas // read each time: the daemon keeps a repository open for days
-	matched, left := 0, 0
-	first = closure(ts, func(t *Ticket) bool {
-		if !focusMatch(t, terms, areas) {
-			return false
-		}
-		matched++
-		if t.State != Landed && t.State != Cancelled {
-			left++
-		}
-		return true
-	})
-	return terms, first, matched > 0 && left == 0
+// focusGroup is one group of a focus and the tickets it puts first: the unfinished tickets it matches and the
+// unlanded tickets they wait for. Finished: it matches tickets and every one has landed or been cancelled.
+type focusGroup struct {
+	Terms    []string
+	First    map[string]bool
+	Finished bool
 }
 
-// endFocusIfDone drops a finished focus; claimNext calls it under the claim lock.
-func (r *Repo) endFocusIfDone(ts []*Ticket) map[string]bool {
-	terms, first, finished := r.focus(ts)
-	if finished {
-		os.Remove(r.focusFile())
-		r.event("FOCUS %s ended: every ticket it matches has landed", strings.Join(terms, " "))
+func (r *Repo) focusAll(ts []*Ticket) []focusGroup {
+	gs := r.focusGroups()
+	if len(gs) == 0 {
 		return nil
+	}
+	areas := loadConfig(r.Main).Areas // read each time: the daemon keeps a repository open for days
+	var out []focusGroup
+	for _, terms := range gs {
+		matched, left := 0, 0
+		first := closure(ts, func(t *Ticket) bool {
+			if !focusMatch(t, terms, areas) {
+				return false
+			}
+			matched++
+			if t.State != Landed && t.State != Cancelled {
+				left++
+			}
+			return true
+		})
+		out = append(out, focusGroup{terms, first, matched > 0 && left == 0})
+	}
+	return out
+}
+
+// focus is the groups still going and every ticket they put first.
+func (r *Repo) focus(ts []*Ticket) (gs []focusGroup, first map[string]bool) {
+	first = map[string]bool{}
+	for _, g := range r.focusAll(ts) {
+		if g.Finished {
+			continue
+		}
+		gs = append(gs, g)
+		for id := range g.First {
+			first[id] = true
+		}
+	}
+	return gs, first
+}
+
+func groupTerms(gs []focusGroup) [][]string {
+	var out [][]string
+	for _, g := range gs {
+		out = append(out, g.Terms)
+	}
+	return out
+}
+
+// endFocusIfDone drops the finished groups; claimNext calls it under the claim lock.
+func (r *Repo) endFocusIfDone(ts []*Ticket) map[string]bool {
+	all := r.focusAll(ts)
+	gs, first := r.focus(ts)
+	if len(gs) < len(all) {
+		for _, g := range all {
+			if g.Finished {
+				r.event("FOCUS %s ended: every ticket it matches has landed", strings.Join(g.Terms, " "))
+			}
+		}
+		r.writeFocus(groupTerms(gs))
 	}
 	return first
 }
@@ -197,61 +265,73 @@ func focusInUse(ts []*Ticket, kind string, v vocab, areas map[string][]string) [
 	return sortedKeys(seen)
 }
 
-// cmdFocus: focus shows it, focus <term>... sets it, focus off ends it.
+// cmdFocus: focus shows it, focus <term>... adds a group, focus off <term>... removes that group, focus off ends it.
 func cmdFocus(e *Env, r *Repo, who string, args []string) int {
 	ts := r.all()
 	if len(args) == 0 {
-		terms, first, finished := r.focus(ts)
-		if len(terms) == 0 || finished {
-			e.say("NONE no focus. Set one: swairm focus epic:<e> label:<l> type:<t> area:<a> milestone:<m> id:<ticket>")
+		gs, first := r.focus(ts)
+		if len(gs) == 0 {
+			e.say("NONE no focus. Add one: swairm focus epic:<e> label:<l> type:<t> area:<a> milestone:<m> id:<ticket>")
 			return 0
 		}
-		e.say("FOCUS %s: %s first, before other ready work (swairm focus off)", strings.Join(terms, " "), focusCount(ts, first))
+		e.say("FOCUS %s: %s first, before other ready work (swairm focus off [terms])", focusWords(groupTerms(gs)), focusCount(ts, first))
 		return 0
 	}
 	if !ownerSession(who) {
 		return e.fail(errors.New("REFUSED focus is the owner's to set, from the board or their own session"))
 	}
-	_, wasFirst, _ := r.focus(ts)
-	if len(args) == 1 && (args[0] == "off" || args[0] == "none") {
-		var was []string
-		err := withLock(r.p("claim.lock"), func() error {
-			was = r.focusTerms()
-			return os.Remove(r.focusFile())
-		})
-		if len(was) == 0 || errors.Is(err, os.ErrNotExist) {
-			e.say("NONE no focus was set")
-			return 0
-		}
-		if err != nil {
+	_, wasFirst := r.focus(ts)
+	off := args[0] == "off" || args[0] == "none"
+	var terms []string
+	if !off || len(args) > 1 {
+		var err error
+		if terms, err = r.parseFocus(ts, args[map[bool]int{true: 1}[off]:]); err != nil {
 			return e.fail(err)
 		}
-		r.event("FOCUS %s off (%s)", strings.Join(was, " "), who)
-		for _, id := range sortedKeys(wasFirst) {
-			r.note(id, "focus", "focus "+strings.Join(was, " ")+" ended")
+	}
+	var was, now [][]string
+	err := withLock(r.p("claim.lock"), func() error {
+		was = groupTerms(func() []focusGroup { gs, _ := r.focus(ts); return gs }())
+		switch {
+		case off && terms == nil:
+			now = nil
+		case off:
+			now = slices.DeleteFunc(slices.Clone(was), func(g []string) bool { return sameTerms(g, terms) })
+		case slices.ContainsFunc(was, func(g []string) bool { return sameTerms(g, terms) }):
+			now = was
+		default:
+			now = append(slices.Clone(was), terms)
 		}
-		e.say("UNFOCUSED %s: tickets start in the usual order", strings.Join(was, " "))
-		return 0
-	}
-	terms, err := r.parseFocus(ts, args)
+		return r.writeFocus(now)
+	})
 	if err != nil {
 		return e.fail(err)
 	}
-	err = withLock(r.p("claim.lock"), func() error { return writeJSON(r.focusFile(), focusRec{Terms: terms, Since: time.Now()}) })
-	if err != nil {
-		return e.fail(err)
-	}
-	_, first, finished := r.focus(ts)
-	if finished {
-		os.Remove(r.focusFile())
-		e.say("FINISHED every ticket with %s has landed: no focus set", strings.Join(terms, " "))
+	gs, first := r.focus(ts)
+	switch {
+	case off && len(was) == 0:
+		e.say("NONE no focus was set")
 		return 0
+	case off && len(now) == len(was):
+		return e.fail(fmt.Errorf("NONE no focus on %s (focused: %s)", strings.Join(terms, " "), focusWords(was)))
+	case off:
+		r.event("FOCUS %s off (%s)", map[bool]string{true: focusWords(was), false: strings.Join(terms, " ")}[terms == nil], who)
+	case len(now) == len(was) && slices.ContainsFunc(was, func(g []string) bool { return sameTerms(g, terms) }):
+		// already focused: say so below
+	case !slices.ContainsFunc(groupTerms(gs), func(g []string) bool { return sameTerms(g, terms) }):
+		r.writeFocus(groupTerms(gs))
+		e.say("FINISHED every ticket with %s has landed: not added", strings.Join(terms, " "))
+		return 0
+	default:
+		r.event("FOCUS + %s (%s)", strings.Join(terms, " "), who)
 	}
-	r.event("FOCUS %s (%s)", strings.Join(terms, " "), who)
-	t := strings.Join(terms, " ")
+	t, ended := focusWords(groupTerms(gs)), focusWords(was)
+	if off && terms != nil {
+		ended = strings.Join(terms, " ")
+	}
 	for _, id := range sortedKeys(wasFirst) {
 		if !first[id] {
-			r.note(id, "focus", "no longer in the focus: it is now "+t)
+			r.note(id, "focus", map[bool]string{true: "focus " + ended + " ended", false: "no longer in the focus: it is now " + t}[len(gs) == 0])
 		}
 	}
 	for _, id := range sortedKeys(first) {
@@ -259,7 +339,11 @@ func cmdFocus(e *Env, r *Repo, who string, args []string) int {
 			r.note(id, "focus", "in the focus "+t+": it starts before other ready work")
 		}
 	}
-	e.say("FOCUS %s: %s first, before other ready work (swairm focus off)", strings.Join(terms, " "), focusCount(ts, first))
+	if len(gs) == 0 {
+		e.say("UNFOCUSED %s: tickets start in the usual order", ended)
+		return 0
+	}
+	e.say("FOCUS %s: %s first, before other ready work (swairm focus off [terms])", t, focusCount(ts, first))
 	return 0
 }
 

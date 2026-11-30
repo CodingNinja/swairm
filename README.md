@@ -70,7 +70,7 @@ The session loads the swairm skill, writes the tickets and imports them. Buildin
 swairm status          # one screen: what's building, open questions, whether the base is green
 swairm board --open    # the live board for every repository on this machine (http://127.0.0.1:8770)
 swairm conduct off     # pause the agents for this repository (conduct on --lanes 4 resumes them)
-swairm focus epic:web-app             # build a feature first (or label:, area:, type:, milestone:); focus off ends it
+swairm focus epic:web-app             # build a feature first (or label:, area:, type:, milestone:); adds to the focus; focus off ends it
 swairm ticket set m1-03 urgent=true   # push one ticket through: only it and its deps start until it lands
 ```
 

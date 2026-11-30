@@ -58,8 +58,8 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 	if urg := urgentSet(ts); len(urg) > 0 {
 		e.say("URGENT %s: only these start, one at a time, until they land (swairm ticket set <id> urgent=false)", strings.Join(sortedKeys(urg), ", "))
 	}
-	if terms, first, finished := r.focus(ts); len(terms) > 0 && !finished {
-		e.say("FOCUS %s: %s first, before other ready work (swairm focus off)", strings.Join(terms, " "), focusCount(ts, first))
+	if gs, first := r.focus(ts); len(gs) > 0 {
+		e.say("FOCUS %s: %s first, before other ready work (swairm focus off [terms])", focusWords(groupTerms(gs)), focusCount(ts, first))
 	}
 	for _, n := range r.unusableRules() {
 		e.say("gate_rerun.%s needs \"match\": a pattern with one group for a failed test in the gate log, e.g. "+

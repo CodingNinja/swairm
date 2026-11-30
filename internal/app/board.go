@@ -172,7 +172,8 @@ type boardState struct {
 	Now       time.Time     `json:"now"`
 }
 
-// boardFocus is a focus as the board shows it: its terms, how many tickets it starts first, whose under All.
+// boardFocus is one group of a focus as the board shows it: its terms, how many tickets it starts first, whose
+// under All.
 type boardFocus struct {
 	Repo  string   `json:"repo,omitempty"`
 	Terms []string `json:"terms"`
@@ -356,8 +357,8 @@ func boardHandler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"out": out})
 	})
-	// The owner's focus from the board: terms set it, none ends it. It runs swairm focus as "human". Repo is the
-	// project's own name, also under All.
+	// The owner's focus from the board: terms add a group, off with terms removes that group, no terms end it. It
+	// runs swairm focus as "human". Repo is the project's own name, also under All.
 	mux.HandleFunc("POST /api/focus", func(w http.ResponseWriter, req *http.Request) {
 		if req.Header.Get("X-Swairm") != "1" {
 			http.Error(w, "forbidden", http.StatusForbidden)
@@ -366,6 +367,7 @@ func boardHandler() http.Handler {
 		var in struct {
 			Repo  string   `json:"repo"`
 			Terms []string `json:"terms"`
+			Off   bool     `json:"off"`
 		}
 		if err := json.NewDecoder(req.Body).Decode(&in); err != nil || in.Repo == "" {
 			http.Error(w, "repo is required", http.StatusBadRequest)
@@ -376,8 +378,8 @@ func boardHandler() http.Handler {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
-		if len(in.Terms) == 0 {
-			in.Terms = []string{"off"}
+		if len(in.Terms) == 0 || in.Off {
+			in.Terms = append([]string{"off"}, in.Terms...)
 		}
 		var buf strings.Builder
 		own := *r
@@ -668,8 +670,11 @@ func (r *Repo) boardState() boardState {
 	st.Recent = ended[:min(8, len(ended))]
 	ts := r.all()
 	st.Urgent = sortedKeys(urgentSet(ts))
-	if terms, first, finished := r.focus(ts); len(terms) > 0 && !finished {
-		st.Focus, st.ForFocus = []boardFocus{{Terms: terms, N: len(first)}}, sortedKeys(first)
+	if gs, first := r.focus(ts); len(gs) > 0 {
+		for _, g := range gs {
+			st.Focus = append(st.Focus, boardFocus{Terms: g.Terms, N: len(g.First)})
+		}
+		st.ForFocus = sortedKeys(first)
 	}
 	idx := byID(ts)
 	sortTickets(ts)
@@ -777,7 +782,7 @@ func (r *Repo) boardAct(id, act, text string) (string, int) {
 	case "focus": // a focus on this one ticket; urgent is the same with every other start paused
 		code = cmdFocus(e, r, "human", []string{"id:" + id})
 	case "unfocus":
-		code = cmdFocus(e, r, "human", []string{"off"})
+		code = cmdFocus(e, r, "human", []string{"off", "id:" + id})
 	case "priority":
 		if n, err := strconv.Atoi(text); err != nil || n < 1 || n > 3 {
 			return "priority is 1, 2 or 3", 2

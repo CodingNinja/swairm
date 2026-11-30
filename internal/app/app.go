@@ -43,7 +43,7 @@ func (e *Env) usage(s string) int {
 
 const help = `swairm: many agents, one repository. Run 'swairm role <name>' once and follow it.
 Work     start <id>|--next · save "note" · done ["summary"] · review <id> [accept|bounce "why"]
-Tickets  ticket new|import|list|show|set|export · ticket search <words> (what exists, in any state) · epic new|list|set · focus [epic:E label:L ...|off] (the owner's: start these first)
+Tickets  ticket new|import|list|show|set|export · ticket search <words> (what exists, in any state) · epic new|list|set · focus [epic:E label:L ...|off [terms]] (the owner's: adds what starts first)
 Talk     msg <to> "text" · ask <to> "question" [--default "x"] · answer <n> [--replace] "text" · inbox
 Wait     wait [--for MIN] <landed:ID|ticket:ID|answer:N|msg|question:ROLE|job:NAME|ready>...
 Run      run [--heavy] [--quiet] [--name N] [--for MIN] [--bg] -- <command>  ·  run --stop N  ·  jobs [--all]

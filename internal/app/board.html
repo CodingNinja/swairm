@@ -26,7 +26,10 @@ h1{display:flex;align-items:center;gap:9px;margin:0;font-size:15px;font-weight:6
 .hd-alert .ul{display:inline-flex;align-items:center;gap:6px;color:var(--bad);font-weight:650;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
 .hd-alert .ul i{width:7px;height:7px;border-radius:50%;background:var(--bad)}.hd-alert .mono{font-weight:600}
 .hd-alert.fo{border-top-color:color-mix(in srgb,var(--accent) 22%,var(--line));background:color-mix(in srgb,var(--accent) 7%,transparent)}
-.hd-alert.fo .ul{color:var(--accent)}.hd-alert.fo .ul i{background:var(--accent)}.hd-alert.fo b{font-weight:600}.hd-alert button.ghost{padding:1px 9px;font-size:12px}
+.hd-alert.fo .ul{color:var(--accent)}.hd-alert .fgs{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px}
+.hd-alert .fg{display:inline-flex;align-items:center;gap:4px;padding:0 2px 0 8px;border-radius:10px;background:color-mix(in srgb,var(--accent) 12%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line))}
+.hd-alert .fgx{border:0;background:none;padding:0 5px;line-height:18px;font-size:14px;color:var(--muted);cursor:pointer;border-radius:8px}.hd-alert .fgx:hover{color:var(--ink);background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.hd-alert.fo .ul i{background:var(--accent)}.hd-alert.fo b{font-weight:600}.hd-alert button.ghost{padding:1px 9px;font-size:12px}
 /* A feature's Focus button shows on hover; the focused one keeps it, lit, and its card is marked. */
 .ffo{font-size:11.5px;padding:1px 9px;flex:none}.fcard .ffo:not(.on){opacity:0}.fcard:hover .ffo,.fcard:focus-within .ffo{opacity:1}
 .ffo.on,.filters .ghost.on{background:color-mix(in srgb,var(--accent) 14%,var(--panel));color:var(--accent);border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
@@ -811,10 +814,11 @@ function renderHead(){
   const U=on?st.urgent||[]:[], one=U.length===1;
   $('#urgent').hidden=!U.length;
   if(U.length)setH($('#urgent'),`<span class="ul"><i></i>Urgent</span><span title="Only urgent tickets and what they wait for start, one at a time. Lanes come back when they land.">Only ${U.map(id=>`<a class="link mono" data-board="${esc(id)}">${esc(id)}</a>`).join(', ')} start${one?'s':', one at a time'}. Other work is paused until ${one?'it lands':'they land'}.</span><span class="muted">Running builders finish their tickets first.</span>`);
-  // The owner's focus: what it starts first, and a button to end it.
-  const FO=st.focus||[];
+  // The owner's focus: each project's groups, each with its own ×, what they start first, and a button to end it.
+  const FO=st.focus||[], FR=[...new Set(FO.map(f=>f.repo||st.repo))];
   $('#focus').hidden=!FO.length&&!FERR;
-  setH($('#focus'),FO.map(f=>`<span class="ul"><i></i>Focus</span><span title="These tickets, and what they wait for, start before other ready work. Other work fills a lane only when none of them is ready.">${f.repo?esc(f.repo)+': ':''}${focusWords(f)}. ${f.n} ticket${f.n===1?' starts':'s start'} first.</span><button type="button" class="ghost" data-unfocus="${esc(f.repo||st.repo)}" title="Tickets start in the usual order again">Stop focusing</button>`).join('')+(FERR?`<span class="pill bad">${esc(FERR)}</span>`:''));
+  setH($('#focus'),FR.map(rp=>{const gs=FO.filter(f=>(f.repo||st.repo)===rp),n=st.repo==='*'?[...FF].filter(id=>id.startsWith(rp+'/')).length:FF.size;
+    return `<span class="ul"><i></i>Focus</span><span class="fgs" title="These tickets, and what they wait for, start before other ready work. Other work fills a lane only when none of them is ready. A Focus button adds to it.">${st.repo==='*'?esc(rp)+': ':''}${gs.map(f=>`<span class="fg">${focusWords(f)}<button type="button" class="fgx" data-unfocus="${esc(rp)}" data-uterms="${esc(JSON.stringify(f.terms))}" aria-label="Stop focusing on this" title="Stop focusing on this; the rest stays">×</button></span>`).join('')} ${n} ticket${n===1?' starts':'s start'} first.</span><button type="button" class="ghost" data-unfocus="${esc(rp)}" title="Tickets start in the usual order again">Stop focusing</button>`}).join('')+(FERR?`<span class="pill bad">${esc(FERR)}</span>`:''));
   const setL=n=>{pendingLanes=n;renderHead();clearTimeout(setL.t);setL.t=setTimeout(()=>post('/api/lanes',{repo:st.repo,lanes:n}).catch(e=>{$('#lanes')._h=null;$('#lanes').insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(e.message)}</span>`)}).finally(()=>{pendingLanes=null}),450)};
   $('#lup')&&($('#lup').onclick=()=>setL(Math.min(20,lanes+1)));
   $('#ldn')&&($('#ldn').onclick=()=>setL(Math.max(1,lanes-1)));
@@ -880,8 +884,8 @@ function renderFilters(){
     h+=w.length?`<span class="fdg">${dd}<button type="button" class="fdx" data-fdx="${g}" aria-label="Clear ${esc(l.toLowerCase())}" title="Clear ${esc(l.toLowerCase())}"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2 8 8M8 2 2 8"/></svg></button></span>`:dd}
   if(F.size||LS.get('swairm.ms.'+repo,''))h+=`<button class="ghost" data-fclear title="Clear every filter and show all milestones">Clear</button>`;
   const ft=filterTerms();
-  if(ft.length&&st.repo!=='*')h+=isFocus(st.repo,ft)?`<button class="ghost on" data-unfocus="${esc(st.repo)}" title="Tickets start in the usual order again">Focused · stop</button>`
-    :`<button class="ghost" data-focus="${esc(JSON.stringify(ft))}" data-frepo="${esc(st.repo)}" title="Start the tickets these filters show, and what they wait for, before other ready work. Other work fills a lane only when none of them is ready">Focus on these</button>`;
+  if(ft.length&&st.repo!=='*')h+=isFocus(st.repo,ft)?`<button class="ghost on" data-unfocus="${esc(st.repo)}" data-uterms="${esc(JSON.stringify(ft))}" title="Stop focusing on these; the rest of the focus stays">Focused · stop</button>`
+    :`<button class="ghost" data-focus="${esc(JSON.stringify(ft))}" data-frepo="${esc(st.repo)}" title="Add the tickets these filters show, and what they wait for, to the focus: they start before other ready work. Other work fills a lane only when none of them is ready">Focus on these</button>`;
   el.innerHTML=h||'<span class="muted" title="Agents add them when they write tickets; by hand: swairm ticket set &lt;id&gt; epic=… labels=…">No epics, types or labels yet</span>';
   if(FD){if(document.querySelector(`[data-fdd="${FD.g}"]`)){fdList();fdPlace()}else fdShow(null)}
 }
@@ -972,8 +976,8 @@ function renderFeatures(){
 Written on this Mac by Apple’s on-device model from the feature’s name and its tickets’ titles, and written again when a ticket is added. Your own replaces it for good: swairm epic set ${esc(id)} brief=&quot;…&quot;"><span class="aim">AI</span>${mdInline(e.brief)}</div>`
       :e&&e.brief?`<div class="fbrief" title="${esc(plain(e.brief))}">${mdInline(e.brief)}</div>`
       :`<div class="fbrief no" title="On a Mac with Apple Intelligence, the on-device model writes one from its tickets’ titles in the background. Your own: swairm epic set ${esc(id)} brief=&quot;…&quot;">No description yet.</div>`;
-    const focus=!r.k||r.status==='done'?'':r.foc?`<button type="button" class="ghost ffo on" data-unfocus="${esc(r.fr)}" title="Tickets start in the usual order again">Focused · stop</button>`
-      :`<button type="button" class="ghost ffo" data-focus="${esc(JSON.stringify(['epic:'+id]))}" data-frepo="${esc(r.fr)}" title="Build this feature first: its tickets, and what they wait for, start before other ready work. Other work fills a lane only when none of them is ready">Focus</button>`;
+    const focus=!r.k||r.status==='done'?'':r.foc?`<button type="button" class="ghost ffo on" data-unfocus="${esc(r.fr)}" data-uterms="${esc(JSON.stringify(['epic:'+id]))}" title="Stop focusing on this feature; the rest of the focus stays">Focused · stop</button>`
+      :`<button type="button" class="ghost ffo" data-focus="${esc(JSON.stringify(['epic:'+id]))}" data-frepo="${esc(r.fr)}" title="Add this feature to the focus: its tickets, and what they wait for, start before other ready work. Other work fills a lane only when none of them is ready">Focus</button>`;
     const same=e&&e.title&&e.title.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')===r.k;
     return `<article class="fcard ${r.status}${r.k?'':' none'}${r.foc?' foc':''}" data-fboard="${esc(r.k)}" tabindex="0" aria-label="${r.k?esc(plain(epicName(r.k))):'No feature'}: open its tickets on the board">
       <div class="fct"><b>${name}</b>${focus}</div>
@@ -1050,8 +1054,8 @@ function actions(t){
     `<select data-prio="${id}" title="Priority" aria-label="Priority">${[1,2,3].map(n=>`<option value="${n}" ${t.priority===n?'selected':''}>P${n}</option>`).join('')}</select>`,
     B('cancel','Cancel ticket','Drop it from the plan; Reopen brings it back'));
   if(OPEN_ST(s))b.push(t.urgent?B('unurgent','Not urgent','Lanes go back to normal once no ticket is urgent'):B('urgent','Mark urgent','Only urgent tickets (and what they wait for) start, one at a time, until they land; running builders finish their tickets'));
-  if(OPEN_ST(s)&&!t.urgent){const [rp,lid]=fkey(t.id);b.push(isFocus(rp,['id:'+lid])?B('unfocus','Stop focusing','Tickets start in the usual order again')
-    :B('focus','Focus','Start it, and what it waits for, before other ready work; other work still fills free lanes. Mark urgent pauses everything else instead'))}
+  if(OPEN_ST(s)&&!t.urgent){const [rp,lid]=fkey(t.id);b.push(isFocus(rp,['id:'+lid])?B('unfocus','Stop focusing','Take this ticket out of the focus; the rest stays')
+    :B('focus','Focus','Add it to the focus: it, and what it waits for, start before other ready work; other work still fills free lanes. Mark urgent pauses everything else instead'))}
   if(s==='cancelled')b.push(B('reopen','Reopen','Back to ready'));
   if(!b.length)return '';
   let f='';
@@ -1533,7 +1537,7 @@ const focusWords=f=>f.terms.map(x=>{const i=x.indexOf(':'),g=x.slice(0,i),v=x.sl
 const fkey=k=>{if(st.repo!=='*')return [st.repo,k];const i=k.indexOf('/');return [k.slice(0,i),k.slice(i+1)]};
 const isFocus=(rp,terms)=>(st.focus||[]).some(f=>(f.repo||st.repo)===rp&&f.terms.length===terms.length&&terms.every(x=>f.terms.includes(x)));
 const filterTerms=()=>{const cur=LS.get('swairm.ms.'+repo,'');return [...F,...(cur&&cur!=='(none)'?['milestone:'+cur]:[])]};
-function setFocus(rp,terms){FERR='';post('/api/focus',{repo:rp,terms}).catch(e=>{FERR=e.message}).finally(()=>{$('#focus')._h=null;load()})}
+function setFocus(rp,terms,off){FERR='';post('/api/focus',{repo:rp,terms,off:!!off}).catch(e=>{FERR=e.message}).finally(()=>{$('#focus')._h=null;load()})}
 const focusTag=t=>FF.has(t.id)&&OPEN_ST(t.state)?'<span class="pill acc" title="In the focus, or work it waits for: it starts before other ready tickets">focus</span>':'';
 // urgentTag: marked urgent by the owner, or urgent because an urgent ticket waits for it.
 const urgentTag=t=>t.urgent&&!['landed','cancelled'].includes(t.state)?'<span class="pill bad" title="Marked urgent: only urgent work starts until it lands">urgent</span>'
@@ -2047,7 +2051,7 @@ function setView(v){jobsOff();view=v;mode='plan';LS.set('swairm.mode','plan');LS
 function setMode(m){jobsOff();mode=m;LS.set('swairm.mode',m);history.replaceState(null,'',pageURL());renderToolbar();render()}
 document.addEventListener('click',e=>{
   const fo=e.target.closest('[data-focus]');if(fo){fo.disabled=true;setFocus(fo.dataset.frepo,JSON.parse(fo.dataset.focus));return}
-  const uf=e.target.closest('[data-unfocus]');if(uf){uf.disabled=true;setFocus(uf.dataset.unfocus,[]);return}
+  const uf=e.target.closest('[data-unfocus]');if(uf){uf.disabled=true;setFocus(uf.dataset.unfocus,uf.dataset.uterms?JSON.parse(uf.dataset.uterms):[],true);return}
   const fc=e.target.closest('[data-f]');if(fc&&!e.target.closest('#tx')){toggleF(fc.dataset.f);return}
   const fd=e.target.closest('[data-fdd]');if(fd){fdShow(FD?.g===fd.dataset.fdd?null:fd.dataset.fdd);return}
   const fb=e.target.closest('[data-fboard]');if(fb){for(const x of [...F])if(x.startsWith('epic:'))F.delete(x);if(fb.dataset.fboard)F.add('epic:'+fb.dataset.fboard);groupBy='milestone';$('#grp').value=groupBy;setView('board');return}

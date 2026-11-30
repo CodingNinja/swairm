@@ -4,7 +4,7 @@ date: 2026-11-30
 
 # A focus goes first, and other work fills free lanes
 
-Status: Accepted
+Status: Accepted; one focus per repository superseded by ADR-0030
 
 ## Context
 

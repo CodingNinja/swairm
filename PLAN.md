@@ -74,8 +74,10 @@ as a timeline of dots on each card and Build tile.
 **Focus and urgent** (the owner's, from their own session or the board). `focus epic:<e> label:<l> type:<t> area:<a>
 milestone:<m> id:<ticket>` picks tickets the way the board's filters do. The tickets it matches, and the unlanded
 tickets they wait for, start before any other ready ticket. Other work fills a lane only when none of them is ready.
-A focus ends by itself once its tickets have landed; `focus off` ends it sooner. Urgent (`ticket set <id>
-urgent=true`) is a focus on single tickets that also pauses every other start until they land
+Each `focus` adds a group to what is focused, and a ticket any group picks goes first; each group ends by itself once
+its tickets have landed, `focus off <terms>` ends one sooner and `focus off` ends them all
+([decision 0030](decisions/0030-focus-adds-a-group.md)). Urgent (`ticket set <id> urgent=true`) is a focus on single
+tickets that also pauses every other start until they land
 ([decision 0027](decisions/0027-a-focus-goes-first-and-other-work-fills-free-lanes.md)).
 
 `ticket search <words>` lists the tickets about some words, in any state, best first: an agent runs it before it
