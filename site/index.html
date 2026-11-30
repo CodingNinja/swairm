@@ -265,6 +265,7 @@
             <li>Message any agent from the board, or from the terminal with <code>swairm msg</code></li>
             <li>Agents ask you only what only you can answer, as a clickable macOS notification</li>
             <li>A question with a default never blocks the build while it waits for you</li>
+            <li>Focus on a feature, a label or any filter and its tickets start first; other work fills free lanes</li>
             <li>Mark a ticket urgent and only it and its deps start, one at a time, until it lands</li>
           </ul>
         </div>
@@ -396,6 +397,7 @@
         <tr><td><code>status</code> · <code>board</code></td><td>One screen in the terminal, or the web board.</td></tr>
         <tr><td><code>conduct on --lanes N</code> · <code>off</code></td><td>Start or stop the agents for this repository.</td></tr>
         <tr><td><code>ticket search &lt;words&gt;</code></td><td>The tickets about some words, in any state, best match first. Agents run it before they write a ticket.</td></tr>
+        <tr><td><code>focus epic:&lt;e&gt;</code> · <code>off</code></td><td>Build some work first: a feature, label, area, type or milestone, and what it waits for.</td></tr>
         <tr><td><code>ticket set &lt;id&gt; urgent=true</code></td><td>Push one ticket through: only it and its deps start until it lands.</td></tr>
         <tr><td><code>gate</code> · <code>help config</code></td><td>Run the full suite on the base now; list every <code>swairm.json</code> setting.</td></tr>
       </table>

@@ -25,6 +25,13 @@ h1{display:flex;align-items:center;gap:9px;margin:0;font-size:15px;font-weight:6
 .hd-alert{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;padding:7px 18px;border-top:1px solid color-mix(in srgb,var(--bad) 22%,var(--line));background:color-mix(in srgb,var(--bad) 7%,transparent);font-size:12.5px}
 .hd-alert .ul{display:inline-flex;align-items:center;gap:6px;color:var(--bad);font-weight:650;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
 .hd-alert .ul i{width:7px;height:7px;border-radius:50%;background:var(--bad)}.hd-alert .mono{font-weight:600}
+.hd-alert.fo{border-top-color:color-mix(in srgb,var(--accent) 22%,var(--line));background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.hd-alert.fo .ul{color:var(--accent)}.hd-alert.fo .ul i{background:var(--accent)}.hd-alert.fo b{font-weight:600}.hd-alert button.ghost{padding:1px 9px;font-size:12px}
+/* A feature's Focus button shows on hover; the focused one keeps it, lit, and the row is marked. */
+.ffo{font-size:11.5px;padding:1px 9px;margin-left:8px;vertical-align:1px}.feat .fh .ffo:not(.on){opacity:0}.feat .fh:hover .ffo,.feat .fh:focus-within .ffo{opacity:1}
+.ffo.on,.filters .ghost.on{background:color-mix(in srgb,var(--accent) 14%,var(--panel));color:var(--accent);border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.feat.foc{border-color:color-mix(in srgb,var(--accent) 60%,var(--line));box-shadow:inset 3px 0 0 var(--accent)}
+@media (hover:none){.feat .fh .ffo{opacity:1}}
 /* Narrower windows: first the gate's detail goes (it stays in a tooltip); under 1560px the gate leaves the header
    for a card at the end of the page (moveDock); then the state and the counts take rows of their own, lined up on
    the left. */
@@ -551,6 +558,7 @@ header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;pa
   <div class="stats" id="stats"></div>
  </div>
  <div class="hd-alert" id="urgent" role="status" hidden></div>
+ <div class="hd-alert fo" id="focus" role="status" hidden></div>
 </header>
 <div class="toolbar" id="toolbar">
   <select id="msf" title="Milestone"><option value="">All milestones</option></select>
@@ -802,6 +810,10 @@ function renderHead(){
   const U=on?st.urgent||[]:[], one=U.length===1;
   $('#urgent').hidden=!U.length;
   if(U.length)setH($('#urgent'),`<span class="ul"><i></i>Urgent</span><span title="Only urgent tickets and what they wait for start, one at a time. Lanes come back when they land.">Only ${U.map(id=>`<a class="link mono" data-board="${esc(id)}">${esc(id)}</a>`).join(', ')} start${one?'s':', one at a time'}. Other work is paused until ${one?'it lands':'they land'}.</span><span class="muted">Running builders finish their tickets first.</span>`);
+  // The owner's focus: what it starts first, and a button to end it.
+  const FO=st.focus||[];
+  $('#focus').hidden=!FO.length&&!FERR;
+  setH($('#focus'),FO.map(f=>`<span class="ul"><i></i>Focus</span><span title="These tickets, and what they wait for, start before other ready work. Other work fills a lane only when none of them is ready.">${f.repo?esc(f.repo)+': ':''}${focusWords(f)}. ${f.n} ticket${f.n===1?' starts':'s start'} first.</span><button type="button" class="ghost" data-unfocus="${esc(f.repo||st.repo)}" title="Tickets start in the usual order again">Stop focusing</button>`).join('')+(FERR?`<span class="pill bad">${esc(FERR)}</span>`:''));
   const setL=n=>{pendingLanes=n;renderHead();clearTimeout(setL.t);setL.t=setTimeout(()=>post('/api/lanes',{repo:st.repo,lanes:n}).catch(e=>{$('#lanes')._h=null;$('#lanes').insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(e.message)}</span>`)}).finally(()=>{pendingLanes=null}),450)};
   $('#lup')&&($('#lup').onclick=()=>setL(Math.min(20,lanes+1)));
   $('#ldn')&&($('#ldn').onclick=()=>setL(Math.max(1,lanes-1)));
@@ -833,7 +845,7 @@ function renderToolbar(){
 function render(){
   if(!st)return;
   if(!repo&&st.repo)repo=st.repo;
-  EP=new Map((st.epics||[]).map(e=>[e.id,e]));
+  EP=new Map((st.epics||[]).map(e=>[e.id,e]));FF=new Set(st.for_focus||[]);
   renderHead();renderToolbar();renderFilters();
   const b=mode==='build';
   for(const v of VIEWS)$('#v-'+v).hidden=b||v!==view;
@@ -865,6 +877,9 @@ function renderFilters(){
   for(const [g,l] of FG){if(!fcounts(g,T).size)continue;const w=wanted(g),names=w.map(x=>fname(g,x));
     h+=`<button type="button" class="fdd${w.length?' on':''}" data-fdd="${g}" aria-haspopup="dialog" aria-expanded="${FD?.g===g}" title="${esc(w.length?l+': '+names.join(', '):'Show only some '+l.toLowerCase()+'s')}"><span class="v">${w.length?`${l}: <b>${esc(names[0])}</b>${w.length>1?' +'+(w.length-1):''}`:l}</span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>`}
   if(F.size)h+=`<button class="ghost" data-fclear>Clear</button>`;
+  const ft=filterTerms();
+  if(ft.length&&st.repo!=='*')h+=isFocus(st.repo,ft)?`<button class="ghost on" data-unfocus="${esc(st.repo)}" title="Tickets start in the usual order again">Focused · stop</button>`
+    :`<button class="ghost" data-focus="${esc(JSON.stringify(ft))}" data-frepo="${esc(st.repo)}" title="Start the tickets these filters show, and what they wait for, before other ready work. Other work fills a lane only when none of them is ready">Focus on these</button>`;
   el.innerHTML=h||'<span class="muted" title="Agents add them when they write tickets; by hand: swairm ticket set &lt;id&gt; epic=… labels=…">No epics, types or labels yet</span>';
   if(FD){if(document.querySelector(`[data-fdd="${FD.g}"]`)){fdList();fdPlace()}else fdShow(null)}
 }
@@ -931,7 +946,8 @@ function renderFeatures(){
   const sort=LS.get('swairm.fsort','active'), showFin=$('#showfin').checked;
   const cmp={active:(a,b)=>rank[a.status]-rank[b.status]||b.last-a.last,progress:(a,b)=>b.pct-a.pct||b.n-a.n,left:(a,b)=>b.left.length-a.left.length,
     eta:(a,b)=>(a.eta??1e12)-(b.eta??1e12)||rank[a.status]-rank[b.status],name:(a,b)=>epicName(a.k).localeCompare(epicName(b.k))}[sort]||(()=>0);
-  rows.sort((a,b)=>(a.k==='')-(b.k==='')||cmp(a,b)||(order.get(a.k)??1e9)-(order.get(b.k)??1e9));
+  for(const r of rows){const [rp,ep]=fkey(r.k);r.fr=rp;r.foc=!!r.k&&isFocus(rp,['epic:'+ep])}
+  rows.sort((a,b)=>(a.k==='')-(b.k==='')||b.foc-a.foc||cmp(a,b)||(order.get(a.k)??1e9)-(order.get(b.k)??1e9));
   const epics=rows.filter(r=>r.k), cnt=s=>epics.filter(r=>r.status===s).length, fin=cnt('done');
   const tc={};for(const [s] of FS)tc[s]=T.filter(t=>t.state===s).length;
   const shown=rows.filter(r=>showFin||r.status!=='done'||fopen.has(r.k));
@@ -957,15 +973,16 @@ function renderFeatures(){
       body=`<div class="fbody">${L.map(t=>`<div class="row"><span class="dot" style="background:${t.state==='hold'?'var(--warn)':SC[t.state]}" title="${t.state==='hold'?'on hold: '+esc(plain(t.hold_reason||'no reason given')):t.state}"></span><span class="id">${esc(t.id)}</span><span>${mdInline(t.title)}${t.agent?` <span class="pill acc live" data-agent="${esc(t.agent)}"><span class="livedot"></span>live</span>`:''}${m.why.get(t.id)?` <span class="pill bad" title="${esc(plain(m.why.get(t.id)))}">can't start</span>`:''}</span>${tags({...t,epic:''})}</div>`).join('')||'<div class="muted">Every ticket has landed.</div>'}
         ${r.c.landed?`<div class="muted" style="margin-top:6px">${r.c.landed} landed${r.week?`, ${r.week} this week`:''}.</div>`:''}
         <div class="acts"><a class="link" data-fboard="${esc(r.k)}">Open on the board →</a>${r.k?`<a class="link" data-f="epic:${esc(r.k)}">${F.has('epic:'+r.k)?'Show every feature':'Only this feature'}</a>`:''}</div></div>`}
-    return `<div class="feat ${r.status}${r.k?'':' none'}" data-fk="${esc(r.k)}"><div class="fh">
-      <div class="fname"><b>${name}</b>${e&&e.title&&e.title.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')!==r.k?`<span class="eid">${esc(r.k)}</span>`:''}<span class="fst ${r.status}">${STL[r.status]}</span>${e&&e.brief?`<div class="fbrief" title="${esc(plain(e.brief))}">${mdInline(e.brief)}</div>`:''}</div>
+    return `<div class="feat ${r.status}${r.k?'':' none'}${r.foc?' foc':''}" data-fk="${esc(r.k)}"><div class="fh">
+      <div class="fname"><b>${name}</b>${e&&e.title&&e.title.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')!==r.k?`<span class="eid">${esc(r.k)}</span>`:''}<span class="fst ${r.status}">${STL[r.status]}</span>${!r.k||r.status==='done'?'':r.foc?`<button type="button" class="ghost ffo on" data-unfocus="${esc(r.fr)}" title="Tickets start in the usual order again">Focused · stop</button>`
+        :`<button type="button" class="ghost ffo" data-focus="${esc(JSON.stringify(['epic:'+fkey(r.k)[1]]))}" data-frepo="${esc(r.fr)}" title="Build this feature first: its tickets, and what they wait for, start before other ready work. Other work fills a lane only when none of them is ready">Focus</button>`}${e&&e.brief?`<div class="fbrief" title="${esc(plain(e.brief))}">${mdInline(e.brief)}</div>`:''}</div>
       <div><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px"><span class="fnums" style="margin:0"><b>${Math.round(100*r.pct)}%</b><span>${r.c.landed} of ${r.n} landed</span></span><span class="muted" style="font-size:12px">${nums}</span></div>${segBar(r.c,r.n,r.live,`${epicName(r.k)}: ${r.c.landed} of ${r.n} landed`)}</div>
       <div class="feta">${eta}</div>
       <div class="fsp"><div class="k">${r.week?`${r.week} landed this week`:'Last 14 days'}</div>${spark(r.all,now)}</div></div>
       ${parts.length?`<div class="fparts">${parts.join('')}</div>`:''}${body}</div>`};
   el.innerHTML=(T.length?head:'')+(shown.map(row).join('')||`<div class="empty">${T.length?'Every feature is finished. Tick “Show finished” to see them.':(st.tickets||[]).length?'No tickets match these filters.':'No tickets yet.'}</div>`)+
     (!showFin&&fin&&shown.length?`<div class="muted" style="padding:6px 2px">${fin} finished feature${fin===1?'':'s'} hidden. <a class="link" id="fshowfin">Show them</a></div>`:'');
-  el.querySelectorAll('.feat>.fh').forEach(h=>h.onclick=e=>{if(e.target.closest('[data-f],[data-agent],a'))return;const k=h.parentElement.dataset.fk;fopen.has(k)?fopen.delete(k):fopen.add(k);LS.set('swairm.fopen',JSON.stringify([...fopen]));renderFeatures()});
+  el.querySelectorAll('.feat>.fh').forEach(h=>h.onclick=e=>{if(e.target.closest('[data-f],[data-agent],a,button'))return;const k=h.parentElement.dataset.fk;fopen.has(k)?fopen.delete(k):fopen.add(k);LS.set('swairm.fopen',JSON.stringify([...fopen]));renderFeatures()});
   $('#fshowfin')&&($('#fshowfin').onclick=()=>{$('#showfin').checked=true;LS.set('swairm.showfin','1');renderFeatures()});
 }
 
@@ -1032,6 +1049,8 @@ function actions(t){
     `<select data-prio="${id}" title="Priority" aria-label="Priority">${[1,2,3].map(n=>`<option value="${n}" ${t.priority===n?'selected':''}>P${n}</option>`).join('')}</select>`,
     B('cancel','Cancel ticket','Drop it from the plan; Reopen brings it back'));
   if(OPEN_ST(s))b.push(t.urgent?B('unurgent','Not urgent','Lanes go back to normal once no ticket is urgent'):B('urgent','Mark urgent','Only urgent tickets (and what they wait for) start, one at a time, until they land; running builders finish their tickets'));
+  if(OPEN_ST(s)&&!t.urgent){const [rp,lid]=fkey(t.id);b.push(isFocus(rp,['id:'+lid])?B('unfocus','Stop focusing','Tickets start in the usual order again')
+    :B('focus','Focus','Start it, and what it waits for, before other ready work; other work still fills free lanes. Mark urgent pauses everything else instead'))}
   if(s==='cancelled')b.push(B('reopen','Reopen','Back to ready'));
   if(!b.length)return '';
   let f='';
@@ -1075,7 +1094,7 @@ document.addEventListener('pointerover',e=>{
 function card(t){
   const res={};(t.results||[]).forEach(r=>res[r.id]=r);
   const badges=[t.priority===1?'<span class="p1">P1</span>':`P${t.priority}`];
-  if(urgentTag(t))badges.push(urgentTag(t));
+  if(urgentTag(t))badges.push(urgentTag(t));else if(focusTag(t))badges.push(focusTag(t));
   if(t.state==='waiting')badges.push('<span class="pill">waiting on '+esc((t.deps||[]).join(', '))+'</span>');
   if(t.state==='hold')badges.push(`<span class="pill warn" title="${esc(plain(t.hold_reason||'No reason given'))}">on hold</span>`);
   if(t.waiting)badges.push(`<span class="pill ${(Date.now()-new Date(t.wait_since))>6e5?'warn':''}" title="Its builder is blocked in swairm wait">waiting ${esc(t.waiting)} ${ago(t.wait_since)}</span>`);
@@ -1427,7 +1446,7 @@ function renderBuild(){
   const act=T.filter(t=>t.state==='building'||t.state==='review').sort((a,b)=>(Date.parse(a.started||0)||0)-(Date.parse(b.started||0)||0)||(a.id<b.id?-1:1));
   const builders=agents.filter(a=>a.role==='builder').length, free=st.conduct?Math.max(0,st.lanes-builders):0;
   const UR=st.urgent||[], paused=UR.length?m.U.filter(t=>t.state==='ready'&&!UR.includes(t.id)).length:0;
-  const ready=m.U.filter(t=>t.state==='ready'&&(!UR.length||UR.includes(t.id))).sort((a,b)=>((a.priority||2)-(b.priority||2))||(m.down.get(b.id).size-m.down.get(a.id).size)||(a.id<b.id?-1:1));
+  const ready=m.U.filter(t=>t.state==='ready'&&(!UR.length||UR.includes(t.id))).sort((a,b)=>(FF.has(b.id)-FF.has(a.id))||((a.priority||2)-(b.priority||2))||(m.down.get(b.id).size-m.down.get(a.id).size)||(a.id<b.id?-1:1));
   const d0=new Date();d0.setHours(0,0,0,0);
   const today=T.filter(t=>t.landed_at&&Date.parse(t.landed_at)>=d0.getTime()).length, nb=act.filter(t=>t.state==='building').length;
   $('#bhero').innerHTML=`<div class="hstat live${act.length?' on':''}"><span class="livedot"></span>${act.length?'Live':'Idle'}</div>
@@ -1484,7 +1503,7 @@ function tileInner(t,m,rev,quiet){
     (t.agent?usage(t,stat):'');
   const pills=`${t.attempts>1?` <span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?` <span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?' <span class="pill bad">a check failed</span>':''}`;
   const foot=`<div class="tfoot">${stats?`<div class="tstats">${stats}</div>`:''}<div class="tbar">${urgentBtn(t,el)}<span class="fb go">${t.agent||rev?'Watch the agent':'Open the ticket'}<i aria-hidden="true">›</i></span></div></div>`;
-  return `${timeline(t)}<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${ph}${now}${relay(t)}${flag}${foot}`;
+  return `${timeline(t)}<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):focusTag(t)?' '+focusTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${ph}${now}${relay(t)}${flag}${foot}`;
 }
 // usage: the running agent's CPU and memory over the last ten minutes (everything it started and its ticket's
 // running jobs: tests, builds and swairm run jobs count too), as two stats: the latest value over a small chart, a dot on its newest point.
@@ -1503,6 +1522,16 @@ const UP2='<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><p
 const urgentBtn=(t,el)=>!['building','review'].includes(t.state)||el<30?'':t.urgent
   ?`<button type="button" class="fb urg on" data-act="unurgent" data-id="${esc(t.id)}" title="Urgent: no other new work starts until it lands. Undo, and other work starts again once no ticket is urgent.">Urgent · undo</button>`
   :`<button type="button" class="fb urg" data-act="urgent" data-id="${esc(t.id)}" title="No other new work starts until it lands; running builders finish theirs, so it gets the machine">${UP2}Mark urgent</button>`;
+// The owner's focus (swairm focus): its terms read as words, whether one is set, and setting it. Under All a key is
+// "repo/name"; a focus is set on its own project.
+const FK={epic:'feature',type:'type',milestone:'milestone',area:'area',label:'label',id:'ticket'};
+let FF=new Set(), FERR='';
+const focusWords=f=>f.terms.map(x=>{const i=x.indexOf(':'),g=x.slice(0,i),v=x.slice(i+1);return `${FK[g]||g} <b>${esc(g==='epic'?epicName(f.repo?f.repo+'/'+v:v):v)}</b>`}).join(' · ');
+const fkey=k=>{if(st.repo!=='*')return [st.repo,k];const i=k.indexOf('/');return [k.slice(0,i),k.slice(i+1)]};
+const isFocus=(rp,terms)=>(st.focus||[]).some(f=>(f.repo||st.repo)===rp&&f.terms.length===terms.length&&terms.every(x=>f.terms.includes(x)));
+const filterTerms=()=>{const cur=LS.get('swairm.ms.'+repo,'');return [...F,...(cur&&cur!=='(none)'?['milestone:'+cur]:[])]};
+function setFocus(rp,terms){FERR='';post('/api/focus',{repo:rp,terms}).catch(e=>{FERR=e.message}).finally(()=>{$('#focus')._h=null;load()})}
+const focusTag=t=>FF.has(t.id)&&OPEN_ST(t.state)?'<span class="pill acc" title="In the focus, or work it waits for: it starts before other ready tickets">focus</span>':'';
 // urgentTag: marked urgent by the owner, or urgent because an urgent ticket waits for it.
 const urgentTag=t=>t.urgent&&!['landed','cancelled'].includes(t.state)?'<span class="pill bad" title="Marked urgent: only urgent work starts until it lands">urgent</span>'
   :(st.urgent||[]).includes(t.id)?'<span class="pill bad" title="An urgent ticket waits for it, so it is urgent too">for urgent</span>':'';
@@ -2014,6 +2043,8 @@ let mode='plan';
 function setView(v){jobsOff();view=v;mode='plan';LS.set('swairm.mode','plan');LS.set('swairm.view',v);history.replaceState(null,'',pageURL());renderToolbar();render()}
 function setMode(m){jobsOff();mode=m;LS.set('swairm.mode',m);history.replaceState(null,'',pageURL());renderToolbar();render()}
 document.addEventListener('click',e=>{
+  const fo=e.target.closest('[data-focus]');if(fo){fo.disabled=true;setFocus(fo.dataset.frepo,JSON.parse(fo.dataset.focus));return}
+  const uf=e.target.closest('[data-unfocus]');if(uf){uf.disabled=true;setFocus(uf.dataset.unfocus,[]);return}
   const fc=e.target.closest('[data-f]');if(fc&&!e.target.closest('#tx')){toggleF(fc.dataset.f);return}
   const fd=e.target.closest('[data-fdd]');if(fd){fdShow(FD?.g===fd.dataset.fdd?null:fd.dataset.fdd);return}
   const fb=e.target.closest('[data-fboard]');if(fb){for(const x of [...F])if(x.startsWith('epic:'))F.delete(x);if(fb.dataset.fboard)F.add('epic:'+fb.dataset.fboard);groupBy='milestone';$('#grp').value=groupBy;setView('board');return}

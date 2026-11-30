@@ -6,6 +6,15 @@ What changed in each release of swairm. Newest first.
 
 ### Added
 
+- **Focus.** `swairm focus epic:web-app` builds a feature first: its tickets, and the tickets they wait for, start
+  before any other ready ticket. Other work fills a lane only when none of them is ready, so no lane sits idle. A
+  focus takes the board's filter groups too, so it can be a label, an area, a type, a milestone or one ticket
+  (`label:backend area:ui`, `id:m1-03`). It ends by itself once its tickets have landed; `swairm focus off` ends it
+  sooner, and `swairm focus` shows it. On the board, a feature's row in Features has a Focus button, the filter row
+  has Focus on these, and a ticket has Focus beside Mark urgent. A strip under the header shows the focus with Stop
+  focusing, and its tickets carry a focus pill. Only the owner sets it. Urgent is the same thing for single tickets,
+  with every other start paused.
+
 - **A ticket's dates.** Each ticket's file has `dates`: one entry per thing that happened to it, oldest first, with
   its time, what happened (created, modified, started, review, bounced, landed, hold, released, reopened,
   cancelled, updated, messaged) and a note where there is one (the keys changed, the hold reason, the bounce, the

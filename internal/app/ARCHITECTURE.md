@@ -56,8 +56,9 @@ first prints up to five unread messages for whoever runs it.
 [ticket.go](ticket.go) holds the ticket record, its states and the `ticket` commands (new, import,
 list, show, set, export). [search.go](search.go) is `ticket search`: the tickets about some words, in any state,
 ranked by how rare each word is and where it was found. [epic.go](epic.go) groups tickets by feature, type and label.
-[urgent.go](urgent.go) pushes one ticket through: while a ticket is urgent, only it and its deps
-start.
+[focus.go](focus.go) is the owner's focus: the tickets some filter terms match, and their deps, start first.
+[urgent.go](urgent.go) pushes one ticket through: the same set and ranking, and while a ticket is urgent, only it and
+its deps start.
 
 ### File ownership, checks and landing
 
@@ -166,6 +167,7 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `agents/` | each agent the daemon started: role, ticket, context size, cost, stream log |
 | `gate.json`, `gate.log` | the base's health, a gate mode picked on the board, and the last gate run |
 | `stuck.json` | what the stuck-work watcher has already looked at |
+| `focus.json` | the owner's focus: the filter terms whose tickets start first, and since when |
 | `events.log` | one line per event; the board shows it |
 | `conduct.on`, `conduct.off` | whether the daemon runs agents for this repository |
 | `land.lock`, `seq/` | the one-at-a-time landing lock; counters for ids |

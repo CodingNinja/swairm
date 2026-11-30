@@ -27,6 +27,8 @@ owner can decide reaches them as a notification and on the board.
   --label L --type T` (`swairm epic list` names them). The board filters the same way with its buttons.
 - **The owner's questions:** a line `QUESTIONS for the owner` means some wait for them. Show them
   (`swairm inbox --as human`) and pass on the owner's answers with `swairm answer <n> "..."`.
+- **Build some work first** (only when the owner asks): `swairm focus epic:<e>` (or `label:`, `area:`, `type:`,
+  `milestone:`, `id:`): those tickets and their deps start before other ready work; `swairm focus off` ends it.
 - **Push one ticket through** (only when the owner asks): `swairm ticket set <id> urgent=true`: only it and its
   deps start, one at a time, until it lands.
 - **Settings:** `swairm config` lists them with the values in effect; `swairm config key=value` sets one

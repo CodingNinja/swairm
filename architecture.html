@@ -348,7 +348,8 @@ deliberately few.</p>
     Go loop inside the daemon, one per repository. Creating tickets turns it on; <code>conduct off</code> turns it off. Each pass it:</p>
     <ul>
       <li><b>fills lanes</b>: claims the next ready ticket and starts a builder with the card already in its prompt (default 3
-      lanes); while a ticket is marked urgent <span class="tag">urgent.go</span>, only it and its deps start;</li>
+      lanes); the owner's focus <span class="tag">focus.go</span> goes first, and while a ticket is marked urgent
+      <span class="tag">urgent.go</span>, only it and its deps start;</li>
       <li><b>starts a reviewer</b> when the review queue changed, or every 15 minutes while it has work;</li>
       <li><b>starts a coordinator shift</b> only when there are unread messages or questions for the conductor, and never while the
       owner's own conductor session is active (two answers to the same question once disagreed);</li>
@@ -391,6 +392,7 @@ a reader never sees half a record. It lives in the git common dir, so every work
   <tr><td><code>agents/</code></td><td>each headless agent: pid, role, ticket, context size, cost, stream log</td><td>supervisor</td></tr>
   <tr><td><code>gate.json</code>, <code>gate.log</code></td><td>base health: green or red, last green commit, suspect landings, fix ticket</td><td>gate</td></tr>
   <tr><td><code>stuck.json</code></td><td>what the stuck-work watcher has already looked at, so it is left alone for two hours</td><td>supervisor</td></tr>
+  <tr><td><code>focus.json</code></td><td>the owner's focus: the filter terms whose tickets start first</td><td>focus, the board</td></tr>
   <tr><td><code>events.log</code></td><td>one line per event: landed, review, stuck, agent started and ended</td><td>everything; the board shows it</td></tr>
   <tr><td><code>conduct.on</code> / <code>conduct.off</code>, <code>bin/</code></td><td>whether the daemon runs agents here; this binary first on the agents' PATH, so they never run another version</td><td>conduct</td></tr>
   <tr><td><code>seq/</code>, <code>land.lock</code></td><td>counters for ids; the one-at-a-time landing lock</td><td>internal</td></tr>
@@ -468,7 +470,7 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
   <tr><td><code>app.go</code></td><td class="n">202</td><td>the command table, identity, the help text</td></tr>
   <tr><td><code>summary.go</code> + <code>summarize.swift</code></td><td class="n">201</td><td>one-line task descriptions for the Build view, from the Mac's on-device model</td></tr>
   <tr><td><code>hook.go</code></td><td class="n">191</td><td>the hook that adds an agent's unread messages to its context after every tool call</td></tr>
-  <tr><td><code>status.go</code>, <code>config.go</code>, <code>machine.go</code>, <code>git.go</code>, <code>install.go</code>, <code>urgent.go</code>, <code>roles.go</code>, <code>lock_*.go</code></td><td class="n">811</td><td>status screen, <code>swairm.json</code> and <code>help config</code>, Claude Code timeout settings, git helpers, skill install, urgent tickets, role cards, file locks</td></tr>
+  <tr><td><code>status.go</code>, <code>config.go</code>, <code>machine.go</code>, <code>git.go</code>, <code>install.go</code>, <code>focus.go</code>, <code>urgent.go</code>, <code>roles.go</code>, <code>lock_*.go</code></td><td class="n">811</td><td>status screen, <code>swairm.json</code> and <code>help config</code>, Claude Code timeout settings, git helpers, skill install, the owner's focus and urgent tickets, role cards, file locks</td></tr>
   <tr><td>27 <code>*_test.go</code> files</td><td class="n"></td><td>97 tests, most of them driving real git repositories in temp dirs</td></tr>
 </table>
 </div>

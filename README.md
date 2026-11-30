@@ -70,6 +70,7 @@ The session loads the swairm skill, writes the tickets and imports them. Buildin
 swairm status          # one screen: what's building, open questions, whether the base is green
 swairm board --open    # the live board for every repository on this machine (http://127.0.0.1:8770)
 swairm conduct off     # pause the agents for this repository (conduct on --lanes 4 resumes them)
+swairm focus epic:web-app             # build a feature first (or label:, area:, type:, milestone:); focus off ends it
 swairm ticket set m1-03 urgent=true   # push one ticket through: only it and its deps start until it lands
 ```
 
@@ -92,7 +93,8 @@ progress and questions.
 <p align="center"><img src="site/img/projects.png" alt="All projects: the project menu with each project's lanes, work in progress and questions, over one Build view of every project's tickets" width="100%"></p>
 
 **Board** groups tickets by feature or milestone, from backlog to done. Open a card for its brief, checks, log and
-every agent that worked on it, and to put it on hold, mark it urgent, message its builder or cancel it.
+every agent that worked on it, and to put it on hold, focus on it, mark it urgent, message its builder or cancel it.
+Focus on a feature from its row in Features, or on whatever the filters show with Focus on these.
 
 | Board | An opened ticket |
 | --- | --- |

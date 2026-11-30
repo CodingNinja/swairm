@@ -441,6 +441,10 @@ func (r *Repo) claimNext() (string, error) {
 		if u := r.buildingUrgent(ts, urg); u != "" {
 			return fmt.Errorf("NONE: urgent %s is building; nothing else starts until the urgent tickets land", u)
 		}
+		focused := r.endFocusIfDone(ts)
+		if len(urg) > 0 {
+			focused = urg // urgent is a focus on its tickets, plus the pause: the loop below skips every other ticket
+		}
 		awaited := map[string]bool{}
 		for _, w := range r.waiting() {
 			if strings.HasPrefix(w.Cond, "landed:") {
@@ -457,7 +461,7 @@ func (r *Repo) claimNext() (string, error) {
 					onFiles++
 					continue
 				}
-				if best == nil || best.State != Building && urgent(t, best, awaited) {
+				if best == nil || best.State != Building && urgent(t, best, awaited, focused) {
 					best = t
 				}
 			case "waiting":
@@ -483,17 +487,20 @@ func (r *Repo) claimNext() (string, error) {
 }
 
 // urgent says whether a goes before b: a fix for a red base first (milestone "fix", filed by the gate), then a
-// ticket a live builder waits on (swairm wait landed:<id>), then priority, then id. Once both a gate's fix and a ticket a builder held a lane waiting for sat behind 44 other priority-1 tickets that
-// sort first by id.
-func urgent(a, b *Ticket, awaited map[string]bool) bool {
+// ticket a live builder waits on (swairm wait landed:<id>), then the owner's focus (focus.go), then priority, then
+// id. Once both a gate's fix and a ticket a builder held a lane waiting for sat behind 44 other priority-1 tickets
+// that sort first by id.
+func urgent(a, b *Ticket, awaited, focused map[string]bool) bool {
 	rank := func(t *Ticket) int {
 		switch {
 		case t.Milestone == "fix":
 			return 0
 		case awaited[t.ID]:
 			return 1
+		case focused[t.ID]:
+			return 2
 		}
-		return 2
+		return 3
 	}
 	if ra, rb := rank(a), rank(b); ra != rb {
 		return ra < rb

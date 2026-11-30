@@ -66,6 +66,13 @@ happened to it (state, results, cost, the owner's urgent mark). Each ticket keep
 and when (created, modified, started, review, bounced, landed, hold, released, reopened, cancelled, updated,
 messaged), with a note where there is one; the board shows them as a timeline of dots on each card and Build tile.
 
+**Focus and urgent** (the owner's, from their own session or the board). `focus epic:<e> label:<l> type:<t> area:<a>
+milestone:<m> id:<ticket>` picks tickets the way the board's filters do. The tickets it matches, and the unlanded
+tickets they wait for, start before any other ready ticket. Other work fills a lane only when none of them is ready.
+A focus ends by itself once its tickets have landed; `focus off` ends it sooner. Urgent (`ticket set <id>
+urgent=true`) is a focus on single tickets that also pauses every other start until they land
+([decision 0027](decisions/0027-a-focus-goes-first-and-other-work-fills-free-lanes.md)).
+
 `ticket search <words>` lists the tickets about some words, in any state, best first: an agent runs it before it
 writes a ticket, so no work is planned twice, and to see what exists on a subject. It ranks, it does not filter: a
 ticket with only some of the words counts. A word finds its other forms (tickets, landed) and, from four letters

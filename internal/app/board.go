@@ -158,8 +158,10 @@ type boardState struct {
 	MaxCtx    int           `json:"max_context"`
 	TokWarn   int           `json:"token_warn"`
 	Agents    []boardAgent  `json:"agents"`
-	Urgent    []string      `json:"urgent,omitempty"` // the only tickets that start now: the owner's urgent ones and their deps
-	Recent    []boardAgent  `json:"recent,omitempty"` // the last agents that ended
+	Urgent    []string      `json:"urgent,omitempty"`    // the only tickets that start now: the owner's urgent ones and their deps
+	Focus     []boardFocus  `json:"focus,omitempty"`     // the owner's focus; under All, each project's
+	ForFocus  []string      `json:"for_focus,omitempty"` // the tickets a focus starts first: those it matches and their deps
+	Recent    []boardAgent  `json:"recent,omitempty"`    // the last agents that ended
 	Tickets   []boardTicket `json:"tickets"`
 	Epics     []Epic        `json:"epics,omitempty"`
 	Questions []Question    `json:"questions"`
@@ -168,6 +170,13 @@ type boardState struct {
 	Jobs      []boardJob    `json:"jobs,omitempty"` // this repository's running jobs; All projects: every repository's
 	Machine   machineState  `json:"machine"`
 	Now       time.Time     `json:"now"`
+}
+
+// boardFocus is a focus as the board shows it: its terms, how many tickets it starts first, whose under All.
+type boardFocus struct {
+	Repo  string   `json:"repo,omitempty"`
+	Terms []string `json:"terms"`
+	N     int      `json:"n"`
 }
 
 var (
@@ -346,6 +355,39 @@ func boardHandler() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"out": out})
+	})
+	// The owner's focus from the board: terms set it, none ends it. It runs swairm focus as "human". Repo is the
+	// project's own name, also under All.
+	mux.HandleFunc("POST /api/focus", func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("X-Swairm") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var in struct {
+			Repo  string   `json:"repo"`
+			Terms []string `json:"terms"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&in); err != nil || in.Repo == "" {
+			http.Error(w, "repo is required", http.StatusBadRequest)
+			return
+		}
+		r, _, err := repoByName(in.Repo)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		if len(in.Terms) == 0 {
+			in.Terms = []string{"off"}
+		}
+		var buf strings.Builder
+		code := cmdFocus(&Env{Out: &buf, Cwd: r.Main, As: "human"}, r, "human", in.Terms)
+		forget(r)
+		if out := strings.TrimSpace(buf.String()); code != 0 {
+			http.Error(w, out, http.StatusConflict)
+		} else {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]string{"out": out})
+		}
 	})
 	// An agent's transcript from block after on: the board follows a running agent with it.
 	mux.HandleFunc("GET /api/agent", func(w http.ResponseWriter, req *http.Request) {
@@ -624,6 +666,9 @@ func (r *Repo) boardState() boardState {
 	st.Recent = ended[:min(8, len(ended))]
 	ts := r.all()
 	st.Urgent = sortedKeys(urgentSet(ts))
+	if terms, first, finished := r.focus(ts); len(terms) > 0 && !finished {
+		st.Focus, st.ForFocus = []boardFocus{{Terms: terms, N: len(first)}}, sortedKeys(first)
+	}
 	idx := byID(ts)
 	sortTickets(ts)
 	waits := map[string]waitEdge{}
@@ -706,8 +751,8 @@ func pace(ts []*Ticket) (float64, int) {
 	return ds[len(ds)/2], len(ds)
 }
 
-// boardAct is one button on the board: hold "why", release, cancel, reopen, priority N, accept, bounce "why", or
-// msg "text" to whoever builds the ticket.
+// boardAct is one button on the board: hold "why", release, cancel, reopen, urgent, focus, priority N, accept,
+// bounce "why", or msg "text" to whoever builds the ticket.
 func (r *Repo) boardAct(id, act, text string) (string, int) {
 	var buf strings.Builder
 	e := &Env{Out: &buf, Cwd: r.Main, As: "human"}
@@ -725,6 +770,10 @@ func (r *Repo) boardAct(id, act, text string) (string, int) {
 		if code == 0 {
 			r.event("URGENT %s %s (set on the board)", id, map[bool]string{true: "on", false: "off"}[on])
 		}
+	case "focus": // a focus on this one ticket; urgent is the same with every other start paused
+		code = cmdFocus(e, r, "human", []string{"id:" + id})
+	case "unfocus":
+		code = cmdFocus(e, r, "human", []string{"off"})
 	case "priority":
 		if n, err := strconv.Atoi(text); err != nil || n < 1 || n > 3 {
 			return "priority is 1, 2 or 3", 2

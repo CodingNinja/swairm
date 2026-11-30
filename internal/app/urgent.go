@@ -2,15 +2,21 @@ package app
 
 import "sort"
 
-// Urgent: the owner marks a ticket urgent to push it through on a quiet machine. While any urgent ticket is
-// unfinished, no other work starts (conduct's lanes and every swairm start --next); builders already running
-// finish their tickets. Urgent tickets build one at a time and start at once, even when every lane is busy, and
-// their checks go first in the heavy-slot line. The work an urgent ticket still waits for (its deps) is urgent
-// too: otherwise it would wait on tickets nothing may start. A ticket on hold holds nothing up. Urgency ends by
-// itself when the ticket lands or is cancelled.
+// Urgent: the owner marks a ticket urgent to push it through on a quiet machine. It is a focus (focus.go) on that
+// ticket with one more step: while any urgent ticket is unfinished, no other work starts (conduct's lanes and every
+// swairm start --next); builders already running finish their tickets. Urgent tickets build one at a time and start
+// at once, even when every lane is busy, and their checks go first in the heavy-slot line. The work an urgent ticket
+// still waits for (its deps) is urgent too: otherwise it would wait on tickets nothing may start. A ticket on hold
+// holds nothing up. Urgency ends by itself when the ticket lands or is cancelled.
 
 // urgentSet is the urgent tickets still to finish and the unlanded deps they wait for.
 func urgentSet(ts []*Ticket) map[string]bool {
+	return closure(ts, func(t *Ticket) bool { return bool(t.Urgent) })
+}
+
+// closure is the unfinished tickets seed picks and the unlanded deps they wait for, deps' deps too. A ticket on
+// hold, and what only it waits for, is left out: nothing holds up for it.
+func closure(ts []*Ticket, seed func(*Ticket) bool) map[string]bool {
 	idx := byID(ts)
 	out := map[string]bool{}
 	var add func(id string)
@@ -25,7 +31,7 @@ func urgentSet(ts []*Ticket) map[string]bool {
 		}
 	}
 	for _, t := range ts {
-		if t.Urgent {
+		if seed(t) {
 			add(t.ID)
 		}
 	}
