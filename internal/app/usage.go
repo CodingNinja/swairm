@@ -286,8 +286,9 @@ type usageView struct {
 	CPU    []int       `json:"cpu"`     // the repository's (or every repository's) share, same scale
 	SysMem []int       `json:"sys_mem"` // percent of physical memory
 	Mem    []int       `json:"mem"`
-	Now    [4]int      `json:"now"`   // the latest: machine CPU and the share (percent of one core), machine MB and the share's
-	Parts  []usagePart `json:"parts"` // what makes up the latest share
+	Now    [4]int      `json:"now"`             // the latest: machine CPU and the share (percent of one core), machine MB and the share's
+	Parts  []usagePart `json:"parts"`           // what makes up the latest share
+	Quota  *planQuota  `json:"quota,omitempty"` // the Claude plan's limits (quota.go)
 }
 
 func usageFor(repo string) usageView {
@@ -310,6 +311,7 @@ func usageFor(repo string) usageView {
 		v.Now = [4]int{s.SysCPU, min(mine[0], s.SysCPU), s.SysMB, mine[1]}
 	}
 	v.Parts = append(v.Parts, usageParts[repo]...)
+	v.Quota = quotaView()
 	return v
 }
 

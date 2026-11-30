@@ -13,8 +13,8 @@
   --mono:ui-monospace,SFMono-Regular,Menlo,monospace}
 @media (prefers-color-scheme:dark){:root{--bg:#111418;--panel:#1a1f26;--ink:#e6e9ef;--muted:#98a2b3;--line:#2a313b;--accent:#748ffc;--rev:#da77f2;--chip:#232a34;--wait:#5c6675;--warn:#ffa94d;--ok:#51cf66;--bad:#ff6b6b}}
 [hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
-/* The header. First row: where you are (project, Plan or Build) on the left; the base's gate and the lanes, each
-   with its control, on the right. Second row (Plan only): the views, and how far the project is. A third strip
+/* The header. First row: where you are (project, Plan or Build) on the left; the base's gate, the machine pill
+   (its builders with their stepper, and the Claude plan's weekly limit) and Stop or Start on the right. Second row (Plan only): the views, and how far the project is. A third strip
    appears only while a ticket is urgent. Colour is kept for state: a dot, the gate, the progress bar. */
 header{position:sticky;top:0;z-index:3;background:color-mix(in srgb,var(--panel) 88%,transparent);-webkit-backdrop-filter:saturate(1.8) blur(18px);backdrop-filter:saturate(1.8) blur(18px);border-bottom:1px solid var(--line)}
 .hd-main{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;min-height:56px;padding:10px 18px}
@@ -58,7 +58,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visibl
 .stats .ct .s-building{background:var(--accent)}.stats .ct .s-review{background:var(--rev)}.stats .ct .s-ready{background:color-mix(in srgb,var(--ok) 45%,var(--panel))}.stats .ct .s-waiting{background:var(--wait);opacity:.55}
 .stats .spend{padding-left:18px;border-left:1px solid var(--line)}
 /* Header controls share one height and corner. The gate: the base's state and the button that re-tests it, as
-   one piece. The lanes: how many builders run, a stepper for how many may, and Stop. */
+   one piece. Beside the machine pill: Stop, or Start while agents are off. */
 .gatec{display:inline-flex;align-items:stretch;height:30px;border:1px solid var(--gl,var(--line));border-radius:8px;background:var(--panel);white-space:nowrap;overflow:hidden}
 .gatec .gs{display:flex;align-items:center;gap:7px;padding:0 11px;color:var(--muted)}.gatec .gs b{color:var(--ink);font-weight:600}
 .gatec .gs i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--wait)}.gatec .spin{width:10px;height:10px;border-width:1.5px}
@@ -69,15 +69,9 @@ button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visibl
 .gatec button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}.gatec button:focus-visible{outline-offset:-2px}
 #gatemsg{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gatemsg:empty{display:none}
 .lanes{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;justify-content:flex-end;color:var(--muted);white-space:nowrap}
-.lanes .run{display:inline-flex;align-items:center;gap:8px}.lanes .run .livedot.off{background:var(--wait);animation:none}
-.stepper{display:inline-flex;align-items:stretch;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden}
-.stepper button{width:30px;padding:0;background:none;color:var(--ink);border-radius:0;font-size:16px;line-height:1;transition:background .15s}
-.stepper button:hover:not(:disabled){background:var(--chip)}.stepper button:focus-visible{outline-offset:-2px}
-.stepper .v{display:flex;align-items:center;justify-content:center;gap:5px;min-width:74px;padding:0 10px;border-inline:1px solid var(--line)}
-.stepper .v b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 #gate{display:inline-flex;align-items:center;gap:10px;min-width:0}
 .hd-sys .hb{height:30px;padding:0 13px;border-radius:8px;font-weight:500;white-space:nowrap}.hd-sys button.ghost.hb{background:var(--panel)}
-/* The machine pill: CPU, Mem and Jobs as one control, each part a button that opens its menu. CPU and Mem chart the
+/* The machine pill: CPU, Mem, Jobs, Builders and Week as one control. CPU, Mem and Jobs each open their menu. CPU and Mem chart the
    last ten minutes on a fixed 0-100% scale: grey is the whole machine, the accent area inside it is this project's
    agents and jobs (under All projects, everything swairm runs); the two numbers match the two colours, the
    machine's on top, the project's under it. CPU and Mem appear once the daemon has a sample. */
@@ -91,7 +85,19 @@ button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visibl
 .mach .pa{fill:color-mix(in srgb,var(--accent) 30%,transparent)}.mach .pl{fill:none;stroke:var(--accent);stroke-width:1.4;vector-effect:non-scaling-stroke}
 .mach .base{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
 .mach .mv{display:flex;flex-direction:column;min-width:30px;font-size:11px;line-height:12px;font-variant-numeric:tabular-nums;text-align:right}
-.mach .mv b{color:var(--ink);font-weight:600}.mach .mv i{color:var(--accent);font-style:normal;font-weight:600}
+.mach .mv b{color:var(--ink);font-weight:600}.mach .mv i{color:var(--accent);font-style:normal;font-weight:600}.mach .mv span{color:var(--muted)}
+/* Builders: the live dot, how many run of how many may, and a stepper for how many may, its + over its −, beside
+   the number as a Mac stepper is; while agents are off, how many are finishing. Week: how much of the Claude plan's
+   weekly limit is left, and when it resets or, when this week's pace would use it up first, when it runs out (warn
+   colour); it links to the plan's usage page. */
+.mach .mp{display:flex;align-items:center;gap:7px;padding-left:11px;border-left:1px solid var(--line);color:var(--muted);font-variant-numeric:tabular-nums}
+.mach .mp:not(:has(.vstep)){padding-right:11px}.mach .mp b{color:var(--ink);font-weight:600}.mach .livedot.off{background:var(--wait);animation:none}
+.vstep{display:flex;flex-direction:column;align-self:stretch;width:24px;margin-left:3px;border-left:1px solid var(--line)}
+.vstep button{flex:1 1 0;min-height:0;display:flex;align-items:center;justify-content:center;padding:0;background:none;color:var(--muted);border-radius:0;font-size:13px;line-height:1;transition:background .15s}
+.vstep button+button{border-top:1px solid var(--line)}.vstep button:hover:not(:disabled){background:var(--chip);color:var(--ink)}.vstep button:focus-visible{outline-offset:-2px}
+#quotab{text-decoration:none}#quotab .mv{text-align:left;min-width:62px}
+.qm{flex:none;width:30px;height:5px;border-radius:3px;background:var(--chip);overflow:hidden}.qm i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+#quotab.warn .qm i{background:var(--warn)}#quotab.warn .mv i{color:var(--warn)}#quotab.bad .qm i{background:var(--bad)}#quotab.bad .mv b,#quotab.bad .mv i{color:var(--bad)}
 /* The end of the page on a narrow window: the gate as a full-width card. Its control stretches across the card and
    wraps its buttons onto a row of their own on a phone. */
 .dock{display:none;flex-direction:column;gap:14px;padding:0 18px 22px}
@@ -108,7 +114,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visibl
    beside it, its small x or Escape closes it. popPlace sets --px, --py (where it sits), --tx, --tw (the opening
    under the part) and --rtl, --rtr (a top corner squares off where the opening reaches it). */
 .mach .mm[aria-expanded=true],.gatec button[aria-expanded=true]{background:var(--panel);color:var(--ink)}
-.mach:has([aria-expanded=true]) .mm:not([aria-expanded=true]){background:color-mix(in srgb,var(--chip) 60%,var(--panel))}
+.mach:has([aria-expanded=true]) .mm:not([aria-expanded=true]),.mach:has([aria-expanded=true]) .mp{background:color-mix(in srgb,var(--chip) 60%,var(--panel))}
 .mach:has([aria-expanded=true]),.gatec:has([aria-expanded=true]){border-bottom-left-radius:0;border-bottom-right-radius:0}
 dialog.pop{position:fixed;inset:auto;top:var(--py,60px);left:var(--px,12px);margin:0;width:var(--pw,auto);min-width:260px;max-width:calc(100vw - 24px);max-height:calc(100vh - var(--py,60px) - 14px);padding:0;border:1px solid var(--line);border-radius:var(--rtl,14px) var(--rtr,14px) 14px 14px;background:var(--panel);color:var(--ink);color-scheme:light dark;box-shadow:0 22px 36px -14px rgba(0,0,0,.32),0 9px 14px -9px rgba(0,0,0,.14);overflow:visible}
 dialog.pop[open]{display:flex;flex-direction:column}
@@ -536,12 +542,12 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
 .tx .task{padding:4px 2px}
 @media (max-width:700px){.tx .step-body{padding-left:12px}}
 /* A phone. The header scrolls away with the page (sticky, it took a third of the screen), the machine pill sits
-   beside Plan and Build without its charts and the lanes take the next row; the toolbar scrolls away too and
+   beside Plan and Build without its charts, the word builders or the Week bar, scrolling sideways where it is still too wide, Stop or Start beside it; the toolbar scrolls away too and
    its filter menus are one row that scrolls sideways; the board's five columns keep a readable width and
    scroll sideways, as a phone kanban does; long agent lines are cut with an ellipsis. */
 @media (max-width:700px){
 header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;padding-right:14px}
-.hd-main{gap:8px}.mode{margin-left:0}.hd-sys{display:contents}.mach svg{display:none}.lanes{flex-basis:100%;justify-content:flex-start}.views{gap:16px;overflow-x:auto;scrollbar-width:none}.views button{flex:none}
+.hd-main{gap:8px}.mode{margin-left:0}.hd-sys{display:contents}.mach svg,.mach .lw,.mach .qm{display:none}.mach{max-width:100%;overflow-x:auto;scrollbar-width:none}.mach>*{flex:none}.views{gap:16px;overflow-x:auto;scrollbar-width:none}.views button{flex:none}
 .stats{gap:4px 14px}.toolbar{gap:8px 12px}
 .toolbar{position:relative;top:auto}.filters{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none;margin-right:0}.filters>*{flex:none}
 .cols{grid-template-columns:repeat(5,minmax(240px,1fr));overflow-x:auto;scroll-snap-type:x proximity}.cols>*{scroll-snap-align:start}
@@ -560,7 +566,7 @@ header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;pa
     <button data-mode="plan" title="Plan: every ticket, the map, the timeline and insights"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg>Plan</button>
     <button data-mode="build" title="Build: what the agents are building right now, live"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 0 2 9h5l-1.5 7L14 6.5H9z"/></svg>Build<span class="n" id="moden"></span></button>
   </div>
-  <div class="hd-sys"><span id="gate" hidden></span><div class="mach" id="mach" role="group" aria-label="This machine"><button type="button" class="mm" id="cpub" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="memb" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="jobsb" aria-haspopup="dialog" aria-expanded="false" title="Every running job: how long it has run, its CPU and memory, its log. Key: j">Jobs</button></div><div class="lanes" id="lanes"></div></div>
+  <div class="hd-sys"><span id="gate" hidden></span><div class="mach" id="mach" role="group" aria-label="This machine"><button type="button" class="mm" id="cpub" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="memb" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="jobsb" aria-haspopup="dialog" aria-expanded="false" title="Every running job: how long it has run, its CPU and memory, its log. Key: j">Jobs</button><span class="mp" id="lanesp" role="group" aria-label="Builders" hidden></span><a class="mm" id="quotab" href="https://claude.ai/settings/usage" target="_blank" rel="noopener" hidden></a></div><div class="lanes" id="lanes"></div></div>
  </div>
  <div class="hd-sub" id="hdsub">
   <nav class="views" id="tabs" aria-label="Views"><button data-v="features">Features</button><button data-v="board">Board</button><button data-v="map">Map</button><button data-v="timeline">Timeline</button><button data-v="insights">Insights</button></nav>
@@ -631,7 +637,7 @@ const params=new URLSearchParams(location.search);
 let repo=params.get('repo')||LS.get('swairm.repo','');
 let open=new Set(JSON.parse(LS.get('swairm.open','[]')));
 let collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));
-let lastJSON='', typing=false, st=null, view='board', sel=null, zoom=+LS.get('swairm.zoom','1'), tlOpen=null, pendingLanes=null;
+let lastJSON='', typing=false, st=null, view='board', sel=params.get('t')||null, zoom=+LS.get('swairm.zoom','1'), tlOpen=null, pendingLanes=null;
 $('#showdone').checked=LS.get('swairm.showdone','0')==='1';
 // Filters: "epic:web-app", "label:ui". Every tag (area, label) narrows: user-system then backend shows tickets with
 // both. A ticket has one epic and one type, so two of those show either. Kept in the address.
@@ -674,8 +680,21 @@ async function loadUsage(){
   const want=repo;MU.repo=want;MU.at=Date.now();
   try{const r=await fetch('/api/usage?repo='+encodeURIComponent(want));const d=await r.json();if(want===repo){MU.d=d;renderMach()}}catch(e){}
 }
+// Week: the Claude plan's weekly limit as the daemon last read it (every 10 minutes). The pace is this week's use so
+// far, from when the reading was taken.
+function renderQuota(q){
+  const el=$('#quotab'), w=q&&q.week;el.hidden=!w;if(!w)return;
+  const at=Date.parse(q.at), rs=Date.parse(w.resets), used=Math.min(100,Math.max(0,w.used)), left=Math.round(100-used);
+  const gone=at-(rs-7*864e5), rate=gone>36e5&&used>0?used/gone:0, out=rate?at+(100-used)/rate:0, early=out>0&&out<rs;
+  const tm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}), when=t=>new Date(t).toDateString()===new Date().toDateString()?tm(t):new Date(t).toLocaleDateString([],{weekday:'short'});
+  const full=t=>new Date(t).toLocaleString([],{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}), s=q.session;
+  el.classList.toggle('bad',left<=10);el.classList.toggle('warn',early&&left>10);
+  el.title=`Claude plan, weekly limit: ${Math.round(used)}% used, ${left}% left. It resets ${full(rs)}.`+(early?` At this week's pace it runs out ${full(out)}.`:'')
+    +(s?` Five-hour limit: ${Math.round(s.used)}% used, resets ${full(Date.parse(s.resets))}.`:'')+` Read at ${tm(at)}; read again every 10 minutes.`+(q.err?` The last read failed: ${q.err}.`:'')+' Click for the usage page on claude.ai.';
+  setH(el,`<span class="k">Week</span><span class="qm"><i style="width:${used.toFixed(0)}%"></i></span><span class="mv"><b>${left}% left</b>${early?`<i>out ${when(out)}</i>`:`<span>resets ${when(rs)}</span>`}</span>`);
+}
 function renderMach(){
-  const d=MU.d, n=(d.sys_cpu||[]).length;$('#cpub').hidden=$('#memb').hidden=!n;if(!n)return;
+  const d=MU.d, n=(d.sys_cpu||[]).length;renderQuota(d.quota);$('#cpub').hidden=$('#memb').hidden=!n;if(!n)return;
   const keep=40, w=60, h=20, all=st&&st.repo==='*', who=all?'every project':(st&&st.repo||'this project');
   const x=i=>(w*(keep-n+i)/(keep-1)).toFixed(1), y=v=>(h-h*Math.min(100,v)/100).toFixed(1);
   const pts=v=>(v.length===1?[v[0],v[0]]:v).map((p,i)=>`${v.length===1?(i?w:w-2):x(i)},${y(p)}`).join(' ');
@@ -811,9 +830,13 @@ function renderHead(){
   let note=on?`${builders} builder${builders===1?'':'s'} running`:builders?`Agents off · ${builders} finishing ${theirs(builders)}`:'Agents off';
   if(on&&over>0)note+=` · ${over} stop${over===1?'s':''} after ${theirs(over)}`;
   if(on&&all&&st.on<st.of)note+=` · ${st.on} of ${st.of} projects on`;
-  const run=`<span class="run"><span class="livedot${builders?'':' off'}"></span>${note}</span>`;
-  setH($('#lanes'),on?`${run}<span class="stepper" role="group" aria-label="Lanes"><button id="ldn" aria-label="One lane fewer" title="One lane fewer: a builder stops after its ticket" ${lanes<=1?'disabled':''}>−</button><span class="v" title="${all?'Change it here and every project runs this many lanes':'How many builders may run at once'}"><b>${lanes}</b>lane${lanes===1?'':'s'}${all?' each':''}</span><button id="lup" aria-label="One lane more" title="One lane more: the daemon starts another builder" ${lanes>=20?'disabled':''}>+</button></span><button class="ghost hb" id="loff" title="Start no new agents; running ones finish">Stop</button>`
-    :`${run}<button class="hb" id="lon">Start ${opts().lanes} lanes${all?' in every project':''}</button>`);
+  // Builders, in the machine pill: the live dot, how many run of how many may, and the stepper for how many may.
+  const lp=$('#lanesp'), dot=`<span class="livedot${builders?'':' off'}"></span>`;
+  lp.hidden=false;lp.title=on?`${note}. ${all?`Each project runs up to ${lanes}; change it here and every project runs this many`:`Up to ${lanes} may run at once`}.`:`${note}.`;
+  setH(lp,on?`${dot}<span><b>${builders}</b>${all?`<span class="lw"> builder${builders===1?'':'s'}</span> · ${lanes} each`:`/${lanes}<span class="lw"> builder${lanes===1?'':'s'}</span>`}</span><span class="vstep"><button type="button" id="lup" aria-label="One builder more" title="One builder more: the daemon starts another" ${lanes>=20?'disabled':''}>+</button><button type="button" id="ldn" aria-label="One builder fewer" title="One builder fewer: one stops after its ticket" ${lanes<=1?'disabled':''}>−</button></span>`
+    :`${dot}<span>${builders?`<b>${builders}</b> finishing`:'Agents off'}</span>`);
+  setH($('#lanes'),on?`<button class="ghost hb" id="loff" title="Start no new agents; running ones finish">Stop</button>`
+    :`<button class="hb" id="lon">Start ${opts().lanes} builders${all?' in every project':''}</button>`);
   // An urgent ticket holds every other start, so it gets a strip of its own under the header.
   const U=on?st.urgent||[]:[], one=U.length===1;
   $('#urgent').hidden=!U.length;
@@ -874,7 +897,7 @@ function fname(g,v){return g==='epic'?epicName(v):v}
 function wanted(g){const p=g+':';return [...F].filter(x=>x.startsWith(p)).map(x=>x.slice(p.length))}
 const ANY=new Set(['epic','type']);
 function passes(t,skip){for(const [g] of FG){if(g===skip)continue;const w=wanted(g),vs=vals(t,g);if(w.length&&!(ANY.has(g)?w.some(v=>vs.includes(v)):w.every(v=>vs.includes(v))))return false}return true}
-function toggleF(x){F.has(x)?F.delete(x):F.add(x);history.replaceState(null,'',pageURL());render()}
+function toggleF(x){F.has(x)?F.delete(x):F.add(x);nav();render()}
 // A count is how many tickets a value would show with the other groups' filters kept.
 function fcounts(g,T){const c=new Map();for(const t of T)if(passes(t,ANY.has(g)?g:null))for(const v of vals(t,g))c.set(v,(c.get(v)||0)+1);for(const v of wanted(g))if(!c.has(v))c.set(v,0);return c}
 function fTickets(){const cur=LS.get('swairm.ms.'+repo,'');return (st.tickets||[]).filter(t=>t.state!=='cancelled'&&(!cur||(t.milestone||'(none)')===cur))}
@@ -1179,7 +1202,7 @@ function renderMap(){
   if(!ids.length){wrap.innerHTML=strip;mapSide(m,inMap);return}
   wrap.innerHTML=strip+`<svg class="${sel&&inMap.has(sel)?'focus':''}" width="${W*zoom}" height="${H*zoom}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Dependency map">${E}${N}</svg>`;
   wrap.scrollLeft=sl;wrap.scrollTop=stp;
-  wrap.querySelectorAll('.node').forEach(g=>{g.onclick=()=>{sel=sel===g.dataset.id?null:g.dataset.id;renderMap()};g.onkeydown=e=>{if(e.key==='Enter'){g.onclick()}}});
+  wrap.querySelectorAll('.node').forEach(g=>{g.onclick=()=>{sel=sel===g.dataset.id?null:g.dataset.id;nav();renderMap()};g.onkeydown=e=>{if(e.key==='Enter'){g.onclick()}}});
   mapSide(m,inMap);
 }
 function chip(m,id){const t=m.by.get(id);return `<span class="chip" data-go="${esc(id)}" title="${esc(t?t.title:'unknown')}"><i style="background:${t?SC[t.state]:'var(--bad)'}"></i>${esc(id)}</span>`}
@@ -1198,7 +1221,7 @@ function mapSide(m,inMap){
       ${deps.length?`<h2>Waits on</h2><div class="chips">${deps.map(d=>chip(m,d)).join('')}</div><br>`:''}
       ${kids.length?`<h2>Next in line</h2><div class="chips">${kids.map(d=>chip(m,d)).join('')}</div><br>`:''}
       <a class="link" data-board="${esc(sel)}">Open on the board →</a> · <a class="link" id="clr">Clear</a>`;
-    $('#clr').onclick=()=>{sel=null;renderMap()};
+    $('#clr').onclick=()=>{sel=null;nav();renderMap()};
   }
 }
 
@@ -1323,9 +1346,9 @@ function popInit(d){let down=false;d.addEventListener('mousedown',e=>{down=e.tar
   d.addEventListener('close',()=>{if(!d.open)$(d._sel)?.setAttribute('aria-expanded','false')})} // a close event comes after the switch may have reopened it
 const popUp=()=>document.querySelector('dialog.pop[open]');
 window.addEventListener('resize',()=>document.querySelectorAll('dialog.pop[open]').forEach(popPlace));
-function openJobs(){if(jobsOn||popUp())return;if(!st||!st.repo){jobsWant=!st;return}jobsOn=true;renderJobs();popOpen($('#jobsd'),'#jobsb');history.replaceState(null,'',pageURL());pullLogs()}
+function openJobs(){if(jobsOn||popUp())return;if(!st||!st.repo){jobsWant=!st;return}jobsOn=true;renderJobs();popOpen($('#jobsd'),'#jobsb');nav();pullLogs()}
 function jobsOff(){if(!jobsOn)return false;jobsOn=false;if($('#jobsd').open)$('#jobsd').close();return true}
-function closeJobs(){if(jobsOff())history.replaceState(null,'',pageURL())}
+function closeJobs(){if(jobsOff())nav()}
 popInit($('#jobsd'));$('#jobsb').onclick=openJobs;
 $('#jobsd').addEventListener('close',e=>{if(!e.target.open)closeJobs()}); // however it was closed
 const JL=new Map(); // "repo/name" -> the open log's last text
@@ -1936,18 +1959,24 @@ function txReset(name,row){
     open:new Set(row!=null?[String(row)]:[]),closed:new Set(),gopen:new Map(),outAll:new Set(),fileOpen:null,m:null,mN:-1,f:null,fKey:''});
   TX.gen++;
 }
-function pageURL(){const p=new URLSearchParams();if(repo)p.set('repo',repo);if(F.size)p.set('f',[...F].join(','));if(groupBy!=='milestone')p.set('group',groupBy);if(TX.name){p.set('agent',TX.name);if(TX.sel!=null)p.set('row',TX.sel)}return '?'+p+'#'+(jobsOn?'jobs':mode==='build'?'build':view)}
+function pageURL(){const p=new URLSearchParams();if(repo)p.set('repo',repo);if(F.size)p.set('f',[...F].join(','));if(groupBy!=='milestone')p.set('group',groupBy);if(sel&&view==='map'&&mode==='plan')p.set('t',sel);if(TX.name){p.set('agent',TX.name);if(TX.sel!=null)p.set('row',TX.sel)}return '?'+p+'#'+(jobsOn?'jobs':mode==='build'?'build':view)}
+// The address: each change of project, view, mode, filter, grouping, the map's ticket, the transcript or Jobs is a
+// history entry, so Back and Forward step through them; what one click changes is one entry (the address is
+// written once, after the click). A row picked in a transcript, and Back itself, replace the entry instead.
+let navQ=false, navRep=false;
+function nav(replace){if(replace)navRep=true;if(navQ)return;navQ=true;
+  queueMicrotask(()=>{const u=new URL(pageURL(),location.href).href;if(u!==location.href)history[navRep?'replaceState':'pushState'](null,'',u);navQ=navRep=false})}
 function openAgent(name,row=null){
   if(!name)return;
   clearTimeout(TX.timer);txReset(name,row);
   $('#txQ').value='';$('#tx').hidden=false;
-  history.replaceState(null,'',pageURL());
+  nav();
   txRender();txPull(TX.gen);
 }
 function closeAgent(){
   if(!TX.name)return;
   clearTimeout(TX.timer);TX.name=null;TX.gen++;TX.full=false;$('#tx').classList.remove('full');$('#tx').hidden=true;
-  history.replaceState(null,'',pageURL());
+  nav();
 }
 // One request at a time, the next 2 s after the last one answered: a fixed interval stacked requests while the
 // daemon was slow, and each one that came back appended the same rows again. A finished agent's transcript
@@ -2033,7 +2062,7 @@ function txRender(){
   else if(TX.atBottom&&TX.tab==='activity')b.scrollTop=b.scrollHeight;
   $('#txJump').hidden=TX.atBottom||TX.tab!=='activity'||!!flat;
 }
-function txPick(i){if(TX.sel===i)return;TX.sel=i;history.replaceState(null,'',pageURL())}
+function txPick(i){if(TX.sel===i)return;TX.sel=i;nav(true)}
 const toggle=(set,k)=>set.has(k)?set.delete(k):set.add(k);
 $('#tx').addEventListener('click',e=>{
   const t=e.target;let x;
@@ -2066,16 +2095,16 @@ document.addEventListener('keydown',e=>{if(e.key!=='Escape'||!TX.name||popUp())r
 
 /* ---------- wiring ---------- */
 let mode='plan';
-function setView(v){jobsOff();view=v;mode='plan';LS.set('swairm.mode','plan');LS.set('swairm.view',v);history.replaceState(null,'',pageURL());renderToolbar();render()}
-function setMode(m){jobsOff();mode=m;LS.set('swairm.mode',m);history.replaceState(null,'',pageURL());renderToolbar();render()}
+function setView(v){jobsOff();view=v;mode='plan';LS.set('swairm.mode','plan');LS.set('swairm.view',v);nav();renderToolbar();render()}
+function setMode(m){jobsOff();mode=m;LS.set('swairm.mode',m);nav();renderToolbar();render()}
 document.addEventListener('click',e=>{
   const fo=e.target.closest('[data-focus]');if(fo){fo.disabled=true;setFocus(fo.dataset.frepo,JSON.parse(fo.dataset.focus));return}
   const uf=e.target.closest('[data-unfocus]');if(uf){uf.disabled=true;setFocus(uf.dataset.unfocus,uf.dataset.uterms?JSON.parse(uf.dataset.uterms):[],true);return}
   const fc=e.target.closest('[data-f]');if(fc&&!e.target.closest('#tx')){toggleF(fc.dataset.f);return}
   const fd=e.target.closest('[data-fdd]');if(fd){fdShow(FD?.g===fd.dataset.fdd?null:fd.dataset.fdd);return}
   const fb=e.target.closest('[data-fboard]');if(fb){for(const x of [...F])if(x.startsWith('epic:'))F.delete(x);if(fb.dataset.fboard)F.add('epic:'+fb.dataset.fboard);groupBy='milestone';$('#grp').value=groupBy;setView('board');return}
-  if(e.target.closest('[data-fclear]')){F.clear();LS.set('swairm.ms.'+repo,'');$('#msf').value='';history.replaceState(null,'',pageURL());render();return}
-  const fx=e.target.closest('[data-fdx]');if(fx){for(const v of wanted(fx.dataset.fdx))F.delete(fx.dataset.fdx+':'+v);if(FD?.g===fx.dataset.fdx)fdShow(null);history.replaceState(null,'',pageURL());render();return}
+  if(e.target.closest('[data-fclear]')){F.clear();LS.set('swairm.ms.'+repo,'');$('#msf').value='';nav();render();return}
+  const fx=e.target.closest('[data-fdx]');if(fx){for(const v of wanted(fx.dataset.fdx))F.delete(fx.dataset.fdx+':'+v);if(FD?.g===fx.dataset.fdx)fdShow(null);nav();render();return}
   // An action button wins over the tile or card it sits in.
   const ac=e.target.closest('[data-act]');if(ac){const id=ac.dataset.id,k=ac.dataset.act;
     if(['hold','bounce','msg'].includes(k)){ACT={id,kind:k};renderBoard();return}
@@ -2099,8 +2128,17 @@ document.addEventListener('click',e=>{
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)setView(b.dataset.v)};
 $('#mode').onclick=e=>{const b=e.target.closest('[data-mode]');if(b&&b.dataset.mode!==mode)setMode(b.dataset.mode)};
 document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='j'){jobsOn?closeJobs():openJobs();return}if(popUp())return;if(e.key==='b'&&mode!=='build')setMode('build');else if(e.key==='p'&&mode!=='plan')setMode('plan')});
-window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(v==='jobs'){openJobs();return}if(v==='build'){if(mode!=='build')setMode('build')}else if(VIEWS.includes(v)&&(v!==view||mode!=='plan'))setView(v)});
-function switchRepo(name){if(st&&name===st.repo)return;repo=name;if(ctl)ctl.abort();$('main').classList.toggle('switching',true);setH($('#stats'),`<span class="muted">Loading ${repo==='*'?'all projects':esc(repo)}…</span>`);F.clear();fdShow(null);LS.set('swairm.repo',repo);collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));sel=null;tlOpen=null;closeAgent();built=false;$('#tiles').innerHTML='';history.replaceState(null,'',pageURL());lastJSON='';load()}
+// Back and Forward (or an address typed in): the board as the address says, without a new entry.
+window.addEventListener('popstate',()=>{
+  nav(true);const p=new URLSearchParams(location.search), h=location.hash.slice(1), r=p.get('repo')||'', a=p.get('agent'), row=p.get('row');
+  if(r&&r!==repo)switchRepo(r);
+  F.clear();for(const x of (p.get('f')||'').split(',').filter(Boolean))F.add(x);
+  groupBy=p.get('group')||'milestone';$('#grp').value=groupBy;sel=p.get('t')||null;
+  if(h==='jobs')openJobs();else{jobsOff();if(h==='build'){if(mode!=='build')setMode('build')}else if(VIEWS.includes(h)&&(h!==view||mode!=='plan'))setView(h)}
+  if(a&&a!==TX.name)openAgent(a,row?+row:null);else if(!a)closeAgent();
+  renderToolbar();render();
+});
+function switchRepo(name){if(st&&name===st.repo)return;repo=name;if(ctl)ctl.abort();$('main').classList.toggle('switching',true);setH($('#stats'),`<span class="muted">Loading ${repo==='*'?'all projects':esc(repo)}…</span>`);F.clear();fdShow(null);LS.set('swairm.repo',repo);collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));sel=null;tlOpen=null;closeAgent();built=false;$('#tiles').innerHTML='';nav();lastJSON='';load()}
 // The project menu: All projects first (one board over every project; lanes set there go to every project), then
 // each project with its lanes and work. Arrow keys move, Enter opens, Escape closes; a filter shows past six.
 let PJ=null,pjAct=0,pjRows=[];
@@ -2139,7 +2177,7 @@ document.addEventListener('mousedown',e=>{if(!e.target.closest('#pj'))pjShow(fal
 $('#msf').onchange=e=>{LS.set('swairm.ms.'+repo,e.target.value);render()};
 $('#fml').onchange=e=>{const i=e.target.closest('input[type=checkbox]');if(i)toggleF(i.value)};
 $('#fmq').oninput=fdList;
-$('#fmf').onclick=e=>{if(!e.target.closest('[data-fdclear]')||!FD)return;for(const v of wanted(FD.g))F.delete(FD.g+':'+v);history.replaceState(null,'',pageURL());render()};
+$('#fmf').onclick=e=>{if(!e.target.closest('[data-fdclear]')||!FD)return;for(const v of wanted(FD.g))F.delete(FD.g+':'+v);nav();render()};
 $('#fmenu').onkeydown=e=>{
   if(e.key==='Escape'){e.stopPropagation();fdClose();return}
   if(e.key==='Enter'&&e.target.id==='fmq'){e.preventDefault();$('#fml input')?.click();return}
@@ -2156,7 +2194,7 @@ $('#grp').value=groupBy;
 $('#fsort').value=LS.get('swairm.fsort','active');$('#showfin').checked=LS.get('swairm.showfin','0')==='1';
 $('#fsort').onchange=e=>{LS.set('swairm.fsort',e.target.value);render()};
 $('#showfin').onchange=e=>{LS.set('swairm.showfin',e.target.checked?'1':'0');render()};
-$('#grp').onchange=e=>{groupBy=e.target.value;LS.set('swairm.group',groupBy);history.replaceState(null,'',pageURL());render()};
+$('#grp').onchange=e=>{groupBy=e.target.value;LS.set('swairm.group',groupBy);nav();render()};
 $('#showdone').onchange=e=>{LS.set('swairm.showdone',e.target.checked?'1':'0');render()};
 $('#wl').onchange=e=>{const n=Math.max(1,Math.min(20,+e.target.value||1));LS.set('swairm.whatif.'+repo,n);M=null;render()};
 $('#pace').onchange=e=>{const n=Math.max(1,+e.target.value||30);LS.set('swairm.pace.'+repo,n);M=null;render()};
@@ -2171,6 +2209,7 @@ $('#zo').onclick=()=>{zoom=Math.max(.3,zoom/1.25);LS.set('swairm.zoom',zoom);ren
   jobsWant=h==='jobs';}
 renderToolbar();poll();
 if(params.get('agent'))openAgent(params.get('agent'),params.get('row')!=null&&params.get('row')!==''?+params.get('row'):null);
+nav(true); // the first entry carries the whole address
 </script>
 </body>
 </html>

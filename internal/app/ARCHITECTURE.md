@@ -137,6 +137,8 @@ directory is inside the repository's folder, with what that started (read with o
 `/proc` on Linux): a process whose parent has ended is under no agent or job. It also keeps what makes up each
 share in the latest sample (one row per agent, job or program, each process counted once); the last ten minutes
 are kept in memory only.
+[quota.go](quota.go) reads how much of the Claude plan's weekly limit is used every 10 minutes, with Claude Code's
+own login (never refreshed here), for the same pill (decision 0034).
 [status.go](status.go) is the same picture as one screen in the terminal.
 
 ### Settings

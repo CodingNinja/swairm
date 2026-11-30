@@ -209,6 +209,7 @@ func runDaemon(e *Env, port int, stop chan struct{}) int {
 	e.say("%s DAEMON %s pid %d board http://127.0.0.1:%d/", time.Now().Format(time.RFC3339), Version, os.Getpid(), port)
 	go summarizeLoop(e, stop)
 	go usageLoop(stop)
+	go quotaLoop(stop)
 	sups := map[string]*daemonSup{}
 	stopped := false
 	for {

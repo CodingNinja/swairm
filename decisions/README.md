@@ -27,6 +27,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0009 Four short role cards](0009-four-short-role-cards.md)
 - [0010 Agents hand over at 150k context](0010-agents-hand-over-at-150k-context.md)
 - [0019 Agents load only the tools they use](0019-agents-load-only-the-tools-they-use.md)
+- [0034 The Week meter reads Claude Code's own login](0034-the-week-meter-reads-claude-codes-login.md)
 
 ## Building and landing a ticket
 

@@ -121,10 +121,13 @@ questions, base red or green, stale claims) · `board` (one web page for every r
 swimlanes, landed work hidden after 3 h, the owner answers questions there; a Plan/Build switch, Build showing only
 the work in progress, live; every agent links to its transcript, read from Claude Code's session file, with the
 command that resumes it; a Jobs view of every running job with how long it has run, its CPU, memory, heavy slot and
-when it last wrote output, sortable, for one repository or all; one machine pill in the header with CPU, memory
-and jobs: CPU and memory over ten minutes, the machine's against the project's (or every project's), each opening
-a table of what makes up the project's share: its agents and jobs, and every other program running in its folder,
-such as the owner's own sessions and a build left running) · `jobs [--all]` (the same in the terminal, for this
+when it last wrote output, sortable, for one repository or all; one machine pill in the header with CPU, memory,
+jobs, builders and the week: CPU and memory over ten minutes, the machine's against the project's (or every
+project's), each opening a table of what makes up the project's share: its agents and jobs, and every other
+program running in its folder, such as the owner's own sessions and a build left running; how many builders run
+of how many may, with a stepper; how much of the Claude plan's weekly limit is left, read every 10 minutes
+([decision 0034](decisions/0034-the-week-meter-reads-claude-codes-login.md)); every view, filter, transcript and
+menu it opens is a history entry, so Back works) · `jobs [--all]` (the same in the terminal, for this
 repository or every one on the machine).
 
 **Keeping the base healthy:** `gate` runs the full test command on the base on request (`swairm gate`, the board's
