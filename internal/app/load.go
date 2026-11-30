@@ -256,8 +256,9 @@ func orDash(s string) string {
 // procTable is one ps snapshot: every process with its parent, its process group, CPU and resident memory.
 type procTable struct {
 	cpu, rss map[int]float64 // percent of one core; kilobytes
-	kids     map[int][]int   // by parent
-	group    map[int][]int   // by process group
+	parent   map[int]int
+	kids     map[int][]int // by parent
+	group    map[int][]int // by process group
 }
 
 // readProcs takes the snapshot with one ps call; nil where ps cannot run.
@@ -333,12 +334,12 @@ func machineMemMB() int {
 }
 
 func parseProcs(out string) *procTable {
-	p := &procTable{cpu: map[int]float64{}, rss: map[int]float64{}, kids: map[int][]int{}, group: map[int][]int{}}
+	p := &procTable{cpu: map[int]float64{}, rss: map[int]float64{}, parent: map[int]int{}, kids: map[int][]int{}, group: map[int][]int{}}
 	for _, l := range strings.Split(out, "\n") {
 		var pid, ppid, pgid int
 		var cpu, rss float64
 		if n, _ := fmt.Sscan(l, &pid, &ppid, &pgid, &cpu, &rss); n == 5 {
-			p.cpu[pid], p.rss[pid] = cpu, rss
+			p.cpu[pid], p.rss[pid], p.parent[pid] = cpu, rss, ppid
 			p.kids[ppid] = append(p.kids[ppid], pid)
 			p.group[pgid] = append(p.group[pgid], pid)
 		}

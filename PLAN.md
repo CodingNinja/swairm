@@ -104,9 +104,10 @@ swimlanes, landed work hidden after 3 h, the owner answers questions there; a Pl
 the work in progress, live; every agent links to its transcript, read from Claude Code's session file, with the
 command that resumes it; a Jobs view of every running job with how long it has run, its CPU, memory, heavy slot and
 when it last wrote output, sortable, for one repository or all; one machine pill in the header with CPU, memory
-and jobs: CPU and memory over ten minutes, the machine's against the project's (or all of swairm's), each opening
-a table of the agents and jobs that make up the project's share) · `jobs [--all]` (the same in the terminal, for
-this repository or every one on the machine).
+and jobs: CPU and memory over ten minutes, the machine's against the project's (or every project's), each opening
+a table of what makes up the project's share: its agents and jobs, and every other program running in its folder,
+such as the owner's own sessions and a build left running) · `jobs [--all]` (the same in the terminal, for this
+repository or every one on the machine).
 
 **Keeping the base healthy:** `gate` runs the full test command on the base on request (`swairm gate`, the board's
 button) and by itself in the repository's `gate_mode`, which the supervisor checks on its loop; in every mode only

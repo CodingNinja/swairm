@@ -649,39 +649,40 @@ async function loadUsage(){
 }
 function renderMach(){
   const d=MU.d, n=(d.sys_cpu||[]).length;$('#cpub').hidden=$('#memb').hidden=!n;if(!n)return;
-  const keep=40, w=60, h=20, all=st&&st.repo==='*', who=all?'Swairm, every project':esc(st&&st.repo||'This project');
+  const keep=40, w=60, h=20, all=st&&st.repo==='*', who=all?'every project':(st&&st.repo||'this project');
   const x=i=>(w*(keep-n+i)/(keep-1)).toFixed(1), y=v=>(h-h*Math.min(100,v)/100).toFixed(1);
   const pts=v=>(v.length===1?[v[0],v[0]]:v).map((p,i)=>`${v.length===1?(i?w:w-2):x(i)},${y(p)}`).join(' ');
   const area=v=>{const p=pts(v),f=p.split(' ')[0].split(',')[0];return `${f},${h} ${p} ${w},${h}`};
   const chart=(sys,mine)=>`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><line class="base" x1="0" y1="${h}" x2="${w}" y2="${h}"/><polygon class="sa" points="${area(sys)}"/><polyline class="sl" points="${pts(sys)}"/><polygon class="pa" points="${area(mine)}"/><polyline class="pl" points="${pts(mine)}"/></svg>`;
   const [sc,mc,sm,mm]=d.now||[0,0,0,0], c=v=>(v/100).toFixed(1), last=a=>a[a.length-1]||0, span=Math.max(1,Math.round(n*(d.every||15)/60));
-  const what=all?'every project’s agents and jobs':`${who}’s agents and jobs`;
+  const what=`${who} (${all?'their':'its'} agents and jobs, and everything else running in ${all?'their folders':'its folder'})`;
   const seg=(el,k,title,sys,mine)=>{el.title=title;setH(el,`<span class="k">${k}</span>${chart(sys,mine)}<span class="mv"><b>${last(sys)}%</b><i>${last(mine)}%</i></span>`)};
-  seg($('#cpub'),'CPU',`CPU on this machine: ${c(sc)} of ${d.cores} cores busy (${last(d.sys_cpu)}%). Of that, ${what}: ${c(mc)} cores (${last(d.cpu)}%). Grey is the machine, colour is ${all?'swairm':'this project'}; last ${span} min. Click for what makes it up.`,d.sys_cpu,d.cpu);
-  seg($('#memb'),'Mem',`Memory in use on this machine: ${fmtMB(sm)} of ${fmtMB(d.mem_mb||0)} (${last(d.sys_mem)}%). Of that, ${what}: ${fmtMB(mm)} (${last(d.mem)}%). Grey is the machine, colour is ${all?'swairm':'this project'}; last ${span} min. Click for what makes it up.`,d.sys_mem,d.mem);
+  seg($('#cpub'),'CPU',`CPU on this machine: ${c(sc)} of ${d.cores} cores busy (${last(d.sys_cpu)}%). Of that, ${what}: ${c(mc)} cores (${last(d.cpu)}%). Grey is the machine, colour is ${all?'every project':'this project'}; last ${span} min. Click for what makes it up.`,d.sys_cpu,d.cpu);
+  seg($('#memb'),'Mem',`Memory in use on this machine: ${fmtMB(sm)} of ${fmtMB(d.mem_mb||0)} (${last(d.sys_mem)}%). Of that, ${what}: ${fmtMB(mm)} (${last(d.mem)}%). Grey is the machine, colour is ${all?'every project':'this project'}; last ${span} min. Click for what makes it up.`,d.sys_mem,d.mem);
   if(uOn)renderUsed();
 }
-// CPU and Mem open the same menu: what makes up the share the pill shows, one row per agent or job (each process
-// counted once, a job an agent started in the agent's row), sorted by the part that opened it, with the machine and
-// everything else on it for scale. It follows the daemon's samples while open. An agent opens its transcript, a
-// job the Jobs menu.
+// CPU and Mem open the same menu: what makes up the share the pill shows, one row per agent, job or program (each
+// process counted once, a job an agent started in the agent's row), sorted by the part that opened it, with the
+// machine and everything else on it for scale. A program is whatever else runs in the project's folder: the owner's
+// own sessions and terminals, editor helpers, a build left running. It follows the daemon's samples while open. An
+// agent opens its transcript, a job the Jobs menu.
 let uOn='';
 function openUsed(k){if(popUp()||!st||!MU.d.parts)return;uOn=k;renderUsed();popOpen($('#used'),k==='cpu'?'#cpub':'#memb')}
 function renderUsed(){
   const d=MU.d, cpu=uOn==='cpu', all=st.repo==='*', cores=d.cores||1, memMB=d.mem_mb||0, [sc,mc,sm,mm]=d.now||[0,0,0,0];
   const P=[...(d.parts||[])].sort((a,b)=>cpu?b.cpu-a.cpu||b.mb-a.mb:b.mb-a.mb||b.cpu-a.cpu);
   $('#usedt').textContent=cpu?'CPU':'Memory';$('#useds').textContent=all?'All projects':st.repo;
-  const core=v=>(v/100).toFixed(1), pc=(v,of)=>of?Math.round(100*v/of):0, who=all?'Swairm':'This project';
+  const core=v=>(v/100).toFixed(1), pc=(v,of)=>of?Math.round(100*v/of):0, who=all?'Every project':'This project';
   const meter=(v,of)=>`<span class="jm"><i style="width:${Math.max(v?2:0,Math.min(100,of?100*v/of:0)).toFixed(0)}%"></i></span>`;
   const box=(k,big,sub,t='')=>`<div${t?` title="${t}"`:''}><div class="k">${k}</div><div class="big">${big}</div><div class="sub">${sub}</div></div>`;
   const sum=`<div class="fsum jsum">${cpu
     ?box(who,`${core(mc)}<small>cores</small>`,`${pc(mc,100*cores)}% of the machine`)+box('Machine',`${core(sc)}<small>/ ${cores} cores</small>`,`${pc(sc,100*cores)}% busy`)+box('Everything else',`${core(Math.max(0,sc-mc))}<small>cores</small>`,'other apps and processes')
     :box(who,fmtMB(mm),`${pc(mm,memMB)}% of ${fmtMB(memMB)} · resident memory`)+box('Machine',`${fmtMB(sm)}<small>/ ${fmtMB(memMB)}</small>`,'in use, as Activity Monitor counts it')+box('Everything else',fmtMB(Math.max(0,sm-mm)),'other apps and processes')}</div>`;
-  if(!P.length){setH($('#v-used'),sum+`<div class="empty">No agents or jobs are running ${all?'in any project':'in this project'}.</div>`);return}
-  const rows=P.map(p=>`<tr><td class="un">${p.kind==='agent'?`<a class="link" data-agent="${esc(p.name)}" title="Watch ${esc(p.name)}">${esc(p.name)}</a>`:`<a class="link" data-ujob title="Open Jobs">${esc(p.name)}</a>`}<span class="muted">${p.kind}</span></td>${all?`<td><a class="link" data-pjgo="${esc(p.repo)}">${esc(p.repo)}</a></td>`:''}<td>${esc(p.for||'—')}</td>
+  if(!P.length){setH($('#v-used'),sum+`<div class="empty">Nothing is running ${all?'in any project':'in this project'}.</div>`);return}
+  const rows=P.map(p=>`<tr><td class="un">${p.kind==='agent'?`<a class="link" data-agent="${esc(p.name)}" title="Watch ${esc(p.name)}">${esc(p.name)}</a>`:p.kind==='job'?`<a class="link" data-ujob title="Open Jobs">${esc(p.name)}</a>`:`<span title="Running in the project’s folder, started by no agent or job: your own sessions and terminals, editor helpers, a build left running">${esc(p.name)}</span>`}<span class="muted">${esc(p.kind)}</span></td>${all?`<td><a class="link" data-pjgo="${esc(p.repo)}">${esc(p.repo)}</a></td>`:''}<td>${esc(p.for||'—')}</td>
     <td class="num">${p.procs}</td><td class="num" title="100% is one full core">${p.cpu}%${meter(p.cpu,100*cores)}</td><td class="num">${fmtMB(p.mb)}${meter(p.mb,memMB)}</td></tr>`).join('');
   const tc=P.reduce((a,p)=>a+p.cpu,0), tm=P.reduce((a,p)=>a+p.mb,0), tn=P.reduce((a,p)=>a+p.procs,0), span=all?3:2;
-  setH($('#v-used'),sum+`<div class="jobs"><table class="t ut"><thead><tr><th>Agent or job</th>${all?'<th>Project</th>':''}<th title="An agent’s ticket or role; the ticket or role that started a job">For</th><th class="num" title="The process and everything under it">Processes</th><th class="num"${cpu?' aria-sort="descending"':''} title="100% is one full core">CPU</th><th class="num"${cpu?'':' aria-sort="descending"'} title="Memory in RAM now (resident)">Memory</th></tr></thead><tbody>${rows}</tbody>
+  setH($('#v-used'),sum+`<div class="jobs"><table class="t ut"><thead><tr><th>Agent, job or program</th>${all?'<th>Project</th>':''}<th title="An agent’s ticket or role; the ticket or role that started a job; the ticket whose worktree a program runs in">For</th><th class="num" title="The process and everything under it">Processes</th><th class="num"${cpu?' aria-sort="descending"':''} title="100% is one full core">CPU</th><th class="num"${cpu?'':' aria-sort="descending"'} title="Memory in RAM now (resident)">Memory</th></tr></thead><tbody>${rows}</tbody>
     <tfoot><tr><td colspan="${span}">${who}</td><td class="num">${tn}</td><td class="num">${tc}%</td><td class="num">${fmtMB(tm)}</td></tr><tr class="rest"><td colspan="${span+1}">Everything else on this machine</td><td class="num">${Math.max(0,sc-mc)}%</td><td class="num">${fmtMB(Math.max(0,sm-mm))}</td></tr></tfoot></table></div>`);
 }
 popInit($('#used'));$('#used').addEventListener('close',e=>{if(!e.target.open)uOn=''});

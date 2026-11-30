@@ -24,6 +24,16 @@ What changed in each release of swairm. Newest first.
   listed unless `--limit N` says otherwise. The planner and conductor cards and the coordinator's prompt say to run
   it before a new ticket.
 
+### Fixed
+
+- **The header's CPU and memory count everything a project runs.** A project's share was its agents, what they
+  had started and its jobs, found by following each process to its parent. A process whose parent had ended was
+  left out (a build a hook started in the background, a browser a test left behind), and so was everything the
+  owner ran in the project themselves, so a busy project read at a fraction of what it used. The share now also
+  counts every other program working inside the project's folder, with what that started. The table behind CPU
+  and Mem lists them as programs, one row per program however many times it runs, with the ticket whose worktree
+  it runs in. Under All projects the share is every project's, no longer only what swairm started.
+
 ## 0.4.0 (2026-11-30)
 
 ### Added

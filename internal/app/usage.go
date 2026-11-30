@@ -2,22 +2,31 @@ package app
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 )
 
 // The header's machine meter: every usageEvery the daemon takes one ps snapshot and records the whole machine's
-// CPU and memory, each repository's share (its live agents, everything they started, and its running jobs) and
-// swairm's share across every repository. Both come from the same snapshot, so a project's line never rises above
-// the machine's. The last usageKeep samples are kept in memory: a restarted daemon starts a fresh chart. The latest
-// sample also keeps what makes up each share, one row per agent or job, each process counted once, so the rows
-// add up to the share the header shows.
+// CPU and memory, each repository's share and every repository's together. A repository's share is its live
+// agents, everything they started and its running jobs, then every other program working inside its folder with
+// what that started: the owner's own sessions and terminals, editor helpers, a build a hook left running, a
+// browser a test left behind. The agents' and jobs' process trees alone left those out (a process whose parent
+// has ended is in no tree), and a busy project's share read at a fraction of what it used.
+// Both come from the same snapshot, so a project's line never rises above the machine's. The last usageKeep
+// samples are kept in memory: a restarted daemon starts a fresh chart. The latest sample also keeps what makes up
+// each share, one row per agent, job or program, each process counted once, so the rows add up to the share the
+// header shows.
 
 type usageSample struct {
 	SysCPU int               // every process's CPU, percent of one core (1000 is ten busy cores)
@@ -25,13 +34,14 @@ type usageSample struct {
 	Repo   map[string][2]int // by repository name, and allRepos for every one: CPU (percent of one core), MB
 }
 
-// usageRoot is one agent or running job whose processes count towards its repository's share.
+// usageRoot is one agent, running job or program whose processes count towards its repository's share.
 type usageRoot struct {
 	Pid             int
-	Kind, Name, For string // agent or job; its name; its ticket or role (an agent) or owner (a job)
+	Kind, Name, For string // agent, job or program; its name; an agent's ticket or role, a job's owner, the ticket whose worktree a program works in
 }
 
-// usagePart is one row of what makes up a share: a root and everything under it not already counted.
+// usagePart is one row of what makes up a share: a root and everything under it not already counted. A program
+// running several times is one row.
 type usagePart struct {
 	Repo  string `json:"repo,omitempty"` // under All projects
 	Kind  string `json:"kind"`
@@ -69,16 +79,149 @@ func sampleUsage() {
 		return
 	}
 	roots := map[string][]usageRoot{}
+	dirs, alias := map[string]string{}, map[string]string{}
 	for dir, name := range registeredRepos() {
-		if r, err := openRepoQuiet(dir); err == nil {
-			roots[name] = r.usageRoots()
+		r, err := openRepoQuiet(dir)
+		if err != nil {
+			continue
 		}
+		roots[name] = r.usageRoots()
+		dirs[dir], dirs[r.Main] = name, name
+		if real, err := filepath.EvalSymlinks(r.Main); err == nil {
+			dirs[real] = name
+		}
+		// The agent's program may run under another name than the one it is started by (a link to a file named
+		// after its version): the owner's own session of it is listed by the name they know.
+		if exe, err := exec.LookPath(r.Cfg.Agent); err == nil {
+			if real, err := filepath.EvalSymlinks(exe); err == nil {
+				alias[filepath.Base(real)] = filepath.Base(r.Cfg.Agent)
+			}
+		}
+	}
+	for name, rs := range programRoots(p, readDirs(p), dirs, alias) {
+		roots[name] = append(roots[name], rs...)
 	}
 	recordUsage(p, systemMemUsedMB(), roots)
 }
 
-// recordUsage adds one sample: roots are each repository's agents and jobs, whose descendants count too. Agents
-// come first, so a job an agent started counts in the agent's row.
+// procDir is where one process works and the name it runs under.
+type procDir struct{ Dir, Name string }
+
+// readDirs is each of this user's processes with its working directory; nil where that cannot be read. On macOS
+// it is one lsof call, told not to touch the directories themselves (-b): it asks the kernel where each process
+// is, so a folder macOS protects raises no privacy prompt and a dead network mount cannot hold it up.
+func readDirs(p *procTable) map[int]procDir {
+	switch runtime.GOOS {
+	case "darwin":
+		lsof, err := exec.LookPath("lsof")
+		if err != nil {
+			lsof = "/usr/sbin/lsof"
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		b, _ := exec.CommandContext(ctx, lsof, "-w", "-b", "+c", "0", "-a", "-d", "cwd", "-Fpcn").Output()
+		return parseLsofDirs(string(b))
+	case "linux":
+		out := map[int]procDir{}
+		for pid := range p.cpu {
+			if d, err := os.Readlink(fmt.Sprintf("/proc/%d/cwd", pid)); err == nil {
+				out[pid] = procDir{d, strings.TrimSpace(readFile(fmt.Sprintf("/proc/%d/comm", pid)))}
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// parseLsofDirs reads lsof -Fpcn: for each process a p line (its pid), a c line (its name) and an n line (the
+// directory).
+func parseLsofDirs(out string) map[int]procDir {
+	dirs := map[int]procDir{}
+	var pid int
+	var name string
+	for _, l := range strings.Split(out, "\n") {
+		switch {
+		case strings.HasPrefix(l, "p"):
+			pid, name = 0, ""
+			fmt.Sscan(l[1:], &pid)
+		case strings.HasPrefix(l, "c"):
+			name = l[1:]
+		case strings.HasPrefix(l, "n/") && pid > 1:
+			dirs[pid] = procDir{l[1:], name}
+		}
+	}
+	return dirs
+}
+
+// programRoots are the processes working inside a repository's folder that no other process there started, as
+// roots of kind program, by repository name. dirs is each repository's folder with its name; a process belongs
+// to the deepest folder that holds its directory. A program in a ticket's worktree is listed for that ticket.
+// alias renames a program its owner knows by another name.
+func programRoots(p *procTable, at map[int]procDir, dirs, alias map[string]string) map[string][]usageRoot {
+	type place struct{ repo, dir string }
+	where := map[int]place{}
+	for pid, d := range at {
+		var in place
+		for dir, name := range dirs {
+			if (d.Dir == dir || strings.HasPrefix(d.Dir, dir+"/")) && len(dir) > len(in.dir) {
+				in = place{name, dir}
+			}
+		}
+		if _, running := p.cpu[pid]; running && in.repo != "" {
+			where[pid] = in
+		}
+	}
+	out := map[string][]usageRoot{}
+	for _, pid := range slices.Sorted(maps.Keys(where)) {
+		in, top := where[pid], true
+		for q, n := p.parent[pid], 0; q > 1 && n < 1000 && top; q, n = p.parent[q], n+1 {
+			top = where[q].repo != in.repo
+		}
+		if !top {
+			continue // counted under the process that started it
+		}
+		var ticket string
+		if rest, ok := strings.CutPrefix(at[pid].Dir, in.dir+"/.worktrees/"); ok { // WorktreePath
+			ticket, _, _ = strings.Cut(rest, "/")
+		}
+		name := at[pid].Name
+		out[in.repo] = append(out[in.repo], usageRoot{pid, "program", cmp.Or(alias[name], name, "?"), ticket})
+	}
+	return out
+}
+
+// usageRows adds roots up into the rows of one share. A row is a root's kind, name and what it is for, so a
+// program running several times is one row. The share is the sum of its rows as they are shown.
+type usageRows struct {
+	at      map[usagePart]int
+	rows    []usagePart
+	cpu, kb []float64
+}
+
+func (u *usageRows) add(repo string, rt usageRoot, cpu, kb float64, procs int) {
+	k := usagePart{Repo: repo, Kind: rt.Kind, Name: rt.Name, For: rt.For}
+	i, ok := u.at[k]
+	if !ok {
+		if u.at == nil {
+			u.at = map[usagePart]int{}
+		}
+		i, u.at[k] = len(u.rows), len(u.rows)
+		u.rows, u.cpu, u.kb = append(u.rows, k), append(u.cpu, 0), append(u.kb, 0)
+	}
+	u.cpu[i], u.kb[i], u.rows[i].Procs = u.cpu[i]+cpu, u.kb[i]+kb, u.rows[i].Procs+procs
+}
+
+func (u *usageRows) sum() (rows []usagePart, cpu, mb int) {
+	for i := range u.rows {
+		u.rows[i].CPU, u.rows[i].MB = int(u.cpu[i]+.5), int(u.kb[i]/1024+.5)
+		cpu, mb = cpu+u.rows[i].CPU, mb+u.rows[i].MB
+	}
+	return u.rows, cpu, mb
+}
+
+// recordUsage adds one sample: roots are each repository's agents, jobs and programs, whose descendants count
+// too. Agents come first, so a job an agent started counts in the agent's row, and programs last, so one an
+// agent or a job started counts there.
 func recordUsage(p *procTable, sysMB int, roots map[string][]usageRoot) {
 	s := usageSample{SysMB: sysMB, Repo: map[string][2]int{}}
 	for _, c := range p.cpu {
@@ -92,36 +235,33 @@ func recordUsage(p *procTable, sysMB int, roots map[string][]usageRoot) {
 		s.SysMB = int(kb / 1024)
 	}
 	parts := map[string][]usagePart{}
-	everyone := map[int]bool{} // under All projects a process counts once, whichever repository saw it first
-	var all []usagePart
-	for name, rs := range roots {
+	everyone := map[int]bool{} // under All projects a process counts once, in the first repository by name that has it
+	var all usageRows
+	for _, name := range slices.Sorted(maps.Keys(roots)) {
 		mine := map[int]bool{}
-		var cpu, kb float64
-		for _, rt := range rs {
+		var rows usageRows
+		for _, rt := range roots[name] {
 			c, k, n, ok := p.tree(mine, rt.Pid)
 			if !ok {
 				continue
 			}
-			cpu, kb = cpu+c, kb+k
-			parts[name] = append(parts[name], usagePart{Kind: rt.Kind, Name: rt.Name, For: rt.For, CPU: int(c + .5), MB: int(k/1024 + .5), Procs: n})
+			rows.add("", rt, c, k, n)
 			if c, k, n, ok := p.tree(everyone, rt.Pid); ok {
-				all = append(all, usagePart{Repo: name, Kind: rt.Kind, Name: rt.Name, For: rt.For, CPU: int(c + .5), MB: int(k/1024 + .5), Procs: n})
+				all.add(name, rt, c, k, n)
 			}
 		}
-		s.Repo[name] = [2]int{int(cpu + .5), int(kb/1024 + .5)}
+		rs, cpu, mb := rows.sum()
+		s.Repo[name], parts[name] = [2]int{cpu, mb}, rs
 	}
-	var cpu, mb int
-	for _, x := range all {
-		cpu, mb = cpu+x.CPU, mb+x.MB
-	}
-	s.Repo[allRepos], parts[allRepos] = [2]int{cpu, mb}, all
+	rs, cpu, mb := all.sum()
+	s.Repo[allRepos], parts[allRepos] = [2]int{cpu, mb}, rs
 	usageMu.Lock()
 	usageHist = append(usageHist, s)[max(0, len(usageHist)+1-usageKeep):]
 	usageParts = parts
 	usageMu.Unlock()
 }
 
-// usageRoots are the repository's live agents, then its running jobs.
+// usageRoots are the repository's live agents, then its running jobs. sampleUsage adds its programs.
 func (r *Repo) usageRoots() []usageRoot {
 	var out []usageRoot
 	for _, a := range r.runningAgents() {

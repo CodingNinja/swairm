@@ -127,9 +127,12 @@ registered repository, on port 8770 by default. [allrepos.go](allrepos.go) is it
 [summary.go](summary.go) writes a one-line description of each ticket in the Build view with the
 Mac's on-device model, through a small helper ([summarize.swift](summarize.swift)).
 [usage.go](usage.go) samples the machine's CPU and memory every 15 seconds in the daemon, with each
-repository's share (its live agents, what they started, its running jobs) and swairm's across every repository,
-for the header's machine pill (`GET /api/usage`), and what makes up each share in the latest sample (one row per
-agent or job, each process counted once); the last ten minutes are kept in memory only.
+repository's share and every repository's together, for the header's machine pill (`GET /api/usage`). A share is
+the repository's live agents, what they started and its running jobs, then every other process whose working
+directory is inside the repository's folder, with what that started (read with one `lsof` call on macOS, from
+`/proc` on Linux): a process whose parent has ended is under no agent or job. It also keeps what makes up each
+share in the latest sample (one row per agent, job or program, each process counted once); the last ten minutes
+are kept in memory only.
 [status.go](status.go) is the same picture as one screen in the terminal.
 
 ### Settings
