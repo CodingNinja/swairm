@@ -49,9 +49,10 @@ stuck          when the daemon takes a building ticket for stuck, in minutes (-1
                wait for an answer at once. again: the same thing is not looked at again this long;
                investigators: at most this many at once; investigator_minutes: one is stopped after this long
 notify         command run for a question, message or alert for the owner instead of Herald; $TITLE $MESSAGE $URL are set
-notify_tags    the notifications you get. One is sent when its kind is ticked and, for a ticket's, the ticket's
-               priority too. By default: questions, messages, alerts and the events that need a look, for every
-               priority. On the command line, the names of the boxes: question, landed, job-failed, p1, ...
+notify_tags    the notifications you get: a profile, quiet (only what is for you), standard (the default: also what
+               needs a look) or verbose (everything), or the boxes you tick. One is sent when its kind is ticked
+               and, for a ticket's, the ticket's priority too. On the command line, a profile or the boxes' names:
+               notify_tags=quiet, notify_tags=question,landed,job-failed,p1
 shared         globs never locked (lockfiles, generated files)
 dir_lock_at    a ticket that changes this many files in one directory locks the directory (default 6)
 agent          the agent command (default claude)
@@ -201,6 +202,7 @@ func loadConfig(main string) Config {
 	if c.NotifyTags == nil {
 		c.NotifyTags = defaultNotifyTags()
 	}
+	c.NotifyTags = expandNotifyTags(c.NotifyTags)
 	c.Stuck.defaults()
 	if c.Agent == "" {
 		c.Agent = os.Getenv("SWAIRM_AGENT_CMD")
@@ -560,7 +562,8 @@ func setConfig(e *Env, r *Repo, sets []string) int {
 			var got []string
 			json.Unmarshal(raw, &got)
 			for _, g := range got {
-				if !slices.ContainsFunc(checks, func(c notifyTag) bool { return c.Tag == g }) {
+				if !slices.ContainsFunc(checks, func(c notifyTag) bool { return c.Tag == g }) &&
+					!slices.ContainsFunc(settingProfiles[top], func(p notifyProfile) bool { return p.Name == g }) {
 					return e.fail(fmt.Errorf("%s has no %q: swairm help config, or the board's Settings, list them", top, g))
 				}
 			}
@@ -646,7 +649,12 @@ func setConfig(e *Env, r *Repo, sets []string) int {
 		if _, ok := files[path][k]; !ok { // set, then put back by a later key= in the same call
 			continue
 		}
-		if got, want := compactJSON(eff[k]), compactJSON(files[path][k]); got != want && !strings.HasPrefix(want, "{") {
+		got, want, use := compactJSON(eff[k]), compactJSON(files[path][k]), files[path][k]
+		var names []string
+		if settingProfiles[k] != nil && json.Unmarshal(use, &names) == nil { // a profile's name is in effect as its boxes
+			use, _ = json.Marshal(expandNotifyTags(names))
+		}
+		if got != compactJSON(use) && !strings.HasPrefix(want, "{") {
 			e.say("NOTE %s=%s cannot be used: in effect %s", k, want, shownValue(eff[k]))
 		}
 	}

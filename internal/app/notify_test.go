@@ -78,8 +78,19 @@ func TestNotifyTags(t *testing.T) {
 	}
 	out, code := sw(t, d, "", "config", "notify_tags=question,p1")
 	must(t, `SET notify_tags=["question","p1"]`, out, code)
+	// A profile by name: kept as its name, its boxes in effect.
+	out, code = sw(t, d, "", "config", "notify_tags=quiet")
+	must(t, `SET notify_tags=["quiet"]`, out, code)
+	r.Cfg = loadConfig(d)
+	if !r.sends("question", "b3", nil) || r.sends("landed", "b3", nil) || !r.sends("alert", "", nil) {
+		t.Fatalf("quiet in effect: %v", r.Cfg.NotifyTags)
+	}
+	r.Cfg.NotifyTags = expandNotifyTags([]string{"verbose"})
+	if !r.sends("created", "a1", nil) || !r.sends("waiting", "conductor", nil) {
+		t.Fatalf("verbose in effect: %v", r.Cfg.NotifyTags)
+	}
 	for _, s := range settingsOf(r).Settings {
-		if s.Key == "notify_tags" && (s.Type.Kind != "checks" || len(s.Type.Checks) != len(notifyTags)) {
+		if s.Key == "notify_tags" && (s.Type.Kind != "checks" || len(s.Type.Checks) != len(notifyTags) || len(s.Type.Profiles) != 3) {
 			t.Fatalf("the settings window does not show notify_tags as boxes: %+v", s.Type)
 		}
 	}

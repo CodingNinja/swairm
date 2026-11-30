@@ -96,8 +96,8 @@ and keeps Claude Code's command timeouts long enough for it.
 cursor for each reader. A question to `human` notifies the owner. [notify.go](notify.go) tells the owner through
 Herald: a question as a notification they answer from, and every ticket event, job and new wait in its ticket's
 thread (decision 0037). A ticket's questions, messages and alerts are in that thread too, each event told once
-(decision 0038). The repository's `notify_tags` is the boxes ticked in the board's Settings: what a notification
-is about and the ticket priorities sent (decision 0041). One question notification is shown on the machine at a time, because Herald
+(decision 0038). The repository's `notify_tags` is the boxes ticked in the board's Settings, or a profile naming a set of them:
+what a notification is about and the ticket priorities sent (decision 0041). One question notification is shown on the machine at a time, because Herald
 does not say which notification a click was for (decision 0040). A click opens the board at what a
 notification is about: a ticket's sheet, a job in Jobs, a question ready to answer (decision 0042). [hook.go](hook.go) is the hook the
 daemon gives its agents: after every tool call an agent's unread messages are added to its context.

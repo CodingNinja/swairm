@@ -88,6 +88,50 @@ func defaultNotifyTags() []string {
 	return on
 }
 
+// notifyProfile is a named set of boxes: picking it on the board ticks them, and notify_tags may name it
+// (["quiet"]), so it follows the profile when boxes are added.
+type notifyProfile struct {
+	Name  string   `json:"value"`
+	Title string   `json:"name"`
+	Help  string   `json:"help"`
+	Ticks []string `json:"ticks"`
+}
+
+// notifyProfiles, quietest first; standard is the default.
+var notifyProfiles = func() []notifyProfile {
+	var quiet, all []string
+	for _, n := range notifyTags {
+		all = append(all, n.Tag)
+		if n.Group == "For you" || n.Group == "Ticket priority" {
+			quiet = append(quiet, n.Tag)
+		}
+	}
+	return []notifyProfile{
+		{"quiet", "Quiet", "Only what is for you: questions, messages and alerts", quiet},
+		{"standard", "Standard", "What is for you and what needs a look: landings, bounces, holds, stuck or stopped work, failed jobs", defaultNotifyTags()},
+		{"verbose", "Verbose", "Everything: every ticket step, every job and wait", all},
+	}
+}()
+
+// expandNotifyTags is notify_tags with each profile it names replaced by the profile's boxes.
+func expandNotifyTags(tags []string) []string {
+	var out []string
+	for _, t := range tags {
+		add := []string{t}
+		for _, p := range notifyProfiles {
+			if p.Name == t {
+				add = p.Ticks
+			}
+		}
+		for _, a := range add {
+			if !slices.Contains(out, a) {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
+}
+
 // sends is whether a notification about what (a notifyTags box) on id, a ticket, a role or "", is sent: its box is
 // ticked and, for a ticket, so is the ticket's priority. t is id's ticket when it is loaded already.
 func (r *Repo) sends(what, id string, t *Ticket) bool {

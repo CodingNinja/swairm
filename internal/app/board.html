@@ -177,6 +177,14 @@ dialog.setd[open]{display:flex;flex-direction:column}dialog.setd::backdrop{backg
 .set-checks legend{display:flex;align-items:baseline;gap:8px;width:100%;padding:0 0 4px;margin-bottom:4px;border-bottom:1px solid var(--line)}
 .set-ckg{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer}.set-v .set-ckg input{width:auto;margin:0;padding:0;accent-color:var(--accent)}
 .set-ckc{font-size:11.5px;color:var(--muted)}
+.set-prof{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:2px 0 12px}
+.set-pf{position:relative;display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);cursor:pointer;transition:border-color .15s,background .15s}
+.set-pf:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.set-pf input{position:absolute;opacity:0;pointer-events:none}.set-pf:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.set-pf:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--panel))}
+.set-pf b{font-size:13px}.set-pf span{font-size:12px;line-height:1.35;color:var(--muted)}
+.set-cwrap{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .3s ease,opacity .25s ease}.set-cwrap.open{grid-template-rows:1fr;opacity:1}
+.set-cin{min-height:0;overflow:hidden}@media (prefers-reduced-motion:reduce){.set-cwrap{transition:none}}
 .set-cktool{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px}.set-cktool button{font-size:12px;padding:3px 10px}
 .set-ckn{margin-left:auto;font-size:12px;color:var(--muted)}.set-ckn.warn{color:var(--warn);font-weight:600}
 .set-check{display:grid;grid-template-columns:auto auto 1fr;align-items:baseline;gap:0 8px;padding:3px 0;font-size:13px;cursor:pointer}
@@ -1785,11 +1793,23 @@ function setKV(s,k,v){const e=s.type.elem,inp=(attr,val,ph)=>`<input type="text"
   if(e.kind==='object'&&typeof v==='string')v={run:v};
   const vin=e.kind==='object'?e.fields.map(f=>inp(`data-mf="${esc(f.key)}" aria-label="${esc(f.key)}"`,setVal(v?.[f.key]),f.key)).join(''):inp('data-mv aria-label="value"',setVal(v),e.kind==='list'?'value, value':'value');
   return `<div class="set-kv${e.kind==='object'?' wide':''}">${inp(`data-mk aria-label="name"${s.type.keys?` list="setk-${esc(s.key)}"`:''}`,k,'name')}${vin}<button type="button" class="set-x" data-mx aria-label="Remove" title="Remove">✕</button></div>`}
-// A checks setting: a box for each value, in its groups, each saying what it means. A toolbar ticks all, none or
-// the defaults; each group's own box ticks or clears the group, and shows a dash when only some are ticked (ckSync).
-function setChecks(s){const t=s.type,on=new Set(s.raw??s.value??[]);
-  const tool=`<div class="set-cktool" role="toolbar" aria-label="Tick several at once"><button type="button" class="ghost" data-ckdo="all">Select all</button><button type="button" class="ghost" data-ckdo="none">Deselect all</button><button type="button" class="ghost" data-ckdo="def" title="Tick what is ticked by default">Defaults</button><span class="set-ckn" aria-live="polite"></span></div>`;
-  return tool+`<div class="set-checks">${[...new Set(t.checks.map(c=>c.group))].map(g=>`<fieldset data-ckgrp><legend><label class="set-ckg"><input type="checkbox" data-ckg aria-label="All of ${esc(g)}"><span>${esc(g)}</span></label><span class="set-ckc"></span></legend>${t.checks.filter(c=>c.group===g).map(c=>`<label class="set-check"><input type="checkbox" data-ck="${esc(c.value)}"${on.has(c.value)?' checked':''}><span class="set-ckv mono">${esc(c.value)}</span><span class="set-ckh">${esc(c.help)}</span></label>`).join('')}</fieldset>`).join('')}</div>`}
+// A checks setting: its profiles (Quiet, Standard, Verbose) and Custom, then a box for each value, in its groups,
+// each saying what it means. While the boxes ticked are a profile's, the boxes stay folded away; Custom unfolds
+// them. A toolbar ticks all or none; each group's own box ticks or clears the group, with a dash when only some
+// are ticked (ckSync).
+const sameSet=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
+function setChecks(s){const t=s.type,on=new Set(s.value??[]),P=t.profiles||[];
+  const mode=P.find(p=>sameSet(p.ticks,[...on]))?.value||'custom', open=!P.length||mode==='custom';
+  const prof=P.length?`<div class="set-prof" role="radiogroup" aria-label="Profile">${[...P,{value:'custom',name:'Custom',help:'Pick each one yourself'}].map(p=>`<label class="set-pf"><input type="radio" name="ckp-${esc(s.key)}" value="${esc(p.value)}" data-ckp${mode===p.value?' checked':''}><b>${esc(p.name)}</b><span>${esc(p.help)}</span></label>`).join('')}</div>`:'';
+  const tool=`<div class="set-cktool" role="toolbar" aria-label="Tick several at once"><button type="button" class="ghost" data-ckdo="all">Select all</button><button type="button" class="ghost" data-ckdo="none">Deselect all</button><span class="set-ckn" aria-live="polite"></span></div>`;
+  return prof+`<div class="set-cwrap${open?' open':''}"${open?'':' inert'}><div class="set-cin">`+tool+`<div class="set-checks">${[...new Set(t.checks.map(c=>c.group))].map(g=>`<fieldset data-ckgrp><legend><label class="set-ckg"><input type="checkbox" data-ckg aria-label="All of ${esc(g)}"><span>${esc(g)}</span></label><span class="set-ckc"></span></legend>${t.checks.filter(c=>c.group===g).map(c=>`<label class="set-check"><input type="checkbox" data-ck="${esc(c.value)}"${on.has(c.value)?' checked':''}><span class="set-ckv mono">${esc(c.value)}</span><span class="set-ckh">${esc(c.help)}</span></label>`).join('')}</fieldset>`).join('')}</div></div></div>`}
+// ckProfile picks profile v ("custom" for none) in row: its boxes are ticked, and the boxes fold away, or unfold for Custom.
+function ckProfile(row,v){const s=SET.by.get(row.dataset.key),p=(s.type.profiles||[]).find(x=>x.value===v),w=row.querySelector('.set-cwrap');
+  const r=row.querySelector(`[data-ckp][value="${v}"]`);if(r)r.checked=true;
+  if(p)row.querySelectorAll('[data-ck]').forEach(i=>i.checked=p.ticks.includes(i.dataset.ck));
+  if(w){const open=v==='custom';w.classList.toggle('open',open);w.toggleAttribute('inert',!open);
+    if(open)setTimeout(()=>w.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'nearest'}),300)}
+  ckSync(row)}
 // ckSync: each group's box and count, and the row's total, from the boxes ticked.
 function ckSync(row){const all=[...row.querySelectorAll('[data-ck]')],n=all.filter(i=>i.checked).length;
   for(const fs of row.querySelectorAll('fieldset[data-ckgrp]')){const b=[...fs.querySelectorAll('[data-ck]')],k=b.filter(i=>i.checked).length,g=fs.querySelector('[data-ckg]');
@@ -1810,8 +1830,8 @@ function setChanges(row){const s=SET.by.get(row.dataset.key),t=s.type,k=s.key,ra
     if(ty.kind==='list')return v.split(',').map(x=>x.trim()).filter(Boolean);if(ty.kind==='int')return Number(v);if(ty.kind==='bool')return v==='true';return v};
   const enc=(v,ty)=>ty.kind==='list'?JSON.stringify(v):String(v);
   if(t.kind==='checks'){const v=[...row.querySelectorAll('[data-ck]')].filter(i=>i.checked).map(i=>i.dataset.ck),def=t.checks.filter(c=>c.on).map(c=>c.value);
-    const eq=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
-    if(eq(v,def))return raw!=null?[k+'=']:[];return raw!=null&&eq(v,raw)?[]:[k+'='+JSON.stringify(v)]}
+    if(sameSet(v,def))return raw!=null?[k+'=']:[];if(sameSet(v,s.value||[]))return [];
+    const p=(t.profiles||[]).find(x=>sameSet(x.ticks,v));return [k+'='+JSON.stringify(p?[p.value]:v)]}
   if(t.kind==='object'){for(const f of t.fields){const v=val(row.querySelector(`[data-p="${f.key}"]`),f.type),o=raw?.[f.key]??null;if(!same(v,o))out.push(`${k}.${f.key}=${v==null?'':enc(v,f.type)}`)}return out}
   if(t.kind==='map'){const m={};for(const r of row.querySelectorAll('.set-kv')){const n=r.querySelector('[data-mk]').value.trim();if(!n)continue;let v;
       if(t.elem.kind==='object'){v={};for(const i of r.querySelectorAll('[data-mf]'))if(i.value.trim())v[i.dataset.mf]=i.value.trim();if(!Object.keys(v).length)v=null}
@@ -1850,15 +1870,16 @@ $('#setf').onsubmit=e=>{e.preventDefault();saveSettings()};
 $('#setf').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();saveSettings()}});
 $('#setf').addEventListener('input',()=>{if(!SET)return;SET.bad=false;SET.msg='';setDirty()});
 $('#setf').addEventListener('change',e=>{const row=e.target.closest('.set-row');if(!row?.querySelector('[data-ck]'))return;
+  const pr=e.target.closest('[data-ckp]');if(pr){ckProfile(row,pr.value);SET.msg='';setDirty();return}
   const g=e.target.closest('[data-ckg]');if(g)g.closest('fieldset').querySelectorAll('[data-ck]').forEach(i=>i.checked=g.checked);ckSync(row);setDirty()});
 $('#setf').addEventListener('click',e=>{
   if(e.target.closest('[data-setx]')){closeSettings();return}
   const sb=e.target.closest('[data-ssec]');if(sb){SET.sec=+sb.dataset.ssec;$('#setn').querySelectorAll('[data-ssec]').forEach(b=>{const on=b===sb;b.classList.toggle('on',on);b.setAttribute('aria-current',on)});
     $('#setv').querySelectorAll('.set-sec').forEach(x=>x.hidden=x.dataset.sec!==sb.dataset.ssec);$('#setv').scrollTop=0;return}
   const row=e.target.closest('.set-row');if(!row)return;
-  const cd=e.target.closest('[data-ckdo]');if(cd){const ck=SET.by.get(row.dataset.key).type.checks,how=cd.dataset.ckdo;
-    row.querySelectorAll('[data-ck]').forEach(i=>i.checked=how==='all'||how==='def'&&ck.some(c=>c.on&&c.value===i.dataset.ck));ckSync(row);SET.msg='';setDirty();return}
-  if(e.target.closest('[data-sdef]')){const ck=SET.by.get(row.dataset.key)?.type.checks;if(ck){row.querySelectorAll('[data-ck]').forEach(i=>i.checked=ck.some(c=>c.on&&c.value===i.dataset.ck));ckSync(row)}
+  const cd=e.target.closest('[data-ckdo]');if(cd){row.querySelectorAll('[data-ck]').forEach(i=>i.checked=cd.dataset.ckdo==='all');ckSync(row);SET.msg='';setDirty();return}
+  if(e.target.closest('[data-sdef]')){const ty=SET.by.get(row.dataset.key)?.type;if(ty?.checks){const def=ty.checks.filter(c=>c.on).map(c=>c.value);
+      row.querySelectorAll('[data-ck]').forEach(i=>i.checked=def.includes(i.dataset.ck));ckProfile(row,(ty.profiles||[]).find(p=>sameSet(p.ticks,def))?.value||'custom')}
     row.querySelectorAll('input:not([type=checkbox]),select,textarea').forEach(i=>i.value='');row.querySelectorAll('.set-kv').forEach(x=>x.remove());SET.msg='';setDirty();return}
   if(e.target.closest('[data-mx]')){e.target.closest('.set-kv').remove();setDirty();return}
   if(e.target.closest('[data-madd]')){const s=SET.by.get(row.dataset.key);e.target.closest('[data-madd]').insertAdjacentHTML('beforebegin',setKV(s,'',null));row.querySelectorAll('[data-mk]')[row.querySelectorAll('[data-mk]').length-1].focus();return}});

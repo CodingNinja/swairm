@@ -205,7 +205,7 @@ settings go in `swairm.json` at the repository root (commit it); the common ones
 | `heavy_alone` | words: jobs and checks whose command has the same one run one at a time (for a command that works on data outside its worktree); never a server, a job whose name `stuck.servers` matches |
 | `stuck` | the stuck-work limits in minutes: `{"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "^(preview\|dev-.*)$"}`; `servers` names jobs meant to run for hours, `-1` turns a rule off |
 | `env`, `notify` | variables for every check and job; the command that notifies you |
-| `notify_tags` | the notifications you get: tick them in the board's Settings, under Notifications, by kind (`question`, `landed`, `job-failed`, ...) and ticket priority (`p1` to `p3`); by default questions, messages, alerts and what needs a look |
+| `notify_tags` | the notifications you get: a profile, `quiet`, `standard` (the default) or `verbose`, or boxes you tick in the board's Settings, under Notifications, by kind (`question`, `landed`, `job-failed`, ...) and ticket priority (`p1` to `p3`); by default questions, messages, alerts and what needs a look |
 
 The limits the daemon acts on are settings too: `stop_context`, `max_tries`, `stop_blocks`, `pause_minutes`,
 `review_every`, `review_batch`, `conductor_away`, `dir_lock_at` and `stuck.investigators`.

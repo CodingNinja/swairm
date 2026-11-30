@@ -13,12 +13,13 @@ import (
 
 // settingType tells the board how to edit a setting.
 type settingType struct {
-	Kind    string         `json:"kind"`              // text, int, bool, list, map, object
-	Choices []string       `json:"choices,omitempty"` // text: the only values it takes
-	Elem    *settingType   `json:"elem,omitempty"`    // map: its values' type
-	Fields  []settingField `json:"fields,omitempty"`  // object: its parts
-	Keys    []string       `json:"keys,omitempty"`    // map: the keys swairm knows
-	Checks  []notifyTag    `json:"checks,omitempty"`  // checks: the boxes, each with its group and what it means
+	Kind     string          `json:"kind"`               // text, int, bool, list, map, object
+	Choices  []string        `json:"choices,omitempty"`  // text: the only values it takes
+	Elem     *settingType    `json:"elem,omitempty"`     // map: its values' type
+	Fields   []settingField  `json:"fields,omitempty"`   // object: its parts
+	Keys     []string        `json:"keys,omitempty"`     // map: the keys swairm knows
+	Checks   []notifyTag     `json:"checks,omitempty"`   // checks: the boxes, each with its group and what it means
+	Profiles []notifyProfile `json:"profiles,omitempty"` // checks: named sets of boxes, picked in one click
 }
 
 type settingField struct {
@@ -46,7 +47,8 @@ var (
 	settingChoices = map[string][]string{"merge_strategy": mergeStrategies, "gate_mode": gateModes}
 	settingKeys    = map[string][]string{"agent_models": {"builder", "reviewer", "conductor", "investigator"}}
 	// settingChecks: a list setting edited as boxes to tick, and the only values it takes.
-	settingChecks = map[string][]notifyTag{"notify_tags": notifyTags}
+	settingChecks   = map[string][]notifyTag{"notify_tags": notifyTags}
+	settingProfiles = map[string][]notifyProfile{"notify_tags": notifyProfiles}
 )
 
 func typeOfSetting(t reflect.Type) settingType {
@@ -140,7 +142,7 @@ func settingsOf(r *Repo) settingsView {
 		t := typeOfSetting(s.typ)
 		t.Choices, t.Keys = settingChoices[s.key], settingKeys[s.key]
 		if c, ok := settingChecks[s.key]; ok {
-			t.Kind, t.Checks = "checks", c
+			t.Kind, t.Checks, t.Profiles = "checks", c, settingProfiles[s.key]
 		}
 		sv := settingView{Key: s.key, Machine: s.machine, Help: help[s.key], Type: t, Value: eff[s.key]}
 		if s.machine {
