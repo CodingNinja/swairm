@@ -4,7 +4,7 @@ date: 2026-11-29
 
 # Landing is one squashed commit under one lock
 
-Status: Accepted
+Status: Superseded by ADR-0032
 
 ## Context
 

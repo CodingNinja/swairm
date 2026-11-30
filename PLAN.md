@@ -94,7 +94,7 @@ around the word.
 | --- | --- |
 | `swairm start <id>` / `--next` | claim (refused while another live builder holds it), create or resume the worktree and branch, print a short card |
 | `swairm save "note"` | commit, take file locks, append the note to the ticket's log, rebase onto the base when clean |
-| `swairm done` | run every `accept` command, then land: rebase, squash, fast-forward the base under one lock. A check without a `run` (or `review: true`) sends it to `review` instead |
+| `swairm done` | run every `accept` command, then land under one lock: rebase, then `merge_strategy` (squash by default, rebase or merge), fast-forward the base. A check without a `run` (or `review: true`) sends it to `review` instead |
 | `swairm review <id> [accept \| bounce "why"]` | the reviewer's packet (diff stat, checks, results) and verdict |
 
 **Talking:** `msg <to> "text"` (to = ticket, role, `all`, `human`) · `ask <to> "q" [--default "x"]` ·
@@ -171,14 +171,14 @@ became about 8k. Left (about 9k): the system prompt, CLAUDE.md files, the skills
 
 **Roles:** four short cards (`role builder | reviewer | conductor | planner`), each about 2 KB or less. The architect,
 PM, senior, git and QA roles fold into the conductor and reviewer; conflicts are resolved by the builder whose
-landing hit them.
+landing hit them, by rebasing (never merging the base in); the `CONFLICT` names the tickets that changed those files.
 
 **Settings:** `swairm config` lists every setting with its value in effect and where it comes from (its default,
 `swairm.json`, or the machine's file); `swairm config key=value` sets one (`key=` puts the default back, `stuck.job=45`
 sets one part), checks its type and says when a value cannot be used. A limit swairm acts on is a setting, not a
 constant ([decision 0024](decisions/0024-every-limit-is-a-setting.md)). Machine settings, in `~/.swarm/config.json`,
 shared by every repository: `heavy_slots` (3) and `board_port` (8770). Repository settings (`swairm.json`, all
-optional): `base`, `gate` (command), `gate_mode`, `gate_at`, `gate_load`, `gate_every`, `gate_rerun`
+optional): `base`, `merge_strategy` (`squash`, `rebase` or `merge`), `gate` (command), `gate_mode`, `gate_at`, `gate_load`, `gate_every`, `gate_rerun`
 (rules by a name you pick: `{"unit": {"match": "^FAILED (\\S+)", "run": "runtests {tests}"}}`; on the gate log, colours stripped,
 each line `match` fits is one failed test, its one group's text, once each in order; the fix ticket's check is `run`
 with `{tests}` replaced by the quoted tests, one check per rule that found any, rules in name order; a plain string

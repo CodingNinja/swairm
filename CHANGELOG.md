@@ -2,6 +2,17 @@
 
 What changed in each release of swairm. Newest first.
 
+## Unreleased
+
+### Added
+
+- **Merge strategy per repository.** `merge_strategy` in `swairm.json` says how a ticket lands: `squash` (the
+  default, one commit per ticket, as before), `rebase` (the ticket's own commits) or `merge` (a merge commit over
+  them). Every strategy rebases the ticket onto the base first and only fast-forwards the base.
+- **A conflict names who changed the files.** `CONFLICT` adds the tickets (id and title) or commits that changed
+  those files on the base, and `swairm ticket show <id>` to read why. It and the builder card say to rebase,
+  never to merge the base in.
+
 ## 0.6.0 (2026-11-30)
 
 ### Added

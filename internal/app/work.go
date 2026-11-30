@@ -623,7 +623,7 @@ func cmdSave(e *Env, r *Repo, args []string) int {
 	wt := r.WorktreePath(t.ID)
 	if mustGit(wt, "merge-base", "HEAD", r.Cfg.Base) != rev(wt, r.Cfg.Base) {
 		if c, err := rebase(wt, r.Cfg.Base); len(c) > 0 {
-			e.say("CONFLICT ahead: %s changed on %s. Fix it while it is small: git rebase %s, resolve, git add, git rebase --continue", strings.Join(c, " "), r.Cfg.Base, r.Cfg.Base)
+			e.say("CONFLICT ahead: %s changed on %s. Fix it while it is small: git rebase %s, resolve, git add, git rebase --continue%s", strings.Join(c, " "), r.Cfg.Base, r.Cfg.Base, r.changedBy(wt, c))
 		} else if err != nil {
 			e.say("WARN rebase: %v", err)
 		}
@@ -709,7 +709,7 @@ func cmdDone(e *Env, r *Repo, args []string) int {
 	}
 	wt := r.WorktreePath(t.ID)
 	if c, err := rebase(wt, r.Cfg.Base); len(c) > 0 {
-		e.say("CONFLICT with %s in: %s\nfix: git rebase %s, resolve those files, git add, git rebase --continue, then swairm done", r.Cfg.Base, strings.Join(c, " "), r.Cfg.Base)
+		e.say("CONFLICT with %s in: %s%s\nfix: git rebase %s (never git merge), resolve those files, git add, git rebase --continue, then swairm done", r.Cfg.Base, strings.Join(c, " "), r.changedBy(wt, c), r.Cfg.Base)
 		return 1
 	} else if err != nil {
 		return e.fail(err)
@@ -912,7 +912,52 @@ type conflictErr struct{ files []string }
 
 func (c conflictErr) Error() string { return "conflict in " + strings.Join(c.files, " ") }
 
-// land rebases the ticket onto the base, squashes it to one commit and moves the base forward. One at a time.
+// changedBy names who changed files on the base since the ticket's branch left it, as a second line for a
+// CONFLICT: each ticket by id and title (from its Agent-Task trailer or its "<id>: " subject), any other commit by
+// hash and subject, so the builder can read why the other side changed before it resolves.
+func (r *Repo) changedBy(wt string, files []string) string {
+	out := mustGit(wt, append([]string{"log", "--format=%h%x00%s%x00%(trailers:key=Agent-Task,valueonly,separator=%x20)", "HEAD.." + r.Cfg.Base, "--"}, files...)...)
+	seen := map[string]bool{}
+	var who, ids []string
+	for _, l := range lines(out) {
+		f := strings.SplitN(l, "\x00", 3)
+		if len(f) < 3 {
+			continue
+		}
+		id := strings.TrimSpace(f[2])
+		if p, _, ok := strings.Cut(f[1], ": "); id == "" && ok && idRe.MatchString(p) && r.ticketExists(p) {
+			id = p
+		}
+		key := id
+		if key == "" {
+			key = f[0]
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if len(who) == 5 {
+			who = append(who, "...")
+			break
+		}
+		if t, err := r.load(id); id != "" && err == nil {
+			who, ids = append(who, fmt.Sprintf("%s %q", id, t.Title)), append(ids, id)
+		} else {
+			who = append(who, fmt.Sprintf("%s %q", f[0], f[1]))
+		}
+	}
+	if len(who) == 0 {
+		return ""
+	}
+	s := "\nchanged there by: " + strings.Join(who, ", ")
+	if len(ids) > 0 {
+		s += "; why: swairm ticket show " + ids[0]
+	}
+	return s
+}
+
+// land rebases the ticket onto the base, lands it the way merge_strategy says (one squashed commit by default)
+// and moves the base forward. One at a time.
 func (r *Repo) land(id string) (string, error) {
 	t, err := r.load(id)
 	if err != nil {
@@ -938,21 +983,33 @@ func (r *Repo) land(id string) (string, error) {
 			commit = old
 			return nil
 		}
-		msg := id + ": " + t.Title
-		if n != "1" || mustGit(wt, "log", "-1", "--format=%s") != msg {
-			body := ""
-			if l := len(t.Log); l > 0 {
-				body = t.Log[l-1].Text + "\n\n"
-			}
-			msg += "\n\n" + body + "Agent-Task: " + id
-			if _, err := git(wt, "reset", "--soft", base); err != nil {
+		title := id + ": " + t.Title
+		msg := title + "\n\n"
+		if l := len(t.Log); l > 0 {
+			msg += t.Log[l-1].Text + "\n\n"
+		}
+		msg += "Agent-Task: " + id
+		switch r.Cfg.MergeStrategy {
+		case "rebase": // the ticket's own commits, as they are
+		case "merge": // a merge commit over the rebased commits: the base's first parents are one commit per ticket
+			c, err := git(wt, "commit-tree", "HEAD^{tree}", "-p", base, "-p", "HEAD", "-m", msg)
+			if err != nil {
 				return err
 			}
-			if _, err := git(wt, "commit", "--quiet", "--no-verify", "-m", msg); err != nil {
-				return err
+			commit = c
+		default: // squash
+			if n != "1" || mustGit(wt, "log", "-1", "--format=%s") != title {
+				if _, err := git(wt, "reset", "--soft", base); err != nil {
+					return err
+				}
+				if _, err := git(wt, "commit", "--quiet", "--no-verify", "-m", msg); err != nil {
+					return err
+				}
 			}
 		}
-		commit = rev(wt, "HEAD")
+		if commit == "" {
+			commit = rev(wt, "HEAD")
+		}
 		if mustGit(r.Main, "symbolic-ref", "--quiet", "--short", "HEAD") == base {
 			if _, err := git(r.Main, "merge", "--ff-only", "--quiet", commit); err != nil {
 				return fmt.Errorf("could not move %s in the main checkout (%s): %v. Commit or stash the main checkout's changes, then land again", base, r.Main, err)
@@ -980,7 +1037,7 @@ func (r *Repo) landAndSay(e *Env, id string) int {
 	commit, err := r.land(id)
 	var ce conflictErr
 	if errors.As(err, &ce) {
-		e.say("CONFLICT with %s in: %s (it moved while landing)\nfix: git rebase %s, resolve, git add, git rebase --continue, then swairm done", r.Cfg.Base, strings.Join(ce.files, " "), r.Cfg.Base)
+		e.say("CONFLICT with %s in: %s (it moved while landing)%s\nfix: git rebase %s (never git merge), resolve, git add, git rebase --continue, then swairm done", r.Cfg.Base, strings.Join(ce.files, " "), r.changedBy(r.WorktreePath(id), ce.files), r.Cfg.Base)
 		return 1
 	}
 	if err != nil {

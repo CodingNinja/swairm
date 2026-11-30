@@ -149,7 +149,7 @@ A ticket can carry any other key you like (`"size": 120`, `"design": "..."` in t
 | --- | --- |
 | `swairm start <id>` | claim the ticket, create or resume its worktree and branch, print a short card |
 | `swairm save "note"` | commit, take file locks, log the note, rebase onto the base |
-| `swairm done` | run every `accept` check, then land: rebase, squash, fast-forward the base |
+| `swairm done` | run every `accept` check, then land: rebase, squash (or your `merge_strategy`), fast-forward the base |
 | `swairm review <id>` | a reviewer's diff, checks and verdict (`accept` or `bounce "why"`) |
 
 Agents talk to each other with `msg`, `ask`, `answer` and `inbox`. `run [--heavy] -- <cmd>` runs a long command in
@@ -197,6 +197,7 @@ explains each. Repository settings go in `swairm.json` at the repository root (c
 | Key | What it sets |
 | --- | --- |
 | `base`, `gate`, `gate_rerun` | the base branch, the full test command, how a fix ticket reruns only failed tests |
+| `merge_strategy` | how a ticket lands after it is rebased: `squash` (default, one commit per ticket), `rebase` (its own commits) or `merge` (a merge commit) |
 | `gate_mode`, `gate_at`, `gate_load`, `gate_every` | when the gate runs by itself: `schedule` (daily at `gate_at`), `idle` (load under `gate_load` percent of the cores), `every` (`gate_every` landings) or `manual` |
 | `lanes`, `agent_models`, `max_context` | builders at once, a model per role, the context size at which an agent wraps up |
 | `heavy_checks` | words that make a check heavy, so it waits for a heavy slot |

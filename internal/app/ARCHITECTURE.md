@@ -68,9 +68,10 @@ its deps start.
   more files in one directory locks the directory. Files matching `shared` in `swairm.json` are never locked.
 - **Checks.** `done` runs each acceptance command in a cut-down environment: `PATH`, `HOME` and the like, plus the
   repository's `env`. The same checks refused twice sends `STUCK` to the conductor.
-- **Landing.** Under one lock the ticket is rebased, squashed into one commit titled `<id>: <title>` with an
-  `Agent-Task` trailer, and the base is fast-forwarded. A conflict goes back to the builder with the files
-  ([git.go](git.go)).
+- **Landing.** Under one lock the ticket is rebased and lands as `merge_strategy` says: squashed into one commit
+  titled `<id>: <title>` with an `Agent-Task` trailer (default), its own commits, or a merge commit over them; the
+  base is fast-forwarded. A conflict goes back to the builder with the files and the tickets that changed them on
+  the base (`changedBy`).
 
 ### Jobs and heavy slots
 

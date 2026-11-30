@@ -283,9 +283,10 @@ deliberately few.</p>
   <div class="card">
     <h3>Landing <span class="tag">work.go</span></h3>
     <p>Landing is the only step that moves the base, and it runs one at a time under <code>land.lock</code>. The ticket is
-    rebased, squashed into one commit titled <code>&lt;id&gt;: &lt;title&gt;</code> with an <code>Agent-Task</code> trailer,
+    rebased, squashed into one commit titled <code>&lt;id&gt;: &lt;title&gt;</code> with an <code>Agent-Task</code> trailer
+    (or, as the repository's <code>merge_strategy</code> says, kept as its own commits or merged with a merge commit),
     and the base is fast-forwarded: merged in the main checkout if that has the base checked out, otherwise moved with a
-    compare-and-swap <code>update-ref</code>. A conflict goes back to the builder with the file list and the exact git steps.</p>
+    compare-and-swap <code>update-ref</code>. A conflict goes back to the builder with the file list, the tickets that changed those files and the exact git steps.</p>
   </div>
   <div class="card">
     <h3>Checks <span class="tag">work.go</span> <span class="tag">job.go</span></h3>

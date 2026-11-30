@@ -18,6 +18,9 @@ import (
 // the keys in this order.
 const configHelp = `swairm.json, in the main checkout. Every key is optional; swairm config key=value sets one.
 base           branch tickets land on (default main, else master)
+merge_strategy how a ticket lands, always rebased onto the base first, which then fast-forwards: "squash"
+               (default) one commit "<id>: <title>"; "rebase" the ticket's own commits; "merge" a merge commit
+               over them. Builders resolve a conflict by rebasing, never by merging the base in
 gate           the full test command, run on the base by itself (gate_mode) and on request (swairm gate)
 gate_mode      when the gate runs by itself, always only if tickets have landed since its last run:
                "schedule" (default) once a day at gate_at; "idle" when the machine is quiet (gate_load), at most
@@ -75,7 +78,9 @@ board_port     the board's port (default 8770); the daemon moves to it when it n
 // Config is swairm.json in the main checkout. Every key is optional; unknown keys are ignored.
 type Config struct {
 	Base string `json:"base"` // base branch; default: main, else master, else the main checkout's branch
-	Gate string `json:"gate"` // the full test command run on the base, by itself in its mode and on request
+	// MergeStrategy is how a ticket lands once rebased onto the base: squash (default), rebase or merge.
+	MergeStrategy string `json:"merge_strategy"`
+	Gate          string `json:"gate"` // the full test command run on the base, by itself in its mode and on request
 	// When the gate runs by itself (see GateMode): the mode, and one value for each mode that has one.
 	GateMode  string `json:"gate_mode"`  // schedule (default), idle, every, manual
 	GateAt    string `json:"gate_at"`    // schedule: local time "HH:MM" of the daily run (default 03:00)
@@ -163,6 +168,9 @@ func (r RerunRule) pattern() *regexp.Regexp {
 	return re
 }
 
+// mergeStrategies: how a ticket lands (merge_strategy); squash is the default.
+var mergeStrategies = []string{"squash", "rebase", "merge"}
+
 const (
 	defaultGateAt    = "03:00"
 	defaultGateLoad  = 50
@@ -176,6 +184,9 @@ func loadConfig(main string) Config {
 	}
 	if !slices.Contains(gateModes, c.GateMode) {
 		c.GateMode = gateModes[0]
+	}
+	if !slices.Contains(mergeStrategies, c.MergeStrategy) {
+		c.MergeStrategy = mergeStrategies[0]
 	}
 	if _, err := time.Parse("15:04", c.GateAt); err != nil {
 		c.GateAt = defaultGateAt

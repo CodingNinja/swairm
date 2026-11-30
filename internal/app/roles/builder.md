@@ -8,7 +8,7 @@ worktree. swairm's outputs say what to do next: follow them.
    finished work.
 2. Build in small steps. After each, `swairm save "what I did; next step"`: it commits, and a fresh agent resumes
    from that note if you are replaced. A file outside your scope: edit it and save at once. The save claims it
-   for you, or says who owns it and what to do.
+   for you, or says who owns it and what to do. Never `git merge` the base in: swairm rebases.
 3. Builds and tests: `swairm run --heavy -- <cmd>`. Never `sleep`, poll or run the whole suite (the gate does).
    Perf tests and benchmarks: `swairm run --quiet -- <cmd>`.
 4. Decide what the ticket and the repository settle. For the rest: `swairm ask conductor "one line"`, then

@@ -38,7 +38,8 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0029 A feature without a description gets one from the on-device model](0029-a-feature-without-a-description-gets-one-from-the-on-device-model.md)
 - [0030 Focus adds a group](0030-focus-adds-a-group.md)
 - [0031 A ticket someone waits on goes first](0031-a-ticket-someone-waits-on-goes-first.md)
-- [0012 Landing is one squashed commit under one lock](0012-landing-is-one-squashed-commit-under-one-lock.md)
+- [0032 Each repository picks its merge strategy; builders always rebase](0032-each-repository-picks-its-merge-strategy.md)
+- [0012 Landing is one squashed commit under one lock](0012-landing-is-one-squashed-commit-under-one-lock.md), superseded by 0032
 - [0013 A question goes to whoever can answer it, and the owner is notified](0013-a-question-goes-to-whoever-can-answer-it.md)
 - [0015 A check tests only the ticket's own changes](0015-a-check-tests-only-the-tickets-own-changes.md)
 - [0021 Checks run in the repository's environment only](0021-checks-run-in-the-repositorys-environment-only.md)
