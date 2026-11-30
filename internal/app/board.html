@@ -924,6 +924,7 @@ function card(t){
   if(open.has(t.id)){
     const x=detail(t);t={...t,...(x||{})};
     d='<div class="detail">'+actions(t)+(!x?'<span class="muted">Loading…</span>\n':'')+(t.brief?`<b>Brief</b>${md(t.brief)}`:'')+((t.accept||[]).length?'<b>Accept</b>\n'+t.accept.map(a=>{const r=res[a.id];return `${r?(r.pass?'✓':'✗'):'·'} ${mdInline(a.text)}${a.run?' — '+esc(a.run):' (reviewer)'}`}).join('\n')+'\n':'')+
+      (t.more&&Object.keys(t.more).length?'<b>Also on the ticket</b>\n'+Object.keys(t.more).sort().map(k=>`${esc(k)}: ${esc(typeof t.more[k]==='string'?t.more[k]:JSON.stringify(t.more[k]))}`).join('\n')+'\n':'')+
       (t.bounce?`<b>Bounce</b>${md(t.bounce)}`:'')+((t.log||[]).length?'<b>Log</b>\n'+t.log.map(l=>`${ago(l.at)} ${mdInline(l.text)}`).join('\n'):'')+(t.model?`\n<b>Model</b> ${esc(t.model)}`:'')+
       ((t.runs||[]).length?`\n<b>Agents</b> (oldest first; each hands over when its context fills)<ol class="runs">${t.runs.map(r=>`<li><a class="link" data-agent="${esc(r.name)}">${esc(r.name)}</a> · ${esc(runHow(r))} · ${ago(r.started)} ago${r.tokens?` · ${fmtTok(r.tokens)} tokens`:''}</li>`).join('')}</ol>`:'')+
       (t.state!=='landed'&&t.state!=='cancelled'?`\n<a class="link" data-trace="${esc(t.id)}">Trace on the map →</a>`:'')+'</div>';

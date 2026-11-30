@@ -3,6 +3,10 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -55,8 +59,18 @@ func TestTicketOwnKeys(t *testing.T) {
 
 	out, _ = sw(t, d, "", "start", "a")
 	must(t, "also on the ticket: design, size, tags (swairm ticket show a)", out, 0)
-	if got := (ticketDetail{More: a.Extra}).More; len(got) != 3 {
-		t.Fatalf("the opened card gets %d own keys, want 3", len(got))
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	r.register()
+	srv := httptest.NewServer(boardHandler())
+	defer srv.Close()
+	resp, err := http.Get(srv.URL + "/api/ticket?repo=" + url.QueryEscape(r.Name()) + "&id=a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if !strings.Contains(string(body), `"more":{`) || !strings.Contains(string(body), `"design":"two panes"`) {
+		t.Fatalf("the opened card does not get the ticket's own keys: %s", body)
 	}
 }
 
