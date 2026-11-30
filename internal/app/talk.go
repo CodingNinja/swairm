@@ -28,6 +28,7 @@ type Question struct {
 	Answer   string    `json:"answer,omitempty"`
 	By       string    `json:"by,omitempty"`
 	Answered time.Time `json:"answered,omitzero"`
+	Repo     string    `json:"repo,omitempty"` // its repository, on the board's All projects only
 }
 
 func (r *Repo) send(from, to, text string) (Msg, error) {

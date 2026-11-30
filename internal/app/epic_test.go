@@ -100,8 +100,8 @@ func TestEpicsLabelsTypesGroupTickets(t *testing.T) {
 
 	// The board carries epics, labels, types and areas.
 	var st boardState
-	if err := json.Unmarshal(r.boardJSON(nil), &st); err != nil {
-		t.Fatal(err)
+	if _, b := r.cachedBoard(nil); json.Unmarshal(b, &st) != nil {
+		t.Fatal("the board state must be JSON")
 	}
 	by := map[string]boardTicket{}
 	for _, bt := range st.Tickets {

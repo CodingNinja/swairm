@@ -23,6 +23,19 @@ button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visibl
 .stats{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted)}.stats b{color:var(--ink)}
 .lanes{display:flex;gap:6px;align-items:center;color:var(--muted)}.lanes b{color:var(--ink);min-width:1.4em;text-align:center;font-variant-numeric:tabular-nums}
 .lanes button.ghost{padding:2px 9px}
+.pj{position:relative}
+.pjb{display:flex;align-items:center;gap:8px;font:600 13.5px inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:5px 10px 5px 9px;cursor:pointer;max-width:260px}
+.pjb:hover,.pjb[aria-expanded=true]{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.pjb .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pjb svg{flex:none;width:10px;height:10px;fill:none;stroke:var(--muted);stroke-width:1.8}
+.pdot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--wait)}.pdot.on{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 20%,transparent)}
+.pdot.all{border-radius:2px;background:none;width:10px;height:10px;background-image:radial-gradient(circle,var(--accent) 1.6px,transparent 1.8px);background-size:5px 5px}
+.pjm{position:absolute;top:calc(100% + 6px);left:0;z-index:20;width:340px;max-height:min(70vh,520px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.18);padding:6px}
+.pjm input{width:100%;box-sizing:border-box;margin:0 0 6px;padding:6px 9px;border-radius:7px}
+.pjo{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:2px 9px;align-items:center;padding:7px 9px;border-radius:8px;cursor:pointer}
+.pjo .pdot{grid-row:1/3}.pjo b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pjo .ck{grid-row:1/3;color:var(--accent);font-weight:700}
+.pjo .sb{grid-column:2;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pjo .sb .bad{color:var(--bad);font-weight:600}.pjo .sb .warn{color:var(--warn);font-weight:600}
+.pjo.act{background:var(--chip)}.pjo.cur b{color:var(--accent)}
+.pjsep{height:1px;background:var(--line);margin:5px 4px}.pjm .none{padding:8px 10px;color:var(--muted);font-size:12.5px}
 .pill{display:inline-block;padding:1px 7px;border-radius:9px;background:var(--chip);color:var(--muted);font-size:11px}
 .pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
 .pill.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
@@ -348,7 +361,7 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
     <button data-mode="plan" title="Plan: every ticket, the map, the timeline and insights"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg>Plan</button>
     <button data-mode="build" title="Build: what the agents are building right now, live"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 0 2 9h5l-1.5 7L14 6.5H9z"/></svg>Build<span class="n" id="moden"></span></button>
   </div>
-  <select id="repo" title="Repository"></select>
+  <div class="pj" id="pj"><button type="button" class="pjb" id="pjb" aria-haspopup="listbox" aria-expanded="false" title="Switch project"></button><div class="pjm" id="pjm" role="listbox" hidden></div></div>
   <nav class="tabs" id="tabs"><button data-v="features">Features</button><button data-v="board">Board</button><button data-v="map">Map</button><button data-v="timeline">Timeline</button><button data-v="insights">Insights</button></nav>
   <div class="stats" id="stats"></div>
   <span style="flex:1"></span>
@@ -512,7 +525,7 @@ function model(){
 
 /* ---------- header: stats and the lanes control ---------- */
 function renderHead(){
-  $('#repo').innerHTML=(st.repos||[]).map(n=>`<option ${n===st.repo?'selected':''}>${esc(n)}</option>`).join('');
+  $('#pjb').innerHTML=`<span class="pdot${st.repo==='*'?' all':st.conduct?' on':''}"></span><span class="nm">${st.repo==='*'?'All projects':esc(st.repo||'No project')}</span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>`;
   const T=st.tickets||[], cnt=s=>T.filter(t=>t.state===s).length;
   const gate=gateHTML();
   $('#moden').textContent=cnt('building')+cnt('review')||'';
@@ -523,8 +536,8 @@ function renderHead(){
   if(!on&&builders)note=`stopping · ${builders} finishing their tickets`;
   const U=st.urgent||[];
   if(on&&U.length)note=`<span class="pill bad" title="Only urgent tickets (and what they wait for) start, one at a time; running builders finish their tickets. Lanes come back when they land.">urgent</span> only ${U.map(id=>`<a class="link" data-board="${esc(id)}">${esc(id)}</a>`).join(', ')} start${U.length===1?'s':''}; other work paused · ${builders} running`;
-  $('#lanes').innerHTML=on?`<span>Agents</span><button class="ghost" id="ldn" title="One lane fewer: a builder stops after its ticket" ${lanes<=1?'disabled':''}>−</button><b>${lanes}</b><span>lanes</span><button class="ghost" id="lup" title="One lane more: the daemon starts another builder" ${lanes>=20?'disabled':''}>+</button><button class="ghost" id="loff" title="Start no new agents; running ones finish">Stop</button><span class="muted">${note}</span>`
-    :`<span class="pill">agents off</span><button id="lon">Start ${opts().lanes} lanes</button>${builders?`<span class="muted">${note}</span>`:''}`;
+  $('#lanes').innerHTML=on?`<span>Agents</span><button class="ghost" id="ldn" title="One lane fewer: a builder stops after its ticket" ${lanes<=1?'disabled':''}>−</button><b>${lanes}</b><span title="${st.repo==='*'?'Set here, every project runs this many lanes':''}">lanes${st.repo==='*'?' in every project':''}</span><button class="ghost" id="lup" title="One lane more: the daemon starts another builder" ${lanes>=20?'disabled':''}>+</button><button class="ghost" id="loff" title="Start no new agents; running ones finish">Stop</button><span class="muted">${note}</span>`
+    :`<span class="pill">agents off</span><button id="lon">Start ${opts().lanes} lanes${st.repo==='*'?' in every project':''}</button>${builders?`<span class="muted">${note}</span>`:''}`;
   const setL=n=>{pendingLanes=n;renderHead();clearTimeout(setL.t);setL.t=setTimeout(()=>post('/api/lanes',{repo:st.repo,lanes:n}).catch(e=>{$('#lanes').insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(e.message)}</span>`)}).finally(()=>{pendingLanes=null}),450)};
   $('#lup')&&($('#lup').onclick=()=>setL(Math.min(20,lanes+1)));
   $('#ldn')&&($('#ldn').onclick=()=>setL(Math.max(1,lanes-1)));
@@ -705,11 +718,11 @@ function renderQs(el){
   const Q=(st.questions||[]);
   el.innerHTML=Q.length?`<div class="qs"><b>Questions (${Q.length})</b>`+Q.map(q=>`<div class="q"><div><span class="pill ${q.to==='human'?'warn':''}">${esc(q.from)} → ${esc(q.to)}</span> ${mdText(q.text)} <span class="pill">${ago(q.at)} ago</span></div>`+
     (q.default?`<div class="muted">Default if nobody answers: ${mdInline(q.default)}</div>`:'')+
-    `<form data-n="${q.n}"><input type="text" placeholder="Your answer" required><button>Answer</button></form></div>`).join('')+'</div>':'';
+    `<form data-n="${q.n}" data-repo="${esc(q.repo||'')}"><input type="text" placeholder="Your answer" required><button>Answer</button></form></div>`).join('')+'</div>':'';
   el.querySelectorAll('.q form').forEach(f=>{
     const inp=f.querySelector('input'); inp.onfocus=()=>typing=true; inp.onblur=()=>typing=false;
     f.onsubmit=async ev=>{ev.preventDefault();const b=f.querySelector('button');b.disabled=true;b.textContent='Sending…';
-      try{await post('/api/answer',{repo:st.repo,n:+f.dataset.n,text:inp.value});b.textContent='Sent ✓';typing=false}catch(e){b.disabled=false;b.textContent='Retry';f.insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(e.message)}</span>`)}};
+      try{await post('/api/answer',{repo:f.dataset.repo||st.repo,n:+f.dataset.n,text:inp.value});b.textContent='Sent ✓';typing=false}catch(e){b.disabled=false;b.textContent='Retry';f.insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(e.message)}</span>`)}};
   });
 }
 
@@ -1559,7 +1572,42 @@ $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)setView(b.dataset
 $('#mode').onclick=e=>{const b=e.target.closest('[data-mode]');if(b&&b.dataset.mode!==mode)setMode(b.dataset.mode)};
 document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='b'&&mode!=='build')setMode('build');else if(e.key==='p'&&mode!=='plan')setMode('plan')});
 window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(v==='build'){if(mode!=='build')setMode('build')}else if(VIEWS.includes(v)&&(v!==view||mode!=='plan'))setView(v)});
-$('#repo').onchange=e=>{repo=e.target.value;if(ctl)ctl.abort();$('main').classList.toggle('switching',true);$('#stats').innerHTML=`<span class="muted">Loading ${esc(repo)}…</span>`;F.clear();fmore.clear();LS.set('swairm.repo',repo);collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));sel=null;tlOpen=null;closeAgent();built=false;$('#tiles').innerHTML='';history.replaceState(null,'',pageURL());lastJSON='';load()};
+function switchRepo(name){if(st&&name===st.repo)return;repo=name;if(ctl)ctl.abort();$('main').classList.toggle('switching',true);$('#stats').innerHTML=`<span class="muted">Loading ${repo==='*'?'all projects':esc(repo)}…</span>`;F.clear();fmore.clear();LS.set('swairm.repo',repo);collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));sel=null;tlOpen=null;closeAgent();built=false;$('#tiles').innerHTML='';history.replaceState(null,'',pageURL());lastJSON='';load()}
+// The project menu: All projects first (one board over every project; lanes set there go to every project), then
+// each project with its lanes and work. Arrow keys move, Enter opens, Escape closes; a filter shows past six.
+let PJ=null,pjAct=0,pjRows=[];
+function pjRender(){
+  const q=($('#pjq')?.value||'').trim().toLowerCase(), pl=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+  const P=(PJ||(st?.repos||[]).map(n=>({name:n}))).filter(p=>p.name.toLowerCase().includes(q));
+  const sum=p=>{if(p.total===undefined)return '';const b=[p.conduct?pl(p.lanes,'lane'):'agents off'];
+    if(p.building)b.push(`${p.building} building`);if(p.review)b.push(`${p.review} in review`);
+    if(p.questions)b.push(`<span class="warn">${pl(p.questions,'question')}</span>`);if(p.gate==='red')b.push('<span class="bad">gate red</span>');
+    b.push(`${p.landed}/${p.total} landed`);return b.join(' · ')};
+  const rows=[];
+  if(!q||'all projects'.includes(q)){const on=PJ?PJ.filter(p=>p.conduct).length:0,bl=PJ?PJ.reduce((a,p)=>a+p.building,0):0;
+    rows.push({name:'*',html:`<span class="pdot all"></span><b>All projects</b><span class="ck">${st?.repo==='*'?'✓':''}</span><span class="sb">${PJ?`${pl(PJ.length,'project')} · ${on} running${bl?` · ${bl} building`:''} · lanes set here go to every project`:'Every project on one board'}</span>`})}
+  P.forEach(p=>rows.push({name:p.name,html:`<span class="pdot${p.conduct?' on':''}"></span><b>${esc(p.name)}</b><span class="ck">${p.name===st?.repo?'✓':''}</span><span class="sb">${sum(p)}</span>`}));
+  pjRows=rows;pjAct=Math.max(0,Math.min(pjAct,rows.length-1));
+  $('#pjl').innerHTML=rows.map((r,i)=>`${i===1&&rows[0].name==='*'?'<div class="pjsep"></div>':''}<div class="pjo${i===pjAct?' act':''}${r.name===st?.repo?' cur':''}" role="option" aria-selected="${r.name===st?.repo}" data-pj="${esc(r.name)}" data-i="${i}">${r.html}</div>`).join('')||'<div class="none">No project matches.</div>';
+}
+function pjShow(on){
+  const m=$('#pjm');if(m.hidden===!on)return;m.hidden=!on;$('#pjb').setAttribute('aria-expanded',on);if(!on)return;
+  m.innerHTML=`${(st?.repos||[]).length>6?'<input type="text" id="pjq" placeholder="Find a project" autocomplete="off" spellcheck="false">':''}<div id="pjl"></div>`;
+  pjRender();const ci=pjRows.findIndex(r=>r.name===st?.repo);if(ci>=0){pjAct=ci;pjRender()}
+  if($('#pjq')){$('#pjq').oninput=()=>{pjAct=0;pjRender()};$('#pjq').focus()}else m.focus();
+  fetch('/api/projects').then(r=>r.json()).then(d=>{PJ=d||[];if(!m.hidden)pjRender()}).catch(()=>{});
+}
+const pjPick=name=>{pjShow(false);$('#pjb').focus();switchRepo(name)};
+$('#pjm').tabIndex=-1;
+$('#pjb').onclick=()=>pjShow($('#pjm').hidden);
+$('#pjb').onkeydown=e=>{if(e.key==='ArrowDown'){e.preventDefault();pjShow(true)}};
+$('#pjm').onclick=e=>{const o=e.target.closest('[data-pj]');if(o)pjPick(o.dataset.pj)};
+$('#pjm').onmousemove=e=>{const o=e.target.closest('[data-i]');if(o&&+o.dataset.i!==pjAct){pjAct=+o.dataset.i;$('#pjl .act')?.classList.remove('act');o.classList.add('act')}};
+$('#pjm').onkeydown=e=>{
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!pjRows.length)return;pjAct=(pjAct+(e.key==='ArrowDown'?1:-1)+pjRows.length)%pjRows.length;pjRender();$('#pjl .act')?.scrollIntoView({block:'nearest'})}
+  else if(e.key==='Enter'){e.preventDefault();if(pjRows[pjAct])pjPick(pjRows[pjAct].name)}
+  else if(e.key==='Escape'){e.stopPropagation();pjShow(false);$('#pjb').focus()}};
+document.addEventListener('mousedown',e=>{if(!e.target.closest('#pj'))pjShow(false)});
 $('#msf').onchange=e=>{LS.set('swairm.ms.'+repo,e.target.value);render()};
 $('#grp').value=groupBy;
 $('#fsort').value=LS.get('swairm.fsort','active');$('#showfin').checked=LS.get('swairm.showfin','0')==='1';

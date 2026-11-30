@@ -208,42 +208,7 @@ func repoByName(name string) (*Repo, []string, error) {
 // board, waits.
 const stateTTL = time.Second
 
-type stateEntry struct {
-	mu       sync.Mutex
-	body     []byte
-	at       time.Time
-	building bool
-}
-
-var stateCache sync.Map // repository directory -> *stateEntry; a change made on the board deletes its entry
-
-func (r *Repo) buildBoard(names []string) []byte {
-	st := r.boardState()
-	st.Repos = names
-	b, _ := json.Marshal(st)
-	return b
-}
-
-func (r *Repo) boardJSON(names []string) []byte {
-	v, _ := stateCache.LoadOrStore(r.Main, &stateEntry{})
-	c := v.(*stateEntry)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.body == nil { // first ask, or a change made on the board
-		c.body, c.at = r.buildBoard(names), time.Now()
-		return c.body
-	}
-	if time.Since(c.at) >= stateTTL && !c.building {
-		c.building = true
-		go func() {
-			b := r.buildBoard(names)
-			c.mu.Lock()
-			c.body, c.at, c.building = b, time.Now(), false
-			c.mu.Unlock()
-		}()
-	}
-	return c.body
-}
+var stateCache sync.Map // key (repository directory, or allRepos) -> *stateEntry; a change made on the board deletes it
 
 // warmBoards builds, one after another in the background, the state of every repository the board lists that
 // has none yet, so the first switch to one does not wait for a build either.
@@ -255,7 +220,7 @@ func warmBoards(names []string) {
 			for _, n := range names {
 				if r, _, err := repoByName(n); err == nil {
 					if _, ok := stateCache.Load(r.Main); !ok {
-						r.boardJSON(names)
+						r.cachedBoard(names)
 					}
 				}
 			}
@@ -273,25 +238,37 @@ func boardHandler() http.Handler {
 		json.NewEncoder(w).Encode(map[string]any{"version": Version, "pid": os.Getpid()})
 	})
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, req *http.Request) {
-		r, names, err := repoByName(req.URL.Query().Get("repo"))
+		want := req.URL.Query().Get("repo")
+		r, names, err := repoByName(want)
 		w.Header().Set("Content-Type", "application/json")
-		if err != nil {
+		var b []byte
+		switch {
+		case want == allRepos && len(names) > 0:
+			b = allBoard(names)
+		case err != nil:
 			json.NewEncoder(w).Encode(boardState{Repos: names, Now: time.Now()})
 			return
+		default:
+			_, b = r.cachedBoard(names)
 		}
-		b := r.boardJSON(names)
 		w.Header().Set("Content-Length", strconv.Itoa(len(b)))
 		w.Write(b)
 		warmBoards(names)
+	})
+	// The project menu: each repository's lanes and ticket counts, from its last built state.
+	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, req *http.Request) {
+		_, names, _ := repoByName("")
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(projects(names))
 	})
 	// One ticket's long fields (brief, checks, log), fetched when its card is opened: they were 80% of every
 	// poll's state (2 MB for 700 tickets).
 	mux.HandleFunc("GET /api/ticket", func(w http.ResponseWriter, req *http.Request) {
 		q := req.URL.Query()
-		r, _, err := repoByName(q.Get("repo"))
+		r, id, err := boardTarget(q.Get("repo"), q.Get("id"))
 		var t *Ticket
 		if err == nil {
-			t, err = r.load(q.Get("id"))
+			t, err = r.load(id)
 		}
 		if err != nil {
 			http.Error(w, "no such ticket", http.StatusNotFound)
@@ -327,7 +304,7 @@ func boardHandler() http.Handler {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		stateCache.Delete(r.Main)
+		forget(r)
 		w.Write([]byte(`{"ok":true}`))
 	})
 	// A ticket action from the board runs the command the CLI runs, as "human", so the same rules hold (a hold needs a
@@ -347,13 +324,13 @@ func boardHandler() http.Handler {
 			http.Error(w, "repo, id and act are required", http.StatusBadRequest)
 			return
 		}
-		r, _, err := repoByName(in.Repo)
+		r, id, err := boardTarget(in.Repo, in.ID)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
-		out, code := r.boardAct(in.ID, in.Act, strings.TrimSpace(in.Text))
-		stateCache.Delete(r.Main)
+		out, code := r.boardAct(id, in.Act, strings.TrimSpace(in.Text))
+		forget(r)
 		if code != 0 {
 			http.Error(w, out, http.StatusConflict)
 			return
@@ -364,11 +341,11 @@ func boardHandler() http.Handler {
 	// An agent's transcript from block after on: the board follows a running agent with it.
 	mux.HandleFunc("GET /api/agent", func(w http.ResponseWriter, req *http.Request) {
 		q := req.URL.Query()
-		r, _, err := repoByName(q.Get("repo"))
+		r, name, err := boardTarget(q.Get("repo"), q.Get("name"))
 		var tr transcript
 		if err == nil {
 			after, _ := strconv.Atoi(q.Get("after"))
-			tr, err = r.transcript(q.Get("name"), max(0, after), r.Cfg.Agent)
+			tr, err = r.transcript(name, max(0, after), r.Cfg.Agent)
 		}
 		if err != nil {
 			http.Error(w, "no such agent", http.StatusNotFound)
@@ -379,16 +356,16 @@ func boardHandler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/agent/log", func(w http.ResponseWriter, req *http.Request) {
 		q := req.URL.Query()
-		r, _, err := repoByName(q.Get("repo"))
+		r, name, err := boardTarget(q.Get("repo"), q.Get("name"))
 		if err == nil {
-			_, err = r.loadAgent(q.Get("name"))
+			_, err = r.loadAgent(name)
 		}
 		if err != nil {
 			http.Error(w, "no such agent", http.StatusNotFound)
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		http.ServeFile(w, req, r.p("agents", q.Get("name")+".log"))
+		http.ServeFile(w, req, r.p("agents", name+".log"))
 	})
 	// Lanes: how many builders the daemon keeps running. Fewer lets the extra ones finish their ticket and stop.
 	mux.HandleFunc("POST /api/lanes", func(w http.ResponseWriter, req *http.Request) {
@@ -404,20 +381,33 @@ func boardHandler() http.Handler {
 			http.Error(w, "repo and lanes (0 to 20) are required", http.StatusBadRequest)
 			return
 		}
-		r, _, err := repoByName(in.Repo)
-		if err == nil {
-			if in.Lanes == 0 {
-				r.conductOff()
-			} else {
-				err = r.conductOn(in.Lanes)
-			}
+		targets := []string{in.Repo}
+		how := "set on the board"
+		if in.Repo == allRepos { // All projects: every repository gets these lanes
+			_, targets, _ = repoByName("")
+			how = "set for all projects on the board"
 		}
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusConflict)
+		var errs []string
+		for _, n := range targets {
+			r, _, err := repoByName(n)
+			if err == nil {
+				if in.Lanes == 0 {
+					r.conductOff()
+				} else {
+					err = r.conductOn(in.Lanes)
+				}
+			}
+			if err != nil {
+				errs = append(errs, n+": "+err.Error())
+				continue
+			}
+			r.event("LANES %d (%s)", in.Lanes, how)
+			forget(r)
+		}
+		if len(errs) > 0 {
+			http.Error(w, strings.Join(errs, "; "), http.StatusConflict)
 			return
 		}
-		r.event("LANES %d (set on the board)", in.Lanes)
-		stateCache.Delete(r.Main)
 		w.Write([]byte(`{"ok":true}`))
 	})
 	// Run the full gate now, as `swairm gate` does: a background job, unless one is running. The reply is one line.
@@ -439,7 +429,7 @@ func boardHandler() http.Handler {
 			return
 		}
 		out := r.boardGate()
-		stateCache.Delete(r.Main)
+		forget(r)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"out": out})
 	})
