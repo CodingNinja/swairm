@@ -147,7 +147,7 @@ every worktree and never committed. `swairm ticket export` writes them out.
 Agents talk to each other with `msg`, `ask`, `answer` and `inbox`. `run [--heavy] -- <cmd>` runs a long command in
 the background, and `--heavy` shares a few machine-wide slots between agents, so ten builds don't run at once.
 `swairm jobs` lists what is running, for how long and with how much CPU and memory, and who holds the slots;
-`swairm jobs --all` lists every repository's jobs. The board's **Jobs** tab shows the same, with Log and Stop on every job.
+`swairm jobs --all` lists every repository's jobs. The board's **Jobs** tab shows the same, with Log, Restart and Stop on every job.
 
 ### Stuck work
 

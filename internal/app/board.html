@@ -1007,6 +1007,13 @@ async function pullLogs(){
     jlogShow(k)}
 }
 setInterval(pullLogs,2000);
+async function restartJob(k){
+  const [r,n]=jsplit(k), j=(st.jobs||[]).find(x=>jkey(x)===k);
+  const who=j&&j.owner&&!['main','gate'].includes(j.owner)?` Its ticket ${j.owner} is told; a wait for it waits for the new run.`:'';
+  if(!confirm(`Restart job ${n}${st.repo==='*'?' in '+r:''}?\n\nIt stops now and the same command starts again${j&&j.heavy?' (it may wait for a heavy slot)':''}. Its output so far is lost.${who}`))return;
+  try{jmsg=((await post('/api/job/restart',{repo:r,name:n})).out||'').trim()}catch(e){jmsg=e.message}
+  JL.delete(k);renderJobs();if(jopen.has(k))pullLogs();clearTimeout(stopJob.t);stopJob.t=setTimeout(()=>{jmsg='';if(mode==='plan'&&view==='jobs')renderJobs()},8000);
+}
 async function stopJob(k){
   const [r,n]=jsplit(k), j=(st.jobs||[]).find(x=>jkey(x)===k);
   const who=j&&j.owner&&!['main','gate'].includes(j.owner)?` Its ticket ${j.owner} is told, so its builder does not take it for a crash.`:'';
@@ -1042,7 +1049,7 @@ function renderJobs(){
       <td class="num">${j.mem?fmtMB(j.mem)+meter(j.mem,maxMem):'—'}</td>
       <td class="num" title="When its log last grew">${j.output?`<span data-since="${esc(j.output)}"></span> ago`:'—'}</td>
       <td class="cmd" title="${esc(j.cmd)}">${esc(j.cmd)}</td>
-      <td class="jact"><button class="ghost" data-jlog="${esc(k)}" aria-expanded="${jopen.has(k)}" title="Show its output as it runs">Log</button><button class="ghost stop" data-jstop="${esc(k)}" title="Stop it and everything it started">Stop</button></td></tr>
+      <td class="jact"><button class="ghost" data-jlog="${esc(k)}" aria-expanded="${jopen.has(k)}" title="Show its output as it runs">Log</button><button class="ghost" data-jrestart="${esc(k)}" title="Stop it and start the same command again">Restart</button><button class="ghost stop" data-jstop="${esc(k)}" title="Stop it and everything it started">Stop</button></td></tr>
       ${jopen.has(k)?`<tr class="jlog"><td colspan="${all?10:9}"><div class="jlh"><span>Last output of <b class="mono">${esc(j.name)}</b>, following</span></div><pre data-jlogp="${esc(k)}"></pre></td></tr>`:''}`}).join('');
   const html=sum+msg+`<div class="jobs"><table class="t jt"><thead><tr><th>Job</th>${all?'<th>Project</th>':''}<th title="The ticket or role that started it">For</th>${th('started','Running','Longest running first')}<th>State</th>${th('cpu','CPU','Most CPU first. 100% is one full core: the job’s process and everything under it')}${th('mem','Memory','Most memory first. Memory in RAM now (resident): the job’s process and everything under it')}<th class="num">Last output</th><th>Command</th><th><span class="muted" style="font-weight:400">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   // Keep each open log's place across the 3-second refresh.
@@ -1675,6 +1682,7 @@ document.addEventListener('click',e=>{
   const mo=e.target.closest('[data-mode]');if(mo&&!e.target.closest('#mode')){setMode(mo.dataset.mode);return}
   const g=e.target.closest('[data-go]');if(g){sel=g.dataset.go;setView('map');return}
   const jl=e.target.closest('[data-jlog]');if(jl){const k=jl.dataset.jlog;toggle(jopen,k);renderJobs();if(jopen.has(k))pullLogs();return}
+  const jr=e.target.closest('[data-jrestart]');if(jr){restartJob(jr.dataset.jrestart);return}
   const jx=e.target.closest('[data-jstop]');if(jx){stopJob(jx.dataset.jstop);return}
   const js=e.target.closest('[data-jsort]');if(js){jsort=js.dataset.jsort;LS.set('swairm.jsort',jsort);renderJobs();return}
   const rp=e.target.closest('[data-pjgo]');if(rp){switchRepo(rp.dataset.pjgo);return}

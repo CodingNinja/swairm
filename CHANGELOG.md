@@ -12,7 +12,8 @@ What changed in each release of swairm. Newest first.
   memory. Under All projects it lists every project's jobs. Build links to it.
 - **Manage jobs on the board.** Each job in the Jobs tab has Log (its output, followed live under its row) and Stop
   (after a confirm it ends the job and everything it started, frees its heavy slot, records it, and tells the
-  ticket that started it).
+  ticket that started it). Restart stops it and starts the same command again under the same name; a wait for
+  it waits for the new run.
 - `swairm jobs` prints each job's CPU and memory; `swairm jobs --all` lists every repository's jobs.
 
 ### Fixed

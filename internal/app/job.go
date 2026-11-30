@@ -148,6 +148,32 @@ func (r *Repo) stopJobByOwner(j Job) string {
 	return "STOPPED job:" + j.Name
 }
 
+// restartJobByOwner stops a running job and starts it again as it was first started: the same name, command,
+// directory, environment, heavy slot and owner (the board's Restart). Whoever waits for it waits for the new run, and
+// the ticket that started it is told.
+func (r *Repo) restartJobByOwner(j Job) (string, error) {
+	if j.running() {
+		stopPid(j.Pid)
+		for i := 0; i < 100 && alive(j.Pid); i++ {
+			time.Sleep(50 * time.Millisecond)
+		}
+		if alive(j.Pid) {
+			return "", fmt.Errorf("job:%s is still stopping (pid %d); try again in a moment", j.Name, j.Pid)
+		}
+	}
+	nj, err := r.startJob(j.Name, j.Argv, j.Dir, j.Heavy, j.Alone, j.Owner, j.Env...)
+	if err != nil {
+		return "", err
+	}
+	r.event("RESTARTED job:%s by the owner (on the board)", j.Name)
+	if idRe.MatchString(j.Owner) {
+		if _, err := os.Stat(r.ticketFile(j.Owner)); err == nil {
+			r.send("human", j.Owner, fmt.Sprintf("The owner restarted your job %s on the board. Its earlier output is gone; swairm wait job:%s waits for the new run.", j.Name, j.Name))
+		}
+	}
+	return fmt.Sprintf("RESTARTED job:%s (pid %d)", nj.Name, nj.Pid), nil
+}
+
 // waitJob waits up to d for the job to end, keeping the owner's heartbeat. It reports whether it ended. A message
 // to the owner ends the wait early (the job runs on): the caller prints it with sayUnread.
 func (r *Repo) waitJob(name string, d time.Duration, owner string) bool {
@@ -162,9 +188,13 @@ func (r *Repo) waitJob(name string, d time.Duration, owner string) bool {
 		}
 		if j.Pid != 0 && !alive(j.Pid) {
 			time.Sleep(200 * time.Millisecond)
-			if j, _ = r.job(name); j.Ended.IsZero() {
-				j.Ended, j.Exit = time.Now(), -2
-				writeJSON(r.jobFile(name), j)
+			now, _ := r.job(name)
+			if now.Pid != j.Pid { // restarted under the same name (the board's Restart): wait for the new one
+				continue
+			}
+			if now.Ended.IsZero() {
+				now.Ended, now.Exit = time.Now(), -2
+				writeJSON(r.jobFile(name), now)
 			}
 			return true
 		}

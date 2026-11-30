@@ -252,6 +252,54 @@ func TestBoardShowsAndStopsJobs(t *testing.T) {
 	}
 }
 
+// Restart on the board stops a job and starts the same command again under its name, owner and environment, and a
+// builder waiting for it waits for the new run instead of taking the stop for its end.
+func TestBoardRestartsAJob(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	d := newRepo(t, `{"conduct": false}`)
+	sw(t, d, "", "ticket", "new", "--id", "t1", "--title", "one")
+	f := filepath.Join(t.TempDir(), "runs")
+	out, _ := sw(t, d, "t1", "run", "--bg", "--name", "srv", "--", "echo run >> "+f+"; echo $SWAIRM_JOB; sleep 30")
+	must(t, "STARTED job:srv", out, 0)
+	defer sw(t, d, "", "run", "--stop", "srv")
+	r, _ := openRepo(d)
+	r.register()
+	old, _ := r.job("srv")
+	waited := make(chan bool)
+	go func() { waited <- r.waitJob("srv", 3*time.Second, "") }()
+	time.Sleep(300 * time.Millisecond)
+	srv := httptest.NewServer(boardHandler())
+	defer srv.Close()
+	req, _ := http.NewRequest("POST", srv.URL+"/api/job/restart", strings.NewReader(`{"repo":"`+r.Name()+`","name":"srv"}`))
+	req.Header.Set("X-Swairm", "1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	b.ReadFrom(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(b.String(), "RESTARTED job:srv") {
+		t.Fatalf("the board restarts the job: %d %s", resp.StatusCode, b.String())
+	}
+	nj, _ := r.job("srv")
+	if nj.Pid == old.Pid || !nj.running() || nj.Owner != "t1" || strings.Join(nj.Argv, " ") != strings.Join(old.Argv, " ") {
+		t.Fatalf("the same job runs again under a new pid: %+v (was %d)", nj, old.Pid)
+	}
+	for i := 0; i < 200 && strings.Count(readFile(f), "run") < 2; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := strings.Count(readFile(f), "run"); n != 2 {
+		t.Fatalf("the command ran again: %d runs", n)
+	}
+	if ended := <-waited; ended {
+		t.Fatal("a wait for the job must wait for the new run, not end at the restart")
+	}
+	if ms, _ := r.unread("t1"); len(ms) != 1 || !strings.Contains(ms[0].Text, "restarted your job srv") {
+		t.Fatalf("the ticket is told: %+v", ms)
+	}
+}
+
 // Claude Code gives its tools ~/.claude/settings.json's env over the process's own, so the 60-minute shell timeout
 // goes in every agent's --settings.
 func TestAgentSettingsCarryTheShellTimeout(t *testing.T) {
