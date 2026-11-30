@@ -93,6 +93,7 @@ type boardTicket struct {
 	DoingAt   time.Time  `json:"doing_at,omitzero"` // when that agent's log last grew
 	CPU       []int      `json:"cpu,omitempty"`     // its running agent's recent CPU samples (percent of one core)
 	Mem       []int      `json:"mem,omitempty"`     // and memory samples (MB)
+	Dates     [][3]any   `json:"dates,omitempty"`   // its dates, kept small for the poll: unix seconds, what, note (cut)
 }
 
 // agentRun is one agent's turn on a ticket, so the board can show a ticket handed from agent to agent.
@@ -656,6 +657,7 @@ func (r *Repo) boardState() boardState {
 			bt.Summary = sums[summaryKey(t)]
 		}
 		bt.Started = t.Started
+		bt.Dates = boardDates(t)
 		if w, ok := waits[t.ID]; ok {
 			bt.Waiting, bt.WaitSince = w.Cond+" ("+w.On+")", w.Since
 		}
@@ -744,7 +746,9 @@ func (r *Repo) boardAct(id, act, text string) (string, int) {
 			return err.Error(), 1
 		}
 		if t.State == InReview { // nobody builds it now: its reviewer reads this
-			code = cmdMsg(e, r, "human", []string{"reviewer", "about " + id + ": " + text})
+			if code = cmdMsg(e, r, "human", []string{"reviewer", "about " + id + ": " + text}); code == 0 {
+				r.dateMsg(id, "human", "to its reviewer: "+text)
+			}
 		} else {
 			code = cmdMsg(e, r, "human", []string{id, text})
 		}
@@ -752,4 +756,18 @@ func (r *Repo) boardAct(id, act, text string) (string, int) {
 		return "unknown action " + act, 2
 	}
 	return strings.TrimSpace(buf.String()), code
+}
+
+// boardDates are a ticket's dates for its card's timeline; a ticket not saved since dates began shows those its
+// times give. Notes are cut: the full ones are in the ticket's file.
+func boardDates(t *Ticket) [][3]any {
+	d := t.Dates
+	if len(d) == 0 {
+		d = seedDates(t)
+	}
+	out := make([][3]any, 0, len(d))
+	for _, x := range d {
+		out = append(out, [3]any{x.At.Unix(), x.What, oneLine(x.Note, 140)})
+	}
+	return out
 }

@@ -207,6 +207,9 @@ func cmdMsg(e *Env, r *Repo, who string, args []string) int {
 	if to == "human" {
 		r.notify("Swarm message from "+who, m.Text)
 	}
+	if fileExists(r.ticketFile(m.To)) {
+		r.dateMsg(m.To, who, m.Text)
+	}
 	e.say("SENT %d to %s%s", m.N, to, note)
 	return 0
 }
@@ -343,4 +346,13 @@ func (r *Repo) notify(title, message string) {
 	if c.Start() == nil {
 		go c.Wait()
 	}
+}
+
+// dateMsg adds a message someone sent about a ticket to its dates. swairm's own notes to a ticket (a bounce, a stop)
+// are not added: what caused them is already there.
+func (r *Repo) dateMsg(id, from, text string) {
+	r.update(id, func(t *Ticket) error {
+		t.Dates = append(t.Dates, Dated{time.Now().Truncate(time.Second), "messaged", "from " + from + ": " + oneLine(text, 300)})
+		return nil
+	})
 }

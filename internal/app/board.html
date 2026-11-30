@@ -159,7 +159,19 @@ main{padding:14px 18px;transition:opacity .12s}main.switching{opacity:.35;pointe
 .cols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:0 10px 10px}
 .col h3{margin:4px 2px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600}
 .col.done .cards{max-height:260px;overflow:auto}
-.card{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 8px;margin-bottom:6px;cursor:pointer}
+.card{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 8px;margin-bottom:6px;cursor:pointer}
+/* A card's timeline: its dates as dots on its top border, oldest on the left. Each gap is a fixed minimum plus a
+   share of the rest by the log of the time between the two, so a burst of changes stays readable beside a gap of
+   days. Hovering a dot shows its time and note in #tlt. */
+.cards{padding-top:5px}.tl{position:absolute;left:16px;right:16px;top:-1px;height:1px;pointer-events:none}
+.tl i{position:absolute;top:0;width:8px;height:8px;margin:-3.5px 0 0 -4px;border-radius:50%;background:var(--c,var(--wait));box-shadow:0 0 0 2px var(--bg);pointer-events:auto;cursor:default;transition:transform .12s}
+.tl i::before{content:"";position:absolute;inset:-5px}.tl i:hover,.tl i.on{transform:scale(1.35)}
+.tl i.ring{background:var(--bg);box-shadow:inset 0 0 0 2px var(--c),0 0 0 2px var(--bg)}
+.k-started{--c:var(--accent)}.k-review{--c:var(--rev)}.k-landed{--c:var(--ok)}.k-hold{--c:var(--bad)}.k-bounced,.k-reopened,.k-updated{--c:var(--warn)}.k-cancelled{--c:var(--muted)}.k-messaged{--c:var(--accent)}
+#tlt{position:fixed;z-index:60;left:0;top:0;width:max-content;max-width:290px;padding:9px 12px 10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.07);font-size:12px;line-height:1.4;pointer-events:none;opacity:0;transition:opacity .12s}
+#tlt.on{opacity:1}#tlt .h{display:flex;align-items:center;gap:7px;font-weight:650;color:var(--ink)}#tlt .h i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--wait))}#tlt .h i.ring{background:none;box-shadow:inset 0 0 0 2px var(--c)}
+#tlt .h small{margin-left:auto;padding-left:14px;color:var(--muted);font-weight:500}#tlt .w{color:var(--muted);font-variant-numeric:tabular-nums}
+#tlt .n{margin-top:6px;color:var(--ink);word-break:break-word}#tlt .g{margin-top:7px;padding-top:6px;border-top:1px solid var(--line);color:var(--muted);font-size:11px}
 .card:hover{border-color:var(--accent)}.card .id{color:var(--muted);font-size:11px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .card .t{margin-top:2px}.card.stale{border-color:var(--warn)}.card.hold{opacity:.7}.card.hold:hover{opacity:1}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px;white-space:normal}.acts button,.acts select{font-size:12px;padding:3px 9px}
@@ -1005,6 +1017,31 @@ async function act(id,kind,text=''){
   catch(e){ACT={id,kind:['hold','bounce','msg'].includes(kind)?kind:null,val:text,err:e.message}}
   typing=false;renderBoard();load();
 }
+// A card's timeline (its dates as dots on its top border) and the popover a dot shows. Dates come as
+// [unix seconds, what, note]; the last 16 are drawn.
+const TLW={created:'Created',modified:'Modified',started:'Started',review:'Sent for review',bounced:'Bounced',landed:'Landed',hold:'Put on hold',released:'Released',reopened:'Reopened',cancelled:'Cancelled',updated:'Updated',messaged:'Message'};
+const tlRing=w=>w==='messaged'||w==='modified'||w==='created';
+const tlWhen=at=>new Date(at*1000).toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
+const tlGap=s=>s<60?s+' s':s<3600?Math.round(s/60)+' min':s<86400?(s/3600).toFixed(s<36000?1:0)+' h':(s/86400).toFixed(1)+' days';
+function timeline(t){
+  const all=t.dates||[], D=all.slice(-16), n=D.length;if(!n)return '';
+  const gap=11, w=D.slice(1).map((x,i)=>Math.log1p(Math.max(0,x[0]-D[i][0])/60)), tot=w.reduce((a,b)=>a+b,0);
+  let cum=0;
+  return `<div class="tl">${D.map(([at,k,note],i)=>{if(i)cum+=w[i-1];const f=n===1?0:tot?cum/tot:i/(n-1);
+    return `<i class="k-${esc(k)}${tlRing(k)?' ring':''}" style="left:calc(${i*gap}px + (100% - ${(n-1)*gap}px) * ${f.toFixed(4)})" data-tl="${at}" data-tw="${esc(k)}" data-tn="${esc(note||'')}" data-tp="${i?D[i-1][0]:''}" data-ti="${all.length-n+i+1}/${all.length}"></i>`}).join('')}</div>`;
+}
+const TLT=document.createElement('div');TLT.id='tlt';TLT.setAttribute('role','tooltip');document.body.appendChild(TLT);
+let tlOn=null;
+document.addEventListener('pointerover',e=>{
+  const i=e.target.closest&&e.target.closest('.tl i');if(i===tlOn)return;
+  tlOn?.classList.remove('on');tlOn=i;if(!i){TLT.classList.remove('on');return}
+  i.classList.add('on');
+  const at=+i.dataset.tl, k=i.dataset.tw, p=+i.dataset.tp, now=Date.now()/1000;
+  TLT.innerHTML=`<div class="h"><i class="k-${esc(k)}${tlRing(k)?' ring':''}"></i>${esc(TLW[k]||k)}<small>${esc(i.dataset.ti)}</small></div><div class="w">${esc(tlWhen(at))} · ${tlGap(Math.max(0,now-at))} ago</div>${i.dataset.tn?`<div class="n">${mdInline(i.dataset.tn)}</div>`:''}${p?`<div class="g">${tlGap(at-p)} after the one before</div>`:''}`;
+  const r=i.getBoundingClientRect(), b=TLT.getBoundingClientRect(), vw=document.documentElement.clientWidth;
+  const x=Math.max(8,Math.min(vw-b.width-8,r.left+r.width/2-b.width/2)), up=r.top-b.height-10, y=up>8?up:r.bottom+10;
+  TLT.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px)`;TLT.classList.add('on');
+});
 function card(t){
   const res={};(t.results||[]).forEach(r=>res[r.id]=r);
   const badges=[t.priority===1?'<span class="p1">P1</span>':`P${t.priority}`];
@@ -1028,12 +1065,13 @@ function card(t){
     const x=detail(t);t={...t,...(x||{})};
     d='<div class="detail">'+actions(t)+(!x?'<span class="muted">Loading…</span>\n':'')+(t.brief?`<b>Brief</b>${md(t.brief)}`:'')+((t.accept||[]).length?'<b>Accept</b>\n'+t.accept.map(a=>{const r=res[a.id];return `${r?(r.pass?'✓':'✗'):'·'} ${mdInline(a.text)}${a.run?' — '+esc(a.run):' (reviewer)'}`}).join('\n')+'\n':'')+
       (t.more&&Object.keys(t.more).length?'<b>Also on the ticket</b>\n'+Object.keys(t.more).sort().map(k=>`${esc(k)}: ${esc(typeof t.more[k]==='string'?t.more[k]:JSON.stringify(t.more[k]))}`).join('\n')+'\n':'')+
+      ((t.dates||[]).length?'<b>Dates</b>\n'+t.dates.map(([at,w,n])=>`${esc(tlWhen(at))} · ${esc(TLW[w]||w)}${n?': '+mdInline(n):''}`).join('\n')+'\n':'')+
       (t.bounce?`<b>Bounce</b>${md(t.bounce)}`:'')+((t.log||[]).length?'<b>Log</b>\n'+t.log.map(l=>`${ago(l.at)} ${mdInline(l.text)}`).join('\n'):'')+(t.model?`\n<b>Model</b> ${esc(t.model)}`:'')+
       ((t.runs||[]).length?`\n<b>Agents</b> (oldest first; each hands over when its context fills)<ol class="runs">${t.runs.map(r=>`<li><a class="link" data-agent="${esc(r.name)}">${esc(r.name)}</a> · ${esc(runHow(r))} · ${ago(r.started)} ago${r.tokens?` · ${fmtTok(r.tokens)} tokens`:''}</li>`).join('')}</ol>`:'')+
       (t.state!=='landed'&&t.state!=='cancelled'?`\n<a class="link" data-trace="${esc(t.id)}">Trace on the map →</a>`:'')+'</div>';
   }
   const flag=lv?`<div class="cflag ${L.cls[lv]}">${L.why.map(w=>`<div>⚠ ${esc(w)}</div>`).join('')}</div>`:'';
-  return `<div class="card ${t.stale?'stale':''} ${t.state==='hold'?'hold':''} ${['','att-warn','att-bad'][lv]}" data-id="${esc(t.id)}"><div class="id">${esc(t.id)} ${badges.join(' ')}</div><div class="t">${mdInline(t.title)}</div>${t.state==='hold'?`<div class="holdwhy"><b>On hold:</b> ${mdInline(t.hold_reason||'no reason given')}</div>`:''}${tags(t)}${flag}${d}</div>`;
+  return `<div class="card ${t.stale?'stale':''} ${t.state==='hold'?'hold':''} ${['','att-warn','att-bad'][lv]}" data-id="${esc(t.id)}">${timeline(t)}<div class="id">${esc(t.id)} ${badges.join(' ')}</div><div class="t">${mdInline(t.title)}</div>${t.state==='hold'?`<div class="holdwhy"><b>On hold:</b> ${mdInline(t.hold_reason||'no reason given')}</div>`:''}${tags(t)}${flag}${d}</div>`;
 }
 
 /* ---------- Map ---------- */

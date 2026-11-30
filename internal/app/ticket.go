@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -147,7 +148,109 @@ type Live struct {
 	Attempts   int       `json:"attempts,omitempty"`   // agent runs that ended without landing or submitting
 	NotBefore  time.Time `json:"not_before,omitzero"`  // conduct backs off a ticket whose agents keep stopping
 	Cost       float64   `json:"cost_usd,omitempty"`   // what its agents cost, as headless runs report it
+	Dates      []Dated   `json:"dates,omitempty"`      // what happened to it and when, oldest first (see datesAfter)
 }
+
+// Dated is one entry of a ticket's dates: what happened, when, and a note where there is one to say.
+type Dated struct {
+	At   time.Time `json:"at"`
+	What string    `json:"what"` // created, modified, started, review, bounced, landed, hold, released, reopened, cancelled, updated, messaged
+	Note string    `json:"note,omitempty"`
+}
+
+// seedDates is the dates of a ticket written before it had any, from the times it kept: created, started, landed.
+func seedDates(t *Ticket) []Dated {
+	var d []Dated
+	for _, x := range []Dated{{t.Created, "created", ""}, {t.Started, "started", ""}, {t.LandedAt, "landed", shortCommit(t.Commit)}} {
+		if !x.At.IsZero() {
+			x.At = x.At.Truncate(time.Second)
+			d = append(d, x)
+		}
+	}
+	return d
+}
+
+func shortCommit(c string) string { return c[:min(len(c), 8)] }
+
+// datesAfter is a ticket's dates once it is saved over prev (nil for a new one): what changed between them is
+// added as it is saved, so no command that changes a ticket can leave it out.
+func datesAfter(prev, t *Ticket, now time.Time) []Dated {
+	d := t.Dates
+	if prev != nil && len(prev.Dates) == 0 { // written before dates began: what its times give comes first
+		d = append(seedDates(prev), d...)
+	}
+	add := func(what, note string) { d = append(d, Dated{now, what, oneLine(note, 300)}) }
+	if prev == nil {
+		if len(d) == 0 {
+			d = append(d, Dated{cmp.Or(t.Created, now).Truncate(time.Second), "created", ""})
+		}
+		return d
+	}
+	if k := changedKeys(prev, t); len(k) > 0 {
+		add("modified", strings.Join(k, ", "))
+	}
+	if bool(prev.Urgent) != bool(t.Urgent) {
+		add("updated", map[bool]string{true: "marked urgent", false: "no longer urgent"}[bool(t.Urgent)])
+	}
+	if prev.State != t.State {
+		switch t.State {
+		case Building:
+			add("started", "")
+		case InReview:
+			add("review", "")
+		case Landed:
+			add("landed", shortCommit(t.Commit))
+		case Hold:
+			add("hold", t.HoldReason)
+		case Cancelled:
+			add("cancelled", "")
+		case Open:
+			switch prev.State {
+			case InReview:
+				add("bounced", t.Bounce)
+			case Hold:
+				add("released", "")
+			default:
+				add("reopened", "was "+prev.State)
+			}
+		}
+	}
+	return d
+}
+
+// changedKeys are the definition's keys (its own keys too) that differ between two versions of a ticket.
+func changedKeys(a, b *Ticket) []string {
+	def := func(t *Ticket) map[string]string {
+		c := *t
+		c.Live = Live{}
+		raw, _ := json.Marshal(c)
+		var m map[string]json.RawMessage
+		json.Unmarshal(raw, &m)
+		out := map[string]string{}
+		for k, v := range m {
+			if !liveKeys[k] {
+				out[k] = string(v)
+			}
+		}
+		return out
+	}
+	x, y := def(a), def(b)
+	var ks []string
+	for k := range x {
+		if x[k] != y[k] {
+			ks = append(ks, k)
+		}
+	}
+	for k := range y {
+		if _, ok := x[k]; !ok {
+			ks = append(ks, k)
+		}
+	}
+	sort.Strings(ks)
+	return ks
+}
+
+var liveKeys = jsonKeys(reflect.TypeOf(Live{}), map[string]bool{})
 
 type ticketAlias Ticket
 
@@ -268,6 +371,8 @@ func (r *Repo) save(t *Ticket) error {
 	if t.State != Hold {
 		t.HoldReason = "" // a reason only says why it is on hold now
 	}
+	prev, _ := r.load(t.ID)
+	t.Dates = datesAfter(prev, t, t.Updated.Truncate(time.Second))
 	return writeJSON(r.ticketFile(t.ID), t)
 }
 
@@ -405,6 +510,9 @@ func cmdTicket(e *Env, r *Repo, args []string) int {
 		t, err := r.load(args[0])
 		if err != nil {
 			return e.fail(err)
+		}
+		if os.Getenv("SWAIRM_AGENT") != "" {
+			t.Dates = nil // an agent's tokens: its ticket's history is the owner's to read
 		}
 		b, _ := json.MarshalIndent(t, "", " ")
 		e.say("%s", b)
