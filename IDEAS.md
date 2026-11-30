@@ -77,3 +77,12 @@ evidence each. Build one only when it shows up again.
     `swairm help` already say it; does it matter only in a rare case, where the command could print it at that
     moment instead.
   - Then decide the limit again (back to 1.5 KB if the cards fit) and add a test that warns when a card is over it.
+  - First measurements (2026-11-30, from agents' stream logs, counting commands they ran): none of 311 recent
+    builder runs ran `swairm start` again, so the builder card's step 1 is used only by a builder started by hand;
+    13 of 77 reviewer runs ran `swairm wait` although their task says to review the queue and end, because the
+    reviewer card's step 1 says to wait.
+- The ticket `model` field: the planner card's example shows `"model": "sonnet"` and no line says what the field
+  is for. Of 1,577 tickets, 1,532 name a model (1,196 sonnet, 258 opus, 63 haiku) and 15 carry a word that is not a
+  model (standard, easy, extreme). Should the card say when to set it, and should a ticket's model be checked before
+  an agent starts? The value goes to the agent command as it is, and an agent that dies at once pauses launching.
+  All 15 were cancelled before they started, so no failure has been seen.

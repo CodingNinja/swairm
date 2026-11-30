@@ -7,6 +7,7 @@ status: current
 
 How swairm is built: the parts, the file that holds each one, and what is on disk. This folder is all of swairm's
 code. [PLAN.md](../../PLAN.md) says what swairm does, and [decisions/](../../decisions/README.md) says why.
+[architecture.html](../../architecture.html) is the same map as an illustrated page: a change here updates it too.
 
 ## One binary
 

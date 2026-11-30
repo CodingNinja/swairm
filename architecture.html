@@ -99,8 +99,10 @@
 
 <h1>Swairm architecture</h1>
 <p class="sub">How Swairm is built, what it is for, and how each part works. One Go binary, one daemon per machine, state as
-JSON files beside the git repository. Written 29 November 2026 from the code in <code>~/.claude/skills/swairm</code>
-(commit <code>69f56e8</code>). Scope lives in <code>PLAN.md</code>; ideas that are not in yet live in <code>IDEAS.md</code>.</p>
+JSON files beside the git repository. Written 29 November 2026 and last checked against the code on 30 November 2026.
+Scope lives in <code>PLAN.md</code>, the reasons in <code>decisions/</code>, and ideas that are not in yet in
+<code>IDEAS.md</code>. The same map as plain text, with a link to every source file, is
+<code>internal/app/ARCHITECTURE.md</code>: a change to how swairm is built updates both.</p>
 
 <div class="point">
 <b>The point:</b> many agents build one repository at the same time without colliding, and they spend as few tokens as
@@ -109,10 +111,10 @@ plain Go reading and writing files, with no model involved, so the coordinating 
 </div>
 
 <div class="grid4">
-  <div class="card stat"><b>1 binary</b><span>Go standard library only, <code>~/bin/swairm</code>; every agent, daemon and board runs the same one</span></div>
+  <div class="card stat"><b>1 binary</b><span>Go standard library only, <code>swairm</code>; every agent, daemon and board runs the same one</span></div>
   <div class="card stat"><b>0 tokens</b><span>for waiting, supervising and the board: they run in the binary, not in a model</span></div>
   <div class="card stat"><b>4 commands</b><span>the builder's whole loop: <code>start</code>, <code>save</code>, <code>done</code>, <code>review</code></span></div>
-  <div class="card stat"><b>~5,600 lines</b><span>of Go in one package, <code>internal/app</code>, plus 30 end-to-end tests on real git repositories</span></div>
+  <div class="card stat"><b>~8,900 lines</b><span>of Go in one package, <code>internal/app</code>, plus 80 tests, most of them driving real git repositories</span></div>
 </div>
 
 <h2>Why it exists</h2>
@@ -173,13 +175,14 @@ being alive.</p>
     <div class="box disk"><b><code>&lt;repo&gt;/.worktrees/&lt;id&gt;</code></b><span>one worktree per ticket on branch <code>swarm/&lt;id&gt;</code>;
     kept when a builder stops, so the next one resumes. Hidden through <code>info/exclude</code>.</span></div>
     <div class="box disk"><b><code>~/.swarm/</code></b><span>the machine's part: the repo registry the board reads, heavy-slot locks,
-    the daemon's record and logs, the board cache.</span></div>
+    the daemon's record and log.</span></div>
   </div>
 </div>
 
 <h2>A ticket's life</h2>
-<p class="lead">A ticket is one JSON file: id, title, milestone, priority, deps, scope (the files it expects to touch),
-acceptance lines (each a sentence and, ideally, a command that proves it), and a brief. States are deliberately few.</p>
+<p class="lead">A ticket is one JSON file: id, title, milestone, epic, type, labels, priority, deps, scope (the files it
+expects to touch), acceptance lines (each a sentence and, ideally, a command that proves it), and a brief. States are
+deliberately few.</p>
 
 <div class="life" role="img" aria-label="Ticket states: open (waiting or ready), building, review, landed; with bounce, back-off and hold paths">
 <svg viewBox="0 0 980 270" xmlns="http://www.w3.org/2000/svg">
@@ -255,8 +258,9 @@ acceptance lines (each a sentence and, ideally, a command that proves it), and a
   </div>
   <div class="card">
     <span class="cmd">swairm done</span>
-    <p>Commits, rebases onto the base, runs every acceptance command as a heavy job pinned to that commit, then lands: under
-    one lock, rebase again, squash to one commit, fast-forward the base. A check with no command sends the ticket to review.</p>
+    <p>Commits, rebases onto the base, runs every acceptance command as a job pinned to that commit (a heavy one only when
+    the repo's <code>heavy_checks</code> says so), then lands: under one lock, rebase again, squash to one commit,
+    fast-forward the base. A check with no command sends the ticket to review.</p>
     <div class="out">LANDED t-12 3fa9c21 / NOT DONE / SUBMITTED</div>
   </div>
   <div class="card">
@@ -287,14 +291,17 @@ acceptance lines (each a sentence and, ideally, a command that proves it), and a
     <h3>Checks <span class="tag">work.go</span> <span class="tag">job.go</span></h3>
     <p>Results are recorded against a commit, so <code>done</code> only reruns them when the code changed. Checks get a
     cut-down environment: <code>PATH</code>, <code>HOME</code> and the like, plus the repo's <code>env</code>. A
-    <code>GOFLAGS=…</code> in the caller's shell once changed what verified a ticket, with no trace. The same failure twice
-    sends <code>STUCK</code> to the conductor and tells the builder to ask, not retry.</p>
+    <code>GOFLAGS=…</code> in the caller's shell once changed what verified a ticket, with no trace. A check tests only
+    its ticket's own changes: one that runs a command the gate runs is refused <span class="tag">gate.go</span>. The same
+    failure twice sends <code>STUCK</code> to the conductor and tells the builder to ask, not retry.</p>
   </div>
   <div class="card">
     <h3>The gate <span class="tag">gate.go</span></h3>
-    <p>Per-ticket checks are fast; the full test command runs in the background on the base every few landings (default
-    5), in its own detached worktree. When the gate turns red, Swairm files a priority-1 <code>fix-N</code> ticket naming the
-    landings since the last green and tells everyone to keep building. When it turns green again, everyone hears that too.</p>
+    <p>Per-ticket checks are narrow and fast; the full test command runs in the background on the base once a day (at
+    <code>gate_at</code>, 03:00 by default) and on request (<code>swairm gate</code>, or the board's button), in its own
+    detached worktree. A landing never starts it. When the gate turns red, Swairm files a priority-1 <code>fix-N</code>
+    ticket naming the landings since the last green and tells everyone to keep building; with <code>gate_rerun</code> the
+    fix ticket reruns only the tests that failed. When it turns green again, everyone hears that too.</p>
   </div>
   <div class="card">
     <h3>Talking <span class="tag">talk.go</span></h3>
@@ -311,19 +318,22 @@ acceptance lines (each a sentence and, ideally, a command that proves it), and a
     limit) and 55 for daemon agents. Live waits are recorded, so a ring of tickets waiting on each other is reported as a deadlock.</p>
   </div>
   <div class="card">
-    <h3>Jobs and heavy slots <span class="tag">job.go</span></h3>
+    <h3>Jobs and heavy slots <span class="tag">job.go</span> <span class="tag">load.go</span></h3>
     <p><code>run -- cmd</code> starts a detached process with its output in a log, so it survives the agent's tool call.
-    <code>--heavy</code> takes one of a few machine-wide slots, so ten builds don't thrash the machine. Slots are file locks
-    (a dead job frees its slot) and are shared fairly: a free slot goes to the waiting repo holding the fewest. A repo's
-    <code>heavy_alone</code> words name commands that work on data outside their worktree: jobs whose command has the same word
-    run one at a time, the later one standing aside while others pass it.</p>
+    <code>--heavy</code> takes one of three machine-wide slots, whatever the load, so ten builds don't thrash the machine.
+    Slots are file locks (a dead job frees its slot) and are shared fairly: a free slot goes to the waiting repo holding
+    the fewest, then to a red base's fix, then to the longest wait. A repo's <code>heavy_alone</code> words name commands
+    that work on data outside their worktree: jobs whose command has the same word run one at a time, the later one standing
+    aside while others pass it; a server (a job <code>stuck.servers</code> names) is left out. <code>swairm jobs</code>
+    lists what runs, and <code>run --quiet</code> runs perf tests only on a quiet machine.</p>
   </div>
   <div class="card">
     <h3>Status, board, doctor <span class="tag">status.go</span> <span class="tag">board.go</span> <span class="tag">gate.go</span></h3>
     <p><code>status</code> is one screen: counts, who builds what and when each builder was last heard from, open questions,
-    and whether the base is green. The board is a web page for every repo on the machine, with milestone swimlanes; landed
-    work hides after 3 hours, and the owner answers questions there. <code>doctor --fix</code> returns stale claims to ready
-    (keeping the worktree), drops dead locks and checks the machine setup.</p>
+    and whether the base is green. The board is one web page for every repo on the machine, or all of them at once: a
+    Build view of the work in progress, Plan views by feature or milestone, the running jobs, and every agent's transcript.
+    Landed work hides after 3 hours, and the owner answers questions there. <code>doctor --fix</code> returns stale claims
+    to ready (keeping the worktree), drops dead locks and checks the machine setup.</p>
   </div>
 </div>
 
@@ -333,7 +343,8 @@ acceptance lines (each a sentence and, ideally, a command that proves it), and a
     <p>The kit ran lead-dev, PM, QA and git agents to keep the swarm moving. The supervisor replaces them all with a plain
     Go loop inside the daemon, one per repository. Creating tickets turns it on; <code>conduct off</code> turns it off. Each pass it:</p>
     <ul>
-      <li><b>fills lanes</b>: claims the next ready ticket and starts a builder with the card already in its prompt (default 3 lanes);</li>
+      <li><b>fills lanes</b>: claims the next ready ticket and starts a builder with the card already in its prompt (default 3
+      lanes); while a ticket is marked urgent <span class="tag">urgent.go</span>, only it and its deps start;</li>
       <li><b>starts a reviewer</b> when the review queue changed, or every 15 minutes while it has work;</li>
       <li><b>starts a coordinator shift</b> only when there are unread messages or questions for the conductor, and never while the
       owner's own conductor session is active (two answers to the same question once disagreed);</li>
@@ -351,6 +362,9 @@ acceptance lines (each a sentence and, ideally, a command that proves it), and a
       <li><b>Unfinished work</b> goes back to open with a back-off of 2<sup>n</sup> minutes, at most an hour; after four tries it goes on hold and the conductor hears.</li>
       <li><b>An agent that dies within a minute</b> pauses launching: usually a usage limit.</li>
       <li><b>Cost</b> is recorded per agent and added to its ticket.</li>
+      <li><b>Tools:</b> an agent loads only the tools it uses (Bash, Read, Edit, Write by default) and no MCP servers.</li>
+      <li><b>Messages</b> reach an agent after every tool call, through a hook <span class="tag">hook.go</span>, so a
+      <code>WRAP UP</code> is not missed by an agent that is not running swairm commands.</li>
     </ul>
   </div>
 </div>
@@ -362,6 +376,7 @@ a reader never sees half a record. It lives in the git common dir, so every work
 <table>
   <tr><th>Path under <code>&lt;git common dir&gt;/swarm/</code></th><th>Holds</th><th>Written by</th></tr>
   <tr><td><code>tickets/&lt;id&gt;.json</code></td><td>the ticket, its state, log of notes, check results with the commit they are for, attempts, cost</td><td>ticket, start, save, done, review, supervisor</td></tr>
+  <tr><td><code>epics/</code></td><td>the names of the features tickets belong to</td><td>ticket, epic</td></tr>
   <tr><td><code>locks/</code>, <code>files.lock</code></td><td>who owns which file or directory</td><td>save, landing releases them</td></tr>
   <tr><td><code>msgs/</code>, <code>questions/</code>, <code>seen/</code></td><td>numbered messages and questions, a read cursor per reader</td><td>msg, ask, answer, inbox</td></tr>
   <tr><td><code>alive/&lt;id&gt;</code></td><td>when a ticket's agent was last heard from; stale after 20 minutes by default</td><td>every command run from a worktree</td></tr>
@@ -369,15 +384,18 @@ a reader never sees half a record. It lives in the git common dir, so every work
   <tr><td><code>waits/</code></td><td>live waits, for deadlock detection</td><td>wait</td></tr>
   <tr><td><code>agents/</code></td><td>each headless agent: pid, role, ticket, context size, cost, stream log</td><td>supervisor</td></tr>
   <tr><td><code>gate.json</code>, <code>gate.log</code></td><td>base health: green or red, last green commit, suspect landings, fix ticket</td><td>gate</td></tr>
+  <tr><td><code>stuck.json</code></td><td>what the stuck-work watcher has already looked at, so it is left alone for two hours</td><td>supervisor</td></tr>
   <tr><td><code>events.log</code></td><td>one line per event: landed, review, stuck, agent started and ended</td><td>everything; the board shows it</td></tr>
   <tr><td><code>conduct.on</code> / <code>conduct.off</code>, <code>bin/</code></td><td>whether the daemon runs agents here; this binary first on the agents' PATH, so they never run another version</td><td>conduct</td></tr>
   <tr><td><code>seq/</code>, <code>land.lock</code></td><td>counters for ids; the one-at-a-time landing lock</td><td>internal</td></tr>
 </table>
 </div>
 <p class="small" style="margin-top:8px">Settings are optional, in <code>swairm.json</code> in the main checkout (committed by the team):
-<code>base</code>, <code>gate</code>, <code>gate_at</code>, <code>heavy_checks</code>, <code>heavy_alone</code>, <code>stale_minutes</code>, <code>stuck</code>, <code>shared</code>,
-<code>env</code>, <code>lanes</code>, <code>max_context</code>, <code>agent_models</code>, <code>conduct</code>, <code>notify</code>,
-<code>brief_common</code>, <code>know_cmd</code>.</p>
+<code>base</code>, <code>gate</code>, <code>gate_at</code>, <code>gate_rerun</code>, <code>heavy_checks</code>, <code>heavy_alone</code>,
+<code>stale_minutes</code>, <code>stuck</code>, <code>notify</code>, <code>shared</code>, <code>board_port</code>, <code>agent</code>,
+<code>lanes</code>, <code>max_context</code>, <code>token_warn</code>, <code>agent_models</code>, <code>conduct</code>,
+<code>agent_tools</code>, <code>agent_mcp</code>, <code>env</code>, <code>brief_common</code>, <code>know_cmd</code>, <code>areas</code>.
+<code>swairm help config</code> lists them with what each does.</p>
 
 <h2>Where the tokens are saved</h2>
 <div class="tablewrap">
@@ -389,26 +407,30 @@ a reader never sees half a record. It lives in the git common dir, so every work
   <tr><td>548 lead-dev agents to check tickets</td><td>Acceptance commands verify the ticket. Review only when a line can't be run.</td></tr>
   <tr><td>Process agents spending most of their calls on coordination</td><td>A zero-token loop fills lanes. A model runs only for building, reviewing or a short coordinator shift.</td></tr>
   <tr><td>Agents carrying huge contexts</td><td><code>WRAP UP</code> at 150k; work is saved on disk, and a fresh agent resumes.</td></tr>
+  <tr><td>A fresh agent starting at about 38k tokens before doing anything</td><td>An agent loads only the tools it uses and no MCP servers, with the git status snapshot and auto memory off: about 8k.</td></tr>
 </table>
 </div>
-<p class="small" style="margin-top:8px">The next lever, from <code>PLAN.md</code>: a fresh agent starts at about 38k tokens before doing
-anything (system prompt, global CLAUDE.md, skill and MCP listings). Trimming what agents load is the next saving.</p>
+<p class="small" style="margin-top:8px">The next lever, from <code>IDEAS.md</code>: what an agent still starts with (the system prompt,
+CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</p>
 
 <h2>Deliberately left out</h2>
 <div class="grid2">
   <div class="card">
     <p>The old plan had 8 milestones, 83 tickets and 22 decisions. It was dropped. None of these helped an agent land a ticket, so they are out:</p>
     <ul>
-      <li>a service and API, harness adapters, installers, signing, notarisation, self-update, a website, a tray app;</li>
+      <li>a service and API, harness adapters, signing and notarising the package, self-update, a tray app;</li>
       <li>the conformance suite against the kit, on-disk format migrations, cutover gates, a documentation gate;</li>
       <li>nine of the ten role cards (architect, PM, senior, git and QA are folded into the conductor and reviewer).</li>
     </ul>
+    <p class="small">An installer and a website were on this list and have come back: <code>make pkg</code> builds the
+    <code>.pkg</code>, and <code>site/</code> is the website.</p>
   </div>
   <div class="card">
-    <p>Kit commands cut because transcripts showed them rarely or never used: <code>screen</code>, <code>quiet</code>,
-    <code>deps-link</code>, <code>warnings</code>, <code>stubs</code>, <code>backup</code>, <code>clean-caches</code>,
-    <code>steward-digest</code>, <code>peek</code>, <code>decide</code>, <code>checkin</code>, <code>config</code>,
-    <code>oncall</code>. Any of them comes back only when a real project needs it.</p>
+    <p>Kit commands that were cut, most of them because transcripts showed them rarely or never used: <code>screen</code>,
+    <code>quiet</code>, <code>deps-link</code>, <code>warnings</code>, <code>stubs</code>, <code>backup</code>,
+    <code>clean-caches</code>, <code>steward-digest</code>, <code>peek</code>, <code>decide</code>, <code>checkin</code>,
+    <code>config</code>, <code>oncall</code>, and separate <code>sync</code> and <code>task-land</code>. Any of them comes back
+    only when a real project needs it.</p>
     <p class="small">Platforms: macOS first (launchd). Linux runs the daemon as a detached process. Windows compiles but is untested.</p>
   </div>
 </div>
@@ -417,24 +439,30 @@ anything (system prompt, global CLAUDE.md, skill and MCP listings). Trimming wha
 <div class="tablewrap">
 <table>
   <tr><th>File in <code>internal/app/</code></th><th class="n">Lines</th><th>What it does</th></tr>
-  <tr><td><code>work.go</code></td><td class="n">962</td><td>start, save, done, review, bounce; file ownership and locks; landing; ports</td></tr>
-  <tr><td><code>ticket.go</code></td><td class="n">700</td><td>the ticket record, states, the ticket forms, ticket new/import/list/show/set/export</td></tr>
+  <tr><td><code>work.go</code></td><td class="n">1,038</td><td>start, save, done, review, bounce; file ownership and locks; checks; landing; ports</td></tr>
   <tr><td><code>conduct.go</code></td><td class="n">884</td><td>the supervisor: lanes, reviewer, coordinator shifts, context limits, reaping, adoption</td></tr>
-  <tr><td><code>job.go</code></td><td class="n">500</td><td>detached jobs, fair heavy slots, one-at-a-time jobs, the checks' cut-down environment</td></tr>
+  <tr><td><code>ticket.go</code></td><td class="n">830</td><td>the ticket record, states, the ticket forms, ticket new/import/list/show/set/export</td></tr>
+  <tr><td><code>board.go</code> + <code>board.html</code></td><td class="n">684 + 1,844</td><td>the machine-wide board, its JSON state and the page itself</td></tr>
+  <tr><td><code>job.go</code></td><td class="n">587</td><td>detached jobs, fair heavy slots, one-at-a-time jobs, the checks' cut-down environment</td></tr>
+  <tr><td><code>transcript.go</code></td><td class="n">449</td><td>an agent's transcript for the board, read from Claude Code's session file</td></tr>
+  <tr><td><code>load.go</code></td><td class="n">444</td><td>the heavy-slot count, <code>swairm jobs</code>, and the quiet-machine test for <code>run --quiet</code></td></tr>
+  <tr><td><code>gate.go</code></td><td class="n">438</td><td>the daily gate, its fix ticket, the refusal of whole-suite checks, and doctor</td></tr>
+  <tr><td><code>epic.go</code></td><td class="n">414</td><td>epics, types and labels: how tickets are grouped and filtered</td></tr>
   <tr><td><code>stuck.go</code></td><td class="n">375</td><td>the watcher for stuck work, the investigator's brief and what becomes of its answer</td></tr>
-  <tr><td><code>board.go</code> + <code>board.html</code></td><td class="n">329</td><td>the machine-wide board and its JSON state</td></tr>
-  <tr><td><code>talk.go</code></td><td class="n">296</td><td>messages, questions, answers, inbox, the banner, notifications</td></tr>
+  <tr><td><code>talk.go</code></td><td class="n">346</td><td>messages, questions, answers, inbox, the banner, notifications</td></tr>
   <tr><td><code>wait.go</code></td><td class="n">322</td><td>blocking waits and deadlock detection</td></tr>
-  <tr><td><code>daemon.go</code></td><td class="n">254</td><td>the launchd agent, start on demand, restart on a newer binary</td></tr>
-  <tr><td><code>gate.go</code></td><td class="n">231</td><td>the batch gate and doctor</td></tr>
-  <tr><td><code>store.go</code></td><td class="n">216</td><td>finding the repo and state dir, atomic JSON, sequences, heartbeats, the machine registry</td></tr>
-  <tr><td><code>app.go</code></td><td class="n">177</td><td>the command table, identity, the help text</td></tr>
-  <tr><td><code>status.go</code>, <code>machine.go</code>, <code>config.go</code>, <code>git.go</code>, <code>install.go</code>, <code>roles.go</code>, <code>lock_*.go</code></td><td class="n">547</td><td>status screen, Claude Code timeout settings, <code>swairm.json</code>, git helpers, skill install, role cards, file locks</td></tr>
-  <tr><td><code>app_test.go</code></td><td class="n">925</td><td>30 end-to-end tests driving real git repositories in temp dirs</td></tr>
+  <tr><td><code>daemon.go</code></td><td class="n">255</td><td>the launchd agent, start on demand, restart on a newer binary</td></tr>
+  <tr><td><code>store.go</code></td><td class="n">218</td><td>finding the repo and state dir, atomic JSON, sequences, heartbeats, the machine registry</td></tr>
+  <tr><td><code>allrepos.go</code></td><td class="n">205</td><td>the board's All projects view: one board over every registered repository</td></tr>
+  <tr><td><code>app.go</code></td><td class="n">202</td><td>the command table, identity, the help text</td></tr>
+  <tr><td><code>summary.go</code> + <code>summarize.swift</code></td><td class="n">201</td><td>one-line task descriptions for the Build view, from the Mac's on-device model</td></tr>
+  <tr><td><code>hook.go</code></td><td class="n">191</td><td>the hook that adds an agent's unread messages to its context after every tool call</td></tr>
+  <tr><td><code>status.go</code>, <code>config.go</code>, <code>machine.go</code>, <code>git.go</code>, <code>install.go</code>, <code>urgent.go</code>, <code>roles.go</code>, <code>lock_*.go</code></td><td class="n">811</td><td>status screen, <code>swairm.json</code> and <code>help config</code>, Claude Code timeout settings, git helpers, skill install, urgent tickets, role cards, file locks</td></tr>
+  <tr><td>22 <code>*_test.go</code> files</td><td class="n"></td><td>80 tests, most of them driving real git repositories in temp dirs</td></tr>
 </table>
 </div>
 <p class="small" style="margin-top:8px">To ship a change: <code>make check</code> (gofmt, vet, tests), commit, <code>make deploy</code>.
-That rebuilds <code>~/bin/swairm</code>, and the next swairm command restarts the daemon on the new version. Development uses
+That rebuilds the installed binary, and the next swairm command restarts the daemon on the new version. Development uses
 <code>bin/swairm-dev</code> with its own daemon label, so it never replaces the installed one.</p>
 
 </main>
