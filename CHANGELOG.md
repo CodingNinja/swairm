@@ -2,9 +2,14 @@
 
 What changed in each release of swairm. Newest first.
 
-## Unreleased
+## 0.10.0 (2026-12-01)
 
 ### Added
+
+- **Answer any question from its notification.** The "Asked" notification, when a ticket's agent asks another
+  agent (tick `asked` to get it), and the alert when a ticket has waited too long for an answer now have the reply
+  box, Yes and No, and the asker's default, as a question to you already had. The alert brings the question back
+  with a sound.
 
 - **Run a waiting job now.** A job waiting for a heavy slot has a Run now button on the board's Jobs, and
   `swairm run --now <name>` does the same from the owner's own session. It starts at once and holds no slot, so the
@@ -12,6 +17,13 @@ What changed in each release of swairm. Newest first.
 
 ### Changed
 
+- **A waiting builder lends its lane.** When every lane is busy, a builder waiting on a ticket that has not landed
+  (`swairm wait landed:<id>`, `ticket:`, `free:`) lends its lane: the ticket it waits on starts beside the full
+  lanes, and no other work does. A full board no longer stalls on a ticket everyone waits for. Nothing is lent
+  while tickets are urgent.
+- **A ticket's files give way to the ticket it waits on.** A building ticket's scope and locks no longer keep one
+  of its deps, or a ticket its builder waits for, from starting and editing those files. Two tickets that wait on
+  each other still both hold.
 - **A run that must queue returns at once.** `swairm run --heavy -- <cmd>` no longer blocks while the job waits
   for a heavy slot: it prints `QUEUED job:N`, its place in line and `swairm wait job:N`. The job starts by itself.
   You see which job holds a builder up and can start it with Run now. A `swairm run` inside a check, the gate or
