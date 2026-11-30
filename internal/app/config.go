@@ -17,7 +17,7 @@ type Config struct {
 	// GateRerun reruns only the tests a red gate failed, per runner ("pytest", "vitest"): a command with {tests}.
 	// A red base's fix ticket checks with it instead of the whole gate.
 	GateRerun    map[string]string `json:"gate_rerun"`
-	HeavyChecks  []string          `json:"heavy_checks"`  // a ticket's checks wait for a heavy slot only when a command contains one of these
+	HeavyChecks  []string          `json:"heavy_checks"`  // words that make a ticket's check heavy (it waits for a heavy slot); the repo's own, none built in
 	StaleMinutes int               `json:"stale_minutes"` // a builder not heard from for this long can be taken over (default 20)
 	Notify       string            `json:"notify"`        // command run for a question to the human; $TITLE $MESSAGE $URL set
 	Shared       []string          `json:"shared"`        // globs never locked (lockfiles, generated files)
@@ -99,13 +99,19 @@ func loadConfig(main string) Config {
 	return c
 }
 
-// defaultHeavyChecks are the words that make a check command heavy: native builds and test suites. Anything else
-// (go build with a warm cache, linters, type checks) runs at once instead of queueing for a heavy slot.
-var defaultHeavyChecks = []string{"swift ", "xcodebuild", "test", "playwright", "cargo", "gradle", "mvn ", "--heavy"}
+// heavyMarker is swairm's own marker: a check written as `swairm run --heavy -- <cmd>` always waits for a heavy slot,
+// whatever heavy_checks says. defaultHeavyChecks is what a repository gets when its swairm.json has no heavy_checks.
+const heavyMarker = "--heavy"
 
-// checksHeavy reports whether a ticket's checks need a heavy slot: some check command contains a heavy word.
+var defaultHeavyChecks = []string{heavyMarker}
+
+// checksHeavy reports whether a ticket's checks need a heavy slot: some check command contains the heavy marker or
+// one of the repository's heavy_checks words. swairm names no build tool or test runner of its own.
 func checksHeavy(cfg Config, checks Checks) bool {
 	for _, c := range checks {
+		if strings.Contains(c.Run, heavyMarker) {
+			return true
+		}
 		for _, w := range cfg.HeavyChecks {
 			if w != "" && strings.Contains(c.Run, w) {
 				return true
