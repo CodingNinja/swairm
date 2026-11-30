@@ -47,21 +47,20 @@ type running struct {
 }
 
 type supervisor struct {
-	r           *Repo
-	e           *Env
-	lanes       int
-	agents      map[string]*running
-	pauseUntil  time.Time
-	pauseFor    time.Duration
-	netDown     bool      // an agent ended because the API could not be reached
-	netTried    time.Time // when online() last tried the network
-	lastCoord   time.Time
-	lastRing    time.Time
-	told        map[string]bool // deadlocks already reported
-	kept        map[string]bool // landed tickets whose worktree has changes, already said
-	lastReview  string
-	reviewAt    time.Time
-	lastBuilder time.Time // when fill last started one
+	r          *Repo
+	e          *Env
+	lanes      int
+	agents     map[string]*running
+	pauseUntil time.Time
+	pauseFor   time.Duration
+	netDown    bool      // an agent ended because the API could not be reached
+	netTried   time.Time // when online() last tried the network
+	lastCoord  time.Time
+	lastRing   time.Time
+	told       map[string]bool // deadlocks already reported
+	kept       map[string]bool // landed tickets whose worktree has changes, already said
+	lastReview string
+	reviewAt   time.Time
 }
 
 // conduct.on in the state dir turns the machine daemon's supervisor on for this repository.
@@ -353,9 +352,6 @@ func (s *supervisor) pending() bool {
 func (s *supervisor) fill() bool {
 	launched := false
 	for s.count("builder") < s.lanes {
-		if s.builderHold() != "" {
-			break
-		}
 		var b bytes.Buffer
 		Run(&Env{Out: &b, Cwd: s.r.Main, As: "main"}, []string{"start", "--next"})
 		// The card starts at the result line; a banner line may come before it.
@@ -373,7 +369,6 @@ func (s *supervisor) fill() bool {
 		task := "Your ticket is claimed and its worktree is ready: work only there. " +
 			"Do not run swairm start again. This is its card:\n\n" + out
 		s.launch("builder", id, s.r.WorktreePath(id), roleText("builder"), task, "")
-		s.lastBuilder = time.Now()
 		launched = true
 	}
 	ts := s.r.all()

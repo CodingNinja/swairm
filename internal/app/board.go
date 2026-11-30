@@ -116,7 +116,6 @@ type boardState struct {
 	Questions []Question    `json:"questions"`
 	Events    []string      `json:"events"`
 	Cost      float64       `json:"cost"`
-	Busy      string        `json:"busy,omitempty"` // why heavy jobs wait for the machine
 	Jobs      []boardJob    `json:"jobs,omitempty"` // this repository's running jobs
 	Now       time.Time     `json:"now"`
 }
@@ -386,7 +385,7 @@ func (r *Repo) boardState() boardState {
 	st := boardState{Repo: r.Name(), Base: r.Cfg.Base, Gate: r.gateState(), GateOn: r.Cfg.Gate != "", Now: time.Now()}
 	f, on := r.conductFlag()
 	st.Conduct, st.Lanes, st.MaxCtx, st.TokWarn = on, f.Lanes, r.Cfg.MaxContext, r.Cfg.TokenWarn
-	st.Busy, st.Jobs = busyNote(), r.boardJobs()
+	st.Jobs = r.boardJobs()
 	byTicket := map[string]boardAgent{}
 	worked := map[string][]string{}
 	tokens := map[string]int{}

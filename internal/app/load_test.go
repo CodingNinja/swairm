@@ -18,11 +18,8 @@ func load(t *testing.T, l1, l5 float64) {
 	t.Setenv("SWAIRM_LOAD", fmt.Sprintf("%f %f", l1*c, l5*c))
 }
 
-// In-process slot tests take several slots in a row; the one-a-minute ramp has its own test.
-func init() { heavyRamp = 0 }
-
-// Builders kept waiting up to 55 minutes for the load to fall while their tickets sat ready. An agent is light:
-// on a busy machine builders still start, one a minute above the core count; its heavy jobs are what wait.
+// Builders kept waiting up to 55 minutes for the load to fall while their tickets sat ready. An agent editing
+// files is light: builders fill the lanes whatever the load; heavy jobs are what is limited.
 func TestBusyMachineStillStartsBuilders(t *testing.T) {
 	fake := filepath.Join(t.TempDir(), "fake-claude")
 	write(t, fake, "#!/bin/bash\nsleep 2\necho '{\"type\":\"result\",\"total_cost_usd\":0,\"result\":\"done\"}'\n")
@@ -40,28 +37,15 @@ func TestBusyMachineStillStartsBuilders(t *testing.T) {
 	}
 	load(t, 3, 3)
 	s.tick(false)
-	if n := s.count("builder"); n != 1 {
-		t.Fatalf("a busy machine starts one builder a minute, got %d", n)
-	}
-	s.tick(false)
-	if n := s.count("builder"); n != 1 {
-		t.Fatalf("the next builder waits a minute on a busy machine, got %d", n)
-	}
-	if strings.Contains(o.String(), "BUSY") {
-		t.Fatalf("builders do not wait for the load: %s", o.String())
-	}
-	// Quiet: the lanes fill.
-	load(t, 0.2, 0.2)
-	s.tick(false)
 	if n := s.count("builder"); n != 3 {
-		t.Fatalf("a quiet machine fills the lanes, got %d", n)
+		t.Fatalf("a busy machine still fills the lanes, got %d", n)
 	}
 }
 
 // A pool of five heavy slots let two repositories' suites and native builds run at once on 10 cores, each using
-// every core: load 46, then 780. One heavy job always may run; another starts only below the core count and a
-// minute after the last one took its slot.
-func TestHeavyJobsWaitForTheMachine(t *testing.T) {
+// every core. Three heavy jobs run on the machine at most, whatever the load and whatever a repository's swairm.json
+// once set.
+func TestHeavyJobsAreThreePerMachine(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "queue"), 0o755)
 	os.MkdirAll(filepath.Join(dir, "active"), 0o755)
@@ -72,27 +56,22 @@ func TestHeavyJobsWaitForTheMachine(t *testing.T) {
 		w := slotInfo{Repo: "A", Job: fmt.Sprint("j", seq), Pid: os.Getpid(), Since: time.Unix(int64(seq), 0)}
 		f := filepath.Join(dir, "queue", fmt.Sprintf("%020d.json", seq))
 		writeJSON(f, w)
-		got, place := slotTurn(dir, 5, w, f)
+		got, place := slotTurn(dir, heavySlots, w, f)
 		os.Remove(f)
 		return got, place
 	}
-	load(t, 3, 3)
-	if got, place := turn(); got == nil {
-		t.Fatalf("with no heavy job running one starts whatever the load: %q", place)
+	load(t, 3, 3) // a busy machine holds no heavy job back
+	for i := 1; i <= 3; i++ {
+		if got, place := turn(); got == nil {
+			t.Fatalf("heavy job %d of 3 should start at once: %q", i, place)
+		}
 	}
-	if got, place := turn(); got != nil || !strings.Contains(place, "the machine is busy (1-minute load") {
-		t.Fatalf("a second heavy job must wait on a busy machine: %v %q", got != nil, place)
+	if got, place := turn(); got != nil || !strings.Contains(place, "3 of 3 in use") {
+		t.Fatalf("a fourth heavy job must wait: %v %q", got != nil, place)
 	}
-	old := heavyRamp
-	heavyRamp = time.Minute
-	defer func() { heavyRamp = old }()
-	load(t, 0.2, 0.2)
-	if got, place := turn(); got != nil || !strings.Contains(place, "one new heavy job a minute") {
-		t.Fatalf("a second heavy job waits a minute after the first: %v %q", got != nil, place)
-	}
-	heavyRamp = 0
-	if got, place := turn(); got == nil {
-		t.Fatalf("on a quiet machine a minute later the second starts: %q", place)
+	d := newRepo(t, `{"heavy_slots": 5}`)
+	if r, _ := openRepo(d); r == nil {
+		t.Fatal("a swairm.json that still sets heavy_slots must load")
 	}
 }
 

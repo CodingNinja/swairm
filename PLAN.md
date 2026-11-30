@@ -104,7 +104,7 @@ PM, senior, git and QA roles fold into the conductor and reviewer; conflicts are
 landing hit them.
 
 **Settings** (`swairm.json`, all optional): `base`, `gate` (command), `gate_at`, `gate_rerun`
-(`{"pytest": "uv run pytest {tests}"}`), `heavy_slots`,
+(`{"pytest": "uv run pytest {tests}"}`), `heavy_checks`,
 `stale_minutes`, `notify` (command), `ports_per_ticket`, `env` (variables for every check, the gate and every job; checks and the gate take nothing else from the
 caller's environment but PATH, HOME and the like).
 

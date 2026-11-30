@@ -18,7 +18,6 @@ type Job struct {
 	Dir     string    `json:"dir"`
 	Env     []string  `json:"env,omitempty"`
 	Heavy   bool      `json:"heavy,omitempty"`
-	Slots   int       `json:"slots,omitempty"`
 	Owner   string    `json:"owner,omitempty"`
 	Repo    string    `json:"repo,omitempty"`
 	Queued  string    `json:"queued,omitempty"` // while it waits for a heavy slot: its place in line
@@ -56,7 +55,7 @@ func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, owne
 	if j, err := r.job(name); err == nil && j.running() {
 		return j, nil
 	}
-	j := Job{Name: name, Argv: argv, Dir: dir, Env: env, Heavy: heavy, Slots: r.Cfg.HeavySlots, Owner: owner, Repo: r.Name(),
+	j := Job{Name: name, Argv: argv, Dir: dir, Env: env, Heavy: heavy, Owner: owner, Repo: r.Name(),
 		Log: r.p("jobs", name+".log"), Started: time.Now(), Exit: -1, Urgent: r.urgentOwner(owner)}
 	if err := writeJSON(r.jobFile(name), j); err != nil {
 		return j, err
@@ -133,7 +132,7 @@ func cmdJobChild(args []string) int {
 	j.Pid = os.Getpid()
 	writeJSON(f, j)
 	if j.Heavy {
-		slot := takeSlot(j.Slots, j.Repo, j.Name, j.Urgent, func(q string) {
+		slot := takeSlot(heavySlots, j.Repo, j.Name, j.Urgent, func(q string) {
 			j.Queued = q
 			writeJSON(f, j)
 			if q != "" {
@@ -214,7 +213,7 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 	held := map[string]int{}
 	var free []*os.File
 	var freeAt []int
-	inUse, newest := 0, time.Time{}
+	inUse := 0
 	for i := 0; i < n; i++ {
 		if f, ok := tryLock(filepath.Join(dir, fmt.Sprintf("slot-%d", i))); ok {
 			free, freeAt = append(free, f), append(freeAt, i)
@@ -224,9 +223,6 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 		var h slotInfo
 		readJSON(filepath.Join(dir, fmt.Sprintf("slot-%d.json", i)), &h)
 		held[h.Repo]++
-		if h.Since.After(newest) {
-			newest = h.Since
-		}
 	}
 	closeAll := func(keep int) {
 		for i, f := range free {
@@ -270,8 +266,7 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 			pos = i
 		}
 	}
-	hold := heavyHold(inUse, newest)
-	if pos == 0 && len(free) > 0 && hold == "" {
+	if pos == 0 && len(free) > 0 {
 		me.Since = time.Now()
 		writeJSON(filepath.Join(dir, fmt.Sprintf("slot-%d.json", freeAt[0])), me)
 		closeAll(0)
@@ -287,11 +282,11 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 	}
 	sort.Strings(who)
 	use := fmt.Sprintf("%d of %d in use (%s)", inUse, n, strings.Join(who, ", "))
-	if pos < 0 {
+	if pos < 0 && inUse < n {
 		return nil, fmt.Sprintf("%s already holds %d, the most it may while other repositories are busy; %s", me.Repo, held[me.Repo], use)
 	}
-	if pos == 0 && len(free) > 0 {
-		return nil, fmt.Sprintf("next in line; %s; %s", hold, use)
+	if pos < 0 {
+		return nil, use
 	}
 	return nil, fmt.Sprintf("place %d in line; %s", pos+1, use)
 }

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
@@ -18,7 +17,6 @@ type Config struct {
 	// GateRerun reruns only the tests a red gate failed, per runner ("pytest", "vitest"): a command with {tests}.
 	// A red base's fix ticket checks with it instead of the whole gate.
 	GateRerun    map[string]string `json:"gate_rerun"`
-	HeavySlots   int               `json:"heavy_slots"`   // machine-wide slots for heavy commands and checks
 	HeavyChecks  []string          `json:"heavy_checks"`  // a ticket's checks wait for a heavy slot only when a command contains one of these
 	StaleMinutes int               `json:"stale_minutes"` // a builder not heard from for this long can be taken over (default 20)
 	Notify       string            `json:"notify"`        // command run for a question to the human; $TITLE $MESSAGE $URL set
@@ -55,9 +53,6 @@ func loadConfig(main string) Config {
 	}
 	if _, err := time.Parse("15:04", c.GateAt); err != nil {
 		c.GateAt = defaultGateAt
-	}
-	if c.HeavySlots <= 0 {
-		c.HeavySlots = max(2, runtime.NumCPU()/3)
 	}
 	if c.HeavyChecks == nil {
 		c.HeavyChecks = defaultHeavyChecks

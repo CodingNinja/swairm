@@ -145,7 +145,8 @@ files a priority-1 fix ticket naming the landings since the last green run, and 
 ### Settings
 
 `swairm.json` at the repository root is optional: `base`, `gate` (the full test command), `gate_every`,
-`heavy_slots`, `stale_minutes`, `env`, and [a few more](PLAN.md).
+`stale_minutes`, `env`, and [a few more](PLAN.md). At most three heavy jobs (builds, test suites) run on the
+machine at once, across every repository.
 
 ## Build from source
 
