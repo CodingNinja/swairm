@@ -43,8 +43,9 @@ What changed in each release of swairm. Newest first.
 - **The board's filters are menus in one sticky row.** Epic, Type, Area and Label are each a menu beside the
   milestone, in place of rows of pills that filled the screen on a big project. A menu ticks values and stays open
   for more, lists every value with the tickets it would show, has a find box when the list is long, and says
-  whether its values combine as any one or all. Its button names what is chosen. The toolbar stays under the header
-  as the page scrolls; on a phone it scrolls away with it.
+  whether its values combine as any one or all. Its button names what is chosen, with an × beside it that clears
+  that group without opening the menu. Clear empties every filter and shows all milestones again. The toolbar stays
+  under the header as the page scrolls; on a phone it scrolls away with it.
 
 ### Fixed
 

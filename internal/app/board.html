@@ -214,6 +214,9 @@ svg.focus .node:not(.hi){opacity:.18}svg.focus .edge:not(.hi){opacity:.06}svg.fo
 .fdd{display:inline-flex;align-items:center;gap:6px;height:28px;max-width:240px;padding:0 9px 0 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink);font-size:12.5px;cursor:pointer}
 .fdd:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}.fdd[aria-expanded=true]{border-color:var(--accent)}
 .fdd.on{background:color-mix(in srgb,var(--accent) 11%,var(--panel));border-color:color-mix(in srgb,var(--accent) 55%,var(--line));color:var(--accent)}
+.fdg{display:inline-flex}.fdg .fdd{border-top-right-radius:0;border-bottom-right-radius:0;padding-right:8px}
+.fdx{display:inline-flex;align-items:center;justify-content:center;width:24px;height:28px;margin-left:-1px;padding:0;border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));border-radius:0 7px 7px 0;background:color-mix(in srgb,var(--accent) 11%,var(--panel));color:var(--accent)}
+.fdx:hover{background:color-mix(in srgb,var(--accent) 24%,var(--panel))}.fdx svg{width:8px;height:8px;fill:none;stroke:currentColor;stroke-width:1.8}
 .fdd .v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fdd .v b{font-weight:600}.fdd svg{flex:none;width:9px;height:9px;fill:none;stroke:currentColor;stroke-width:1.8;opacity:.7}
 .filters .ghost{height:28px;padding:0 10px;font-size:12.5px}
 .fmenu{position:absolute;z-index:20;width:300px;max-width:calc(100vw - 16px);max-height:min(60vh,460px);display:flex;flex-direction:column;padding:6px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.18)}.fmenu[hidden]{display:none}
@@ -873,8 +876,9 @@ function renderFilters(){
   const el=$('#filters'), on=!!st&&!!st.repo&&mode==='plan'&&(view==='board'||view==='map'||view==='features');el.hidden=!on;if(!on){fdShow(null);return}
   const T=fTickets();let h='';
   for(const [g,l] of FG){if(!fcounts(g,T).size)continue;const w=wanted(g),names=w.map(x=>fname(g,x));
-    h+=`<button type="button" class="fdd${w.length?' on':''}" data-fdd="${g}" aria-haspopup="dialog" aria-expanded="${FD?.g===g}" title="${esc(w.length?l+': '+names.join(', '):'Show only some '+l.toLowerCase()+'s')}"><span class="v">${w.length?`${l}: <b>${esc(names[0])}</b>${w.length>1?' +'+(w.length-1):''}`:l}</span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>`}
-  if(F.size)h+=`<button class="ghost" data-fclear>Clear</button>`;
+    const dd=`<button type="button" class="fdd${w.length?' on':''}" data-fdd="${g}" aria-haspopup="dialog" aria-expanded="${FD?.g===g}" title="${esc(w.length?l+': '+names.join(', '):'Show only some '+l.toLowerCase()+'s')}"><span class="v">${w.length?`${l}: <b>${esc(names[0])}</b>${w.length>1?' +'+(w.length-1):''}`:l}</span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>`;
+    h+=w.length?`<span class="fdg">${dd}<button type="button" class="fdx" data-fdx="${g}" aria-label="Clear ${esc(l.toLowerCase())}" title="Clear ${esc(l.toLowerCase())}"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2 8 8M8 2 2 8"/></svg></button></span>`:dd}
+  if(F.size||LS.get('swairm.ms.'+repo,''))h+=`<button class="ghost" data-fclear title="Clear every filter and show all milestones">Clear</button>`;
   const ft=filterTerms();
   if(ft.length&&st.repo!=='*')h+=isFocus(st.repo,ft)?`<button class="ghost on" data-unfocus="${esc(st.repo)}" title="Tickets start in the usual order again">Focused · stop</button>`
     :`<button class="ghost" data-focus="${esc(JSON.stringify(ft))}" data-frepo="${esc(st.repo)}" title="Start the tickets these filters show, and what they wait for, before other ready work. Other work fills a lane only when none of them is ready">Focus on these</button>`;
@@ -2044,7 +2048,8 @@ document.addEventListener('click',e=>{
   const fc=e.target.closest('[data-f]');if(fc&&!e.target.closest('#tx')){toggleF(fc.dataset.f);return}
   const fd=e.target.closest('[data-fdd]');if(fd){fdShow(FD?.g===fd.dataset.fdd?null:fd.dataset.fdd);return}
   const fb=e.target.closest('[data-fboard]');if(fb){for(const x of [...F])if(x.startsWith('epic:'))F.delete(x);if(fb.dataset.fboard)F.add('epic:'+fb.dataset.fboard);groupBy='milestone';$('#grp').value=groupBy;setView('board');return}
-  if(e.target.closest('[data-fclear]')){F.clear();history.replaceState(null,'',pageURL());render();return}
+  if(e.target.closest('[data-fclear]')){F.clear();LS.set('swairm.ms.'+repo,'');$('#msf').value='';history.replaceState(null,'',pageURL());render();return}
+  const fx=e.target.closest('[data-fdx]');if(fx){for(const v of wanted(fx.dataset.fdx))F.delete(fx.dataset.fdx+':'+v);if(FD?.g===fx.dataset.fdx)fdShow(null);history.replaceState(null,'',pageURL());render();return}
   // An action button wins over the tile or card it sits in.
   const ac=e.target.closest('[data-act]');if(ac){const id=ac.dataset.id,k=ac.dataset.act;
     if(['hold','bounce','msg'].includes(k)){ACT={id,kind:k};renderBoard();return}
