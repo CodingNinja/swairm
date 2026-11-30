@@ -457,9 +457,17 @@ a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{col
 .now .age{flex:none;color:var(--muted)}.now.held .nt{color:var(--muted)}
 .wbtn{font:600 12px var(--mono);padding:4px 10px;border-radius:7px;border:1px solid color-mix(in srgb,var(--c,var(--accent)) 45%,var(--line));background:color-mix(in srgb,var(--c,var(--accent)) 12%,var(--panel));color:var(--ink);cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wbtn:hover{background:color-mix(in srgb,var(--c,var(--accent)) 24%,var(--panel))}
 .now .nt.lk{display:flex;gap:6px;flex-wrap:wrap;white-space:normal;overflow:visible}.now .wbtn{padding:2px 8px}
-.waitb{border-radius:10px;border:1px solid color-mix(in srgb,var(--warn) 55%,var(--line));background:color-mix(in srgb,var(--warn) 14%,transparent);padding:10px 12px;display:grid;gap:6px}
-.waitb .wh{display:flex;gap:8px;align-items:baseline}.waitb .wh b{font-size:14px;color:var(--warn);letter-spacing:.02em}.waitb .wh .age{margin-left:auto;font:12px var(--mono);color:var(--muted)}
-.waitb .ww{font-size:13px;line-height:1.4;overflow-wrap:anywhere}.waitb .wbs{display:flex;gap:6px;flex-wrap:wrap}.waitb .wbtn{--c:var(--warn)}
+/* A builder waiting in swairm wait: a band across the card, just above its stats, saying what it waits for, with a
+   button to it. */
+.waitb{margin:0 -17px;border:none;border-radius:0;padding:11px 17px;background:color-mix(in srgb,var(--warn) 13%,var(--panel));display:flex;flex-direction:column;gap:10px}
+.waitb .wr{display:grid;grid-template-columns:30px minmax(0,1fr) auto;column-gap:11px;row-gap:2px;align-items:center}.waitb .wr>:first-child{grid-row:1/span 2}
+.waitb .wi{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--warn);background:color-mix(in srgb,var(--warn) 20%,transparent)}.waitb .wi svg{width:15px;height:15px}
+@media (prefers-reduced-motion:no-preference){.waitb .wi svg{animation:wturn 2.4s ease-in-out infinite}}@keyframes wturn{0%,40%{transform:none}50%,100%{transform:rotate(180deg)}}
+.waitb .wl{grid-column:2;font-size:10.5px;line-height:1.3;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:color-mix(in srgb,var(--warn) 78%,var(--ink));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.waitb .wl .age{font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--muted)}.waitb .wl .age:not(:empty)::before{content:" · "}
+.waitb .wn{grid-column:2;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;color:var(--muted)}
+.waitb .wn code{font:600 13.5px var(--mono);color:var(--ink);background:none;padding:0;margin-right:7px}
+.waitb .wr>.wbtn{grid-column:3;grid-row:1/span 2;--c:var(--warn);font-family:inherit;padding:7px 12px;border-radius:8px}
 /* A ticket more than one agent has worked on: the cards behind it are the agents that handed over. */
 .tile.stack{box-shadow:4px 4px 0 -1px var(--panel),4px 4px 0 0 var(--line)}
 .tile.stack2{box-shadow:4px 4px 0 -1px var(--panel),4px 4px 0 0 var(--line),8px 8px 0 -1px var(--panel),8px 8px 0 0 var(--line)}
@@ -1730,10 +1738,18 @@ function swTile(t,m){
   const pre=t.id.includes('/')?t.id.slice(0,t.id.indexOf('/')+1):'', rp=pre?pre.slice(0,-1):st.repo, cmd=t.cmd||'swairm wait '+t.waiting;
   const items=v.items.filter(x=>x.k==='job'||m.by.has(pre+x.id));
   if(!items.length)return null;
-  const btn=x=>x.k==='job'?`<button type="button" class="wbtn" data-wjob="${esc(rp+'/'+x.id)}" title="Open the Jobs menu at ${esc(x.id)}">View job ${esc(x.id)}</button>`
-    :`<button type="button" class="wbtn" data-wtk="${esc(pre+x.id)}" title="Open ${esc(x.id)}">View ticket ${esc(x.id)}</button>`;
+  const btn=(x,short)=>x.k==='job'?`<button type="button" class="wbtn" data-wjob="${esc(rp+'/'+x.id)}" title="Open the Jobs menu at ${esc(x.id)}">View job${short?' →':' '+esc(x.id)}</button>`
+    :`<button type="button" class="wbtn" data-wtk="${esc(pre+x.id)}" title="Open ${esc(x.id)}">View ticket${short?' →':' '+esc(x.id)}</button>`;
   const since=t.waiting?t.wait_since:t.doing_at, age=since?`<span class="age" data-since="${esc(since)}"></span>`:'';
-  if(v.wait)return {wait:true,html:`<div class="waitb" title="${esc(cmd)}"><div class="wh"><b>Waiting</b>${age}</div><div class="ww">for ${v.items.map(x=>esc(x.say)).join(' and ')}</div><div class="wbs">${items.map(btn).join('')}</div></div>`};
+  // A wait: one row for each thing it waits for, what for in a label and the job or ticket under it. ticket:<id>
+  // waits for the ticket to change state, landed:<id> for it to land, job:<name> for the job to end.
+  if(v.wait){
+    const can=new Set(items.map(x=>x.k+':'+x.id)), what=x=>x.k==='job'?'job to finish':/ to land$/.test(x.say)?'ticket to land':'ticket to change state';
+    const hg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12M6 22h12M7 2v4a5 5 0 0 0 10 0V2M7 22v-4a5 5 0 0 1 10 0v4"/></svg>';
+    const row=(x,i)=>{const tk=x.k==='ticket'&&m.by.get(pre+x.id);
+      return `<div class="wr">${i?'<span></span>':`<span class="wi">${hg}</span>`}<div class="wl">${i?'And for':'Waiting for'} ${what(x)}${i?'':age}</div><div class="wn"><code>${esc(x.id)}</code>${tk?esc(plain(tk.title)):''}</div>${can.has(x.k+':'+x.id)?btn(x,true):''}</div>`};
+    return {wait:true,html:`<div class="waitb" title="${esc(cmd)}">${v.items.map(row).join('')}</div>`};
+  }
   return {html:`<div class="now"><span class="tn">swairm ${esc(v.verb)}</span><span class="nt lk" title="${esc(cmd)}">${items.map(btn).join('')}</span>${age}</div>`};
 }
 function tileInner(t,m,rev,quiet){
@@ -1761,8 +1777,8 @@ function tileInner(t,m,rev,quiet){
     (t.agent||t.tokens?stat('Tokens',fmtTok(t.tokens||0)+(t.cost?`<small>$${t.cost.toFixed(2)}</small>`:''),gauge(50*(t.tokens||0)/L.tw,50),`Tokens used on this ticket so far by every agent that worked on it (input, output and cache)${runs>1?`: ${runs} agents`:''}${t.cost?`, $${t.cost.toFixed(2)} so far`:''}. Flagged past ${fmtTok(L.tw)} (the mark), red past ${fmtTok(2*L.tw)}: set token_warn in swairm.json.`,L.cls[L.tokLvl]):'')+
     (t.agent?usage(t,stat):'');
   const pills=`${t.attempts>1?` <span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?` <span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?' <span class="pill bad">a check failed</span>':''}`;
-  const foot=`<div class="tfoot">${stats?`<div class="tstats">${stats}</div>`:''}<div class="tbar">${urgentBtn(t,el)}<span class="fb go">${t.agent||rev?'Watch the agent':'Open the ticket'}<i aria-hidden="true">›</i></span></div></div>`;
-  return `${timeline(t)}<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):focusTag(t)?' '+focusTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${sv&&sv.wait?'':ph}${now}${relay(t)}${flag}${foot}`;
+  const foot=`<div class="tfoot">${sv&&sv.wait?now:''}${stats?`<div class="tstats">${stats}</div>`:''}<div class="tbar">${urgentBtn(t,el)}<span class="fb go">${t.agent||rev?'Watch the agent':'Open the ticket'}<i aria-hidden="true">›</i></span></div></div>`;
+  return `${timeline(t)}<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):focusTag(t)?' '+focusTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${sv&&sv.wait?'':ph+now}${relay(t)}${flag}${foot}`;
 }
 // usage: the running agent's CPU and memory over the last ten minutes (everything it started and its ticket's
 // running jobs: tests, builds and swairm run jobs count too), as two stats: the latest value over a small chart, a dot on its newest point.
