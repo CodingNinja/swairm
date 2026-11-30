@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // load sets the machine's load averages as multiples of its core count.
@@ -17,12 +18,14 @@ func load(t *testing.T, l1, l5 float64) {
 	t.Setenv("SWAIRM_LOAD", fmt.Sprintf("%f %f", l1*c, l5*c))
 }
 
-// Eight lanes beside another repository's swarm at load 40 to 82 on 10 cores; every heavy job
-// stretched and landings fell to one in ten minutes. New builders now wait while the 5-minute load is at least 1.5
-// times the core count, and above the core count start one a minute. Running ones carry on.
-func TestBusyMachineHoldsNewBuilders(t *testing.T) {
+// In-process slot tests take several slots in a row; the one-a-minute ramp has its own test.
+func init() { heavyRamp = 0 }
+
+// Builders kept waiting up to 55 minutes for the load to fall while their tickets sat ready. An agent is light:
+// on a busy machine builders still start, one a minute above the core count; its heavy jobs are what wait.
+func TestBusyMachineStillStartsBuilders(t *testing.T) {
 	fake := filepath.Join(t.TempDir(), "fake-claude")
-	write(t, fake, "#!/bin/bash\necho '{\"type\":\"result\",\"total_cost_usd\":0,\"result\":\"done\"}'\n")
+	write(t, fake, "#!/bin/bash\nsleep 2\necho '{\"type\":\"result\",\"total_cost_usd\":0,\"result\":\"done\"}'\n")
 	os.Chmod(fake, 0o755)
 	d := newRepo(t, `{"agent": "`+fake+`"}`)
 	for _, id := range []string{"b1", "b2", "b3"} {
@@ -37,18 +40,15 @@ func TestBusyMachineHoldsNewBuilders(t *testing.T) {
 	}
 	load(t, 3, 3)
 	s.tick(false)
-	if n := s.count("builder"); n != 0 {
-		t.Fatalf("a busy machine started %d builders", n)
+	if n := s.count("builder"); n != 1 {
+		t.Fatalf("a busy machine starts one builder a minute, got %d", n)
 	}
-	must(t, "BUSY new builders wait", o.String(), 0)
-	out, _ := sw(t, d, "", "status")
-	must(t, "BUSY new builders wait: load", out, 0)
-	must(t, "3 ready", out, 0)
-	// Above the core count but not busy: one now, the next a minute later.
-	load(t, 1.2, 1.2)
 	s.tick(false)
 	if n := s.count("builder"); n != 1 {
-		t.Fatalf("above the core count one builder starts, got %d", n)
+		t.Fatalf("the next builder waits a minute on a busy machine, got %d", n)
+	}
+	if strings.Contains(o.String(), "BUSY") {
+		t.Fatalf("builders do not wait for the load: %s", o.String())
 	}
 	// Quiet: the lanes fill.
 	load(t, 0.2, 0.2)
@@ -56,8 +56,43 @@ func TestBusyMachineHoldsNewBuilders(t *testing.T) {
 	if n := s.count("builder"); n != 3 {
 		t.Fatalf("a quiet machine fills the lanes, got %d", n)
 	}
-	if ev := readFile(r.p("events.log")); !strings.Contains(ev, "BUSY new builders wait") || !strings.Contains(ev, "NOT BUSY") {
-		t.Fatalf("the busy spell is not in the events log:\n%s", ev)
+}
+
+// A pool of five heavy slots let two repositories' suites and native builds run at once on 10 cores, each using
+// every core: load 46, then 780. One heavy job always may run; another starts only below the core count and a
+// minute after the last one took its slot.
+func TestHeavyJobsWaitForTheMachine(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "queue"), 0o755)
+	os.MkdirAll(filepath.Join(dir, "active"), 0o755)
+	os.WriteFile(filepath.Join(dir, "active", "A"), nil, 0o644)
+	seq := 0
+	turn := func() (*os.File, string) {
+		seq++
+		w := slotInfo{Repo: "A", Job: fmt.Sprint("j", seq), Pid: os.Getpid(), Since: time.Unix(int64(seq), 0)}
+		f := filepath.Join(dir, "queue", fmt.Sprintf("%020d.json", seq))
+		writeJSON(f, w)
+		got, place := slotTurn(dir, 5, w, f)
+		os.Remove(f)
+		return got, place
+	}
+	load(t, 3, 3)
+	if got, place := turn(); got == nil {
+		t.Fatalf("with no heavy job running one starts whatever the load: %q", place)
+	}
+	if got, place := turn(); got != nil || !strings.Contains(place, "the machine is busy (1-minute load") {
+		t.Fatalf("a second heavy job must wait on a busy machine: %v %q", got != nil, place)
+	}
+	old := heavyRamp
+	heavyRamp = time.Minute
+	defer func() { heavyRamp = old }()
+	load(t, 0.2, 0.2)
+	if got, place := turn(); got != nil || !strings.Contains(place, "one new heavy job a minute") {
+		t.Fatalf("a second heavy job waits a minute after the first: %v %q", got != nil, place)
+	}
+	heavyRamp = 0
+	if got, place := turn(); got == nil {
+		t.Fatalf("on a quiet machine a minute later the second starts: %q", place)
 	}
 }
 

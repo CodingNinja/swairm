@@ -214,7 +214,7 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 	held := map[string]int{}
 	var free []*os.File
 	var freeAt []int
-	inUse := 0
+	inUse, newest := 0, time.Time{}
 	for i := 0; i < n; i++ {
 		if f, ok := tryLock(filepath.Join(dir, fmt.Sprintf("slot-%d", i))); ok {
 			free, freeAt = append(free, f), append(freeAt, i)
@@ -224,6 +224,9 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 		var h slotInfo
 		readJSON(filepath.Join(dir, fmt.Sprintf("slot-%d.json", i)), &h)
 		held[h.Repo]++
+		if h.Since.After(newest) {
+			newest = h.Since
+		}
 	}
 	closeAll := func(keep int) {
 		for i, f := range free {
@@ -267,7 +270,8 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 			pos = i
 		}
 	}
-	if pos == 0 && len(free) > 0 {
+	hold := heavyHold(inUse, newest)
+	if pos == 0 && len(free) > 0 && hold == "" {
 		me.Since = time.Now()
 		writeJSON(filepath.Join(dir, fmt.Sprintf("slot-%d.json", freeAt[0])), me)
 		closeAll(0)
@@ -285,6 +289,9 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 	use := fmt.Sprintf("%d of %d in use (%s)", inUse, n, strings.Join(who, ", "))
 	if pos < 0 {
 		return nil, fmt.Sprintf("%s already holds %d, the most it may while other repositories are busy; %s", me.Repo, held[me.Repo], use)
+	}
+	if pos == 0 && len(free) > 0 {
+		return nil, fmt.Sprintf("next in line; %s; %s", hold, use)
 	}
 	return nil, fmt.Sprintf("place %d in line; %s", pos+1, use)
 }

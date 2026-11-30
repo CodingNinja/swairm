@@ -12,13 +12,16 @@ import (
 	"time"
 )
 
-// The machine's load decides two things. New builders wait while it is busy: eight lanes beside another
-// repository's swarm once ran at load 40 to 82 on 10 cores, every heavy job stretched, and landings fell from 10 an
-// hour to 1. And `run --quiet` (perf tests, benchmarks) runs only on a quiet machine.
+// The machine's load decides three things. Builders keep starting on a busy machine: an agent is light, and its
+// work is what costs. Heavy jobs (native builds, test suites) are what wait: one always may run, another starts only
+// while the 1-minute load is below the core count and the last one started a minute ago, so the load can show what
+// it added. Eight lanes beside another repository's swarm once ran at load 40 to 82 on 10 cores, every heavy job
+// stretched, and landings fell from 10 an hour to 1; and a pool of five heavy slots let five suites run at once,
+// each using every core. Above the core count, at most one new builder a minute. And `run --quiet` (perf tests,
+// benchmarks) runs only on a quiet machine.
 
-// busyLoad: new builders wait while the 5-minute load is at least this many times the core count. Above the core
-// count (1-minute load), at most one new builder a minute, so the load can show what the last one added.
-const busyLoad = 1.5
+// heavyRamp: while a heavy job runs, the next one starts no sooner than this after the last one took its slot.
+var heavyRamp = time.Minute
 
 type loadAvg struct {
 	L1, L5 float64
@@ -64,28 +67,40 @@ func machineLoad() (loadAvg, bool) {
 
 func (l loadAvg) String() string { return fmt.Sprintf("load %.0f on %d cores", l.L5, l.Cores) }
 
-// builderHold says why no new builder may start now ("" when one may); busy is true for a busy machine, false for
-// the one-a-minute ramp.
-func (s *supervisor) builderHold() (string, bool) {
-	l, ok := machineLoad()
-	switch {
-	case !ok:
-		return "", false
-	case l.L5 >= busyLoad*float64(l.Cores):
-		return fmt.Sprintf("%s (they start below %.0f)", l, busyLoad*float64(l.Cores)), true
-	case l.L1 >= float64(l.Cores) && time.Since(s.lastBuilder) < time.Minute:
-		return fmt.Sprintf("load %.0f on %d cores: one new builder a minute", l.L1, l.Cores), false
+// builderHold says why no new builder may start now ("" when one may): above the core count, one a minute.
+func (s *supervisor) builderHold() string {
+	if l, ok := machineLoad(); ok && l.L1 >= float64(l.Cores) && time.Since(s.lastBuilder) < time.Minute {
+		return fmt.Sprintf("load %.0f on %d cores: one new builder a minute", l.L1, l.Cores)
 	}
-	return "", false
+	return ""
 }
 
-// busyNote is what status and the board say while new builders wait for the machine ("" when they do not).
-func busyNote() string {
-	l, ok := machineLoad()
-	if !ok || l.L5 < busyLoad*float64(l.Cores) {
+// heavyHold says why a waiting heavy job may not take a free slot now ("" when it may). inUse heavy jobs run on
+// the machine; newest is when the last of them took its slot. With none running, one always may.
+func heavyHold(inUse int, newest time.Time) string {
+	if inUse == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%s, they start below %.0f", l, busyLoad*float64(l.Cores))
+	if l, ok := machineLoad(); ok && l.L1 >= float64(l.Cores) {
+		return fmt.Sprintf("the machine is busy (1-minute load %.0f on %d cores): another heavy job starts below %d", l.L1, l.Cores, l.Cores)
+	}
+	if since := time.Since(newest); since < heavyRamp {
+		return fmt.Sprintf("one new heavy job a minute while another runs (next in %ds)", int((heavyRamp-since).Seconds())+1)
+	}
+	return ""
+}
+
+// busyNote is what status and the board say while heavy jobs wait for the machine's load ("" when none do).
+func busyNote() string {
+	l, ok := machineLoad()
+	if !ok || l.L1 < float64(l.Cores) {
+		return ""
+	}
+	held, queued := heavyUse()
+	if len(held) == 0 || len(queued) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("load %.0f on %d cores, one at a time until it is below %d", l.L1, l.Cores, l.Cores)
 }
 
 // heavyUse lists who holds the machine's heavy slots now, by repository ("repo-a 4, repo-b 1").
@@ -210,7 +225,7 @@ func cmdJobs(e *Env, r *Repo) int {
 	if l, ok := machineLoad(); ok {
 		busy := ""
 		if busyNote() != "" {
-			busy = " · BUSY new builders wait"
+			busy = " · BUSY heavy jobs wait"
 		}
 		e.say("LOAD %.1f %.1f on %d cores%s", l.L1, l.L5, l.Cores, busy)
 	}

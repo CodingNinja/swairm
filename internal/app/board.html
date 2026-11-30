@@ -500,7 +500,7 @@ function renderHead(){
   let note=`${builders} builder${builders===1?'':'s'} running`;
   if(on&&builders>lanes)note+=` · ${builders-lanes} stop${builders-lanes===1?'s':''} after finishing ${builders-lanes===1?'its ticket':'their tickets'}`;
   if(!on&&builders)note=`stopping · ${builders} finishing their tickets`;
-  if(on&&st.busy&&builders<lanes)note+=` · new builders wait: ${esc(st.busy)}`;
+  if(st.busy)note+=` · heavy jobs wait: ${esc(st.busy)}`;
   $('#lanes').innerHTML=on?`<span>Agents</span><button class="ghost" id="ldn" title="One lane fewer: a builder stops after its ticket" ${lanes<=1?'disabled':''}>−</button><b>${lanes}</b><span>lanes</span><button class="ghost" id="lup" title="One lane more: the daemon starts another builder" ${lanes>=20?'disabled':''}>+</button><button class="ghost" id="loff" title="Start no new agents; running ones finish">Stop</button><span class="muted">${note}</span>`
     :`<span class="pill">agents off</span><button id="lon">Start ${opts().lanes} lanes</button>${builders?`<span class="muted">${note}</span>`:''}`;
   const setL=n=>{pendingLanes=n;renderHead();clearTimeout(setL.t);setL.t=setTimeout(()=>post('/api/lanes',{repo:st.repo,lanes:n}).catch(e=>{$('#lanes').insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(e.message)}</span>`)}).finally(()=>{pendingLanes=null}),450)};

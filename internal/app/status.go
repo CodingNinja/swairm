@@ -78,7 +78,7 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 			live = " · conductor session is there: no new coordinator shifts"
 		}
 		if n := busyNote(); n != "" {
-			live += " · BUSY new builders wait: " + n
+			live += " · BUSY heavy jobs wait: " + n
 		}
 		e.say("conduct: on (%d lanes), agents: %s · tickets cost $%.2f so far%s", f.Lanes, orNone(as), cost, live)
 	}

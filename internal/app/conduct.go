@@ -62,7 +62,6 @@ type supervisor struct {
 	lastReview  string
 	reviewAt    time.Time
 	lastBuilder time.Time // when fill last started one
-	busy        bool      // new builders wait for the machine's load
 }
 
 // conduct.on in the state dir turns the machine daemon's supervisor on for this repository.
@@ -354,17 +353,7 @@ func (s *supervisor) pending() bool {
 func (s *supervisor) fill() bool {
 	launched := false
 	for s.count("builder") < s.lanes {
-		hold, busy := s.builderHold()
-		if busy != s.busy { // the load figure changes every tick: only a change of state is recorded
-			s.busy = busy
-			if busy {
-				s.r.event("BUSY new builders wait: %s", hold)
-				s.e.say("BUSY new builders wait: %s", hold)
-			} else {
-				s.r.event("NOT BUSY new builders start again")
-			}
-		}
-		if hold != "" {
+		if s.builderHold() != "" {
 			break
 		}
 		var b bytes.Buffer

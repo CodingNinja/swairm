@@ -116,7 +116,7 @@ type boardState struct {
 	Questions []Question    `json:"questions"`
 	Events    []string      `json:"events"`
 	Cost      float64       `json:"cost"`
-	Busy      string        `json:"busy,omitempty"` // why new builders wait for the machine
+	Busy      string        `json:"busy,omitempty"` // why heavy jobs wait for the machine
 	Jobs      []boardJob    `json:"jobs,omitempty"` // this repository's running jobs
 	Now       time.Time     `json:"now"`
 }
