@@ -18,8 +18,9 @@ import (
 // stopped, landed, bounced, on hold and the rest), each job it starts and ends and each wait its builder begins
 // is a notification in the ticket's own thread (a role's jobs and waits in the role's), with a relevance
 // that orders it in the stack and a level: routine ones arrive silently, the ones that need a look with a sound
-// (dateNotes). Questions, messages and alerts for the owner are in the repository's thread. A question for the owner is an input
-// notification: a reply box, Yes and No when it is a yes-or-no question, and a button for the asker's default.
+// (dateNotes). Everything about one ticket or role is one thread, as Messages keeps a conversation: its events, and
+// its questions, messages and alerts for the owner too, each told once (noteTold); what is about no ticket or role
+// is in the repository's thread. A question for the owner is an input notification: a reply box, Yes and No when it is a yes-or-no question, and a button for the asker's default.
 // What the owner types or picks is the answer. A small swairm process (notify-reply) waits for it, since Herald
 // blocks until the owner responds. When the question is answered anywhere else, by the owner on the board or in
 // a terminal, or by a coordinator shift, the notification is withdrawn; unanswered, it goes after
@@ -44,6 +45,23 @@ var startReply = func(r *Repo, n int) {
 	if c.Start() == nil {
 		go c.Wait()
 	}
+}
+
+// about is the thread and subtitle of what is about id, a ticket or a role, whose ticket t is when it is loaded
+// already: the ticket's or role's own thread, and the repository's name with the ticket's title. An empty id is the
+// repository's thread.
+func (r *Repo) about(id string, t *Ticket) (thread, sub string) {
+	thread, sub = "swairm-"+r.Name(), r.Name()
+	if id == "" {
+		return
+	}
+	if t == nil {
+		t, _ = r.load(id)
+	}
+	if t != nil && t.Title != "" {
+		sub += " · " + oneLine(t.Title, 80)
+	}
+	return thread + "-" + id, sub
 }
 
 func (r *Repo) boardURL() string {
@@ -104,12 +122,9 @@ func (r *Repo) announce(t *Ticket, events []Dated) {
 		if d.By != "" && d.By != "swairm" {
 			msg += " (" + d.By + ")"
 		}
-		sub := r.Name()
-		if t.Title != "" {
-			sub += " · " + oneLine(t.Title, 80)
-		}
-		r.herald(h, heraldNote{Title: t.ID + " · " + k.Say, Subtitle: sub, Message: msg,
-			Thread: "swairm-" + r.Name() + "-" + t.ID, Level: k.Level, Relevance: k.Rel})
+		thread, sub := r.about(t.ID, t)
+		r.herald(h, heraldNote{Title: t.ID + " · " + k.Say, Subtitle: sub, Message: msg, Thread: thread,
+			Level: k.Level, Relevance: k.Rel})
 	}
 }
 
@@ -121,15 +136,16 @@ func (r *Repo) herald(h string, n heraldNote) {
 	}
 }
 
-// notify tells the owner, without blocking: a message or an alert, in the repository's thread.
-func (r *Repo) notify(title, message string) { r.tellOwner(title, message, nil) }
+// notify tells the owner, without blocking, of a message or an alert about id, a ticket or a role ("" for none), in
+// its thread.
+func (r *Repo) notify(id, title, message string) { r.tellOwner(id, title, message, nil) }
 
 // notifyQuestion tells the owner of question q, which they can answer from the notification.
 func (r *Repo) notifyQuestion(q Question) {
-	r.tellOwner("Swarm question from "+q.From, q.Text, &q)
+	r.tellOwner(q.From, "Swarm question from "+q.From, q.Text, &q)
 }
 
-func (r *Repo) tellOwner(title, message string, q *Question) {
+func (r *Repo) tellOwner(id, title, message string, q *Question) {
 	if os.Getenv("SWAIRM_NO_NOTIFY") != "" {
 		return
 	}
@@ -145,7 +161,8 @@ func (r *Repo) tellOwner(title, message string, q *Question) {
 		startReply(r, q.N)
 		return
 	default:
-		c = exec.Command(h, r.heraldArgs(heraldNote{Title: title, Subtitle: r.Name(), Message: message, Thread: "swairm-" + r.Name(), Level: "active", Relevance: .9})...)
+		thread, sub := r.about(id, nil)
+		c = exec.Command(h, r.heraldArgs(heraldNote{Title: title, Subtitle: sub, Message: message, Thread: thread, Level: "active", Relevance: .9})...)
 	}
 	detach(c)
 	if c.Start() == nil {
@@ -165,8 +182,9 @@ func (r *Repo) noteID(n int) string { return fmt.Sprintf("swairm-%s-q%d", r.Name
 
 // questionArgs make question q an input notification that waits for the owner and prints what they did as JSON.
 func (r *Repo) questionArgs(q Question) []string {
-	a := append(r.heraldArgs(heraldNote{Title: "Swarm question from " + q.From, Subtitle: r.Name(), Message: q.Text,
-		Thread: "swairm-" + r.Name(), Level: "timeSensitive", Relevance: 1}),
+	thread, sub := r.about(q.From, nil)
+	a := append(r.heraldArgs(heraldNote{Title: "Swarm question from " + q.From, Subtitle: sub, Message: q.Text,
+		Thread: thread, Level: "timeSensitive", Relevance: 1}),
 		"--id", r.noteID(q.N), "--reply", "Type your answer…", "--timeout", strconv.Itoa(questionNoteSecs), "--json")
 	var acts []string
 	if yesNo(q.Text) {

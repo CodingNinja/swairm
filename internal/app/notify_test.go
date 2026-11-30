@@ -125,4 +125,20 @@ func TestHeraldNotifications(t *testing.T) {
 	seen("n1 · Put on hold", thread, "--level active", "--sound default", "--relevance 0.80", "needs a decision")
 	r.announceOn("n1", "job failed", "build: exit 2 after 3s")
 	seen("n1 · Job failed", thread, "--level active", "build: exit 2")
+
+	// The ticket's question is in its thread too, and told once: no "Asked" beside it.
+	write(t, filepath.Join(dir, "reply"), `{"activationType":"timeout"}`)
+	sw(t, d, "n1", "ask", "human", "Can I drop the old runner?")
+	seen("--id swairm-"+r.Name()+"-q3", "--reply", thread, "Tell the owner")
+	if b, _ := os.ReadFile(calls); strings.Contains(string(b), "n1 · Asked") {
+		t.Fatalf("the question was told twice:\n%s", b)
+	}
+	var tk Ticket
+	readJSON(r.ticketFile("n1"), &tk)
+	if !slices.ContainsFunc(tk.Dates, func(x Dated) bool { return x.What == "asked" }) {
+		t.Fatalf("the question is not in the ticket's dates: %+v", tk.Dates)
+	}
+	// A message from it is in its thread.
+	sw(t, d, "n1", "msg", "human", "the runner is gone")
+	seen("Swarm message from n1", thread, "the runner is gone")
 }

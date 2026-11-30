@@ -151,6 +151,7 @@ type Live struct {
 	Dates      []Dated   `json:"dates,omitempty"`      // what happened to it and when, oldest first (see datesAfter)
 
 	dateWhy string // set by whoever changes its state: the note its date gets in place of the usual one
+	quiet   bool   // the owner was told of this change directly (noteTold): saving it notifies nothing more
 }
 
 // Dated is one entry of a ticket's dates: what happened, when, a note where there is one to say, and who did it.
@@ -185,6 +186,16 @@ func (r *Repo) note(id, what, note string) { r.noteBy(id, what, note, r.by()) }
 func (r *Repo) noteBy(id, what, note, by string) {
 	r.update(id, func(t *Ticket) error {
 		t.Dates = append(t.Dates, Dated{time.Now().Truncate(time.Second), what, oneLine(note, 300), by})
+		return nil
+	})
+}
+
+// noteTold is noteBy for an event the owner is told of directly, a question or an alert in the ticket's thread: its
+// date is not told a second time. A repository's own notify command does not hear dates, so Herald still does.
+func (r *Repo) noteTold(id, what, note, by string) {
+	r.update(id, func(t *Ticket) error {
+		t.Dates = append(t.Dates, Dated{time.Now().Truncate(time.Second), what, oneLine(note, 300), by})
+		t.quiet = r.Cfg.Notify == ""
 		return nil
 	})
 }
@@ -415,7 +426,9 @@ func (r *Repo) save(t *Ticket) error {
 			had = len(seedDates(prev))
 		}
 	}
-	r.announce(t, t.Dates[min(had, len(t.Dates)):])
+	if !t.quiet {
+		r.announce(t, t.Dates[min(had, len(t.Dates)):])
+	}
 	return nil
 }
 

@@ -760,7 +760,7 @@ func (s *supervisor) watchOne(x *running) {
 				s.r.note(a.Ticket, "stopped", fmt.Sprintf("%s went on past WRAP UP and was stopped at %dk context; a fresh builder carries on", a.Name, a.Context/1000))
 			}
 			a.Stopped = true
-			s.r.alertOnce("ctx-"+a.Name, "Swarm stopped an agent", fmt.Sprintf("%s ignored WRAP UP and was stopped at %dk context%s", a.Name, a.Context/1000, onTicket(a)))
+			s.r.alertOnce("ctx-"+a.Name, a.Ticket, "Swarm stopped an agent", fmt.Sprintf("%s ignored WRAP UP and was stopped at %dk context%s", a.Name, a.Context/1000, onTicket(a)))
 		}
 		if a.Role == "investigator" && time.Since(a.Started) > s.r.investigatorMax() {
 			s.e.say("STOPPING %s: no answer in %s", a.Name, ago(s.r.investigatorMax()))
@@ -780,7 +780,7 @@ func (s *supervisor) watchOne(x *running) {
 				}
 			}
 			if tw := s.r.Cfg.TokenWarn; x.prior+a.Tokens >= 2*tw {
-				s.r.alertOnce("tokens-"+a.Ticket, "Swarm ticket needs a look", fmt.Sprintf("%s has used %.1fM tokens, over twice the %.1fM budget: is it going round in circles?", a.Ticket, float64(x.prior+a.Tokens)/1e6, float64(tw)/1e6))
+				s.r.alertOnce("tokens-"+a.Ticket, a.Ticket, "Swarm ticket needs a look", fmt.Sprintf("%s has used %.1fM tokens, over twice the %.1fM budget: is it going round in circles?", a.Ticket, float64(x.prior+a.Tokens)/1e6, float64(tw)/1e6))
 			}
 		}
 		s.save(a)
@@ -896,8 +896,9 @@ func onTicket(a *Agent) string {
 	return " on " + a.Ticket
 }
 
-// alertOnce tells the human once per key (a file under alerts/ marks it sent) and adds it to the events log.
-func (r *Repo) alertOnce(key, title, message string) {
+// alertOnce tells the human once per key (a file under alerts/ marks it sent), in the thread of id, a ticket or ""
+// for none, and adds it to the events log.
+func (r *Repo) alertOnce(key, id, title, message string) {
 	os.MkdirAll(r.p("alerts"), 0o755)
 	f, err := os.OpenFile(r.p("alerts", key), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -905,5 +906,5 @@ func (r *Repo) alertOnce(key, title, message string) {
 	}
 	f.Close()
 	r.event("ALERT %s", message)
-	r.notify(title, message)
+	r.notify(id, title, message)
 }
