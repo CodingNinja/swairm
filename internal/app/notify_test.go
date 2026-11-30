@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -133,9 +134,9 @@ func heraldStub(t *testing.T) (dir, calls string, seen func(want ...string) stri
 	oldPath, oldStart, oldLag := heraldPath, startReply, heraldListLag
 	heraldPath = func() string { return stub }
 	heraldListLag = 0
-	startReply = func(r *Repo, n int) {
+	startReply = func(r *Repo, n int, why string) {
 		var b bytes.Buffer
-		cmdNotifyReply(&Env{Out: &b, Cwd: r.Main}, r, []string{strconv.Itoa(n)})
+		cmdNotifyReply(&Env{Out: &b, Cwd: r.Main}, r, []string{strconv.Itoa(n), why})
 	}
 	t.Cleanup(func() { heraldPath, startReply, heraldListLag = oldPath, oldStart, oldLag })
 	seen = func(want ...string) string {
@@ -259,5 +260,67 @@ func TestHeraldNotifications(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(calls); strings.Contains(string(b), "n1 · Message") {
 		t.Fatalf("the message was told twice:\n%s", b)
+	}
+}
+
+// Every notification about an open question is answered from: the "Asked" one when a ticket's agent asks another
+// agent (silent), and the alert when a ticket has waited too long, which replaces one still waiting with a sound.
+func TestHeraldAnswersAnyQuestion(t *testing.T) {
+	dir, calls, seen := heraldStub(t)
+	d := newRepo(t, `{"conduct": false, "notify_tags": ["asked", "alert", "p2"]}`)
+	r, _ := openRepo(d)
+	write(t, filepath.Join(d, "imp.json"), `[{"id": "n1", "title": "Ask around", "brief": "b"}]`)
+	sw(t, d, "", "ticket", "import", filepath.Join(d, "imp.json"))
+	thread := "--thread swairm-" + r.Name() + "-n1"
+
+	write(t, filepath.Join(dir, "reply"), `{"activationType":"replied","userText":"use port 8080"}`)
+	out, code := sw(t, d, "n1", "ask", "conductor", "Which port should it use?")
+	must(t, "ASKED Q1 to conductor", out, code)
+	l := seen("--id swairm-"+r.Name()+"-q1", "--reply")
+	for _, w := range []string{"Swarm question from n1 to conductor", "--level passive", "--sound none", "&question=1#board", thread} {
+		if !strings.Contains(l, w) {
+			t.Fatalf("the Asked notification lacks %q: %s", w, l)
+		}
+	}
+	var q Question
+	readJSON(r.p("questions", "000001.json"), &q)
+	if q.Answer != "use port 8080" || q.By != "human" {
+		t.Fatalf("answered from the Asked notification: %+v", q)
+	}
+	if b, _ := os.ReadFile(calls); strings.Contains(string(b), "n1 · Asked") {
+		t.Fatalf("the question was told twice:\n%s", b)
+	}
+
+	// Waited too long: the alert shows it again with a sound, in place of the one still waiting.
+	write(t, filepath.Join(dir, "reply"), `{"activationType":"timeout"}`)
+	sw(t, d, "n1", "ask", "conductor", "Should I drop the old runner?")
+	readJSON(r.p("questions", "000002.json"), &q)
+	old := exec.Command("sleep", "60")
+	detach(old)
+	if err := old.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer old.Process.Kill()
+	done := make(chan struct{})
+	go func() { old.Wait(); close(done) }()
+	write(t, r.p("notify", "q2.pid"), strconv.Itoa(old.Process.Pid))
+	write(t, filepath.Join(dir, "reply"), `{"activationType":"actionClicked","activationValue":"Yes"}`)
+	if !r.alertWait("n1", "waiting on answer:2 for 31m", r.waitedOn([]string{"answer:2"})) {
+		t.Fatal("the alert was not sent")
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the notification still waiting was not replaced")
+	}
+	l = seen("Swarm: n1 waits for an answer", "--reply", "--level timeSensitive")
+	for _, w := range []string{"Q2 to conductor, asked", "--actions Yes,No", "&question=2#board"} {
+		if !strings.Contains(l, w) {
+			t.Fatalf("the alert lacks %q: %s", w, l)
+		}
+	}
+	readJSON(r.p("questions", "000002.json"), &q)
+	if q.Answer != "yes" || q.By != "human" {
+		t.Fatalf("answered from the alert: %+v", q)
 	}
 }

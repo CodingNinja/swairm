@@ -74,8 +74,11 @@ swairm focus epic:web-app             # build a feature first (or label:, area:,
 swairm ticket set m1-03 urgent=true   # push one ticket through: only it and its deps start until it lands
 ```
 
-When an agent asks something only you can decide, you get a notification. You answer it on the board or with
-`swairm answer <n> "..."`.
+When an agent asks something only you can decide, you get a notification. You answer it from the notification
+(type a reply, or pick Yes, No or the agent's default), on the board, or with `swairm answer <n> "..."`. So it is
+for a question an agent asked another agent (tick `asked` to get these) and for a ticket that has waited too long
+for an answer. The reply box and buttons show when Herald's notification style is Alerts (System Settings,
+Notifications, Herald).
 
 ### The board
 

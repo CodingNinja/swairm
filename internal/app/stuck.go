@@ -64,9 +64,10 @@ type suspect struct {
 	Key    string // job:<name>, save:<ticket> or wait:<ticket>:<conditions>: what is muted once looked at
 	Ticket string
 	Why    string
-	More   string // for the investigator only: where to look (the job's pid and log)
-	Heavy  bool   // a job holding a heavy slot: looked at first
-	Ask    bool   // a wait for an answer: only the one asked can end it, so the owner is told and no agent looks
+	More   string     // for the investigator only: where to look (the job's pid and log)
+	Heavy  bool       // a job holding a heavy slot: looked at first
+	Ask    bool       // a wait for an answer: only the one asked can end it, so the owner is told and no agent looks
+	Asked  []Question // the open questions an Ask waits on, which the owner can answer from the alert
 }
 
 // suspects lists what looks stuck at now, heavy jobs first. It reads state only.
@@ -144,7 +145,8 @@ func (r *Repo) suspects(now time.Time) []suspect {
 		s := suspect{Key: "wait:" + who + ":" + strings.Join(conds, ","), Ticket: who, Ask: ask,
 			Why: fmt.Sprintf("waiting on %s for %s", strings.Join(conds, " "), ago(d))}
 		if ask {
-			s.Why += r.askedWhat(conds)
+			s.Asked = r.waitedOn(conds)
+			s.Why += askedWhat(s.Asked)
 		}
 		out = append(out, s)
 	}
@@ -169,9 +171,9 @@ func (r *Repo) suspects(now time.Time) []suspect {
 	return out
 }
 
-// askedWhat names the open questions a wait is for: " (Q12 to human: ...)".
-func (r *Repo) askedWhat(conds []string) string {
-	var out []string
+// waitedOn are the open questions a wait's conditions are for (answer:<n>).
+func (r *Repo) waitedOn(conds []string) []Question {
+	var out []Question
 	qs := r.questions()
 	for _, c := range conds {
 		v, ok := strings.CutPrefix(c, "answer:")
@@ -180,9 +182,18 @@ func (r *Repo) askedWhat(conds []string) string {
 		}
 		for _, q := range qs {
 			if fmt.Sprint(q.N) == strings.TrimPrefix(strings.ToUpper(v), "Q") && q.Answer == "" {
-				out = append(out, fmt.Sprintf("Q%d to %s: %s", q.N, q.To, oneLine(q.Text, 120)))
+				out = append(out, q)
 			}
 		}
+	}
+	return out
+}
+
+// askedWhat names the open questions a wait is for: " (Q12 to human: ...)".
+func askedWhat(qs []Question) string {
+	var out []string
+	for _, q := range qs {
+		out = append(out, fmt.Sprintf("Q%d to %s: %s", q.N, q.To, oneLine(q.Text, 120)))
 	}
 	if len(out) == 0 {
 		return ""
@@ -295,7 +306,7 @@ func (s *supervisor) watchStuck(now time.Time, can bool) {
 			}
 			s.r.setLooked(now, func(m map[string]looked) { m[f.Key] = looked{At: now, Result: "the owner was told"} })
 			s.r.event("SUSPECT %s %s: the owner was told", id, f.Why)
-			told := s.r.notify("alert", id, "Swarm: "+id+" waits for an answer", id+" "+f.Why)
+			told := s.r.alertWait(id, f.Why, f.Asked)
 			s.r.noteTold(id, "stuck", f.Why+": the owner was told", s.r.by(), told)
 			s.e.say("SUSPECT %s %s: the owner was told", id, f.Why)
 		}

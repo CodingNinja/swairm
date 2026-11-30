@@ -243,7 +243,13 @@ func cmdAsk(e *Env, r *Repo, who string, args []string) int {
 		return e.fail(err)
 	}
 	r.event("ASK Q%d %s>%s %s", n, who, to, q.Text)
-	told := to == "human" && r.notifyQuestion(q)
+	told := false
+	switch {
+	case to == "human":
+		told = r.notifyQuestion(q)
+	case fileExists(r.ticketFile(who)):
+		told = r.notifyAsked(q)
+	}
 	if fileExists(r.ticketFile(who)) {
 		r.noteTold(who, "asked", fmt.Sprintf("Q%d to %s: %s", n, to, q.Text), r.by(), told)
 	}
@@ -301,7 +307,7 @@ func (r *Repo) answer(n int, by, text string, replace bool) (Question, error) {
 	if err != nil {
 		return q, err
 	}
-	if q.To == "human" {
+	if q.To == "human" || r.replyWaiting(n) {
 		r.withdrawQuestion(n)
 	}
 	if fileExists(r.ticketFile(q.From)) {

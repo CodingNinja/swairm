@@ -106,7 +106,10 @@ of its output. A question to `human` notifies the owner through Herald, who can 
 end and new wait is a notification in its ticket's thread, routine ones silent
 ([decision 0037](decisions/0037-notifications-go-through-herald-and-a-question-is-answered-from-one.md)). A
 ticket's questions, messages and alerts are in its thread too, each told once
-([decision 0038](decisions/0038-a-ticket-is-one-notification-thread-each-event-told-once.md)). The owner picks
+([decision 0038](decisions/0038-a-ticket-is-one-notification-thread-each-event-told-once.md)). The "Asked"
+notification, when an agent asks another, and the alert when a ticket waits too long for an answer are answered
+from too
+([decision 0047](decisions/0047-every-notification-about-an-open-question-is-answered-from.md)). The owner picks
 a profile (quiet, standard, verbose) or ticks the notifications they want, by kind and ticket priority, in the
 board's Settings (`notify_tags`); by default
 questions, messages, alerts and what needs a look

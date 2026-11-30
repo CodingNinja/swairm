@@ -24,7 +24,9 @@ import (
 // (dateNotes). Everything about one ticket or role is one thread, as Messages keeps a conversation: its events, and
 // its questions, messages and alerts for the owner too, each told once (noteTold); what is about no ticket or role
 // is in the repository's thread. The owner ticks what they want sent in notify_tags (decision 0041; sends). A question for the owner is an input notification: a reply box, Yes and No when it is a yes-or-no question, and a button for the asker's default.
-// What the owner types or picks is the answer. A small swairm process (notify-reply) waits for it, since Herald
+// What the owner types or picks is the answer. So is every notification about an open question (decision 0047): the
+// "Asked" one, when a ticket's agent asks another agent, and the alert when a ticket has waited too long for an
+// answer, which shows the question again with a sound. A small swairm process (notify-reply) waits for it, since Herald
 // blocks until the owner responds. When the question is answered anywhere else, by the owner on the board or in
 // a terminal, or by a coordinator shift, the notification is withdrawn; unanswered, it goes after
 // questionNoteSecs.
@@ -48,7 +50,7 @@ type notifyTag struct {
 var notifyTags = []notifyTag{
 	{"question", "For you", "An agent asks you something only you can decide; answer from the notification", true},
 	{"message", "For you", "An agent sends you a message", true},
-	{"alert", "For you", "Something needs your look: a ticket waits for an answer, an investigator could not fix it, an agent was stopped or used twice its token budget", true},
+	{"alert", "For you", "Something needs your look: a ticket waits for an answer (answer from the notification), an investigator could not fix it, an agent was stopped or used twice its token budget", true},
 	{"p1", "Ticket priority", "About priority 1 tickets", true},
 	{"p2", "Ticket priority", "About priority 2 tickets and tickets with no priority", true},
 	{"p3", "Ticket priority", "About priority 3 tickets", true},
@@ -64,7 +66,7 @@ var notifyTags = []notifyTag{
 	{"review", "Tickets: progress", "A ticket was sent for review", false},
 	{"released", "Tickets: progress", "A ticket on hold was released", false},
 	{"reopened", "Tickets: progress", "A landed or cancelled ticket was opened again", false},
-	{"asked", "Tickets: progress", "A ticket's agent asked another agent a question", false},
+	{"asked", "Tickets: progress", "A ticket's agent asked another agent a question; answer from the notification", false},
 	{"answered", "Tickets: progress", "A ticket's question was answered", false},
 	{"messaged", "Tickets: progress", "A ticket's agent was sent a message", false},
 	{"investigated", "Tickets: progress", "An investigator looked into a stuck ticket", false},
@@ -154,9 +156,10 @@ var heraldPath = func() string {
 	return p
 }
 
-// startReply starts the process that waits for the owner's answer to question n in Herald.
-var startReply = func(r *Repo, n int) {
-	c := exec.Command(selfPath(), "notify-reply", strconv.Itoa(n))
+// startReply starts the process that waits for the owner's answer to question n in Herald; why is what the
+// notification is (questionArgs).
+var startReply = func(r *Repo, n int, why string) {
+	c := exec.Command(selfPath(), "notify-reply", strconv.Itoa(n), why)
 	c.Dir = r.Main
 	detach(c)
 	if c.Start() == nil {
@@ -288,6 +291,25 @@ func (r *Repo) notifyQuestion(q Question) bool {
 	return r.tellOwner("question", q.From, "Swarm question from "+q.From, q.Text, &q)
 }
 
+// notifyAsked tells the owner that a ticket's agent asked another agent question q, in an "Asked" notification
+// they can answer from. Only Herald is told, as of every ticket event.
+func (r *Repo) notifyAsked(q Question) bool { return r.tellOwner("asked", q.From, "", "", &q) }
+
+// alertWait tells the owner that id has waited too long (why) for the answers to qs: each question is shown again,
+// with a sound, to answer from its notification. A repository's notify command, or a wait with no open question,
+// gets one plain alert.
+func (r *Repo) alertWait(id, why string, qs []Question) bool {
+	title, msg := "Swarm: "+id+" waits for an answer", id+" "+why
+	if len(qs) == 0 || r.Cfg.Notify != "" {
+		return r.notify("alert", id, title, msg)
+	}
+	told := false
+	for i := range qs {
+		told = r.tellOwner("alert", id, title, msg, &qs[i]) || told
+	}
+	return told
+}
+
 func (r *Repo) tellOwner(kind, id, title, message string, q *Question) bool {
 	if os.Getenv("SWAIRM_NO_NOTIFY") != "" || !r.sends(kind, id, nil) {
 		return false
@@ -298,13 +320,13 @@ func (r *Repo) tellOwner(kind, id, title, message string, q *Question) bool {
 	}
 	var c *exec.Cmd
 	switch h := heraldPath(); {
-	case r.Cfg.Notify != "":
+	case r.Cfg.Notify != "" && kind != "asked":
 		c = exec.Command("sh", "-c", r.Cfg.Notify)
 		c.Env = append(os.Environ(), "TITLE="+title, "MESSAGE="+message, "URL="+link)
 	case h == "":
 		return false // no notifier: doctor says how to get one
 	case q != nil:
-		startReply(r, q.N)
+		r.showQuestion(q.N, kind)
 		return true
 	default:
 		thread, sub := r.about(id, nil)
@@ -328,12 +350,48 @@ func (r *Repo) heraldArgs(n heraldNote) []string {
 // noteID names question n's notification, so it can be withdrawn.
 func (r *Repo) noteID(n int) string { return fmt.Sprintf("swairm-%s-q%d", r.Name(), n) }
 
+// showQuestion shows question n as a notification the owner answers from; why is what it is (questionArgs). One
+// already shown or queued is kept, except for an alert: that replaces it, so the question comes up again with a
+// sound.
+func (r *Repo) showQuestion(n int, why string) {
+	if r.replyWaiting(n) {
+		if why != "alert" {
+			return
+		}
+		r.stopReply(n, true)
+	}
+	startReply(r, n, why)
+}
+
+// replyWaiting is whether a notify-reply process shows question n, or waits its turn to.
+func (r *Repo) replyWaiting(n int) bool {
+	b, err := os.ReadFile(r.p("notify", fmt.Sprintf("q%d.pid", n)))
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return err == nil && pid > 1 && pid != os.Getpid() && alive(pid)
+}
+
 // questionArgs make question q an input notification that waits for the owner for secs and prints what they did
-// as JSON. Shown again, it is passive: it replaces the one already there without a banner or a sound.
-func (r *Repo) questionArgs(q Question, secs int, again bool) []string {
+// as JSON. why is what it is: "question", one to the owner; "asked", one agent asking another, shown silently; or
+// "alert", a question that has waited too long for its answer. Shown again, it is passive: it replaces the one
+// already there without a banner or a sound.
+func (r *Repo) questionArgs(q Question, why string, secs int, again bool) []string {
 	thread, sub := r.about(q.From, nil)
-	a := append(r.heraldArgs(heraldNote{Title: "Swarm question from " + q.From, Subtitle: sub, Message: q.Text,
-		Thread: thread, Level: map[bool]string{false: "timeSensitive", true: "passive"}[again], Relevance: 1, Open: r.questionLink(q.N)}),
+	title, msg, level, rel := "Swarm question from "+q.From, q.Text, "timeSensitive", 1.0
+	switch {
+	case why == "alert":
+		title = "Swarm: " + q.From + " waits for an answer"
+		msg = fmt.Sprintf("Q%d to %s, asked %s ago: %s", q.N, cmp.Or(map[bool]string{true: "you"}[q.To == "human"], q.To), ago(time.Since(q.At)), q.Text)
+	case q.To != "human":
+		title = fmt.Sprintf("Swarm question from %s to %s", q.From, q.To)
+	}
+	if why == "asked" {
+		level, rel = "passive", dateNotes["asked"].Rel
+	}
+	if again {
+		level = "passive"
+	}
+	a := append(r.heraldArgs(heraldNote{Title: title, Subtitle: sub, Message: msg,
+		Thread: thread, Level: level, Relevance: rel, Open: r.questionLink(q.N)}),
 		"--id", r.noteID(q.N), "--reply", "Type your answer…", "--timeout", strconv.Itoa(secs), "--json")
 	var acts []string
 	if yesNo(q.Text) {
@@ -395,16 +453,24 @@ func heraldAnswer(out []byte, q Question) (string, bool) {
 	return v.Value, v.Value != ""
 }
 
-// cmdNotifyReply is the process notifyQuestion starts: it shows question n in Herald, waits for the owner, and
-// records what they answered. It is not in the help: nobody runs it by hand.
+// cmdNotifyReply is the process showQuestion starts: it shows question n in Herald, waits for the owner, and
+// records what they answered. It is not in the help: nobody runs it by hand. An alert is shown for
+// questionNoteSecs from when it starts; a question or an "Asked", for questionNoteSecs from when it was asked.
 //
 // Herald hands a click on any of its notifications to whichever herald process is waiting, and its reply does not
 // say which notification it came from. So one question notification is shown on the machine at a time (the others
 // queue on questionLock), any other question notification left over is removed first, and a dismissal or click
 // that leaves this question's notification in place was for another one: the question is shown again, quietly.
 func cmdNotifyReply(e *Env, r *Repo, args []string) int {
-	if len(args) != 1 {
-		return e.usage("notify-reply <n>")
+	if len(args) < 1 || len(args) > 2 {
+		return e.usage("notify-reply <n> [question|asked|alert]")
+	}
+	why, start := "question", time.Time{}
+	if len(args) == 2 {
+		why = args[1]
+	}
+	if why == "alert" {
+		start = time.Now()
 	}
 	n, err := strconv.Atoi(args[0])
 	h := heraldPath()
@@ -430,12 +496,12 @@ func cmdNotifyReply(e *Env, r *Repo, args []string) int {
 			if readJSON(qf, &q) != nil || q.Answer != "" {
 				return nil
 			}
-			left := questionNoteSecs - int(time.Since(q.At).Seconds())
+			left := questionNoteSecs - int(time.Since(cmp.Or(start, q.At)).Seconds())
 			if left <= 0 {
 				r.event("NOTIFY Q%d closed with no answer: timeout", n)
 				break
 			}
-			out, err := exec.Command(h, r.questionArgs(q, left, again)...).Output()
+			out, err := exec.Command(h, r.questionArgs(q, why, left, again)...).Output()
 			if text, ok := heraldAnswer(out, q); ok {
 				if _, err := r.answer(n, "human", text, false); err == nil {
 					e.say("ANSWERED Q%d from the notification", n)
@@ -491,7 +557,11 @@ func (r *Repo) stillShown(h string, n int) bool {
 
 // withdrawQuestion takes question n's notification away once it is answered: the process waiting on it stops, and
 // Herald removes it from Notification Center.
-func (r *Repo) withdrawQuestion(n int) {
+func (r *Repo) withdrawQuestion(n int) { r.stopReply(n, false) }
+
+// stopReply stops the process that shows question n, or waits its turn to, and removes its notification; wait:
+// before returning, so that a new one can take its place.
+func (r *Repo) stopReply(n int, wait bool) {
 	pidf := r.p("notify", fmt.Sprintf("q%d.pid", n))
 	if b, err := os.ReadFile(pidf); err == nil {
 		if pid, _ := strconv.Atoi(strings.TrimSpace(string(b))); pid > 1 && pid != os.Getpid() && alive(pid) {
@@ -501,6 +571,10 @@ func (r *Repo) withdrawQuestion(n int) {
 	}
 	if h := heraldPath(); h != "" && os.Getenv("SWAIRM_NO_NOTIFY") == "" {
 		c := exec.Command(h, "remove", "--id", r.noteID(n))
+		if wait {
+			c.Run()
+			return
+		}
 		detach(c)
 		if c.Start() == nil {
 			go c.Wait()
