@@ -2,6 +2,15 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.10.3 (2026-12-01)
+
+### Docs
+
+- **Ticket dates on the website and in the README**, with a screenshot: everything that happened to a ticket, when,
+  and who did it.
+- **The website's icons keep their size in Safari**, where an arrow was drawn as wide as its card. The why section
+  says what agent swarms spend tokens on in general.
+
 ## 0.10.2 (2026-12-01)
 
 ### Docs

@@ -123,6 +123,13 @@ Focus on a feature from its card in Features, or on whatever the filters show wi
 | --- | --- |
 | <img src="site/img/board.png" alt="The Board view: tickets in backlog, ready, building, review and done columns, with agents and activity on the side"> | <img src="site/img/ticket.png" alt="An opened ticket card with actions, brief, accept checks, log and agents"> |
 
+**Ticket dates.** Every ticket keeps its history: each thing that happened to it, when, who did it (an agent, you or
+swairm) and a note. Created, started, a question asked and answered, a builder stopped for its context and taken
+over, bounced and why, landed with its commit. A card shows them as dots along its top edge (hover one for what and
+when), and an opened card lists them all.
+
+<p align="center"><img src="site/img/dates.png" alt="A ticket's dates: everything that happened to it, when, and who did it" width="100%"></p>
+
 **Agent transcripts.** Click any agent to follow its session live: messages, edits, commands and their results, the
 command running now in full with its time, CPU and memory, and a box to message it.
 
