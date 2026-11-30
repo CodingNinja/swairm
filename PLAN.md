@@ -187,7 +187,8 @@ landing hit them, by rebasing (never merging the base in); the `CONFLICT` names 
 
 **Settings:** `swairm config` lists every setting with its value in effect and where it comes from (its default,
 `swairm.json`, or the machine's file); `swairm config key=value` sets one (`key=` puts the default back, `stuck.job=45`
-sets one part), checks its type and says when a value cannot be used. A limit swairm acts on is a setting, not a
+sets one part), checks its type and says when a value cannot be used. The board's cog opens the same settings in
+one window, each with its help and an editor for its type; saving runs `swairm config` with what changed. A limit swairm acts on is a setting, not a
 constant ([decision 0024](decisions/0024-every-limit-is-a-setting.md)). Machine settings, in `~/.swarm/config.json`,
 shared by every repository: `heavy_slots` (3) and `board_port` (8770). Repository settings (`swairm.json`, all
 optional): `base`, `merge_strategy` (`squash`, `rebase` or `merge`), `gate` (command), `gate_mode`, `gate_at`, `gate_load`, `gate_every`, `gate_rerun`

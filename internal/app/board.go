@@ -653,6 +653,7 @@ func boardHandler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"ok": true, "when": when})
 	})
+	settingsRoutes(mux) // the Settings window: every setting, and saving some as swairm config does
 	return mux
 }
 

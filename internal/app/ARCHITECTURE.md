@@ -157,6 +157,10 @@ home: `heavy_slots`, `board_port`), holds `swairm help config`, which explains e
 which lists the values in effect and writes `key=value` to the right file after checking its type. Its keys are
 listed in `configHelp`'s order and found by reflection over `Config` and `MachineConfig`, so a new field needs
 only its help line (a test checks). The daemon rereads `swairm.json` when it changes (`freshConfig`).
+[settings.go](settings.go) is the board's Settings window (the header's cog): `GET /api/config` gives each setting
+with its help (from `configHelp`), a type found by reflection, the value in effect and the value as written;
+`POST /api/config` runs `setConfig` with the `key=value` pairs that changed, so the same checks hold, then reopens
+the board's cached repository so it reads the new values. Under All projects it holds the machine's settings only.
 
 ### The store
 

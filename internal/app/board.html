@@ -145,6 +145,46 @@ html:has(dialog.pop[open]){overflow:hidden;scrollbar-gutter:stable}
 .gmf{margin:6px 10px 0;padding:9px 0 4px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;line-height:1.4}
 .gmm{margin:0 10px 6px;font-size:12px;color:var(--ok);min-height:17px}.gmm.bad{color:var(--bad)}
 @media (prefers-reduced-motion:no-preference){dialog.pop[open]{animation:popin .2s cubic-bezier(.2,.9,.25,1)}}
+/* Settings: the header's cog (key: ,) opens every setting of the project's swairm.json and of the machine in one
+   window, as a Mac app's Settings does: sections on the left, the section's settings on the right, each with its help
+   and the value in effect as its placeholder. Save runs swairm config with what changed, so the same checks hold;
+   Use default puts a setting back. Under All projects only the machine's settings show. */
+.cog{display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--muted);transition:background .15s,color .15s}
+.cog:hover,.cog[aria-expanded=true]{color:var(--ink);background:var(--chip)}.cog svg{width:17px;height:17px;fill:currentColor;fill-rule:evenodd}
+dialog.setd{width:min(880px,calc(100vw - 32px));height:min(700px,calc(100vh - 48px));padding:0;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);color-scheme:light dark;box-shadow:0 30px 70px -20px rgba(0,0,0,.45),0 10px 20px -10px rgba(0,0,0,.2);overflow:hidden}
+dialog.setd[open]{display:flex;flex-direction:column}dialog.setd::backdrop{background:rgba(15,20,30,.32)}
+@media (prefers-reduced-motion:no-preference){dialog.setd[open]{animation:setin .18s cubic-bezier(.2,.9,.25,1)}}@keyframes setin{from{transform:scale(.98);opacity:0}}
+.set-main{flex:1;min-height:0;display:grid;grid-template-columns:200px minmax(0,1fr)}
+.set-nav{display:flex;flex-direction:column;gap:2px;padding:10px 8px;border-right:1px solid var(--line);overflow:auto}
+.set-nav button{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:7px;background:none;color:var(--ink);text-align:left;font-weight:500}
+.set-nav button:hover{background:var(--chip)}.set-nav button.on{background:var(--accent);color:#fff}
+.set-nav .n{margin-left:auto;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}.set-nav button.on .n{color:rgba(255,255,255,.8)}
+.set-nav .ed{width:7px;height:7px;border-radius:50%;background:var(--warn)}.set-nav .sep{height:1px;margin:6px 6px;background:var(--line)}
+.set-body{overflow:auto;overscroll-behavior:contain;padding:6px 24px 28px;background:var(--bg)}
+.set-sec h4{margin:16px 0 2px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.set-row{padding:13px 0 14px;border-bottom:1px solid var(--line)}.set-row:last-child{border-bottom:0}
+.set-top{display:flex;align-items:center;gap:8px;min-height:24px}.set-k{font:600 13px var(--mono);cursor:default}
+.set-top .pill{white-space:nowrap}.set-row.dirty .set-k::after{content:"";display:inline-block;width:7px;height:7px;margin-left:7px;border-radius:50%;background:var(--warn);vertical-align:1px}
+.set-def{margin-left:auto;height:24px;padding:0 9px;font-size:12px}
+.set-h{margin:3px 0 9px;color:var(--muted);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+.set-v input,.set-v select,.set-v textarea{width:100%;min-width:0;font:inherit;font-size:13px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.set-v .mono{font:12.5px/1.45 var(--mono)}.set-v textarea{resize:vertical;min-height:58px}.set-v select{width:auto;min-width:180px}
+.set-v input[type=number]{width:140px}.set-v ::placeholder{color:var(--muted);opacity:.6}
+.set-v :is(input,select,textarea):focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
+.set-obj{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 14px}
+.set-obj label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500}.set-obj input[type=number],.set-obj select{width:100%}
+.set-map{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.set-kv{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr) 28px;gap:6px;width:100%;align-items:center}
+.set-kv.wide{grid-template-columns:minmax(0,140px) minmax(0,1fr) minmax(0,1fr) 28px}
+.set-x{width:28px;height:28px;padding:0;border-radius:6px;background:none;color:var(--muted);font-size:12px}.set-x:hover{background:var(--chip);color:var(--bad)}
+.set-add{height:26px;padding:0 10px;font-size:12px}
+.set-note{margin:14px 0 0;padding:9px 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--warn) 40%,var(--line));background:color-mix(in srgb,var(--warn) 9%,transparent);font-size:12.5px;line-height:1.45}
+.set-foot{flex:none;display:flex;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--line);background:var(--panel)}
+.set-foot button{height:30px;padding:0 16px;border-radius:7px;font-weight:500}
+.set-msg{margin-left:auto;max-width:60%;max-height:64px;overflow:auto;font-size:12px;line-height:1.4;color:var(--muted);white-space:pre-wrap;text-align:right}
+.set-msg.ok{color:var(--ok)}.set-msg.bad{color:var(--bad)}
+.set-load{padding:40px;color:var(--muted);text-align:center}
+@media (max-width:700px){.set-main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.set-nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.set-nav button{flex:none}.set-nav .sep{display:none}.set-kv,.set-kv.wide{grid-template-columns:minmax(0,1fr) 28px}.set-kv>input:not([data-mk]){grid-column:1}}
 @keyframes popin{from{clip-path:inset(0 -60px 100% -60px)}to{clip-path:inset(0 -60px -60px -60px)}}
 .pj{position:relative}
 .pjb{display:flex;align-items:center;gap:8px;height:30px;font:600 14px inherit;font-family:inherit;letter-spacing:-.005em;color:var(--ink);background:none;border-radius:8px;padding:0 9px;cursor:pointer;max-width:280px;transition:background .15s}
@@ -640,7 +680,7 @@ header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;pa
     <button data-mode="plan" title="Plan: every ticket, the map, the timeline and insights"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg>Plan</button>
     <button data-mode="build" title="Build: what the agents are building right now, live"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 0 2 9h5l-1.5 7L14 6.5H9z"/></svg>Build<span class="n" id="moden"></span></button>
   </div>
-  <div class="hd-sys"><span id="gate" hidden></span><div class="mach" id="mach" role="group" aria-label="This machine"><button type="button" class="mm" id="cpub" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="memb" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="jobsb" aria-haspopup="dialog" aria-expanded="false" title="Every running job: how long it has run, its CPU and memory, its log. Key: j">Jobs</button><span class="mp" id="lanesp" role="group" aria-label="Builders" hidden></span><a class="mm" id="quotab" href="https://claude.ai/settings/usage" target="_blank" rel="noopener" hidden></a></div><div class="lanes" id="lanes"></div></div>
+  <div class="hd-sys"><span id="gate" hidden></span><div class="mach" id="mach" role="group" aria-label="This machine"><button type="button" class="mm" id="cpub" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="memb" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="jobsb" aria-haspopup="dialog" aria-expanded="false" title="Every running job: how long it has run, its CPU and memory, its log. Key: j">Jobs</button><span class="mp" id="lanesp" role="group" aria-label="Builders" hidden></span><a class="mm" id="quotab" href="https://claude.ai/settings/usage" target="_blank" rel="noopener" hidden></a></div><div class="lanes" id="lanes"></div><button type="button" class="cog" id="setb" aria-haspopup="dialog" aria-expanded="false" aria-label="Settings" title="Settings: this project's swairm.json and this machine's. Key: ,"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.22 8.48 L18.50 8.71 L18.50 11.29 L16.22 11.52 L15.47 13.32 L16.92 15.10 L15.10 16.92 L13.32 15.47 L11.52 16.22 L11.29 18.50 L8.71 18.50 L8.48 16.22 L6.68 15.47 L4.90 16.92 L3.08 15.10 L4.53 13.32 L3.78 11.52 L1.50 11.29 L1.50 8.71 L3.78 8.48 L4.53 6.68 L3.08 4.90 L4.90 3.08 L6.68 4.53 L8.48 3.78 L8.71 1.50 L11.29 1.50 L11.52 3.78 L13.32 4.53 L15.10 3.08 L16.92 4.90 L15.47 6.68Z M10 7.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6Z"/></svg></button></div>
  </div>
  <div class="hd-sub" id="hdsub">
   <nav class="views" id="tabs" aria-label="Views"><button data-v="features">Features</button><button data-v="board">Board</button><button data-v="map">Map</button><button data-v="timeline">Timeline</button><button data-v="insights">Insights</button></nav>
@@ -694,6 +734,11 @@ header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;pa
     <div class="gmf">The gate runs only when tickets have landed since its last run. Run gate now always works.</div>
     <div class="gmm" id="gmodem" aria-live="polite"></div></div>
 </div></dialog>
+<dialog class="setd" id="setd" aria-labelledby="setdt"><form class="pop-in" id="setf" style="flex:1;min-height:0;border-radius:0" novalidate>
+  <div class="pop-head"><h3 id="setdt">Settings</h3><span class="muted" id="setds"></span><button type="button" class="pop-x" data-setx aria-label="Close" title="Close (Esc)">✕</button></div>
+  <div class="set-main"><nav class="set-nav" id="setn" aria-label="Settings sections"></nav><div class="set-body" id="setv"><div class="set-load">Loading…</div></div></div>
+  <div class="set-foot"><button type="submit" id="setSave" disabled>Save</button><button type="button" class="ghost" data-setx>Cancel</button><span class="set-msg" id="setm" aria-live="polite"></span></div>
+</form></dialog>
 <aside class="tx" id="tx" hidden aria-label="Agent transcript">
   <div class="tx-head">
     <div class="tx-title" id="txTitle"></div>
@@ -1554,7 +1599,7 @@ function popInit(d){let down=false;d.addEventListener('mousedown',e=>{down=e.tar
   d.addEventListener('click',e=>{if(e.target.closest('.pop-x')){d.close();return}if(!down||e.target!==d)return;
     d.close();const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('header [aria-haspopup=dialog]');if(b&&b!==$(d._sel))b.click()});
   d.addEventListener('close',()=>{if(!d.open)$(d._sel)?.setAttribute('aria-expanded','false')})} // a close event comes after the switch may have reopened it
-const popUp=()=>document.querySelector('dialog.pop[open]');
+const popUp=()=>document.querySelector('dialog.pop[open],dialog.setd[open]');
 window.addEventListener('resize',()=>document.querySelectorAll('dialog.pop[open]').forEach(popPlace));
 function openJobs(){if(jobsOn||popUp())return;if(!st||!st.repo){jobsWant=!st;return}jobsOn=true;renderJobs();popOpen($('#jobsd'),'#jobsb');nav();pullLogs();jhiScroll()}
 function jobsAt(k){jhi=k;jscroll=true;if(jobsOn){renderJobs();jhiScroll()}else openJobs()}
@@ -1684,6 +1729,90 @@ async function setGateMode(mode,row){
   try{const r=await post('/api/gate/mode',body);gmMsg=r.when?`Saved. The gate runs ${r.when}.`:'Saved.'}catch(e){gmMsg=e.message;gmBad=true;lastJSON='';load()}
   if(gmOn)renderGateMode();
 }
+/* ---------- Settings: the cog's window (GET and POST /api/config) ---------- */
+// Sections group swairm.json's keys as an owner thinks of them; a key not listed shows under Other, so a new setting
+// is never hidden. The machine's settings come last.
+const SECS=[['Landing',['base','merge_strategy','shared','dir_lock_at']],['Gate',['gate','gate_mode','gate_at','gate_load','gate_every','gate_rerun']],
+  ['Checks',['heavy_checks','heavy_alone','env']],['Agents',['agent','lanes','conduct','agent_models','agent_tools','agent_mcp','max_context','stop_context','max_tries','stop_blocks','pause_minutes']],
+  ['Review',['review_every','review_batch']],['Watching',['stale_minutes','stuck','conductor_away','notify','token_warn']],["Builders' card",['brief_common','know_cmd','areas']]];
+const SETLONG=new Set(['gate','brief_common','know_cmd','notify']);
+let SET=null; // {d: the server's view, by: key -> setting, secs, sec, msg, bad, busy}
+const setVal=x=>x==null?'':Array.isArray(x)?x.join(', '):typeof x==='object'?JSON.stringify(x):String(x);
+function setSecs(d){const by=new Map(d.settings.map(s=>[s.key,s])),out=[],seen=new Set();
+  for(const [n,ks] of SECS){const ss=ks.map(k=>by.get(k)).filter(s=>s&&!s.machine);ss.forEach(s=>seen.add(s.key));if(ss.length)out.push([n,ss])}
+  const rest=d.settings.filter(s=>!s.machine&&!seen.has(s.key));if(rest.length)out.push(['Other',rest]);
+  const m=d.settings.filter(s=>s.machine);if(m.length)out.push(['This machine',m]);return out}
+// One value's editor. raw is the value as written (null: its default), eff the value in effect, shown as the
+// placeholder while it is the default.
+function setInput(t,raw,eff,part,id,long){
+  const p=part?` data-p="${esc(part)}"`:'',i=id?` id="${esc(id)}"`:'',dl=raw==null&&eff!=null&&setVal(eff)!==''?' ('+esc(setVal(eff))+')':'';
+  if(t.choices)return `<select data-in${p}${i}><option value="">Default${dl}</option>${t.choices.map(c=>`<option${raw===c?' selected':''}>${esc(c)}</option>`).join('')}</select>`;
+  if(t.kind==='bool')return `<select data-in${p}${i}><option value="">Default${raw==null&&eff!=null?' ('+(eff?'on':'off')+')':''}</option><option value="true"${raw===true?' selected':''}>On</option><option value="false"${raw===false?' selected':''}>Off</option></select>`;
+  const ph=esc(raw==null?setVal(eff):'default'),v=esc(setVal(raw)),a=`data-in${p}${i} placeholder="${ph}" spellcheck="false" autocomplete="off"`;
+  if(t.kind==='int')return `<input type="number" step="1" ${a} value="${v}">`;
+  if(long)return `<textarea class="mono" rows="${Math.min(8,Math.max(2,setVal(raw).split('\n').length))}" ${a}>${v}</textarea>`;
+  return `<input type="text" class="mono" ${a} value="${v}">`}
+function setKV(s,k,v){const e=s.type.elem,inp=(attr,val,ph)=>`<input type="text" class="mono" ${attr} value="${esc(val)}" placeholder="${esc(ph)}" spellcheck="false" autocomplete="off">`;
+  if(e.kind==='object'&&typeof v==='string')v={run:v};
+  const vin=e.kind==='object'?e.fields.map(f=>inp(`data-mf="${esc(f.key)}" aria-label="${esc(f.key)}"`,setVal(v?.[f.key]),f.key)).join(''):inp('data-mv aria-label="value"',setVal(v),e.kind==='list'?'value, value':'value');
+  return `<div class="set-kv${e.kind==='object'?' wide':''}">${inp(`data-mk aria-label="name"${s.type.keys?` list="setk-${esc(s.key)}"`:''}`,k,'name')}${vin}<button type="button" class="set-x" data-mx aria-label="Remove" title="Remove">✕</button></div>`}
+function setRow(s){const t=s.type,raw=s.raw??null,id='set-'+s.key;let ed;
+  if(t.kind==='object')ed=`<div class="set-obj">${t.fields.map(f=>`<label>${esc(f.key.replace(/_/g,' '))}${setInput(f.type,raw?.[f.key]??null,s.value?.[f.key],f.key,'',false)}</label>`).join('')}</div>`;
+  else if(t.kind==='map')ed=`<div class="set-map">${Object.entries(raw||{}).map(([k,v])=>setKV(s,k,v)).join('')}<button type="button" class="ghost set-add" data-madd>Add</button>${t.keys?`<datalist id="setk-${esc(s.key)}">${t.keys.map(k=>`<option value="${esc(k)}">`).join('')}</datalist>`:''}</div>`;
+  else ed=setInput(t,raw,s.value,'',id,SETLONG.has(s.key)||setVal(raw).length>70);
+  const src=raw!=null?`<span class="pill acc">${s.machine?'set for this machine':'set in swairm.json'}</span><button type="button" class="ghost set-def" data-sdef title="Put back its default when you save">Use default</button>`:'<span class="pill">default</span>';
+  return `<div class="set-row" data-key="${esc(s.key)}"><div class="set-top"><label class="set-k"${t.kind==='object'||t.kind==='map'?'':` for="${esc(id)}"`}>${esc(s.key)}</label>${src}</div><div class="set-h">${esc(s.help||'')}</div><div class="set-v">${ed}</div></div>`}
+// What a row changes, as swairm config key=value arguments: a part of an object by itself (stuck.job=45), a map
+// whole, key= for its default.
+function setChanges(row){const s=SET.by.get(row.dataset.key),t=s.type,k=s.key,raw=s.raw??null,out=[];
+  const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+  const val=(el,ty)=>{const v=el.value;if(el.validity?.badInput)throw new Error(k+': a whole number');if(v.trim()==='')return null;
+    if(ty.kind==='list')return v.split(',').map(x=>x.trim()).filter(Boolean);if(ty.kind==='int')return Number(v);if(ty.kind==='bool')return v==='true';return v};
+  const enc=(v,ty)=>ty.kind==='list'?JSON.stringify(v):String(v);
+  if(t.kind==='object'){for(const f of t.fields){const v=val(row.querySelector(`[data-p="${f.key}"]`),f.type),o=raw?.[f.key]??null;if(!same(v,o))out.push(`${k}.${f.key}=${v==null?'':enc(v,f.type)}`)}return out}
+  if(t.kind==='map'){const m={};for(const r of row.querySelectorAll('.set-kv')){const n=r.querySelector('[data-mk]').value.trim();if(!n)continue;let v;
+      if(t.elem.kind==='object'){v={};for(const i of r.querySelectorAll('[data-mf]'))if(i.value.trim())v[i.dataset.mf]=i.value.trim();if(!Object.keys(v).length)v=null}
+      else v=val(r.querySelector('[data-mv]'),t.elem);if(v!=null)m[n]=v}
+    if(!Object.keys(m).length)return raw!=null?[k+'=']:[];return same(m,raw)?[]:[k+'='+JSON.stringify(m)]}
+  const v=val(row.querySelector('[data-in]'),t);return same(v,raw)?[]:[k+'='+(v==null?'':enc(v,t))]}
+function setAll(){const out=[];for(const r of $('#setv').querySelectorAll('.set-row'))out.push(...setChanges(r));return out}
+function setDirty(){if(!SET?.d)return;let n=0;const secs=new Set();
+  for(const r of $('#setv').querySelectorAll('.set-row')){let c=[];try{c=setChanges(r)}catch(e){c=[1]}r.classList.toggle('dirty',c.length>0);if(c.length){n++;secs.add(r.closest('.set-sec').dataset.sec)}}
+  $('#setn').querySelectorAll('[data-ssec]').forEach(b=>b.querySelector('.ed')?.toggleAttribute('hidden',!secs.has(b.dataset.ssec)));
+  $('#setSave').disabled=!n||SET.busy;if(n&&!SET.busy&&!SET.bad){$('#setm').className='set-msg';$('#setm').textContent=n===1?'1 setting changed':n+' settings changed'}
+  else if(!n&&!SET.msg)$('#setm').textContent='';return n}
+function renderSettings(){const d=SET.d,all=!d.repo;SET.by=new Map(d.settings.map(s=>[s.key,s]));SET.secs=setSecs(d);SET.sec=Math.min(SET.sec,SET.secs.length-1);
+  $('#setds').textContent=all?'This machine':d.repo+' · swairm.json and this machine';
+  $('#setn').innerHTML=SET.secs.map(([n,ss],i)=>(n==='This machine'&&i?'<span class="sep"></span>':'')+`<button type="button" data-ssec="${i}" class="${i===SET.sec?'on':''}" aria-current="${i===SET.sec}"><span>${esc(n)}</span><i class="ed" hidden></i><span class="n">${ss.filter(s=>s.raw!=null).length||''}</span></button>`).join('');
+  const notes=(all?['All projects: these are this machine\'s settings. Pick a project to change its swairm.json.']:[]).concat(d.notes||[]);
+  $('#setv').innerHTML=notes.map(n=>`<div class="set-note">${esc(n)}</div>`).join('')+SET.secs.map(([n,ss],i)=>`<section class="set-sec" data-sec="${i}"${i===SET.sec?'':' hidden'}><h4>${esc(n)}</h4>${ss.map(setRow).join('')}</section>`).join('');
+  const m=$('#setm');m.className='set-msg'+(SET.bad?' bad':SET.msg?' ok':'');m.textContent=SET.msg||'';setDirty()}
+async function openSettings(){const d=$('#setd');if(d.open||popUp())return;SET={sec:SET?.sec||0,msg:'',bad:false,busy:false};
+  $('#setn').innerHTML='';$('#setv').innerHTML='<div class="set-load">Loading…</div>';$('#setm').textContent='';$('#setSave').disabled=true;$('#setds').textContent='';
+  d.showModal();$('#setb').setAttribute('aria-expanded','true');const want=st?.repo||repo;
+  try{const r=await fetch('/api/config?repo='+encodeURIComponent(want));if(!r.ok)throw new Error((await r.text()).trim());SET.d=await r.json();if(d.open)renderSettings()}
+  catch(e){$('#setv').innerHTML=`<div class="set-load">Settings cannot be read: ${esc(e.message)}</div>`}}
+function closeSettings(){const d=$('#setd');if(!d.open)return;if(SET?.d&&!SET.busy&&setDirty()&&!confirm('Discard the settings you changed?'))return;d.close()}
+async function saveSettings(){if(!SET?.d||SET.busy)return;let set;try{set=setAll()}catch(e){SET.msg=e.message;SET.bad=true;renderSettingsMsg();return}if(!set.length)return;
+  SET.busy=true;SET.msg='Saving…';SET.bad=false;renderSettingsMsg();$('#setSave').disabled=true;
+  try{const r=await post('/api/config',{repo:SET.d.repo||'*',set});SET.d=r.settings;SET.msg=r.out||'Saved.';SET.bad=false;SET.busy=false;renderSettings()}
+  catch(e){SET.busy=false;SET.msg=e.message;SET.bad=true;renderSettingsMsg();setDirty()}}
+function renderSettingsMsg(){const m=$('#setm');m.className='set-msg'+(SET.bad?' bad':SET.busy?'':' ok');m.textContent=SET.msg}
+$('#setb').onclick=()=>openSettings();
+$('#setd').addEventListener('close',()=>$('#setb').setAttribute('aria-expanded','false'));
+$('#setd').addEventListener('cancel',e=>{e.preventDefault();closeSettings()});
+$('#setd').addEventListener('mousedown',e=>{if(e.target===$('#setd'))closeSettings()});
+$('#setf').onsubmit=e=>{e.preventDefault();saveSettings()};
+$('#setf').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();saveSettings()}});
+$('#setf').addEventListener('input',()=>{if(!SET)return;SET.bad=false;SET.msg='';setDirty()});
+$('#setf').addEventListener('click',e=>{
+  if(e.target.closest('[data-setx]')){closeSettings();return}
+  const sb=e.target.closest('[data-ssec]');if(sb){SET.sec=+sb.dataset.ssec;$('#setn').querySelectorAll('[data-ssec]').forEach(b=>{const on=b===sb;b.classList.toggle('on',on);b.setAttribute('aria-current',on)});
+    $('#setv').querySelectorAll('.set-sec').forEach(x=>x.hidden=x.dataset.sec!==sb.dataset.ssec);$('#setv').scrollTop=0;return}
+  const row=e.target.closest('.set-row');if(!row)return;
+  if(e.target.closest('[data-sdef]')){row.querySelectorAll('input,select,textarea').forEach(i=>i.value='');row.querySelectorAll('.set-kv').forEach(x=>x.remove());SET.msg='';setDirty();return}
+  if(e.target.closest('[data-mx]')){e.target.closest('.set-kv').remove();setDirty();return}
+  if(e.target.closest('[data-madd]')){const s=SET.by.get(row.dataset.key);e.target.closest('[data-madd]').insertAdjacentHTML('beforebegin',setKV(s,'',null));row.querySelectorAll('[data-mk]')[row.querySelectorAll('[data-mk]').length-1].focus();return}});
 popInit($('#gmoded'));
 $('#gmoded').addEventListener('close',e=>{if(e.target.open)return;gmOn=false;if(st)renderHead()});
 $('#gmoded').addEventListener('change',e=>{const row=e.target.closest('.gmo');if(row)setGateMode(row.querySelector('input[name=gm]').value,row)});
@@ -2417,7 +2546,7 @@ document.addEventListener('click',e=>{
 });
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)setView(b.dataset.v)};
 $('#mode').onclick=e=>{const b=e.target.closest('[data-mode]');if(b&&b.dataset.mode!==mode)setMode(b.dataset.mode)};
-document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='j'){jobsOn?closeJobs():openJobs();return}if(popUp())return;if(e.key==='/'&&mode==='plan'){e.preventDefault();$('#q').focus();$('#q').select();return}if(e.key==='b'&&mode!=='build')setMode('build');else if(e.key==='p'&&mode!=='plan')setMode('plan')});
+document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='j'){jobsOn?closeJobs():openJobs();return}if(popUp())return;if(e.key===','){e.preventDefault();openSettings();return}if(e.key==='/'&&mode==='plan'){e.preventDefault();$('#q').focus();$('#q').select();return}if(e.key==='b'&&mode!=='build')setMode('build');else if(e.key==='p'&&mode!=='plan')setMode('plan')});
 // Back and Forward (or an address typed in): the board as the address says, without a new entry.
 window.addEventListener('popstate',()=>{
   nav(true);const p=new URLSearchParams(location.search), h=location.hash.slice(1), r=p.get('repo')||'', a=p.get('agent'), row=p.get('row');

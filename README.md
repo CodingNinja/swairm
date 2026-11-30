@@ -192,7 +192,8 @@ last green run, and tells every agent; with `gate_rerun` the fix ticket reruns o
 
 `swairm config` lists every setting with the value in effect and where it comes from; `swairm config lanes=5`
 sets one (`lanes=` puts the default back, `stuck.job=45` sets one part of `stuck`), and `swairm help config`
-explains each. Repository settings go in `swairm.json` at the repository root (commit it); the common ones:
+explains each. The cog at the top right of the board (key: `,`) edits the same settings in one window. Repository
+settings go in `swairm.json` at the repository root (commit it); the common ones:
 
 | Key | What it sets |
 | --- | --- |
