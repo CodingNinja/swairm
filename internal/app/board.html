@@ -144,7 +144,7 @@ html:has(dialog.pop[open]){overflow:hidden;scrollbar-gutter:stable}
 .pill.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
 .pill.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .pill.acc{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
-.toolbar{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:8px 18px;border-bottom:1px solid var(--line);color:var(--muted)}
+.toolbar{position:sticky;top:var(--hh,0px);z-index:2;display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;padding:8px 18px;border-bottom:1px solid var(--line);color:var(--muted);background:color-mix(in srgb,var(--panel) 88%,transparent);-webkit-backdrop-filter:saturate(1.8) blur(18px);backdrop-filter:saturate(1.8) blur(18px)}
 .toolbar label{display:flex;gap:6px;align-items:center;cursor:pointer}
 .muted{color:var(--muted)}.mono{font-family:var(--mono);font-size:12px}
 main{padding:14px 18px;transition:opacity .12s}main.switching{opacity:.35;pointer-events:none}
@@ -202,11 +202,21 @@ svg.focus .node:not(.hi){opacity:.18}svg.focus .edge:not(.hi){opacity:.06}svg.fo
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px}.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:-1px}
 .chips{display:flex;gap:4px;flex-wrap:wrap}.chip{font:11px var(--mono);padding:1px 6px;border-radius:6px;background:var(--chip);cursor:pointer;border:1px solid transparent}
 .chip:hover{border-color:var(--accent)}
-.filters{display:flex;gap:6px 20px;align-items:center;flex-wrap:wrap;padding:7px 18px;border-bottom:1px solid var(--line);font-size:12px}
-.fg{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.fl{color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-right:3px}
-.fchip{background:var(--chip);color:var(--ink);border:1px solid transparent;border-radius:99px;padding:2px 10px;font-size:12px}.fchip:hover{border-color:var(--accent)}
-.fchip .n{color:var(--muted);font-size:11px;margin-left:3px}.fchip.on{background:color-mix(in srgb,var(--accent) 18%,var(--panel));border-color:var(--accent)}
-.fchip.zero{opacity:.55}.filters .ghost{padding:2px 10px;font-size:12px}.filters .more{background:none;color:var(--accent);padding:2px 4px;font-size:12px}
+/* Filters: one menu a group in the toolbar's row; the menu ticks values, each with the tickets it would show. */
+.filters{display:flex;gap:6px;align-items:center;margin-right:auto}.filters[hidden]{display:none}
+.fdd{display:inline-flex;align-items:center;gap:6px;height:28px;max-width:240px;padding:0 9px 0 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink);font-size:12.5px;cursor:pointer}
+.fdd:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}.fdd[aria-expanded=true]{border-color:var(--accent)}
+.fdd.on{background:color-mix(in srgb,var(--accent) 11%,var(--panel));border-color:color-mix(in srgb,var(--accent) 55%,var(--line));color:var(--accent)}
+.fdd .v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fdd .v b{font-weight:600}.fdd svg{flex:none;width:9px;height:9px;fill:none;stroke:currentColor;stroke-width:1.8;opacity:.7}
+.filters .ghost{height:28px;padding:0 10px;font-size:12.5px}
+.fmenu{position:absolute;z-index:20;width:300px;max-width:calc(100vw - 16px);max-height:min(60vh,460px);display:flex;flex-direction:column;padding:6px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.18)}.fmenu[hidden]{display:none}
+.fmenu input[type=text]{flex:none;box-sizing:border-box;width:100%;margin:0 0 6px;padding:6px 9px;border-radius:7px}
+.fml{overflow:auto;overscroll-behavior:contain;min-height:0}
+.fmo{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:9px;align-items:center;padding:6px 8px;border-radius:7px;cursor:pointer;font-size:13px}
+.fmo:hover,.fmo:focus-within{background:var(--chip)}.fmo input{margin:0;accent-color:var(--accent)}.fmo .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmo .n{color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums}.fmo.zero .nm{color:var(--muted)}.fml .none{padding:8px;color:var(--muted);font-size:12.5px}
+.fmf{flex:none;display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:6px;padding:7px 6px 1px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+.fmf button{background:none;color:var(--accent);padding:0;font-size:11.5px}
 .tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}.tag{font-size:11px;padding:0 6px;border-radius:6px;background:var(--chip);color:var(--muted);cursor:pointer;border:1px solid transparent;line-height:17px}
 .tag:hover{border-color:var(--accent)}.tag.on{border-color:var(--accent);color:var(--ink)}.tag.ep{color:var(--accent)}.tag.ty{text-transform:uppercase;font-size:10px;letter-spacing:.04em}.tag.ar{background:none;border-color:var(--line)}.chip i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px}
 dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0}dl.kv dt{color:var(--muted)}dl.kv dd{margin:0}
@@ -510,14 +520,14 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
 .tx .task{padding:4px 2px}
 @media (max-width:700px){.tx .step-body{padding-left:12px}}
 /* A phone. The header scrolls away with the page (sticky, it took a third of the screen), the machine pill sits
-   beside Plan and Build without its charts and the lanes take the next row; each filter group is one
-   row that scrolls sideways instead of a screenful of chips; the board's five columns keep a readable width and
+   beside Plan and Build without its charts and the lanes take the next row; the toolbar scrolls away too and
+   its filter menus are one row that scrolls sideways; the board's five columns keep a readable width and
    scroll sideways, as a phone kanban does; long agent lines are cut with an ellipsis. */
 @media (max-width:700px){
-header{position:static}.hd-main,.hd-sub,.toolbar,.filters,main,.dock{padding-left:14px;padding-right:14px}
+header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;padding-right:14px}
 .hd-main{gap:8px}.mode{margin-left:0}.hd-sys{display:contents}.mach svg{display:none}.lanes{flex-basis:100%;justify-content:flex-start}.views{gap:16px;overflow-x:auto;scrollbar-width:none}.views button{flex:none}
 .stats{gap:4px 14px}.toolbar{gap:8px 12px}
-.filters{gap:6px}.fg{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none;padding-bottom:1px}.fg>*{flex:none;white-space:nowrap}
+.toolbar{position:relative;top:auto}.filters{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none;margin-right:0}.filters>*{flex:none}
 .cols{grid-template-columns:repeat(5,minmax(240px,1fr));overflow-x:auto;scroll-snap-type:x proximity}.cols>*{scroll-snap-align:start}
 .ms .head{flex-wrap:wrap}.bar{flex-basis:100px}
 .crewc{max-width:100%;min-width:0}.hero{gap:14px 20px;padding:12px 14px}
@@ -544,6 +554,7 @@ header{position:static}.hd-main,.hd-sub,.toolbar,.filters,main,.dock{padding-lef
 </header>
 <div class="toolbar" id="toolbar">
   <select id="msf" title="Milestone"><option value="">All milestones</option></select>
+  <span class="filters" id="filters" role="group" aria-label="Filters" hidden></span>
   <label data-for="board" title="What the board's swimlanes are">Group by <select id="grp"><option value="milestone">Milestone</option><option value="epic">Epic</option><option value="type">Type</option></select></label>
   <label class="tog" data-for="board"><input type="checkbox" id="showdone"> Show completed</label>
   <label data-for="features">Sort <select id="fsort"><option value="active">Most active</option><option value="progress">Most done</option><option value="left">Most left</option><option value="eta">Lands soonest</option><option value="name">Name</option></select></label>
@@ -556,8 +567,8 @@ header{position:static}.hd-main,.hd-sub,.toolbar,.filters,main,.dock{padding-lef
   <span data-for="fc" class="muted" id="pacenote"></span>
   <label data-for="fc"><input type="checkbox" id="inhold"> Count held tickets as unstuck</label>
   <button data-for="fc" id="applyl" hidden></button>
+  <div class="fmenu" id="fmenu" role="dialog" hidden><input type="text" id="fmq" placeholder="Find" aria-label="Find a value" autocomplete="off" spellcheck="false"><div class="fml" id="fml" role="group"></div><div class="fmf" id="fmf"></div></div>
 </div>
-<div class="filters" id="filters" hidden></div>
 <main>
   <div id="v-features" hidden></div>
   <div id="v-board"><section><div id="qs"></div><div id="board"><div class="empty">Loading…</div></div></section>
@@ -607,7 +618,7 @@ let lastJSON='', typing=false, st=null, view='board', sel=null, zoom=+LS.get('sw
 $('#showdone').checked=LS.get('swairm.showdone','0')==='1';
 // Filters: "epic:web-app", "label:ui". Every tag (area, label) narrows: user-system then backend shows tickets with
 // both. A ticket has one epic and one type, so two of those show either. Kept in the address.
-let F=new Set((params.get('f')||'').split(',').filter(Boolean)), fmore=new Set(), EP=new Map(), groupBy=params.get('group')||LS.get('swairm.group','epic');
+let F=new Set((params.get('f')||'').split(',').filter(Boolean)), EP=new Map(), groupBy=params.get('group')||LS.get('swairm.group','epic');
 const VIEWS=['features','board','map','timeline','insights'];
 let fopen=new Set(JSON.parse(LS.get('swairm.fopen','[]')));
 const COLS=[['backlog','Backlog'],['ready','Ready'],['building','Building'],['review','Review'],['done','Done']];
@@ -843,23 +854,40 @@ function wanted(g){const p=g+':';return [...F].filter(x=>x.startsWith(p)).map(x=
 const ANY=new Set(['epic','type']);
 function passes(t,skip){for(const [g] of FG){if(g===skip)continue;const w=wanted(g),vs=vals(t,g);if(w.length&&!(ANY.has(g)?w.some(v=>vs.includes(v)):w.every(v=>vs.includes(v))))return false}return true}
 function toggleF(x){F.has(x)?F.delete(x):F.add(x);history.replaceState(null,'',pageURL());render()}
+// A count is how many tickets a value would show with the other groups' filters kept.
+function fcounts(g,T){const c=new Map();for(const t of T)if(passes(t,ANY.has(g)?g:null))for(const v of vals(t,g))c.set(v,(c.get(v)||0)+1);for(const v of wanted(g))if(!c.has(v))c.set(v,0);return c}
+function fTickets(){const cur=LS.get('swairm.ms.'+repo,'');return (st.tickets||[]).filter(t=>t.state!=='cancelled'&&(!cur||(t.milestone||'(none)')===cur))}
+// One menu a group: its button names what is chosen; the menu ticks values and stays open for more.
+let FD=null; // the open menu: its group and its rows' order, fixed while it is open so a tick never moves a row
 function renderFilters(){
-  const el=$('#filters'), on=!!st&&!!st.repo&&mode==='plan'&&(view==='board'||view==='map'||view==='features');el.hidden=!on;if(!on)return;
-  const cur=LS.get('swairm.ms.'+repo,''), T=(st.tickets||[]).filter(t=>t.state!=='cancelled'&&(!cur||(t.milestone||'(none)')===cur));
-  let h='';
-  for(const [g,l] of FG){
-    // A count is how many tickets it would show with the other groups' filters kept.
-    const c=new Map();for(const t of T)if(passes(t,ANY.has(g)?g:null))for(const v of vals(t,g))c.set(v,(c.get(v)||0)+1);
-    for(const v of wanted(g))if(!c.has(v))c.set(v,0);
-    if(!c.size)continue;
-    let vs=[...c].sort((a,b)=>b[1]-a[1]||fname(g,a[0]).localeCompare(fname(g,b[0])));
-    const cut=!fmore.has(g)&&vs.length>14?vs.length-12:0;if(cut)vs=vs.filter((v,i)=>i<12||F.has(g+':'+v[0]));
-    h+=`<div class="fg"><span class="fl">${l}</span>${vs.map(([v,n])=>{const k=g+':'+v,e=g==='epic'&&EP.get(v);
-      return `<button class="fchip${F.has(k)?' on':''}${n?'':' zero'}" data-f="${esc(k)}" aria-pressed="${F.has(k)}" title="${esc((e&&e.title?v+': ':'')+(e&&e.brief?e.brief:n+' ticket'+(n===1?'':'s')))}">${esc(fname(g,v))}<span class="n">${n}</span></button>`}).join('')}${cut?`<button class="more" data-fmore="${g}">+${cut} more</button>`:''}</div>`;
-  }
-  if(F.size)h+=`<button class="ghost" data-fclear>Clear filters</button>`;
-  el.innerHTML=h||'<span class="muted">No epics, types or labels on these tickets yet. Agents add them when they write tickets; by hand: swairm ticket set &lt;id&gt; epic=… labels=…</span>';
+  const el=$('#filters'), on=!!st&&!!st.repo&&mode==='plan'&&(view==='board'||view==='map'||view==='features');el.hidden=!on;if(!on){fdShow(null);return}
+  const T=fTickets();let h='';
+  for(const [g,l] of FG){if(!fcounts(g,T).size)continue;const w=wanted(g),names=w.map(x=>fname(g,x));
+    h+=`<button type="button" class="fdd${w.length?' on':''}" data-fdd="${g}" aria-haspopup="dialog" aria-expanded="${FD?.g===g}" title="${esc(w.length?l+': '+names.join(', '):'Show only some '+l.toLowerCase()+'s')}"><span class="v">${w.length?`${l}: <b>${esc(names[0])}</b>${w.length>1?' +'+(w.length-1):''}`:l}</span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>`}
+  if(F.size)h+=`<button class="ghost" data-fclear>Clear</button>`;
+  el.innerHTML=h||'<span class="muted" title="Agents add them when they write tickets; by hand: swairm ticket set &lt;id&gt; epic=… labels=…">No epics, types or labels yet</span>';
+  if(FD){if(document.querySelector(`[data-fdd="${FD.g}"]`)){fdList();fdPlace()}else fdShow(null)}
 }
+function fdShow(g){const m=$('#fmenu');
+  if(!g){if(FD){FD=null;m.hidden=true;document.querySelectorAll('[data-fdd]').forEach(b=>b.setAttribute('aria-expanded','false'))}return}
+  const c=fcounts(g,fTickets()),on=v=>F.has(g+':'+v);
+  FD={g,order:[...c].sort((a,b)=>on(b[0])-on(a[0])||b[1]-a[1]||fname(g,a[0]).localeCompare(fname(g,b[0]))).map(x=>x[0])};
+  document.querySelectorAll('[data-fdd]').forEach(b=>b.setAttribute('aria-expanded',b.dataset.fdd===g));
+  m.setAttribute('aria-label',FG.find(x=>x[0]===g)[1]);const q=$('#fmq');q.value='';q.hidden=FD.order.length<=8;
+  m.hidden=false;$('#fml').scrollTop=0;fdList();fdPlace();(q.hidden?m.querySelector('#fml input'):q)?.focus()}
+// The menu hangs below its button, inside the toolbar so it scrolls with it, kept on screen.
+function fdPlace(){const b=FD&&document.querySelector(`[data-fdd="${FD.g}"]`);if(!b)return;const m=$('#fmenu'),tb=$('#toolbar').getBoundingClientRect(),r=b.getBoundingClientRect();
+  m.style.left=Math.max(8,Math.min(r.left-tb.left,tb.width-m.offsetWidth-8))+'px';m.style.top=(r.bottom-tb.top+5)+'px'}
+function fdList(){if(!FD)return;const g=FD.g,c=fcounts(g,fTickets()),q=$('#fmq').value.trim().toLowerCase(),l=$('#fml');
+  for(const v of c.keys())if(!FD.order.includes(v))FD.order.push(v);
+  const rows=FD.order.filter(v=>c.has(v)&&(!q||fname(g,v).toLowerCase().includes(q)||v.toLowerCase().includes(q)));
+  const foc=document.activeElement?.closest?.('#fml')&&document.activeElement.value,top=l.scrollTop;
+  l.innerHTML=rows.map(v=>{const k=g+':'+v,n=c.get(v),e=g==='epic'&&EP.get(v);
+    return `<label class="fmo${n?'':' zero'}" title="${esc((e&&e.title?v+': ':'')+(e&&e.brief?e.brief:n+' ticket'+(n===1?'':'s')))}"><input type="checkbox" value="${esc(k)}"${F.has(k)?' checked':''}><span class="nm">${esc(fname(g,v))}</span><span class="n">${n}</span></label>`}).join('')||'<div class="none">Nothing matches</div>';
+  l.scrollTop=top;if(foc)[...l.querySelectorAll('input')].find(i=>i.value===foc)?.focus();
+  const w=wanted(g).length;
+  $('#fmf').innerHTML=`<span>${ANY.has(g)?'Tickets with any one of these':'Tickets with all of these'}</span>${w?`<button type="button" data-fdclear>Clear ${w}</button>`:''}`}
+function fdClose(){const g=FD?.g;fdShow(null);document.querySelector(`[data-fdd="${g}"]`)?.focus()}
 function tags(t){const x=[];if(t.epic)x.push(['epic',t.epic,'ep']);if(t.type)x.push(['type',t.type,'ty']);for(const a of t.areas||[])x.push(['area',a,'ar']);for(const l of t.labels||[])x.push(['label',l,'']);
   return x.length?`<div class="tags">${x.map(([g,v,c])=>{const k=g+':'+v,on=F.has(k);return `<span class="tag ${c}${on?' on':''}" data-f="${esc(k)}" title="${on?'Stop filtering by':'Show only'} ${g} ${esc(fname(g,v))}">${esc(fname(g,v))}</span>`}).join('')}</div>`:''}
 function groupKey(t){return groupBy==='epic'?(t.epic||''):groupBy==='type'?(t.type||''):(t.milestone||'(none)')}
@@ -1987,7 +2015,7 @@ function setView(v){jobsOff();view=v;mode='plan';LS.set('swairm.mode','plan');LS
 function setMode(m){jobsOff();mode=m;LS.set('swairm.mode',m);history.replaceState(null,'',pageURL());renderToolbar();render()}
 document.addEventListener('click',e=>{
   const fc=e.target.closest('[data-f]');if(fc&&!e.target.closest('#tx')){toggleF(fc.dataset.f);return}
-  const fm=e.target.closest('[data-fmore]');if(fm){fmore.add(fm.dataset.fmore);renderFilters();return}
+  const fd=e.target.closest('[data-fdd]');if(fd){fdShow(FD?.g===fd.dataset.fdd?null:fd.dataset.fdd);return}
   const fb=e.target.closest('[data-fboard]');if(fb){for(const x of [...F])if(x.startsWith('epic:'))F.delete(x);if(fb.dataset.fboard)F.add('epic:'+fb.dataset.fboard);groupBy='milestone';$('#grp').value=groupBy;setView('board');return}
   if(e.target.closest('[data-fclear]')){F.clear();history.replaceState(null,'',pageURL());render();return}
   // An action button wins over the tile or card it sits in.
@@ -2014,7 +2042,7 @@ $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)setView(b.dataset
 $('#mode').onclick=e=>{const b=e.target.closest('[data-mode]');if(b&&b.dataset.mode!==mode)setMode(b.dataset.mode)};
 document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='j'){jobsOn?closeJobs():openJobs();return}if(popUp())return;if(e.key==='b'&&mode!=='build')setMode('build');else if(e.key==='p'&&mode!=='plan')setMode('plan')});
 window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(v==='jobs'){openJobs();return}if(v==='build'){if(mode!=='build')setMode('build')}else if(VIEWS.includes(v)&&(v!==view||mode!=='plan'))setView(v)});
-function switchRepo(name){if(st&&name===st.repo)return;repo=name;if(ctl)ctl.abort();$('main').classList.toggle('switching',true);setH($('#stats'),`<span class="muted">Loading ${repo==='*'?'all projects':esc(repo)}…</span>`);F.clear();fmore.clear();LS.set('swairm.repo',repo);collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));sel=null;tlOpen=null;closeAgent();built=false;$('#tiles').innerHTML='';history.replaceState(null,'',pageURL());lastJSON='';load()}
+function switchRepo(name){if(st&&name===st.repo)return;repo=name;if(ctl)ctl.abort();$('main').classList.toggle('switching',true);setH($('#stats'),`<span class="muted">Loading ${repo==='*'?'all projects':esc(repo)}…</span>`);F.clear();fdShow(null);LS.set('swairm.repo',repo);collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));sel=null;tlOpen=null;closeAgent();built=false;$('#tiles').innerHTML='';history.replaceState(null,'',pageURL());lastJSON='';load()}
 // The project menu: All projects first (one board over every project; lanes set there go to every project), then
 // each project with its lanes and work. Arrow keys move, Enter opens, Escape closes; a filter shows past six.
 let PJ=null,pjAct=0,pjRows=[];
@@ -2051,6 +2079,21 @@ $('#pjm').onkeydown=e=>{
   else if(e.key==='Escape'){e.stopPropagation();pjShow(false);$('#pjb').focus()}};
 document.addEventListener('mousedown',e=>{if(!e.target.closest('#pj'))pjShow(false)});
 $('#msf').onchange=e=>{LS.set('swairm.ms.'+repo,e.target.value);render()};
+$('#fml').onchange=e=>{const i=e.target.closest('input[type=checkbox]');if(i)toggleF(i.value)};
+$('#fmq').oninput=fdList;
+$('#fmf').onclick=e=>{if(!e.target.closest('[data-fdclear]')||!FD)return;for(const v of wanted(FD.g))F.delete(FD.g+':'+v);history.replaceState(null,'',pageURL());render()};
+$('#fmenu').onkeydown=e=>{
+  if(e.key==='Escape'){e.stopPropagation();fdClose();return}
+  if(e.key==='Enter'&&e.target.id==='fmq'){e.preventDefault();$('#fml input')?.click();return}
+  if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;e.preventDefault();
+  const fs=[...$('#fmenu').querySelectorAll('#fmq:not([hidden]),#fml input')],i=fs.indexOf(document.activeElement);
+  fs[Math.max(0,Math.min(fs.length-1,i+(e.key==='ArrowDown'?1:-1)))]?.focus()};
+$('#filters').onkeydown=e=>{const b=e.target.closest('[data-fdd]');if(b&&e.key==='ArrowDown'){e.preventDefault();fdShow(b.dataset.fdd)}};
+document.addEventListener('mousedown',e=>{if(FD&&!e.target.closest('#fmenu,[data-fdd]'))fdShow(null)});
+document.addEventListener('focusin',e=>{if(FD&&!e.target.closest('#fmenu,[data-fdd]'))fdShow(null)});
+window.addEventListener('resize',fdPlace);
+// The toolbar sticks just below the header, whose height changes with the window and the mode.
+new ResizeObserver(()=>document.documentElement.style.setProperty('--hh',$('header').offsetHeight+'px')).observe($('header'));
 $('#grp').value=groupBy;
 $('#fsort').value=LS.get('swairm.fsort','active');$('#showfin').checked=LS.get('swairm.showfin','0')==='1';
 $('#fsort').onchange=e=>{LS.set('swairm.fsort',e.target.value);render()};
