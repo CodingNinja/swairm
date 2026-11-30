@@ -2,6 +2,14 @@
 
 What changed in each release of swairm. Newest first.
 
+## Unreleased
+
+### Added
+
+- **Run a waiting job now.** A job waiting for a heavy slot has a Run now button on the board's Jobs, and
+  `swairm run --now <name>` does the same from the owner's own session. It starts at once and holds no slot, so the
+  machine runs one heavy job more than `heavy_slots` until it ends. Agents are refused: it is the owner's call.
+
 ## 0.9.0 (2026-12-01)
 
 ### Added

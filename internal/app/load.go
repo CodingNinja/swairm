@@ -132,6 +132,7 @@ type boardJob struct {
 	Heavy   bool      `json:"heavy,omitempty"`
 	Slot    time.Time `json:"slot,omitzero"`    // when it took its heavy slot
 	Queued  string    `json:"queued,omitempty"` // while it waits for one
+	Now     bool      `json:"now,omitempty"`    // the owner started it at once, without a heavy slot
 	Cmd     string    `json:"cmd"`
 	Desc    string    `json:"desc,omitempty"`  // what it is for, in markdown
 	CPU     int       `json:"cpu,omitempty"`   // percent of one core: the job's process and everything under it
@@ -151,7 +152,7 @@ func (r *Repo) boardJobs() []boardJob {
 		if held == nil && j.Heavy {
 			held, _ = heavyUse()
 		}
-		b := boardJob{Name: j.Name, Owner: j.Owner, Started: j.Started, Heavy: j.Heavy, Queued: j.Queued, Cmd: strings.Join(j.Argv, " "), Desc: j.Desc}
+		b := boardJob{Name: j.Name, Owner: j.Owner, Started: j.Started, Heavy: j.Heavy, Queued: j.Queued, Now: j.Now, Cmd: strings.Join(j.Argv, " "), Desc: j.Desc}
 		if len(j.Argv) == 3 && j.Argv[0] == "bash" {
 			b.Cmd = j.Argv[2]
 		}
@@ -209,8 +210,10 @@ func (j boardJob) line() string {
 	}
 	if !j.Slot.IsZero() {
 		s += " · heavy slot " + ago(time.Since(j.Slot))
+	} else if j.Now {
+		s += " · started now by the owner, without a heavy slot"
 	} else if j.Queued != "" {
-		s += " · waiting for a heavy slot: " + j.Queued
+		s += " · waiting for a heavy slot: " + j.Queued + " (the owner can start it now: swairm run --now " + j.Name + ")"
 	}
 	return s + " · " + trim(oneLine(j.Cmd, 200), 100)
 }

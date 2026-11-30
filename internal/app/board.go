@@ -596,6 +596,30 @@ func boardHandler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"out": out})
 	})
+	// Start a job that waits for a heavy slot at once, without one, as `swairm run --now` does.
+	mux.HandleFunc("POST /api/job/now", func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("X-Swairm") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var in struct {
+			Repo string `json:"repo"`
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
+			http.Error(w, "repo and name are required", http.StatusBadRequest)
+			return
+		}
+		r, j, err := findJob(in.Repo, in.Name)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		out := r.runJobNow(j, "the owner (on the board)")
+		forget(r)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"out": out})
+	})
 	// Run the full gate now, as `swairm gate` does: a background job, unless one is running. The reply is one line.
 	mux.HandleFunc("POST /api/gate", func(w http.ResponseWriter, req *http.Request) {
 		if req.Header.Get("X-Swairm") != "1" {

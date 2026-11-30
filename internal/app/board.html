@@ -1653,6 +1653,11 @@ async function restartJob(k){
   try{jmsg=((await post('/api/job/restart',{repo:r,name:n})).out||'').trim()}catch(e){jmsg=e.message}
   JL.delete(k);renderJobs();if(jopen.has(k))pullLogs();clearTimeout(stopJob.t);stopJob.t=setTimeout(()=>{jmsg='';if(jobsOn)renderJobs()},8000);
 }
+async function runJobNow(k){
+  const [r,n]=jsplit(k);
+  try{jmsg=((await post('/api/job/now',{repo:r,name:n})).out||'').trim()}catch(e){jmsg=e.message}
+  renderJobs();clearTimeout(stopJob.t);stopJob.t=setTimeout(()=>{jmsg='';if(jobsOn)renderJobs()},8000);
+}
 async function stopJob(k){
   const [r,n]=jsplit(k), j=(st.jobs||[]).find(x=>jkey(x)===k);
   const who=j&&j.owner&&!['main','gate'].includes(j.owner)?` Its ticket ${j.owner} is told, so its builder does not take it for a crash.`:'';
@@ -1683,6 +1688,7 @@ function renderJobs(){
     const tid=(j.repo?j.repo+'/':'')+(j.owner||''), t=by.get(tid);
     const who=t?`<a class="link" data-board="${esc(tid)}" title="${esc(plain(t.title))}">${esc(j.owner)}</a>`:esc(j.owner||'—');
     const state=j.slot?`<span class="pill acc" title="It holds one of the machine’s ${mc.slots||''} heavy slots">heavy slot · <span data-since="${esc(j.slot)}"></span></span>`
+      :j.now?`<span class="pill acc" title="You started it at once: it runs beside the ${mc.slots||''} heavy slots, holding none">started now · no slot</span>`
       :j.queued?`<span class="pill warn">waiting for a heavy slot</span><span class="muted">${esc(j.queued)}</span>`:'<span class="muted">running</span>';
     return `<tr${k===jhi?' class="jhi"':''}><td class="jn" title="${esc(j.cmd)}">${esc(j.name)}</td>${all?`<td class="jp"><a class="link" data-pjgo="${esc(j.repo)}" title="Open this project’s jobs">${esc(j.repo)}</a></td>`:''}<td class="jp">${who}</td>
       <td class="num" title="Started ${esc(clock(j.started))}"><span data-since="${esc(j.started)}"></span></td><td class="st">${state}</td>
@@ -1690,7 +1696,7 @@ function renderJobs(){
       <td class="num">${j.mem?fmtMB(j.mem)+meter(j.mem,maxMem):'—'}</td>
       <td class="num" title="When its log last grew">${j.output?`<span data-since="${esc(j.output)}"></span> ago`:'—'}</td>
       <td class="cmd" title="${esc(j.cmd)}">${esc(j.cmd)}</td>
-      <td class="jact"><button class="ghost" data-jlog="${esc(k)}" aria-expanded="${jopen.has(k)}" title="Show its output as it runs">Log</button><button class="ghost" data-jdesc="${esc(k)}" aria-expanded="${JEDIT?.k===k}" title="Say what it is for: what it serves, its URLs (markdown)">Describe</button><button class="ghost" data-jrestart="${esc(k)}" title="Stop it and start the same command again">Restart</button><button class="ghost stop" data-jstop="${esc(k)}" title="Stop it and everything it started">Stop</button></td></tr>
+      <td class="jact">${j.queued&&!j.slot&&!j.now?`<button data-jnow="${esc(k)}" title="Start it now without waiting for a heavy slot: the machine runs one heavy job more than its slots until it ends">Run now</button>`:''}<button class="ghost" data-jlog="${esc(k)}" aria-expanded="${jopen.has(k)}" title="Show its output as it runs">Log</button><button class="ghost" data-jdesc="${esc(k)}" aria-expanded="${JEDIT?.k===k}" title="Say what it is for: what it serves, its URLs (markdown)">Describe</button><button class="ghost" data-jrestart="${esc(k)}" title="Stop it and start the same command again">Restart</button><button class="ghost stop" data-jstop="${esc(k)}" title="Stop it and everything it started">Stop</button></td></tr>
       ${JEDIT?.k===k?`<tr class="jdesc"><td colspan="${all?10:9}"><form class="jdf" data-jdf="${esc(k)}"><textarea rows="${Math.min(10,Math.max(3,JEDIT.val.split('\n').length+1))}" aria-label="What ${esc(j.name)} is for" placeholder="What it is for: what it serves, its URLs. Markdown; addresses like localhost:3000 become links">${esc(JEDIT.val)}</textarea><div class="jdb"><button>Save</button><button type="button" class="ghost" data-jdx>Cancel</button><span class="muted">⌘↩ saves · Esc cancels</span></div></form></td></tr>`
         :j.desc?`<tr class="jdesc${k===jhi?' jhi':''}"><td colspan="${all?10:9}">${md(j.desc)}</td></tr>`:''}
       ${jopen.has(k)?`<tr class="jlog"><td colspan="${all?10:9}"><div class="jlh"><span>Last output of <b class="mono">${esc(j.name)}</b>, following</span></div><pre data-jlogp="${esc(k)}"></pre></td></tr>`:''}`}).join('');
@@ -2611,6 +2617,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-jdx]')){JEDIT=null;typing=false;renderJobs();return}
   const jr=e.target.closest('[data-jrestart]');if(jr){restartJob(jr.dataset.jrestart);return}
   const jx=e.target.closest('[data-jstop]');if(jx){stopJob(jx.dataset.jstop);return}
+  const jn=e.target.closest('[data-jnow]');if(jn){runJobNow(jn.dataset.jnow);return}
   const js=e.target.closest('[data-jsort]');if(js){jsort=js.dataset.jsort;LS.set('swairm.jsort',jsort);renderJobs();return}
   const rp=e.target.closest('[data-pjgo]');if(rp){switchRepo(rp.dataset.pjgo);return}
   if(e.target.closest('#rungate')){runGate();return}

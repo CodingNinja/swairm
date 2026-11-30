@@ -27,7 +27,8 @@ type Job struct {
 	Log     string    `json:"log"`
 	Pid     int       `json:"pid,omitempty"`
 	Started time.Time `json:"started"`
-	Ran     time.Time `json:"ran,omitzero"` // when its command started: after any wait for a heavy slot
+	Ran     time.Time `json:"ran,omitzero"`  // when its command started: after any wait for a heavy slot
+	Now     bool      `json:"now,omitempty"` // the owner started it at once, past the heavy slots: it holds none
 	Ended   time.Time `json:"ended,omitzero"`
 	Exit    int       `json:"exit"`
 }
@@ -72,10 +73,16 @@ func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, alon
 	}
 	j := Job{Name: name, Argv: argv, Dir: dir, Env: env, Heavy: heavy || alone != "", Alone: alone, Owner: owner, Repo: r.Name(), Desc: desc,
 		Log: r.p("jobs", name+".log"), Started: time.Now(), Exit: -1, Urgent: r.urgentOwner(owner)}
+	r.announceOn(owner, "job started", name+": "+oneLine(strings.Join(argv, " "), 200), r.jobLink(name))
+	return r.launch(j)
+}
+
+// launch writes job j and starts the detached process that runs it.
+func (r *Repo) launch(j Job) (Job, error) {
+	name := j.Name
 	if err := writeJSON(r.jobFile(name), j); err != nil {
 		return j, err
 	}
-	r.announceOn(owner, "job started", name+": "+oneLine(strings.Join(argv, " "), 200), r.jobLink(name))
 	logf, err := os.Create(j.Log)
 	if err != nil {
 		return j, err
@@ -176,6 +183,39 @@ func (r *Repo) restartJobByOwner(j Job) (string, error) {
 	return fmt.Sprintf("RESTARTED job:%s (pid %d)", nj.Name, nj.Pid), nil
 }
 
+// runJobNow starts a job that waits for a heavy slot at once, without one (the board's Run now, `run --now`): the
+// owner's call, so the machine runs one heavy job more than its slots for as long as it takes. It is the owner's
+// only: an agent that could do it would skip every queue. The waiting process has not started the command yet, so
+// it is stopped and the job started again as it was, marked to take no slot. That works whatever binary the waiting
+// process runs: one started before a deploy never looks for anything new. Whoever waits for the job waits for the
+// new process (waitJob follows a restart). It says what happened in one line.
+func (r *Repo) runJobNow(j Job, by string) string {
+	if !j.running() {
+		return "ENDED job:" + j.Name + " already"
+	}
+	if !j.Ran.IsZero() || !j.Heavy {
+		return "RUNNING job:" + j.Name + " already: it is not waiting for a heavy slot"
+	}
+	nj := j
+	nj.Pid, nj.Queued, nj.Now, nj.Ran, nj.Ended, nj.Exit = 0, "", true, time.Time{}, time.Time{}, -1
+	// Recorded with no process first, so a builder's wait does not take the waiting process's end for the job's.
+	saveJob(r.jobFile(j.Name), &nj)
+	stopPid(j.Pid)
+	for i := 0; i < 100 && alive(j.Pid); i++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if alive(j.Pid) {
+		saveJob(r.jobFile(j.Name), &j)
+		return fmt.Sprintf("BUSY job:%s is still stopping its wait (pid %d); try again in a moment", j.Name, j.Pid)
+	}
+	nj, err := r.launch(nj)
+	if err != nil {
+		return "FAILED job:" + j.Name + ": " + err.Error()
+	}
+	r.event("RAN NOW job:%s by %s, without a heavy slot, after %s waiting", j.Name, by, ago(time.Since(j.Started)))
+	return fmt.Sprintf("STARTED job:%s now, without a heavy slot (pid %d)", nj.Name, nj.Pid)
+}
+
 // waitJob waits up to d for the job to end, keeping the owner's heartbeat. It reports whether it ended. A message
 // to the owner ends the wait early (the job runs on): the caller prints it with sayUnread.
 func (r *Repo) waitJob(name string, d time.Duration, owner string) bool {
@@ -253,7 +293,9 @@ func cmdJobChild(args []string) int {
 	}
 	j.Pid = os.Getpid()
 	saveJob(f, &j)
-	if j.Heavy {
+	if j.Now {
+		fmt.Println("swairm: started now by the owner, without a heavy slot")
+	} else if j.Heavy {
 		slot := takeSlot(machineConfig().HeavySlots, j.Repo, j.Name, j.Alone, j.Urgent, func(q string) {
 			j.Queued = q
 			saveJob(f, &j)
@@ -511,7 +553,7 @@ func runShell(cmd, dir, log string, env []string) int {
 
 func cmdRun(e *Env, r *Repo, who string, args []string) int {
 	heavy, bg, quiet := false, false, false
-	name, stop, desc, hasDesc := "", "", "", false
+	name, stop, desc, hasDesc, now := "", "", "", false, ""
 	forMin := waitMin()
 	var cmd []string
 	for i := 0; i < len(args); i++ {
@@ -535,6 +577,9 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 		case a == "--stop" && i+1 < len(args):
 			stop = args[i+1]
 			i++
+		case a == "--now" && i+1 < len(args):
+			now = args[i+1]
+			i++
 		case a == "--for" && i+1 < len(args):
 			fmt.Sscan(args[i+1], &forMin)
 			i++
@@ -554,6 +599,17 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 		e.say("STOPPED job:%s", stop)
 		return 0
 	}
+	if now != "" {
+		if !ownerSession(who) {
+			return e.fail(errors.New("REFUSED running a job before its heavy slot is the owner's call, from the board or their own session"))
+		}
+		j, err := r.job(nameRe.Replace(now))
+		if err != nil {
+			return e.fail(fmt.Errorf("no job %s", now))
+		}
+		e.say("%s", r.runJobNow(j, "the owner"))
+		return 0
+	}
 	if len(cmd) == 0 && hasDesc && name != "" { // a job's description, set or changed after it started
 		if err := r.describeJob(name, desc); err != nil {
 			return e.fail(err)
@@ -563,7 +619,7 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 		return 0
 	}
 	if len(cmd) == 0 {
-		return e.usage("run [--heavy] [--quiet] [--name N] [--desc \"markdown\"] [--for MIN] [--bg] -- <command>   ·   run --stop N\n--quiet: only on a quiet machine (1-minute load under the core count), else SKIPPED, exit 0: for perf tests and benchmarks\n--desc: what it is for, shown under it on the board's Jobs (what it serves, its URLs); run --name N --desc \"...\" sets it after it started")
+		return e.usage("run [--heavy] [--quiet] [--name N] [--desc \"markdown\"] [--for MIN] [--bg] -- <command>   ·   run --stop N   ·   run --now N\n--now: the owner starts a job that waits for a heavy slot at once, without one\n--quiet: only on a quiet machine (1-minute load under the core count), else SKIPPED, exit 0: for perf tests and benchmarks\n--desc: what it is for, shown under it on the board's Jobs (what it serves, its URLs); run --name N --desc \"...\" sets it after it started")
 	}
 	if name == "" {
 		n, _ := r.next("job")

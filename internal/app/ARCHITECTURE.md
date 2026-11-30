@@ -78,7 +78,9 @@ its deps start. [work.go](work.go)'s `startOrder` is the one place that ranks wh
 
 [job.go](job.go) runs a command detached, with its output in a log, so it outlives the agent's tool
 call. `--heavy` takes one of the machine-wide slots (three unless the machine's `heavy_slots` says otherwise), which are file locks: a dead job frees its slot. A free
-slot goes to the waiting repository that holds the fewest. [load.go](load.go) holds the default slot count,
+slot goes to the waiting repository that holds the fewest. The owner can start a waiting job at once without a
+slot (`run --now`, the board's Run now): the waiting process, which has not started the command, is stopped and
+the job started again marked `now`, so it takes no slot. A process started before a deploy needs nothing new. [load.go](load.go) holds the default slot count,
 `swairm jobs` and the one use of the machine's load: `run --quiet` runs only on a quiet machine. A job's
 description (`--desc`, set at its start or while it runs, from a terminal or the board) is markdown shown under it
 on the board's Jobs. The job's process keeps it when it saves its own state (`saveJob`, under the job's lock).

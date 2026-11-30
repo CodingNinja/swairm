@@ -313,3 +313,80 @@ func TestAgentSettingsCarryTheShellTimeout(t *testing.T) {
 		t.Fatalf("agent settings lack the shell timeout: %+v", s.Env)
 	}
 }
+
+// A job that waits for a heavy slot starts at once when the owner says so, from a terminal or the board, without
+// taking a slot; an agent is refused.
+func TestOwnerRunsAWaitingJobNow(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	load(t, 0.1, 0.1)
+	d := newRepo(t, `{"conduct": false}`)
+	sw(t, d, "", "config", "heavy_slots=1")
+	sw(t, d, "", "ticket", "new", "--id", "t1", "--title", "one")
+	out, _ := sw(t, d, "", "run", "--bg", "--heavy", "--name", "hog", "--", "sleep 30")
+	must(t, "STARTED job:hog", out, 0)
+	defer sw(t, d, "", "run", "--stop", "hog")
+	r, _ := openRepo(d)
+	r.register()
+	start := func(name string) {
+		out, _ := sw(t, d, "t1", "run", "--bg", "--heavy", "--name", name, "--", "echo ran-"+name)
+		must(t, "STARTED job:"+name, out, 0)
+		for i := 0; i < 500; i++ {
+			if j, _ := r.job(name); j.Queued != "" {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("%s must wait for the one heavy slot", name)
+	}
+	start("late")
+	defer sw(t, d, "", "run", "--stop", "late")
+	out, _ = sw(t, d, "", "jobs")
+	must(t, "swairm run --now late", out, 0)
+	out, c := sw(t, d, "t1", "run", "--now", "late")
+	must(t, "REFUSED", out, c)
+	if c == 0 {
+		t.Fatal("an agent's run --now must fail")
+	}
+	waited := make(chan string)
+	go func() { // a builder already waiting for the job waits for its new process, not the stopped wait
+		out, _ := sw(t, d, "t1", "wait", "--for", "0.3", "job:late")
+		waited <- out
+	}()
+	time.Sleep(300 * time.Millisecond)
+	out, c = sw(t, d, "", "run", "--now", "late")
+	must(t, "STARTED job:late now, without a heavy slot", out, c)
+	must(t, "ran-late", <-waited, 0)
+	out, _ = sw(t, d, "", "wait", "--for", "0.2", "job:late")
+	must(t, "ran-late", out, 0)
+	if j, _ := r.job("late"); !j.Now || j.Exit != 0 {
+		t.Fatalf("the job ran without a slot: %+v", j)
+	}
+	if held, _ := heavyUse(); len(held) != 1 || held[0].Job != "hog" {
+		t.Fatalf("the slot stays with hog: %+v", held)
+	}
+	must(t, "RAN NOW job:late by the owner", readFile(r.p("events.log")), 0)
+	out, _ = sw(t, d, "", "run", "--now", "hog")
+	must(t, "RUNNING job:hog already", out, 0)
+
+	start("board")
+	defer sw(t, d, "", "run", "--stop", "board")
+	srv := httptest.NewServer(boardHandler())
+	defer srv.Close()
+	body := `{"repo":"` + r.Name() + `","name":"board"}`
+	if resp, err := http.Post(srv.URL+"/api/job/now", "application/json", strings.NewReader(body)); err != nil || resp.StatusCode != 403 {
+		t.Fatalf("Run now without the board's header is refused: %v", err)
+	}
+	req, _ := http.NewRequest("POST", srv.URL+"/api/job/now", strings.NewReader(body))
+	req.Header.Set("X-Swairm", "1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	b.ReadFrom(resp.Body)
+	resp.Body.Close()
+	must(t, "STARTED job:board now", b.String(), resp.StatusCode)
+	out, _ = sw(t, d, "", "wait", "--for", "0.2", "job:board")
+	must(t, "ran-board", out, 0)
+	must(t, "RAN NOW job:board by the owner (on the board)", readFile(r.p("events.log")), 0)
+}
