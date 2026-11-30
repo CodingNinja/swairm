@@ -14,6 +14,9 @@ Write tickets as JSON files (a list, or a plan `{"milestone": "M1", "tasks": [..
 - `scope` is the files it owns; parallel tickets must not share files. List the files when it is a few; otherwise
   the directory (`src/tide/**`). A ready ticket whose scope overlaps a building ticket's files waits for them. Shared interfaces go in an earlier
   ticket that others depend on.
+- A long or open-ended ticket (find a crash, chase a leak, a spike) holds its files for hours, and anything that
+  needs one of them waits that long. Split it: a "find the cause" ticket whose scope is only its notes, then small
+  fix tickets that depend on it and own the files. Never give such a ticket a wide source scope.
 - `accept` lines with ` :: <command>` are checked by the tool and land with no reviewer. Lines without a
   command go to a reviewer: use them only when a command cannot prove it.
 - `read` lists exactly what to read, so builders do not explore.
