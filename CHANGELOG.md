@@ -6,11 +6,12 @@ What changed in each release of swairm. Newest first.
 
 ### Added
 
-- **Jobs view.** The board has a Jobs tab: every running job (`swairm run`, a ticket's checks, the gate) with the
-  ticket or role that started it, how long it has run, its heavy slot or place in line, its CPU and memory (the
-  job's process and everything under it), when it last wrote output and its command. Sort by time, CPU or
-  memory. Under All projects it lists every project's jobs. Build links to it.
-- **Manage jobs on the board.** Each job in the Jobs tab has Log (its output, followed live under its row) and Stop
+- **Jobs view.** The board's header has a Jobs button with the number running. It opens a sheet over the page, in
+  Plan and in Build (also the `j` key, Build's jobs count and a `#jobs` address): every running job (`swairm run`,
+  a ticket's checks, the gate) with the ticket or role that started it, how long it has run, its heavy slot or
+  place in line, its CPU and memory (the job's process and everything under it), when it last wrote output and
+  its command. Sort by time, CPU or memory. Under All projects it lists every project's jobs.
+- **Manage jobs on the board.** Each job in the Jobs view has Log (its output, followed live under its row) and Stop
   (after a confirm it ends the job and everything it started, frees its heavy slot, records it, and tells the
   ticket that started it). Restart stops it and starts the same command again under the same name; a wait for
   it waits for the new run.
