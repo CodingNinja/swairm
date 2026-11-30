@@ -33,6 +33,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visibl
 .muted{color:var(--muted)}.mono{font-family:var(--mono);font-size:12px}
 main{padding:14px 18px;transition:opacity .12s}main.switching{opacity:.35;pointer-events:none}
 #v-board{display:grid;grid-template-columns:1fr 280px;gap:16px}@media(max-width:1000px){#v-board{grid-template-columns:1fr}}
+.detail .md{white-space:normal;font-size:inherit;line-height:1.45;color:var(--ink)}.detail .md p{margin:.2em 0}
+.q code,.detail code,.tile code,.card code,.feat code,.nxt code,.prompt-preview code,.doing code,.crewc code{font:.92em var(--mono);background:var(--code);border-radius:4px;padding:0 3px}
 .qs{background:var(--panel);border:1px solid var(--warn);border-radius:10px;padding:10px 12px;margin-bottom:14px}
 .q{padding:8px 0;border-top:1px solid var(--line)}.q:first-of-type{border-top:0}.q form{display:flex;gap:6px;margin-top:6px}.q input{flex:1}
 .ms{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:14px}
@@ -281,13 +283,13 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
 .tx .msg-final{border:1px solid var(--done);background:color-mix(in srgb,var(--done) 10%,var(--panel2))}.tx .msg-final .msg-who{color:var(--done)}
 .tx .msg-final.bad{border-color:var(--failed);background:color-mix(in srgb,var(--failed) 10%,var(--panel2))}.tx .msg-final.bad .msg-who{color:var(--failed)}
 .tx .working{display:flex;align-items:center;gap:10px;color:var(--running);padding:6px 4px;font-size:13px;min-width:0}.tx .working span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tx .md{font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}.tx .md>:first-child{margin-top:0}.tx .md>:last-child{margin-bottom:0}
-.tx .md p{margin:.5em 0}.tx .md ul,.tx .md ol{margin:.4em 0;padding-left:1.4em}.tx .md li{margin:.15em 0}
-.tx .md h1,.tx .md h2,.tx .md h3,.tx .md h4{margin:.9em 0 .35em;font-size:14.5px;text-transform:none;letter-spacing:0;color:var(--text)}.tx .md h1{font-size:16px}
-.tx .md code{font:12px var(--mono);background:var(--code);border:1px solid var(--line);border-radius:4px;padding:0 4px}
-.tx .md pre{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:10px 12px;overflow:auto}.tx .md pre code{border:0;padding:0;background:none}
-.tx .md table{border-collapse:collapse;font-size:12.5px;margin:.5em 0}.tx .md th,.tx .md td{border:1px solid var(--line);padding:4px 8px;text-align:left}
-.tx .md a{color:var(--running);text-decoration:underline}.tx .md blockquote{margin:.5em 0;padding-left:10px;border-left:3px solid var(--line);color:var(--muted)}
+.md{font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
+.md p{margin:.5em 0}.md ul,.md ol{margin:.4em 0;padding-left:1.4em}.md li{margin:.15em 0}
+.md h1,.md h2,.md h3,.md h4{margin:.9em 0 .35em;font-size:14.5px;text-transform:none;letter-spacing:0;color:var(--text)}.md h1{font-size:16px}
+.md code{font:12px var(--mono);background:var(--code);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.md pre{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:10px 12px;overflow:auto}.md pre code{border:0;padding:0;background:none}
+.md table{border-collapse:collapse;font-size:12.5px;margin:.5em 0}.md th,.md td{border:1px solid var(--line);padding:4px 8px;text-align:left}
+.md a{color:var(--running);text-decoration:underline}.md blockquote{margin:.5em 0;padding-left:10px;border-left:3px solid var(--line);color:var(--muted)}
 .tx .group-steps{border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .tx .group-sum{width:100%;display:flex;gap:10px;align-items:center;padding:9px 14px;text-align:left;font-size:13px;min-width:0}
 .tx .group-sum:hover{background:var(--panel2);border-radius:10px}
@@ -647,11 +649,11 @@ function renderFeatures(){
     const parts=[...(pa.length?['<span class="fl">Area</span>',...pa]:[]),...(pt.length?[`<span class="fl"${pa.length?' style="margin-left:10px"':''}>Type</span>`,...pt]:[])];
     let body='';
     if(o){const L=r.all.filter(t=>t.state!=='landed').sort((a,b)=>FS.findIndex(x=>x[0]===a.state)-FS.findIndex(x=>x[0]===b.state)||(a.priority-b.priority));
-      body=`<div class="fbody">${L.map(t=>`<div class="row"><span class="dot" style="background:${t.state==='hold'?'var(--warn)':SC[t.state]}" title="${t.state==='hold'?'on hold: '+esc(t.hold_reason||'no reason given'):t.state}"></span><span class="id">${esc(t.id)}</span><span>${esc(t.title)}${t.agent?` <span class="pill acc live" data-agent="${esc(t.agent)}"><span class="livedot"></span>live</span>`:''}${m.why.get(t.id)?` <span class="pill bad" title="${esc(m.why.get(t.id))}">can't start</span>`:''}</span>${tags({...t,epic:''})}</div>`).join('')||'<div class="muted">Every ticket has landed.</div>'}
+      body=`<div class="fbody">${L.map(t=>`<div class="row"><span class="dot" style="background:${t.state==='hold'?'var(--warn)':SC[t.state]}" title="${t.state==='hold'?'on hold: '+esc(plain(t.hold_reason||'no reason given')):t.state}"></span><span class="id">${esc(t.id)}</span><span>${mdInline(t.title)}${t.agent?` <span class="pill acc live" data-agent="${esc(t.agent)}"><span class="livedot"></span>live</span>`:''}${m.why.get(t.id)?` <span class="pill bad" title="${esc(plain(m.why.get(t.id)))}">can't start</span>`:''}</span>${tags({...t,epic:''})}</div>`).join('')||'<div class="muted">Every ticket has landed.</div>'}
         ${r.c.landed?`<div class="muted" style="margin-top:6px">${r.c.landed} landed${r.week?`, ${r.week} this week`:''}.</div>`:''}
         <div class="acts"><a class="link" data-fboard="${esc(r.k)}">Open on the board →</a>${r.k?`<a class="link" data-f="epic:${esc(r.k)}">${F.has('epic:'+r.k)?'Show every feature':'Only this feature'}</a>`:''}</div></div>`}
     return `<div class="feat ${r.status}${r.k?'':' none'}" data-fk="${esc(r.k)}"><div class="fh">
-      <div class="fname"><b>${name}</b>${e&&e.title&&e.title.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')!==r.k?`<span class="eid">${esc(r.k)}</span>`:''}<span class="fst ${r.status}">${STL[r.status]}</span>${e&&e.brief?`<div class="fbrief" title="${esc(e.brief)}">${esc(e.brief)}</div>`:''}</div>
+      <div class="fname"><b>${name}</b>${e&&e.title&&e.title.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')!==r.k?`<span class="eid">${esc(r.k)}</span>`:''}<span class="fst ${r.status}">${STL[r.status]}</span>${e&&e.brief?`<div class="fbrief" title="${esc(plain(e.brief))}">${mdInline(e.brief)}</div>`:''}</div>
       <div><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px"><span class="fnums" style="margin:0"><b>${Math.round(100*r.pct)}%</b><span>${r.c.landed} of ${r.n} landed</span></span><span class="muted" style="font-size:12px">${nums}</span></div>${segBar(r.c,r.n,r.live,`${epicName(r.k)}: ${r.c.landed} of ${r.n} landed`)}</div>
       <div class="feta">${eta}</div>
       <div class="fsp"><div class="k">${r.week?`${r.week} landed this week`:'Last 14 days'}</div>${spark(r.all,now)}</div></div>
@@ -685,15 +687,15 @@ function renderBoard(){
     inp.oninput=()=>{if(ACT)ACT.val=inp.value};inp.onkeydown=e=>{if(e.key==='Escape'){ACT=null;typing=false;renderBoard()}};
     if(document.activeElement?.tagName!=='INPUT'){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}
     f.onsubmit=ev=>{ev.preventDefault();const v=inp.value.trim();if(!v)return;f.querySelector('button').disabled=true;act(f.dataset.id,f.dataset.actf,v)}});
-  $('#agents').innerHTML=((st.agents||[]).length?st.agents.map(a=>`<div class="ev ag" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><div><span class="livedot" style="width:6px;height:6px"></span> <b>${esc(a.name)}</b> · ${Math.round(a.context/1000)}k ctx · ${ago(a.started)}</div>${a.doing?`<div class="mono doing">${esc(a.tool?a.tool+' · ':'')}${esc(a.doing)}</div>`:''}</div>`).join(''):'<div class="ev">none running</div>')+
+  $('#agents').innerHTML=((st.agents||[]).length?st.agents.map(a=>`<div class="ev ag" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><div><span class="livedot" style="width:6px;height:6px"></span> <b>${esc(a.name)}</b> · ${Math.round(a.context/1000)}k ctx · ${ago(a.started)}</div>${a.doing?`<div class="mono doing">${say(a.tool,a.doing)}</div>`:''}</div>`).join(''):'<div class="ev">none running</div>')+
     ((st.recent||[]).length?'<h2 style="margin-top:12px">Recently ended</h2>'+st.recent.map(a=>`<div class="ev ag" data-agent="${esc(a.name)}" title="Read its transcript"><b>${esc(a.name)}</b> · ${a.exit===0?'done':'exit '+a.exit} · ${ago(a.ended)} ago${a.cost_usd?` · $${a.cost_usd.toFixed(2)}`:''}</div>`).join(''):'');
-  $('#events').innerHTML=(st.events||[]).slice().reverse().map(l=>{const i=l.indexOf(' ');return `<div class="ev">${ago(l.slice(0,i))} · ${esc(l.slice(i+1)).replace(/^AGENT ([\w.-]+)/,'AGENT <a class="link" data-agent="$1">$1</a>')}</div>`}).join('')||'<div class="ev">nothing yet</div>';
+  $('#events').innerHTML=(st.events||[]).slice().reverse().map(l=>{const i=l.indexOf(' ');return `<div class="ev">${ago(l.slice(0,i))} · ${mdInline(l.slice(i+1)).replace(/^AGENT ([\w.-]+)/,'AGENT <a class="link" data-agent="$1">$1</a>')}</div>`}).join('')||'<div class="ev">nothing yet</div>';
   $('#board').style.setProperty('--p',loopDelay());
 }
 function renderQs(el){
   const Q=(st.questions||[]);
-  el.innerHTML=Q.length?`<div class="qs"><b>Questions (${Q.length})</b>`+Q.map(q=>`<div class="q"><div><span class="pill ${q.to==='human'?'warn':''}">${esc(q.from)} → ${esc(q.to)}</span> ${esc(q.text)} <span class="pill">${ago(q.at)} ago</span></div>`+
-    (q.default?`<div class="muted">Default if nobody answers: ${esc(q.default)}</div>`:'')+
+  el.innerHTML=Q.length?`<div class="qs"><b>Questions (${Q.length})</b>`+Q.map(q=>`<div class="q"><div><span class="pill ${q.to==='human'?'warn':''}">${esc(q.from)} → ${esc(q.to)}</span> ${mdText(q.text)} <span class="pill">${ago(q.at)} ago</span></div>`+
+    (q.default?`<div class="muted">Default if nobody answers: ${mdInline(q.default)}</div>`:'')+
     `<form data-n="${q.n}"><input type="text" placeholder="Your answer" required><button>Answer</button></form></div>`).join('')+'</div>':'';
   el.querySelectorAll('.q form').forEach(f=>{
     const inp=f.querySelector('input'); inp.onfocus=()=>typing=true; inp.onblur=()=>typing=false;
@@ -743,7 +745,7 @@ function card(t){
   const res={};(t.results||[]).forEach(r=>res[r.id]=r);
   const badges=[t.priority===1?'<span class="p1">P1</span>':`P${t.priority}`];
   if(t.state==='waiting')badges.push('<span class="pill">waiting on '+esc((t.deps||[]).join(', '))+'</span>');
-  if(t.state==='hold')badges.push(`<span class="pill warn" title="${esc(t.hold_reason||'No reason given')}">on hold</span>`);
+  if(t.state==='hold')badges.push(`<span class="pill warn" title="${esc(plain(t.hold_reason||'No reason given'))}">on hold</span>`);
   if(t.waiting)badges.push(`<span class="pill ${(Date.now()-new Date(t.wait_since))>6e5?'warn':''}" title="Its builder is blocked in swairm wait">waiting ${esc(t.waiting)} ${ago(t.wait_since)}</span>`);
   if(t.files_of)badges.push('<span class="pill" title="It starts when that ticket lands or releases its files">waits on files of '+esc(t.files_of)+'</span>');
   if(t.state==='cancelled')badges.push('<span class="pill">cancelled</span>');
@@ -759,13 +761,13 @@ function card(t){
   let d='';
   if(open.has(t.id)){
     const x=detail(t);t={...t,...(x||{})};
-    d='<div class="detail">'+actions(t)+(!x?'<span class="muted">Loading…</span>\n':'')+(t.brief?`<b>Brief</b>\n${esc(t.brief)}\n`:'')+((t.accept||[]).length?'<b>Accept</b>\n'+t.accept.map(a=>{const r=res[a.id];return `${r?(r.pass?'✓':'✗'):'·'} ${esc(a.text)}${a.run?' — '+esc(a.run):' (reviewer)'}`}).join('\n')+'\n':'')+
-      (t.bounce?`<b>Bounce</b> ${esc(t.bounce)}\n`:'')+((t.log||[]).length?'<b>Log</b>\n'+t.log.map(l=>`${ago(l.at)} ${esc(l.text)}`).join('\n'):'')+(t.model?`\n<b>Model</b> ${esc(t.model)}`:'')+
+    d='<div class="detail">'+actions(t)+(!x?'<span class="muted">Loading…</span>\n':'')+(t.brief?`<b>Brief</b>${md(t.brief)}`:'')+((t.accept||[]).length?'<b>Accept</b>\n'+t.accept.map(a=>{const r=res[a.id];return `${r?(r.pass?'✓':'✗'):'·'} ${mdInline(a.text)}${a.run?' — '+esc(a.run):' (reviewer)'}`}).join('\n')+'\n':'')+
+      (t.bounce?`<b>Bounce</b>${md(t.bounce)}`:'')+((t.log||[]).length?'<b>Log</b>\n'+t.log.map(l=>`${ago(l.at)} ${mdInline(l.text)}`).join('\n'):'')+(t.model?`\n<b>Model</b> ${esc(t.model)}`:'')+
       ((t.runs||[]).length?`\n<b>Agents</b> (oldest first; each hands over when its context fills)<ol class="runs">${t.runs.map(r=>`<li><a class="link" data-agent="${esc(r.name)}">${esc(r.name)}</a> · ${esc(runHow(r))} · ${ago(r.started)} ago${r.tokens?` · ${fmtTok(r.tokens)} tokens`:''}</li>`).join('')}</ol>`:'')+
       (t.state!=='landed'&&t.state!=='cancelled'?`\n<a class="link" data-trace="${esc(t.id)}">Trace on the map →</a>`:'')+'</div>';
   }
   const flag=lv?`<div class="cflag ${L.cls[lv]}">${L.why.map(w=>`<div>⚠ ${esc(w)}</div>`).join('')}</div>`:'';
-  return `<div class="card ${t.stale?'stale':''} ${t.state==='hold'?'hold':''} ${['','att-warn','att-bad'][lv]}" data-id="${esc(t.id)}"><div class="id">${esc(t.id)} ${badges.join(' ')}</div><div class="t">${esc(t.title)}</div>${t.state==='hold'?`<div class="holdwhy"><b>On hold:</b> ${esc(t.hold_reason||'no reason given')}</div>`:''}${tags(t)}${flag}${d}</div>`;
+  return `<div class="card ${t.stale?'stale':''} ${t.state==='hold'?'hold':''} ${['','att-warn','att-bad'][lv]}" data-id="${esc(t.id)}"><div class="id">${esc(t.id)} ${badges.join(' ')}</div><div class="t">${mdInline(t.title)}</div>${t.state==='hold'?`<div class="holdwhy"><b>On hold:</b> ${mdInline(t.hold_reason||'no reason given')}</div>`:''}${tags(t)}${flag}${d}</div>`;
 }
 
 /* ---------- Map ---------- */
@@ -805,7 +807,7 @@ function renderMap(){
     E+=`<path class="edge${cr?' crit':''}${h?' hi':''}" d="M${a},${b} C${mx},${b} ${mx},${c2} ${x2},${c2}"/>`}
   for(const id of ids){const t=m.by.get(id),[x,y]=xy.get(id),n=m.down.get(id).size,bl=m.why.get(id);
     N+=`<g class="node${m.crit.has(id)?' crit':''}${bl?' blocked':''}${id===sel?' sel':''}${ghost.has(id)?' ghost':''}${sel&&hi(id)?' hi':''}" data-id="${esc(id)}" tabindex="0" transform="translate(${x},${y})">`+
-      `<title>${esc(id)}: ${esc(t.title)} (${t.state}${n?`, unblocks ${n}`:''})</title><rect width="${NW}" height="${NH}" rx="6"/>`+
+      `<title>${esc(id)}: ${esc(plain(t.title))} (${t.state}${n?`, unblocks ${n}`:''})</title><rect width="${NW}" height="${NH}" rx="6"/>`+
       `<circle class="dot s-${t.state}" cx="11" cy="${NH/2}" r="4.5"/><text x="21" y="${NH/2+4}">${esc(id.length>13?id.slice(0,12)+'…':id)}</text>`+
       (n?`<text class="cnt" x="${NW-6}" y="${NH/2+4}" text-anchor="end">+${n}</text>`:'')+`</g>`}
   const wrap=$('#mapwrap'),sl=wrap.scrollLeft,stp=wrap.scrollTop;
@@ -824,10 +826,10 @@ function mapSide(m,inMap){
       `<h2>Critical path</h2><div class="path">${m.chain.map(id=>chip(m,id)).join('<span class="arr">→</span>')}</div>`;
   }else{
     const t=m.by.get(sel),F=m.F,deps=t.deps||[],kids=m.kids.get(sel)||[],w=m.why.get(sel)||(t.state==='hold'&&!m.o.hold?'on hold':'');
-    side.innerHTML=`<h2>${esc(sel)}</h2><div><b>${esc(t.title)}</b></div>
-      <dl class="kv"><dt>State</dt><dd><span class="pill" style="color:${SC[t.state]}">${esc(t.state)}</span>${m.crit.has(sel)?' <span class="pill warn">critical path</span>':''}</dd>${t.state==='hold'?`<dt>On hold</dt><dd>${esc(t.hold_reason||'no reason given')}</dd>`:''}
+    side.innerHTML=`<h2>${esc(sel)}</h2><div><b>${mdInline(t.title)}</b></div>
+      <dl class="kv"><dt>State</dt><dd><span class="pill" style="color:${SC[t.state]}">${esc(t.state)}</span>${m.crit.has(sel)?' <span class="pill warn">critical path</span>':''}</dd>${t.state==='hold'?`<dt>On hold</dt><dd>${mdText(t.hold_reason||'no reason given')}</dd>`:''}
       <dt>Milestone</dt><dd>${esc(t.milestone||'—')}${t.epic?' · '+esc(epicName(t.epic)):''}</dd><dt>Model</dt><dd>${esc(t.model||'default')}${t.size?' · ~'+t.size+' lines':''}</dd>
-      <dt>Forecast</dt><dd>${w?`<span class="pill bad">won't start: ${esc(w)}</span>`:F.start.has(sel)?`starts ${when(m.now,F.start.get(sel))}, lands ${when(m.now,F.end.get(sel))}<div class="muted">with ${m.o.lanes} lanes</div>`:'—'}</dd>
+      <dt>Forecast</dt><dd>${w?`<span class="pill bad">won't start: ${mdInline(w)}</span>`:F.start.has(sel)?`starts ${when(m.now,F.start.get(sel))}, lands ${when(m.now,F.end.get(sel))}<div class="muted">with ${m.o.lanes} lanes</div>`:'—'}</dd>
       <dt>Unblocks</dt><dd>${m.down.get(sel).size} tickets</dd></dl>
       ${deps.length?`<h2>Waits on</h2><div class="chips">${deps.map(d=>chip(m,d)).join('')}</div><br>`:''}
       ${kids.length?`<h2>Next in line</h2><div class="chips">${kids.map(d=>chip(m,d)).join('')}</div><br>`:''}
@@ -855,11 +857,11 @@ function renderTimeline(){
     const all=T.filter(t=>(t.milestone||'(none)')===k), dn=all.filter(t=>t.state==='landed').length, op=tlOpen.has(k);
     rows+=`<div class="tl-row msr" data-ms="${esc(k)}"><div class="lab">${op?'▾':'▸'} ${esc(k)} <span class="eta">${dn}/${all.length} · lands ${when(m.now,e0)}</span></div><div class="trk">${grid}<span class="msbar" style="left:${pct(s0)};width:${pct(e0-s0)}"></span></div></div>`;
     if(op)for(const t of ts){const s=F.start.get(t.id),e=F.end.get(t.id);
-      rows+=`<div class="tl-row"><div class="lab mono" title="${esc(t.title)}">${esc(t.id)} <span class="muted">${esc(t.title)}</span></div><div class="trk">${grid}<span class="tb s-${t.state}${m.crit.has(t.id)?' crit':''}" data-go="${esc(t.id)}" style="left:${pct(s)};width:${pct(e-s)};background-color:${SC[t.state]}" title="${esc(t.id)}: ${when(m.now,s)} → ${when(m.now,e)} (${dur(e-s)})${m.crit.has(t.id)?' · critical path':''}"></span></div></div>`}
+      rows+=`<div class="tl-row"><div class="lab mono" title="${esc(plain(t.title))}">${esc(t.id)} <span class="muted">${mdInline(t.title)}</span></div><div class="trk">${grid}<span class="tb s-${t.state}${m.crit.has(t.id)?' crit':''}" data-go="${esc(t.id)}" style="left:${pct(s)};width:${pct(e-s)};background-color:${SC[t.state]}" title="${esc(t.id)}: ${when(m.now,s)} → ${when(m.now,e)} (${dur(e-s)})${m.crit.has(t.id)?' · critical path':''}"></span></div></div>`}
   }
   const bl=m.blocked;
   el.innerHTML=`<div class="tl"><div class="tl-in"><div class="tl-row tl-axis"><div class="lab muted">${sched.length} tickets · ${m.o.lanes} lanes · done ${when(m.now,F.span)}</div><div class="trk">${ticks}</div></div>${rows}</div></div>`+
-    (bl.length?`<div class="cardx" style="margin-top:14px"><h2>Not on the timeline (${bl.length})</h2><div class="rank">${bl.slice(0,40).map(t=>`${chip(m,t.id)}<span class="muted">${esc(m.why.get(t.id)||(t.hold_reason?'on hold: '+t.hold_reason:'on hold'))}</span><span></span>`).join('')}</div>${bl.length>40?`<div class="muted">and ${bl.length-40} more</div>`:''}</div>`:'')+
+    (bl.length?`<div class="cardx" style="margin-top:14px"><h2>Not on the timeline (${bl.length})</h2><div class="rank">${bl.slice(0,40).map(t=>`${chip(m,t.id)}<span class="muted">${mdInline(m.why.get(t.id)||(t.hold_reason?'on hold: '+t.hold_reason:'on hold'))}</span><span></span>`).join('')}</div>${bl.length>40?`<div class="muted">and ${bl.length-40} more</div>`:''}</div>`:'')+
     `<p class="muted">A forecast, not a promise: each ticket takes the pace above, scaled by its size, and lanes take the most important ready ticket first (priority, then the one that unblocks most). Click a bar to trace it on the map.</p>`;
   el.querySelectorAll('.msr').forEach(r=>r.onclick=()=>{const k=r.dataset.ms;tlOpen.has(k)?tlOpen.delete(k):tlOpen.add(k);renderTimeline()});
 }
@@ -889,8 +891,8 @@ function renderInsights(){
    <div class="cardx"><h2>Land these first</h2><div class="sub">Ready tickets that unblock the most work.</div>
      <div class="rank">${ready.map(t=>`${chip(m,t.id)}<div class="b" style="width:${100*m.down.get(t.id).size/maxR}%"></div><span class="muted">+${m.down.get(t.id).size}</span>`).join('')||'<span class="muted">Nothing ready.</span>'}</div></div>
    <div class="cardx"><h2>Stuck work</h2>
-     ${held.length?`<div class="sub">Held tickets and what waits behind them.</div><div class="rank">${held.slice(0,8).map(t=>`${chip(m,t.id)}<div class="b bad" style="width:${100*m.down.get(t.id).size/maxH}%"></div><span class="muted" title="${esc(t.hold_reason||'No reason given')}">blocks ${m.down.get(t.id).size}${t.hold_reason?' · '+esc(t.hold_reason):''}</span>`).join('')}</div>`:'<div class="sub">Nothing on hold.</div>'}
-     ${never.length?`<div class="sub" style="margin-top:8px"><b>Will never start</b> unless a dependency changes:</div><div class="rank">${never.slice(0,8).map(t=>`${chip(m,t.id)}<span class="muted" style="grid-column:span 2">${esc(m.why.get(t.id))}</span>`).join('')}</div>`:''}
+     ${held.length?`<div class="sub">Held tickets and what waits behind them.</div><div class="rank">${held.slice(0,8).map(t=>`${chip(m,t.id)}<div class="b bad" style="width:${100*m.down.get(t.id).size/maxH}%"></div><span class="muted" title="${esc(plain(t.hold_reason||'No reason given'))}">blocks ${m.down.get(t.id).size}${t.hold_reason?' · '+mdInline(t.hold_reason):''}</span>`).join('')}</div>`:'<div class="sub">Nothing on hold.</div>'}
+     ${never.length?`<div class="sub" style="margin-top:8px"><b>Will never start</b> unless a dependency changes:</div><div class="rank">${never.slice(0,8).map(t=>`${chip(m,t.id)}<span class="muted" style="grid-column:span 2">${mdInline(m.why.get(t.id))}</span>`).join('')}</div>`:''}
      ${trouble.length?`<div class="sub" style="margin-top:8px"><b>Struggling</b>: repeated attempts, bounces or silence:</div><div class="chips">${trouble.map(t=>chip(m,t.id)).join('')}</div>`:''}</div>
    <div class="cardx"><h2>Milestones</h2><table class="t"><tr><th>Milestone</th><th>Done</th><th>Lands</th></tr>${msRows.map(r=>`<tr><td>${esc(r.k)}${r.crit?' <span class="pill warn">critical</span>':''}</td><td>${r.dn}/${r.all}</td><td class="mono">${r.eta!==null?when(m.now,r.eta):'—'}${r.stuck?` <span class="pill bad">${r.stuck} stuck</span>`:''}</td></tr>`).join('')}</table></div>
    <div class="cardx"><h2>Critical path</h2><div class="sub">${dur(m.floor)} of work that runs one ticket after another.</div><div class="path" style="margin-top:6px">${m.chain.map(id=>chip(m,id)).join('<span class="arr">→</span>')}</div></div>
@@ -964,7 +966,7 @@ function renderBuild(){
     <div class="hstat"><b>${m.F.end.size?when(m.now,m.F.span):'—'}</b><span>all landed (forecast)</span></div>
     <div class="hstat"><b>$${(st.cost||0).toFixed(2)}</b><span>spent</span></div>`;
   const crew=agents.filter(a=>!a.ticket);
-  $('#crew').innerHTML=crew.length?'<span class="muted">Also running</span>'+crew.map(a=>`<button class="crewc" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><span class="livedot"></span><b>${esc(a.role)}</b><span class="muted">${esc(a.tool?a.tool+' · ':'')}${esc(a.doing||'starting')}</span></button>`).join(''):'';
+  $('#crew').innerHTML=crew.length?'<span class="muted">Also running</span>'+crew.map(a=>`<button class="crewc" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><span class="livedot"></span><b>${esc(a.role)}</b><span class="muted">${a.doing?say(a.tool,a.doing):'starting'}</span></button>`).join(''):'';
   const items=act.map(t=>{const rev=t.state==='review'&&!t.agent&&agents.find(a=>a.role==='reviewer');const ag=t.agent||(rev?rev.name:'');
     const quiet=!!t.agent&&!t.waiting&&(t.stale||(t.doing_at&&Date.now()-Date.parse(t.doing_at)>10*60e3));
     return {key:t.id,agent:ag,board:ag?'':t.id,cls:`tile s-${t.state}${stackCls(t)}${quiet?' quiet':t.waiting||!ag?' held':''}${ag&&!t.waiting?' live':''}${['',' att-warn',' att-bad'][limits(t).level]}`,html:tileInner(t,m,rev,quiet)}});
@@ -977,9 +979,9 @@ function renderBuild(){
       :`<b>Everything has landed.</b><div>Ask an agent to plan more work; it shows up here as it is built.</div>`});
   }
   reconcile($('#tiles'),items);built=true;
-  $('#upnext').innerHTML=ready.slice(0,8).map((t,i)=>`<div class="nx" data-board="${esc(t.id)}" title="${esc(t.summary||t.title)}"><span class="pos">${i+1}</span><div style="min-width:0"><div class="nxt"><span class="mono">${esc(t.id)}</span> ${esc(t.title)}</div><div class="nxs">${t.priority===1?'<span class="p1">P1</span> · ':''}${t.files_of?'waits on the files of '+esc(t.files_of):esc(t.milestone||'')}</div></div><span class="muted small" title="Tickets it unblocks">+${m.down.get(t.id).size}</span></div>`).join('')+(ready.length>8?`<div class="muted small" style="padding-top:6px">and ${ready.length-8} more ready</div>`:'')||'<div class="muted">Nothing ready.</div>';
+  $('#upnext').innerHTML=ready.slice(0,8).map((t,i)=>`<div class="nx" data-board="${esc(t.id)}" title="${esc(plain(t.summary||t.title))}"><span class="pos">${i+1}</span><div style="min-width:0"><div class="nxt"><span class="mono">${esc(t.id)}</span> ${mdInline(t.title)}</div><div class="nxs">${t.priority===1?'<span class="p1">P1</span> · ':''}${t.files_of?'waits on the files of '+esc(t.files_of):esc(t.milestone||'')}</div></div><span class="muted small" title="Tickets it unblocks">+${m.down.get(t.id).size}</span></div>`).join('')+(ready.length>8?`<div class="muted small" style="padding-top:6px">and ${ready.length-8} more ready</div>`:'')||'<div class="muted">Nothing ready.</div>';
   const landed=T.filter(t=>t.state==='landed'&&t.landed_at).sort((a,b)=>Date.parse(b.landed_at)-Date.parse(a.landed_at)).slice(0,8);
-  $('#justl').innerHTML=landed.map(t=>{const a=(t.agents||[]).slice(-1)[0];return `<div class="ld" ${a?`data-agent="${esc(a)}"`:`data-board="${esc(t.id)}"`} title="${a?'Watch the agent that built it':'Open the ticket'}"><span class="ck">✓</span><span class="nxt"><span class="mono">${esc(t.id)}</span> ${esc(t.title)}</span><span class="muted small">${ago(t.landed_at)}</span></div>`}).join('')||'<div class="muted">Nothing landed yet.</div>';
+  $('#justl').innerHTML=landed.map(t=>{const a=(t.agents||[]).slice(-1)[0];return `<div class="ld" ${a?`data-agent="${esc(a)}"`:`data-board="${esc(t.id)}"`} title="${a?'Watch the agent that built it':'Open the ticket'}"><span class="ck">✓</span><span class="nxt"><span class="mono">${esc(t.id)}</span> ${mdInline(t.title)}</span><span class="muted small">${ago(t.landed_at)}</span></div>`}).join('')||'<div class="muted">Nothing landed yet.</div>';
   tick();
 }
 function tileInner(t,m,rev,quiet){
@@ -991,14 +993,14 @@ function tileInner(t,m,rev,quiet){
   const fresh=t.doing_at&&Date.now()-Date.parse(t.doing_at)<45e3;
   let now;
   if(t.waiting)now=`<div class="now held"><span class="tn">wait</span><span class="nt">${esc(t.waiting)}</span><span class="age" data-since="${esc(t.wait_since)}"></span></div>`;
-  else if(t.agent&&t.doing)now=`<div class="now${fresh?' typing':''}"><span class="tn">${esc(t.tool||'says')}</span><span class="nt" title="${esc(t.doing)}">${esc(t.doing)}</span><span class="age" ${quiet?'title="quiet this long"':''} data-since="${esc(t.doing_at)}"></span></div>`;
-  else if(rev)now=`<div class="now"><span class="tn">review</span><span class="nt">${esc(rev.name)}: ${esc(rev.doing||'reviewing the queue')}</span></div>`;
+  else if(t.agent&&t.doing)now=`<div class="now${fresh?' typing':''}"><span class="tn">${esc(t.tool||'says')}</span><span class="nt" title="${esc(t.tool?t.doing:plain(t.doing))}">${t.tool?esc(t.doing):mdInline(t.doing)}</span><span class="age" ${quiet?'title="quiet this long"':''} data-since="${esc(t.doing_at)}"></span></div>`;
+  else if(rev)now=`<div class="now"><span class="tn">review</span><span class="nt">${esc(rev.name)}: ${rev.doing?say(rev.tool,rev.doing):'reviewing the queue'}</span></div>`;
   else if(t.state==='review')now='<div class="now held"><span class="tn">queue</span><span class="nt">waiting for a reviewer</span></div>';
   else now=`<div class="now held"><span class="tn">—</span><span class="nt">no daemon agent on it${t.heard?' · heard '+esc(t.heard)+' ago':''}</span></div>`;
   const L=limits(t),k=n=>Math.round(n/1000)+'k';
   const flag=L.level?`<div class="flag ${L.level===2?'bad':'warn'}">${L.why.map(w=>`<span>⚠ ${esc(w)}</span>`).join('')}</div>`:'';
   const meta=`${flag}<div class="meta">${t.agent?`<span class="gauge ${L.cls[L.ctxLvl]}" title="${(t.runs||[]).length>1?'This agent’s context':'Context'} ${k(L.ctx)}. At ${k(L.mx)} (the mark) it is told to wrap up and hand over; at ${k(L.stop)} it is stopped."><i style="width:${Math.min(100,100*L.ctx/L.stop).toFixed(0)}%"></i><b style="left:${(100/1.4).toFixed(1)}%"></b></span><span class="${L.cls[L.ctxLvl]}">${k(L.ctx)} / ${k(L.mx)}</span>`:''}${t.tokens?`<span class="${L.cls[L.tokLvl]}" title="Tokens used on this ticket so far by every agent that worked on it (input, output and cache). Flagged past ${fmtTok(L.tw)}, red past ${fmtTok(2*L.tw)}: set token_warn in swairm.json.">${fmtTok(t.tokens)} tokens${(t.runs||[]).length>1?` · ${t.runs.length} agents`:''}</span>`:''}${t.cost?`<span>$${t.cost.toFixed(2)}</span>`:''}${t.attempts>1?`<span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?`<span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?'<span class="pill bad">a check failed</span>':''}<span style="flex:1"></span><span class="go">${t.agent||rev?'Watch the agent ›':'Open the ticket ›'}</span></div>`;
-  return `<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${esc(t.title)}</div>${desc(t)}${ph}${now}${relay(t)}${meta}`;
+  return `<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${ph}${now}${relay(t)}${meta}`;
 }
 // A ticket's agents, oldest first: each one that filled its context handed over to the next.
 const stackCls=t=>{const n=(t.runs||[]).length;return n>2?' stack stack2':n>1?' stack':''};
@@ -1018,9 +1020,9 @@ function limits(t){
   if(tokLvl)why.push(`${fmtTok(tok)} tokens used${tokLvl===2?`, over twice the ${fmtTok(tw)} budget`:`, past the ${fmtTok(tw)} budget`}: is it going round in circles?`);
   return {ctx,mx,stop,tw,ctxLvl,tokLvl,level:Math.max(ctxLvl,tokLvl),why,cls:['','warn','bad']};
 }
-const desc=t=>t.summary?`<div class="tdesc" title="Described on this Mac by Apple’s on-device model">${esc(t.summary)}</div>`:'<div class="tdesc wait" title="Apple’s on-device model describes tickets in the background">Waiting for an AI description…</div>';
+const desc=t=>t.summary?`<div class="tdesc" title="Described on this Mac by Apple’s on-device model">${mdInline(t.summary)}</div>`:'<div class="tdesc wait" title="Apple’s on-device model describes tickets in the background">Waiting for an AI description…</div>';
 function freeInner(t){
-  return t?`<div class="free-l">Lane free</div><div>Next up <b class="mono">${esc(t.id)}</b></div><div class="free-t">${esc(t.title)}</div>${desc(t)}<div class="muted small">${t.files_of?'it waits for the files of '+esc(t.files_of):'the daemon starts it in a few seconds'}</div>`
+  return t?`<div class="free-l">Lane free</div><div>Next up <b class="mono">${esc(t.id)}</b></div><div class="free-t">${mdInline(t.title)}</div>${desc(t)}<div class="muted small">${t.files_of?'it waits for the files of '+esc(t.files_of):'the daemon starts it in a few seconds'}</div>`
     :'<div class="free-l">Lane free</div><div class="muted small">Nothing is ready to start.</div>';
 }
 // Tiles keep their element from one refresh to the next, so their animations run on instead of restarting; a
@@ -1191,6 +1193,11 @@ function mdBlocks(src){
   return out;
 }
 const md=s=>`<div class="md">${mdBlocks(s)}</div>`;
+// mdText: one line renders inline, several as blocks. plain: the text without its markdown marks, for tooltips.
+const mdText=s=>/\n/.test(String(s||'').trim())?md(s):mdInline(String(s||''));
+const plain=s=>String(s||'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/\*\*([^*]+)\*\*/g,'$1').replace(/`([^`]+)`/g,'$1');
+// say: what an agent is doing. A tool call shows its command as typed; the agent's own words are markdown.
+const say=(tool,doing)=>tool?esc(tool+' · '+(doing||'')):mdInline(doing||'');
 
 // Line diff: common ends trimmed, the middle by longest common subsequence.
 function diffLines(a,b){
@@ -1308,7 +1315,7 @@ function groupSummary(steps){
 }
 function Thinking(it){
   const k=String(it.i),open=TX.open.has(k);
-  return `<div data-row="${it.i}" class="thinking ${open?'open':''} ${TX.sel===it.i?'sel':''}"><button class="step-head" data-step="${k}" data-pick="${it.i}"><span class="step-icon">∴</span><span class="muted ellipsis">${open?'Thinking':esc(it.text.replace(/\s+/g,' ').slice(0,160))}</span></button>${open?`<div class="step-body">${md(it.text)}</div>`:''}</div>`;
+  return `<div data-row="${it.i}" class="thinking ${open?'open':''} ${TX.sel===it.i?'sel':''}"><button class="step-head" data-step="${k}" data-pick="${it.i}"><span class="step-icon">∴</span><span class="muted ellipsis">${open?'Thinking':mdInline(it.text.replace(/\s+/g,' ').slice(0,160))}</span></button>${open?`<div class="step-body">${md(it.text)}</div>`:''}</div>`;
 }
 function Group(g,running,last){
   const sum=g._sum||(g._sum=groupSummary(g.steps));
@@ -1456,8 +1463,8 @@ function txRender(){
     if(!TX.items.length)h+=`<p class="muted center">${!TX.loaded?'Loading transcript…':running?'Starting…':'Nothing in this transcript.'}</p>`;
     if(flat)h+=flat.length?flat.map(x=>x.kind==='tool'?Step(x):x.kind==='thinking'?Thinking(x):Message(x,m.t0)).join(''):'<p class="muted center">Nothing matches.</p>';
     else h+=m.entries.map((e,i)=>e.kind==='prompt'?PromptCard(e):e.kind==='group'?Group(e,running,i===m.entries.length-1):Message(e,m.t0)).join('');
-    if(!flat&&d?.result)h+=`<button class="msg msg-final${d.result.error?' bad':''}" data-txtab="result"><div class="msg-head"><span class="msg-who">${d.result.error?'✗ Ended with an error':'✓ Finished'}</span><span class="muted small">open the Result tab</span></div>${d.result.text?`<div class="prompt-preview">${esc(d.result.text.split('\n')[0])}</div>`:''}</button>`;
-    if(!flat&&running)h+=`<div class="working"><i class="spin"></i><span>${esc(d.doing?(d.tool?d.tool+' · ':'')+d.doing:'working…')}</span></div>`;
+    if(!flat&&d?.result)h+=`<button class="msg msg-final${d.result.error?' bad':''}" data-txtab="result"><div class="msg-head"><span class="msg-who">${d.result.error?'✗ Ended with an error':'✓ Finished'}</span><span class="muted small">open the Result tab</span></div>${d.result.text?`<div class="prompt-preview">${mdInline(d.result.text.split('\n')[0])}</div>`:''}</button>`;
+    if(!flat&&running)h+=`<div class="working"><i class="spin"></i><span>${d.doing?say(d.tool,d.doing):'working…'}</span></div>`;
   }
   else if(TX.tab==='result')h=AgentResult(d?.result);
   else if(TX.tab==='files')h=Files(m.steps);
