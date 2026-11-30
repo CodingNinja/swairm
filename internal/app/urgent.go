@@ -2,12 +2,13 @@ package app
 
 import "sort"
 
-// Urgent: the owner marks a ticket urgent to push it through on a quiet machine. It is a focus (focus.go) on that
-// ticket with one more step: while any urgent ticket is unfinished, no other work starts (conduct's lanes and every
-// swairm start --next); builders already running finish their tickets. Urgent tickets build one at a time and start
-// at once, even when every lane is busy, and their checks go first in the heavy-slot line. The work an urgent ticket
-// still waits for (its deps) is urgent too: otherwise it would wait on tickets nothing may start. A ticket on hold
-// holds nothing up. Urgency ends by itself when the ticket lands or is cancelled.
+// Urgent: the owner marks a ticket urgent to push it through. Urgent tickets get first pick of every lane (work.go's
+// startOrder) and while any is unfinished no other work starts (conduct's lanes and every swairm start --next);
+// builders already running finish their tickets. Five lanes and five ready urgent tickets build all five at once;
+// when every lane is busy and none of them is building, one starts at once beside them. Their checks go first in
+// the heavy-slot line. The work an urgent ticket still waits for (its deps) is urgent too, the head of the longest
+// chain first: otherwise it would wait on tickets nothing may start. A ticket on hold holds nothing up. Urgency
+// ends by itself when the ticket lands or is cancelled.
 
 // urgentSet is the urgent tickets still to finish and the unlanded deps they wait for.
 func urgentSet(ts []*Ticket) map[string]bool {
@@ -38,7 +39,7 @@ func closure(ts []*Ticket, seed func(*Ticket) bool) map[string]bool {
 	return out
 }
 
-// buildingUrgent names an urgent ticket being built now: the next one starts after it lands or goes to review.
+// buildingUrgent names an urgent ticket being built now: while there is one, urgent work waits for a free lane.
 // One whose builder went quiet (stale) does not count, so it can be resumed.
 func (r *Repo) buildingUrgent(ts []*Ticket, urg map[string]bool) string {
 	for _, t := range ts {

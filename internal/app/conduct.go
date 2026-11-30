@@ -371,16 +371,15 @@ func (s *supervisor) pending() bool {
 }
 
 // fill starts what is missing: builders up to the lane count, a reviewer, a coordinator. While tickets are urgent
-// it starts only them, one at a time, at once even when every lane is busy (start --next hands out nothing else).
+// it starts only them (start --next hands out nothing else), and one at once beside full lanes when none is building.
 func (s *supervisor) fill() bool {
 	launched := false
 	for {
-		if ts := s.r.all(); len(urgentSet(ts)) > 0 {
-			if s.r.buildingUrgent(ts, urgentSet(ts)) != "" {
+		if s.count("builder") >= s.lanes {
+			ts := s.r.all()
+			if urg := urgentSet(ts); len(urg) == 0 || s.r.buildingUrgent(ts, urg) != "" {
 				break
 			}
-		} else if s.count("builder") >= s.lanes {
-			break
 		}
 		var b bytes.Buffer
 		if quitting.Load() {

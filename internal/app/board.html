@@ -817,7 +817,7 @@ function renderHead(){
   // An urgent ticket holds every other start, so it gets a strip of its own under the header.
   const U=on?st.urgent||[]:[], one=U.length===1;
   $('#urgent').hidden=!U.length;
-  if(U.length)setH($('#urgent'),`<span class="ul"><i></i>Urgent</span><span title="Only urgent tickets and what they wait for start, one at a time. Lanes come back when they land.">Only ${U.map(id=>`<a class="link mono" data-board="${esc(id)}">${esc(id)}</a>`).join(', ')} start${one?'s':', one at a time'}. Other work is paused until ${one?'it lands':'they land'}.</span><span class="muted">Running builders finish their tickets first.</span>`);
+  if(U.length)setH($('#urgent'),`<span class="ul"><i></i>Urgent</span><span title="Only urgent tickets and what they wait for start, filling every lane. Other work comes back when they land.">Only ${U.map(id=>`<a class="link mono" data-board="${esc(id)}">${esc(id)}</a>`).join(', ')} start${one?'s':''}. Other work is paused until ${one?'it lands':'they land'}.</span><span class="muted">Running builders finish their tickets first.</span>`);
   // The owner's focus: each project's groups, each with its own ×, what they start first, and a button to end it.
   const FO=st.focus||[], FR=[...new Set(FO.map(f=>f.repo||st.repo))];
   $('#focus').hidden=!FO.length&&!FERR;
@@ -1057,7 +1057,7 @@ function actions(t){
   if(OPEN_ST(s))b.push(B('msg','Message…',s==='review'?'Message its reviewer':t.agent?`Message ${t.agent}: it reads it after its next step`:`Left for whoever builds ${t.id} next`),
     `<select data-prio="${id}" title="Priority" aria-label="Priority">${[1,2,3].map(n=>`<option value="${n}" ${t.priority===n?'selected':''}>P${n}</option>`).join('')}</select>`,
     B('cancel','Cancel ticket','Drop it from the plan; Reopen brings it back'));
-  if(OPEN_ST(s))b.push(t.urgent?B('unurgent','Not urgent','Lanes go back to normal once no ticket is urgent'):B('urgent','Mark urgent','Only urgent tickets (and what they wait for) start, one at a time, until they land; running builders finish their tickets'));
+  if(OPEN_ST(s))b.push(t.urgent?B('unurgent','Not urgent','Lanes go back to normal once no ticket is urgent'):B('urgent','Mark urgent','Only urgent tickets (and what they wait for) start, filling every lane, until they land; running builders finish their tickets'));
   if(OPEN_ST(s)&&!t.urgent){const [rp,lid]=fkey(t.id);b.push(isFocus(rp,['id:'+lid])?B('unfocus','Stop focusing','Take this ticket out of the focus; the rest stays')
     :B('focus','Focus','Add it to the focus: it, and what it waits for, start before other ready work; other work still fills free lanes. Mark urgent pauses everything else instead'))}
   if(s==='cancelled')b.push(B('reopen','Reopen','Back to ready'));
@@ -1457,7 +1457,8 @@ function renderBuild(){
   const act=T.filter(t=>t.state==='building'||t.state==='review').sort((a,b)=>(Date.parse(a.started||0)||0)-(Date.parse(b.started||0)||0)||(a.id<b.id?-1:1));
   const builders=agents.filter(a=>a.role==='builder').length, free=st.conduct?Math.max(0,st.lanes-builders):0;
   const UR=st.urgent||[], paused=UR.length?m.U.filter(t=>t.state==='ready'&&!UR.includes(t.id)).length:0;
-  const ready=m.U.filter(t=>t.state==='ready'&&(!UR.length||UR.includes(t.id))).sort((a,b)=>(FF.has(b.id)-FF.has(a.id))||((a.priority||2)-(b.priority||2))||(m.down.get(b.id).size-m.down.get(a.id).size)||(a.id<b.id?-1:1));
+  const NU=new Map((st.next_up||[]).map((id,i)=>[id,i])), nu=t=>NU.has(t.id)?NU.get(t.id):1e9;
+  const ready=m.U.filter(t=>t.state==='ready'&&(!UR.length||UR.includes(t.id))).sort((a,b)=>(nu(a)-nu(b))||(FF.has(b.id)-FF.has(a.id))||((a.priority||2)-(b.priority||2))||(m.down.get(b.id).size-m.down.get(a.id).size)||(a.id<b.id?-1:1));
   const d0=new Date();d0.setHours(0,0,0,0);
   const today=T.filter(t=>t.landed_at&&Date.parse(t.landed_at)>=d0.getTime()).length, nb=act.filter(t=>t.state==='building').length;
   $('#bhero').innerHTML=`<div class="hstat live${act.length?' on':''}"><span class="livedot"></span>${act.length?'Live':'Idle'}</div>

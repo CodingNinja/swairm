@@ -295,9 +295,10 @@ func deadlocks(ws []waitEdge) [][]waitEdge {
 	return out
 }
 
-// awaitedSet is the tickets someone waits on (wait landed:<id> or ticket:<id>, from an agent or the owner's own
-// session) and the unlanded deps they wait for: they start before every other ready ticket but a red base's fix,
-// and their checks go first for a heavy slot. A wait that just ended at its deadline still counts while it bridges
+// awaitedSet is the tickets someone waits on, from an agent or the owner's own session (wait landed:<id>,
+// ticket:<id>, free:<path> for the ticket that holds the file, job:<name> for the ticket that started it), and the
+// unlanded deps they wait for: they start after urgent work and a red base's fix, before the owner's focus, and
+// their checks go first for a heavy slot. A wait that just ended at its deadline still counts while it bridges
 // to the same wait asked again, so the ticket keeps its place between two waits.
 func (r *Repo) awaitedSet(ts []*Ticket) map[string]bool {
 	on := map[string]bool{}
@@ -307,7 +308,20 @@ func (r *Repo) awaitedSet(ts []*Ticket) map[string]bool {
 			continue
 		}
 		for _, c := range w.Conds {
-			if k, v, _ := strings.Cut(c, ":"); (k == "landed" || k == "ticket") && v != w.Who {
+			k, v, _ := strings.Cut(c, ":")
+			switch k {
+			case "free":
+				v = r.owner(v, w.Who)
+			case "job":
+				v = ""
+				if j, err := r.job(strings.TrimPrefix(c, "job:")); err == nil {
+					v = j.Owner
+				}
+			case "landed", "ticket":
+			default:
+				v = ""
+			}
+			if v != "" && v != w.Who {
 				on[v] = true
 			}
 		}

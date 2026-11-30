@@ -76,9 +76,11 @@ milestone:<m> id:<ticket>` picks tickets the way the board's filters do. The tic
 tickets they wait for, start before any other ready ticket. Other work fills a lane only when none of them is ready.
 Each `focus` adds a group to what is focused, and a ticket any group picks goes first; each group ends by itself once
 its tickets have landed, `focus off <terms>` ends one sooner and `focus off` ends them all
-([decision 0030](decisions/0030-focus-adds-a-group.md)). Urgent (`ticket set <id> urgent=true`) is a focus on single
-tickets that also pauses every other start until they land
-([decision 0027](decisions/0027-a-focus-goes-first-and-other-work-fills-free-lanes.md)).
+([decision 0030](decisions/0030-focus-adds-a-group.md)). Urgent (`ticket set <id> urgent=true`) tickets get first pick
+of every lane and pause every other start until they land. Tickets start in this order, each with the deps it waits
+for: urgent work, a red base's fix, a ticket someone waits on, the focus, the rest. Urgent, awaited and focused work
+goes head of the longest chain first, the rest by priority
+([decision 0033](decisions/0033-the-order-tickets-start-in.md)).
 
 `ticket search <words>` lists the tickets about some words, in any state, best first: an agent runs it before it
 writes a ticket, so no work is planned twice, and to see what exists on a subject. It ranks, it does not filter: a
@@ -104,10 +106,10 @@ default, never blocks.
 
 **Waiting and long commands:** `wait [--for MIN] <cond>...` blocks inside the binary (no tokens) until one of
 `landed:<id>`, `ticket:<id>`, `answer:<n>`, `msg`, `question:<role>`, `job:<name>`, `ready` happens, or the deadline
-(default 9 minutes, under the tool timeout) passes, then prints one line. A ticket anyone waits on with `landed:` or
-`ticket:`, the owner's own session included, starts first with the deps it waits for (only a red base's fix goes
-before it), its checks go first for a heavy slot, and the board marks it focused. `run [--heavy] [--name N] -- cmd` runs
-a command with its output to a log, prints the tail and exit code; past the deadline it leaves the command
+(default 9 minutes, under the tool timeout) passes, then prints one line. A ticket anyone waits on (`landed:`,
+`ticket:`, a `free:` file's holder, a `job:`'s ticket), the owner's own session included, starts first with the deps
+it waits for (only urgent work and a red base's fix go before it), its checks go first for a heavy slot, and the
+board marks it focused. `run [--heavy] [--name N] -- cmd` runs a command with its output to a log, prints the tail and exit code; past the deadline it leaves the command
 running and says `RUNNING job:N`. `--heavy` takes one of a few machine-wide slots so ten builds do not thrash the
 machine. A repository's `heavy_alone` words name commands that work on data outside their worktree: jobs and
 checks whose command has the same word are heavy and run one at a time there, the later one waiting for the first.

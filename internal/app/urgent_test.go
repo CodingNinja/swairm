@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Only urgent tickets and the deps they wait for start, one at a time; lanes come back when they land. Only the
+// Only urgent tickets and the deps they wait for start; other work comes back when they land. Only the
 // owner marks a ticket urgent, and an urgent ticket on hold holds nothing up.
 func TestUrgentTicketsGoFirstAlone(t *testing.T) {
 	d := newRepo(t, "")
@@ -33,7 +33,7 @@ func TestUrgentTicketsGoFirstAlone(t *testing.T) {
 	out, _ = sw(t, d, "", "start", "--next")
 	must(t, "STARTED dep", out, 0) // what the urgent ticket waits for goes first, ahead of a and b
 	out, _ = sw(t, d, "", "start", "--next")
-	must(t, "NONE: urgent dep is building", out, 0)
+	must(t, "NONE: only urgent tickets start now, and none is ready", out, 0) // u waits on dep; a and b are paused
 	r, _ := openRepo(d)
 	r.update("dep", func(t *Ticket) error { t.State = Landed; return nil })
 	out, _ = sw(t, d, "", "start", "--next")

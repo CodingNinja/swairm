@@ -146,6 +146,7 @@ func mergeInto(st *boardState, s boardState, n string, events *[]string, paceSum
 		st.Focus = append(st.Focus, f)
 	}
 	st.ForFocus = append(st.ForFocus, ps(s.ForFocus)...)
+	st.NextUp = append(st.NextUp, ps(s.NextUp)...)
 	for _, t := range s.Tickets {
 		t.ID, t.Deps, t.Epic, t.FilesOf, t.Agent, t.Agents = p(t.ID), ps(t.Deps), p(t.Epic), p(t.FilesOf), p(t.Agent), ps(t.Agents)
 		t.Milestone = strings.TrimSuffix(n+" · "+t.Milestone, " · ")

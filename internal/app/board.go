@@ -161,6 +161,7 @@ type boardState struct {
 	Urgent    []string      `json:"urgent,omitempty"`    // the only tickets that start now: the owner's urgent ones and their deps
 	Focus     []boardFocus  `json:"focus,omitempty"`     // the owner's focus; under All, each project's
 	ForFocus  []string      `json:"for_focus,omitempty"` // the tickets a focus starts first: those it matches and their deps
+	NextUp    []string      `json:"next_up,omitempty"`   // the ready tickets in the order they start (work.go's startOrder)
 	Recent    []boardAgent  `json:"recent,omitempty"`    // the last agents that ended
 	Tickets   []boardTicket `json:"tickets"`
 	Epics     []Epic        `json:"epics,omitempty"`
@@ -676,6 +677,7 @@ func (r *Repo) boardState() boardState {
 		}
 		st.ForFocus = sortedKeys(first)
 	}
+	st.NextUp = r.nextUp(ts)
 	if aw := r.awaitedSet(ts); len(aw) > 0 { // a ticket someone waits on goes first like a focused one, and shows so
 		for _, id := range st.ForFocus {
 			aw[id] = true

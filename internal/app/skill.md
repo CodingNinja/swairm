@@ -31,7 +31,7 @@ owner can decide reaches them as a notification and on the board.
   `milestone:`, `id:`): those tickets and their deps start before other ready work. Each adds to the focus;
   `swairm focus off [terms]` ends one or all.
 - **Push one ticket through** (only when the owner asks): `swairm ticket set <id> urgent=true`: only it and its
-  deps start, one at a time, until it lands.
+  deps start, filling every lane, until it lands.
 - **Settings:** `swairm config` lists them with the values in effect; `swairm config key=value` sets one
   (`key=` for the default); `swairm help config` explains each.
 - **Stop or pause agents for this repository:** `swairm conduct off` (`swairm conduct on --lanes N` to resume).

@@ -4,7 +4,7 @@ date: 2026-11-30
 
 # A ticket someone waits on goes first
 
-Status: Accepted. Widens the "ticket a live builder waits on" rank of
+Status: Accepted; its ranking superseded by ADR-0033 (urgent work first; free: and job: waits count). Widens the "ticket a live builder waits on" rank of
 [ADR-0027](0027-a-focus-goes-first-and-other-work-fills-free-lanes.md).
 
 ## Context

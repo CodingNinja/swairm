@@ -453,18 +453,11 @@ func (r *Repo) claimNext() (string, error) {
 			}
 		}
 		locks := r.locks(liveTs)
-		urg := urgentSet(ts)
-		if u := r.buildingUrgent(ts, urg); u != "" {
-			return fmt.Errorf("NONE: urgent %s is building; nothing else starts until the urgent tickets land", u)
-		}
-		focused := r.endFocusIfDone(ts)
-		if len(urg) > 0 {
-			focused = urg // urgent is a focus on its tickets, plus the pause: the loop below skips every other ticket
-		}
-		awaited := r.awaitedSet(ts)
+		o := r.startOrder(ts)
+		urg := o.urgent
 		for _, t := range ts {
 			if time.Now().Before(t.NotBefore) || len(urg) > 0 && !urg[t.ID] {
-				continue
+				continue // while tickets are urgent, nothing else starts
 			}
 			switch shown(t, idx) {
 			case "ready":
@@ -472,14 +465,14 @@ func (r *Repo) claimNext() (string, error) {
 					onFiles++
 					continue
 				}
-				if best == nil || best.State != Building && urgent(t, best, awaited, focused) {
+				if best == nil || o.before(t, best) {
 					best = t
 				}
 			case "waiting":
 				waiting++
 			case Building:
-				if r.heard(t.ID) >= r.stale() && (best == nil || best.State != Building) {
-					best = t // a stale ticket is resumed before new work starts
+				if r.heard(t.ID) >= r.stale() && (best == nil || o.before(t, best)) {
+					best = t // its builder went quiet: taken over before new work of the same rank
 				}
 				building++
 			}
@@ -506,29 +499,112 @@ func (r *Repo) claimNext() (string, error) {
 	return id, err
 }
 
-// urgent says whether a goes before b: a fix for a red base first (milestone "fix", filed by the gate), then a
-// ticket someone waits on (swairm wait landed:<id> or ticket:<id>, the owner's session too) and its deps, then the
-// owner's focus (focus.go), then priority, then id. Once both a gate's fix and a ticket a builder held a lane
-// waiting for sat behind 44 other priority-1 tickets that sort first by id.
-func urgent(a, b *Ticket, awaited, focused map[string]bool) bool {
-	rank := func(t *Ticket) int {
-		switch {
-		case t.Milestone == "fix":
-			return 0
-		case awaited[t.ID]:
-			return 1
-		case focused[t.ID]:
-			return 2
-		}
+// startOrder is the order tickets start in (decision 0033). By rank: urgent tickets and the deps they wait for,
+// a fix for a red base (milestone "fix", filed by the gate), a ticket someone waits on (wait.go's awaitedSet) and its
+// deps, the owner's focus (focus.go) and its deps, then the rest. Within a rank a ticket whose builder went quiet is
+// taken over before new work starts. The first four ranks are work to get through as fast as possible, so the
+// ticket at the head of the longest chain of unfinished tickets waiting on it goes first, then priority; the rest go
+// by priority, then by that chain. Last, id. Once both a gate's fix and a ticket a builder held a lane waiting for
+// sat behind 44 other priority-1 tickets that sort first by id.
+type startOrder struct {
+	urgent, awaited, focused map[string]bool
+	depth                    map[string]int
+}
+
+func (r *Repo) startOrder(ts []*Ticket) startOrder {
+	return startOrder{urgentSet(ts), r.awaitedSet(ts), r.endFocusIfDone(ts), chainDepth(ts)}
+}
+
+const restRank = 4
+
+func (o startOrder) rank(t *Ticket) int {
+	switch {
+	case o.urgent[t.ID]:
+		return 0
+	case t.Milestone == "fix":
+		return 1
+	case o.awaited[t.ID]:
+		return 2
+	case o.focused[t.ID]:
 		return 3
 	}
-	if ra, rb := rank(a), rank(b); ra != rb {
+	return restRank
+}
+
+// before says whether a starts before b.
+func (o startOrder) before(a, b *Ticket) bool {
+	if ra, rb := o.rank(a), o.rank(b); ra != rb {
 		return ra < rb
 	}
-	if prio(a) != prio(b) {
-		return prio(a) < prio(b)
+	if ra, rb := a.State == Building, b.State == Building; ra != rb {
+		return ra
+	}
+	pa, pb, da, db := prio(a), prio(b), o.depth[a.ID], o.depth[b.ID]
+	if o.rank(a) == restRank {
+		pa, pb, da, db = -da, -db, -pa, -pb // the rest: priority first, then the longer chain
+	}
+	if da != db {
+		return da > db
+	}
+	if pa != pb {
+		return pa < pb
 	}
 	return a.ID < b.ID
+}
+
+// chainDepth is, for each unfinished ticket, the length of the longest chain of unfinished tickets that wait on it,
+// itself included: the work that cannot start until it lands. A ticket on hold does not count as waiting.
+func chainDepth(ts []*Ticket) map[string]int {
+	open := map[string]bool{}
+	for _, t := range ts {
+		if t.State != Landed && t.State != Cancelled && t.State != Hold {
+			open[t.ID] = true
+		}
+	}
+	down := map[string][]string{}
+	for _, t := range ts {
+		if open[t.ID] {
+			for _, d := range t.Deps {
+				down[d] = append(down[d], t.ID)
+			}
+		}
+	}
+	out := map[string]int{}
+	var depth func(id string) int
+	depth = func(id string) int {
+		if n, ok := out[id]; ok {
+			return n
+		}
+		out[id] = 1 // a ring of deps stops here
+		n := 0
+		for _, c := range down[id] {
+			n = max(n, depth(c))
+		}
+		out[id] = 1 + n
+		return 1 + n
+	}
+	for id := range open {
+		depth(id)
+	}
+	return out
+}
+
+// nextUp is the ready tickets in the order they start, as the board shows them.
+func (r *Repo) nextUp(ts []*Ticket) []string {
+	o := startOrder{urgentSet(ts), r.awaitedSet(ts), func() map[string]bool { _, f := r.focus(ts); return f }(), chainDepth(ts)}
+	idx := byID(ts)
+	var ready []*Ticket
+	for _, t := range ts {
+		if shown(t, idx) == "ready" && (len(o.urgent) == 0 || o.urgent[t.ID]) {
+			ready = append(ready, t)
+		}
+	}
+	sort.SliceStable(ready, func(i, j int) bool { return o.before(ready[i], ready[j]) })
+	var out []string
+	for _, t := range ready {
+		out = append(out, t.ID)
+	}
+	return out
 }
 
 func short(sha string) string {
