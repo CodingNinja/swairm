@@ -2,6 +2,12 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.10.2 (2026-12-01)
+
+### Docs
+
+- The changelog lists the long-title fix once, under 0.10.1, where it shipped.
+
 ## 0.10.1 (2026-12-01)
 
 ### Fixed
