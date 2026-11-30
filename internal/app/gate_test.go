@@ -7,43 +7,68 @@ import (
 	"time"
 )
 
-func TestFailingTestsFromLog(t *testing.T) {
-	log := "tests/a.py ..F\n" +
-		"FAILED tests/a.py::test_x[ensemble-wind-small] - AssertionError: no\n" +
-		"ERROR tests/b.py::test_y\n" +
-		"FAILED tests/a.py::test_x[ensemble-wind-small] - again\n" +
-		" \x1b[31mFAIL\x1b[39m  tests/map/p.test.ts > suite > one\n" +
-		" FAIL  tests/map/p.test.ts > suite > two\n" +
-		"some FAILED line in the middle\n"
-	got := failingTests(log)
-	if strings.Join(got["pytest"], ",") != "tests/a.py::test_x[ensemble-wind-small],tests/b.py::test_y" {
-		t.Fatalf("pytest: %q", got["pytest"])
+// A rule's pattern picks the failed tests from a made-up log: the group, once each, in order; rules by name.
+func TestFailedTestsByRule(t *testing.T) {
+	log := "case a ok\n" +
+		"BROKEN alpha/one - boom\n" +
+		"BROKEN alpha/two\n" +
+		"BROKEN alpha/one - again\n" +
+		" \x1b[31mWRONG\x1b[39m  files/x.spec\n" +
+		"some BROKEN line in the middle\n"
+	rules := map[string]RerunRule{
+		"b": {Match: `^\s*WRONG\s+(\S+)$`, Run: "chk {tests}"},
+		"a": {Match: `^BROKEN (\S+)`, Run: "chk {tests}"},
+		"c": {Match: `^NOPE (\S+)`, Run: "chk {tests}"},
+		"d": {Run: "chk {tests}"},
+		"e": {Match: `^BROKEN \S+`, Run: "chk {tests}"},
 	}
-	if strings.Join(got["vitest"], ",") != "tests/map/p.test.ts" {
-		t.Fatalf("vitest: %q", got["vitest"])
+	got := failedTestsByRule(rules, log)
+	if len(got) != 2 || got[0].Rule != "a" || strings.Join(got[0].Tests, ",") != "alpha/one,alpha/two" ||
+		got[1].Rule != "b" || strings.Join(got[1].Tests, ",") != "files/x.spec" {
+		t.Fatalf("rules found %+v", got)
 	}
 }
 
 // A red gate's fix ticket checks only the tests that failed, and no ticket may check with the gate itself.
 func TestFixTicketRerunsOnlyFailures(t *testing.T) {
-	d := newRepo(t, `{"gate": "echo 'FAILED tests/a.py::test_x[p] - boom'; test ! -f bad.txt", "gate_at": "03:00",
-	 "gate_rerun": {"pytest": "echo {tests}"}}`)
+	d := newRepo(t, `{"gate": "echo 'BROKEN t/a - boom'; test ! -f bad.txt", "gate_at": "03:00",
+	 "gate_rerun": {"mine": {"match": "^BROKEN (\\S+)", "run": "echo {tests}"}, "old": "echo {tests}"}}`)
+	out, _ := sw(t, d, "", "status")
+	must(t, `gate_rerun.old needs "match": a pattern with one group for a failed test in the gate log`, out, 0)
+	if strings.Contains(out, "gate_rerun.mine") {
+		t.Fatalf("a usable rule was reported: %q", out)
+	}
 	sw(t, d, "", "ticket", "new", "--id", "bad", "--title", "adds bad")
 	sw(t, d, "", "start", "bad")
 	write(t, filepath.Join(d, ".worktrees", "bad", "bad.txt"), "x\n")
-	out, _ := sw(t, filepath.Join(d, ".worktrees", "bad"), "", "done")
+	out, _ = sw(t, filepath.Join(d, ".worktrees", "bad"), "", "done")
 	must(t, "LANDED bad", out, 0)
 	out, c := sw(t, d, "", "gate")
 	must(t, "fix-1", out, c)
 	out, _ = sw(t, d, "", "ticket", "show", "fix-1")
-	must(t, `"run": "echo 'tests/a.py::test_x[p]'"`, out, 0)
-	gate := `echo 'FAILED tests/a.py::test_x[p] - boom'; test ! -f bad.txt`
+	must(t, `"run": "echo 't/a'"`, out, 0)
+	must(t, "rule mine", out, 0)
+	gate := `echo 'BROKEN t/a - boom'; test ! -f bad.txt`
 	if out, c := sw(t, d, "", "ticket", "new", "--id", "g", "--title", "g", "--accept", "all :: "+gate); c == 0 || !strings.Contains(out, "the whole suite") {
 		t.Fatalf("a check that is the gate must be refused, got %d %q", c, out)
 	}
 	if out, c := sw(t, d, "", "ticket", "set", "fix-1", "accept.a1.run="+gate); c == 0 || !strings.Contains(out, "the whole suite") {
 		t.Fatalf("setting a check to the gate must be refused, got %d %q", c, out)
 	}
+}
+
+// No rule matching anything leaves the fix ticket the full gate; a plain-string rule is ignored.
+func TestFixTicketNoRuleMatchIsFullGate(t *testing.T) {
+	d := newRepo(t, `{"gate": "echo 'BROKEN t/a'; test ! -f bad.txt",
+	 "gate_rerun": {"mine": {"match": "^NOPE (\\S+)", "run": "echo {tests}"}, "old": "echo {tests}"}}`)
+	sw(t, d, "", "ticket", "new", "--id", "bad", "--title", "adds bad")
+	sw(t, d, "", "start", "bad")
+	write(t, filepath.Join(d, ".worktrees", "bad", "bad.txt"), "x\n")
+	sw(t, filepath.Join(d, ".worktrees", "bad"), "", "done")
+	out, c := sw(t, d, "", "gate")
+	must(t, "fix-1", out, c)
+	out, _ = sw(t, d, "", "ticket", "show", "fix-1")
+	must(t, "the full gate passes", out, 0)
 }
 
 // The gate is a daily job: a landing never starts it; it is due once after gate_at when landings are untested.

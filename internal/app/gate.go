@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -147,76 +148,73 @@ func (r *Repo) narrowTickets(ts []*Ticket) []string {
 	return ids
 }
 
-// fixChecks are a red base's fix ticket's checks: per runner, its gate_rerun command with the tests the gate
-// failed. With no failures read, or one from a runner without a command, the full gate (and false).
+// fixChecks are a red base's fix ticket's checks: per gate_rerun rule (in name order) that matched failed tests
+// in the log, its run with those tests. With no rule matching anything, the full gate (and false).
 func (r *Repo) fixChecks(log string) (Checks, bool) {
-	whole := Checks{{ID: "a1", Text: "the full gate passes", Run: r.Cfg.Gate}}
-	failed := failingTests(log)
-	if len(failed) == 0 {
-		return whole, false
-	}
 	var cs Checks
-	for _, runner := range []string{"pytest", "vitest"} {
-		ids := failed[runner]
-		if len(ids) == 0 {
-			continue
-		}
-		cmd := r.Cfg.GateRerun[runner]
-		if !strings.Contains(cmd, "{tests}") {
-			return whole, false
-		}
-		if len(ids) > 50 { // a whole module red: rerun its files, not hundreds of names
-			ids = testFiles(ids)
-		}
-		q := make([]string, len(ids))
-		for i, id := range ids {
+	for _, f := range failedTestsByRule(r.Cfg.GateRerun, log) {
+		q := make([]string, len(f.Tests))
+		for i, id := range f.Tests {
 			q[i] = shq(id)
 		}
-		cs = append(cs, Check{ID: fmt.Sprintf("a%d", len(cs)+1), Text: fmt.Sprintf("the %d %s test(s) the gate failed pass", len(ids), runner),
-			Run: strings.ReplaceAll(cmd, "{tests}", strings.Join(q, " "))})
+		cs = append(cs, Check{ID: fmt.Sprintf("a%d", len(cs)+1),
+			Text: fmt.Sprintf("the %d test(s) the gate failed, found by gate_rerun rule %s, pass", len(f.Tests), f.Rule),
+			Run:  strings.ReplaceAll(f.Run, "{tests}", strings.Join(q, " "))})
+	}
+	if len(cs) == 0 {
+		return Checks{{ID: "a1", Text: "the full gate passes", Run: r.Cfg.Gate}}, false
 	}
 	return cs, true
 }
 
 var ansiRe = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
-// failingTests reads a gate log for failed tests, by runner, in order and once each: pytest's summary lines
-// ("FAILED path::test - why", "ERROR path::test") and vitest's (" FAIL  file > test": the file).
-func failingTests(log string) map[string][]string {
-	out := map[string][]string{}
-	seen := map[string]bool{}
-	add := func(runner, id string) {
-		if id != "" && !seen[runner+" "+id] {
-			seen[runner+" "+id] = true
-			out[runner] = append(out[runner], id)
-		}
+// ruleTests are the failed tests one gate_rerun rule found in a log.
+type ruleTests struct {
+	Rule, Run string
+	Tests     []string
+}
+
+// failedTestsByRule applies the usable rules in name order to a gate log (colours stripped): each line a rule's
+// match fits gives one test, the group's text, once each and in order. Rules that found nothing are left out.
+func failedTestsByRule(rules map[string]RerunRule, log string) []ruleTests {
+	names := make([]string, 0, len(rules))
+	for n := range rules {
+		names = append(names, n)
 	}
-	for _, l := range strings.Split(ansiRe.ReplaceAllString(log, ""), "\n") {
-		l = strings.TrimRight(l, "\r")
-		if rest, ok := strings.CutPrefix(l, "FAILED "); ok {
-			add("pytest", strings.TrimSpace(strings.SplitN(rest, " - ", 2)[0]))
-		} else if rest, ok := strings.CutPrefix(l, "ERROR "); ok {
-			add("pytest", strings.TrimSpace(strings.SplitN(rest, " - ", 2)[0]))
-		} else if rest, ok := strings.CutPrefix(strings.TrimLeft(l, " "), "FAIL "); ok {
-			if f := strings.Fields(rest); len(f) > 0 && strings.Contains(f[0], ".") {
-				add("vitest", f[0])
+	sort.Strings(names)
+	lines := strings.Split(ansiRe.ReplaceAllString(log, ""), "\n")
+	var out []ruleTests
+	for _, n := range names {
+		re := rules[n].pattern()
+		if re == nil {
+			continue
+		}
+		seen := map[string]bool{}
+		rt := ruleTests{Rule: n, Run: rules[n].Run}
+		for _, l := range lines {
+			if m := re.FindStringSubmatch(strings.TrimRight(l, "\r")); m != nil && m[1] != "" && !seen[m[1]] {
+				seen[m[1]] = true
+				rt.Tests = append(rt.Tests, m[1])
 			}
+		}
+		if len(rt.Tests) > 0 {
+			out = append(out, rt)
 		}
 	}
 	return out
 }
 
-func testFiles(ids []string) []string {
-	var fs []string
-	seen := map[string]bool{}
-	for _, id := range ids {
-		f := strings.SplitN(id, "::", 2)[0]
-		if !seen[f] {
-			seen[f] = true
-			fs = append(fs, f)
+// unusableRules are the gate_rerun rules that have no usable match, in name order.
+func (r *Repo) unusableRules() []string {
+	var ns []string
+	for n, rule := range r.Cfg.GateRerun {
+		if rule.pattern() == nil {
+			ns = append(ns, n)
 		}
 	}
-	return fs
+	sort.Strings(ns)
+	return ns
 }
 
 func cmdGate(e *Env, r *Repo, args []string) int {

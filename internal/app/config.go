@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -14,14 +15,14 @@ type Config struct {
 	Gate     string `json:"gate"`      // the full test command run on the base daily and on request
 	FullGate string `json:"full_gate"` // the kit's name for the same; used when gate is empty
 	GateAt   string `json:"gate_at"`   // local time "HH:MM" of the daily gate run (default 03:00)
-	// GateRerun reruns only the tests a red gate failed, per runner ("pytest", "vitest"): a command with {tests}.
-	// A red base's fix ticket checks with it instead of the whole gate.
-	GateRerun    map[string]string `json:"gate_rerun"`
-	HeavyChecks  []string          `json:"heavy_checks"`  // words that make a ticket's check heavy (it waits for a heavy slot); the repo's own, none built in
-	StaleMinutes int               `json:"stale_minutes"` // a builder not heard from for this long can be taken over (default 20)
-	Notify       string            `json:"notify"`        // command run for a question to the human; $TITLE $MESSAGE $URL set
-	Shared       []string          `json:"shared"`        // globs never locked (lockfiles, generated files)
-	BoardPort    int               `json:"board_port"`    // default 8770
+	// GateRerun reruns only the tests a red gate failed: rules by a name the repository picks. A red base's fix
+	// ticket checks with the rules' commands instead of the whole gate.
+	GateRerun    map[string]RerunRule `json:"gate_rerun"`
+	HeavyChecks  []string             `json:"heavy_checks"`  // words that make a ticket's check heavy (it waits for a heavy slot); the repo's own, none built in
+	StaleMinutes int                  `json:"stale_minutes"` // a builder not heard from for this long can be taken over (default 20)
+	Notify       string               `json:"notify"`        // command run for a question to the human; $TITLE $MESSAGE $URL set
+	Shared       []string             `json:"shared"`        // globs never locked (lockfiles, generated files)
+	BoardPort    int                  `json:"board_port"`    // default 8770
 
 	// swairm conduct: the zero-token supervisor that runs headless agents.
 	Agent      string            `json:"agent"`        // the agent command (default "claude")
@@ -43,6 +44,42 @@ type Config struct {
 	// Areas group tickets by where their code lives: {"ui": ["web/ui/**"], "backend": ["server/**"]}. A ticket whose
 	// scope touches an area's globs shows that area on the board and matches ticket list --label.
 	Areas map[string][]string `json:"areas"`
+}
+
+// RerunRule says how to find a repository's failed tests in the gate log and how to run them again.
+type RerunRule struct {
+	Match string `json:"match"` // regular expression with one group: each log line it matches is one failed test, the group's text
+	Run   string `json:"run"`   // command with {tests}, replaced by the quoted failed tests
+	plain bool   // the old form, a plain command string: has no match
+}
+
+// UnmarshalJSON reads a rule; an old plain string is kept as a rule without a match (ignored, status says so).
+func (r *RerunRule) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		*r = RerunRule{Run: s, plain: true}
+		return nil
+	}
+	type plainRule RerunRule
+	var p plainRule
+	if err := json.Unmarshal(b, &p); err != nil {
+		*r = RerunRule{}
+		return nil
+	}
+	*r = RerunRule(p)
+	return nil
+}
+
+// pattern is the rule's compiled match, or nil when it cannot be used (no match, bad expression, no group, no {tests}).
+func (r RerunRule) pattern() *regexp.Regexp {
+	if r.Match == "" || !strings.Contains(r.Run, "{tests}") {
+		return nil
+	}
+	re, err := regexp.Compile(r.Match)
+	if err != nil || re.NumSubexp() < 1 {
+		return nil
+	}
+	return re
 }
 
 const defaultGateAt = "03:00"

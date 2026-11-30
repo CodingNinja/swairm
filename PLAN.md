@@ -83,7 +83,7 @@ supervisor starts it in the background when landings are untested and the last r
 machine that was off at that time runs it at its next tick) and on request (`swairm gate`). A landing never
 starts it, nor does the fix ticket's. On red it files a priority-1 fix ticket naming the landings since the last
 green and tells everyone; tickets keep landing while the base is red. The fix ticket checks only the tests that
-failed (read from the log; `gate_rerun` gives each runner's command); landing it does not rerun the gate: status
+failed (read from the log by the repository's own `gate_rerun` rules; none matching: the full gate); landing it does not rerun the gate: status
 says "red, fix landed, not re-tested yet" until the next daily run or `swairm gate`. No ticket checks with the gate command: it would run the full suite beside the gate and pass only on a
 green base. `doctor [--fix]` returns stale claims to `ready` (worktree kept, so the next builder resumes),
 drops locks of finished tickets, and prunes landed worktrees.
@@ -105,7 +105,10 @@ PM, senior, git and QA roles fold into the conductor and reviewer; conflicts are
 landing hit them.
 
 **Settings** (`swairm.json`, all optional): `base`, `gate` (command), `gate_at`, `gate_rerun`
-(`{"pytest": "uv run pytest {tests}"}`), `heavy_checks`,
+(rules by a name you pick: `{"unit": {"match": "^FAILED (\\S+)", "run": "runtests {tests}"}}`; on the gate log, colours stripped,
+each line `match` fits is one failed test, its one group's text, once each in order; the fix ticket's check is `run`
+with `{tests}` replaced by the quoted tests, one check per rule that found any, rules in name order; a plain string
+value has no `match` and is ignored, status says so; one line per test in the log), `heavy_checks`,
 `stale_minutes`, `agent_tools` (list; the tools a claude agent loads, default Bash, Read, Edit, Write), `agent_mcp`
 (true leaves MCP servers on for agents; costs about 13k tokens a call), `notify` (command), `ports_per_ticket`, `env` (variables for every check, the gate and every job; checks and the gate take nothing else from the
 caller's environment but PATH, HOME and the like).

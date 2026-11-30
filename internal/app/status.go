@@ -54,6 +54,9 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 		}
 	}
 	e.say("%s · %s", r.Name(), base)
+	for _, n := range r.unusableRules() {
+		e.say("gate_rerun.%s needs \"match\": a pattern with one group for a failed test in the gate log", n)
+	}
 	var parts []string
 	for _, s := range []string{"ready", "waiting", Building, InReview, Landed, Hold, Cancelled} {
 		if count[s] > 0 {
