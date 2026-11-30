@@ -2,9 +2,9 @@ package app
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -13,11 +13,36 @@ import (
 
 // Epic is a feature that tickets belong to ("web-app"). Its record holds the name people read; a ticket that
 // names an epic with no record creates one, and an epic only tickets name (the kit's "E9") is listed all the same.
+// It is a document like a ticket: any key swairm does not read is the epic's own and is kept as written.
 type Epic struct {
 	ID      string    `json:"id"`
 	Title   string    `json:"title,omitempty"`
 	Brief   string    `json:"brief,omitempty"`
 	Created time.Time `json:"created,omitzero"`
+
+	Extra map[string]json.RawMessage `json:"-"` // the epic's own keys
+}
+
+type epicAlias Epic
+
+var epicFields = jsonKeys(reflect.TypeOf(Epic{}), map[string]bool{})
+
+func (ep *Epic) UnmarshalJSON(b []byte) error {
+	var a epicAlias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return err
+	}
+	*ep = Epic(a)
+	ep.Extra = ownKeys(b, epicFields)
+	return nil
+}
+
+func (ep Epic) MarshalJSON() ([]byte, error) {
+	b, err := json.Marshal(epicAlias(ep))
+	if err != nil {
+		return b, err
+	}
+	return withOwnKeys(b, ep.Extra)
 }
 
 // List is a list of words that also reads "a,b" (agents write either).
@@ -362,8 +387,11 @@ func (r *Repo) setEpic(id string, ts []*Ticket, kvs ...string) error {
 				if val != "" {
 					cur.Brief = val
 				}
-			default:
-				return errors.New("unknown key " + k + " (title, brief)")
+			default: // any other key is the epic's own; an empty value removes it
+				if k == "" || epicFields[k] {
+					return fmt.Errorf("REFUSED %s is kept by swairm, not set by hand", k)
+				}
+				setOwn(&cur.Extra, k, val)
 			}
 		}
 		return writeJSON(r.epicFile(ep.ID), cur)

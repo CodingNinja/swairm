@@ -58,7 +58,11 @@ every worktree, never committed, so it never conflicts or dirties the main check
 **Tickets** (`tickets/<id>.json`: `id, title, milestone, epic, priority, deps,
 scope, accept[{text, run}], brief, review`). Stored in the state dir; `ticket import` reads swairm's own ticket files
 or directories, `ticket export` writes them back out for backup or commit. States: `ready` (deps landed), `building`,
-`review`, `landed`, `hold`, `cancelled`.
+`review`, `landed`, `hold`, `cancelled`. A ticket is a document: those keys are the ones swairm reads, and any other
+key is the ticket's own (`ticket set <id> size=120`, `ticket new --design "..."`, or in an imported file). It is kept
+as written, shown by `ticket show` and on the opened card, named on the builder's card, and removed with `key=`. An
+epic keeps its own keys the same way. `import --replace` replaces a ticket's definition and keeps everything that has
+happened to it (state, results, cost, the owner's urgent mark).
 
 **The builder loop is four commands:**
 

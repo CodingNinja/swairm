@@ -28,6 +28,12 @@ What changed in each release of swairm. Newest first.
   ticket that started it). Restart stops it and starts the same command again under the same name; a wait for
   it waits for the new run.
 - `swairm jobs` prints each job's CPU and memory; `swairm jobs --all` lists every repository's jobs.
+- **A ticket's own keys.** A ticket is a document: `swairm ticket set <id> key=value` and
+  `swairm ticket new --key value` take any key swairm does not read itself (they used to be refused), next to the
+  keys a file could always carry. A value that is JSON (a number, `true`, a list) is stored as that, anything else
+  as text; `key=` removes it. `ticket show` and the opened card show them, the builder's card names them, and an
+  epic keeps its own keys the same way. `ticket set` also takes `read`.
+- `deps`, `scope` and `read` in a ticket file may be written `"a,b"`, as `labels` could.
 
 ### Changed
 
@@ -46,6 +52,11 @@ What changed in each release of swairm. Newest first.
 
 ### Fixed
 
+- **Undo on an urgent ticket works.** Taking urgent off, on the board or with `urgent=false`, answered as done
+  while the ticket stayed urgent, so every other start stayed paused. A count of refused `done`s also stayed
+  after the checks passed.
+- `swairm ticket import --replace` keeps what a ticket's agents cost and the owner's urgent mark; it used to drop
+  both. An agent's import can no longer mark a ticket urgent.
 - `heavy_alone` never applies to a server, a job whose name `stuck.servers` matches. In 0.3.0 a long-running
   server whose command had one of the words became heavy and held the one-at-a-time place until it was stopped,
   so every other job with that word waited behind it.

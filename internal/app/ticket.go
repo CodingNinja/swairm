@@ -103,24 +103,33 @@ type Note struct {
 	Text string    `json:"text"`
 }
 
+// Ticket is a document. The keys below are the ones swairm reads; any other key is the ticket's own: kept as
+// written, set with ticket set or ticket new, shown by ticket show.
 type Ticket struct {
-	ID        string   `json:"id"`
-	Title     string   `json:"title"`
-	Milestone string   `json:"milestone,omitempty"`
-	Epic      string   `json:"epic,omitempty"`
-	Type      string   `json:"type,omitempty"`   // feature, bug, test, fix, docs ...
-	Labels    List     `json:"labels,omitempty"` // cross-cutting tags: backend, ui, tests
-	Priority  int      `json:"priority,omitempty"`
-	Deps      []string `json:"deps,omitempty"`
-	Scope     []string `json:"scope,omitempty"`
-	Read      []string `json:"read,omitempty"`
-	Accept    Checks   `json:"accept,omitempty"`
-	Brief     string   `json:"brief,omitempty"`
-	Review    Flag     `json:"review,omitempty"`
-	Urgent    Flag     `json:"urgent,omitempty"` // the owner's: no other work starts until it lands (see urgentSet)
-	Model     string   `json:"model,omitempty"`
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Milestone string `json:"milestone,omitempty"`
+	Epic      string `json:"epic,omitempty"`
+	Type      string `json:"type,omitempty"`   // feature, bug, test, fix, docs ...
+	Labels    List   `json:"labels,omitempty"` // cross-cutting tags: backend, ui, tests
+	Priority  int    `json:"priority,omitempty"`
+	Deps      List   `json:"deps,omitempty"`
+	Scope     List   `json:"scope,omitempty"`
+	Read      List   `json:"read,omitempty"`
+	Accept    Checks `json:"accept,omitempty"`
+	Brief     string `json:"brief,omitempty"`
+	Review    Flag   `json:"review,omitempty"`
+	Model     string `json:"model,omitempty"`
 
-	// Live state.
+	Live
+
+	Extra map[string]json.RawMessage `json:"-"` // the ticket's own keys
+}
+
+// Live is what has happened to a ticket, apart from its definition. An import that replaces the definition keeps
+// all of it, so a field added here is kept without being named anywhere else.
+type Live struct {
+	Urgent     Flag      `json:"urgent,omitempty"` // the owner's: no other work starts until it lands (see urgentSet)
 	State      string    `json:"state"`
 	Created    time.Time `json:"created"`
 	Started    time.Time `json:"started,omitzero"`
@@ -138,24 +147,83 @@ type Ticket struct {
 	Attempts   int       `json:"attempts,omitempty"`   // agent runs that ended without landing or submitting
 	NotBefore  time.Time `json:"not_before,omitzero"`  // conduct backs off a ticket whose agents keep stopping
 	Cost       float64   `json:"cost_usd,omitempty"`   // what its agents cost, as headless runs report it
-
-	Extra map[string]json.RawMessage `json:"-"` // fields we do not know are kept on rewrite
 }
 
 type ticketAlias Ticket
 
-// knownFields are the ticket's own keys, read from its json tags so a new field is never missed. A key left out
-// would also be kept as an unknown one, and its old value would come back whenever the field is cleared.
-var knownFields = func() map[string]bool {
-	m := map[string]bool{}
-	rt := reflect.TypeOf(Ticket{})
+// jsonKeys are the JSON keys of a struct's fields, those of an embedded struct included. A document's known keys
+// are read from its fields this way, never listed by hand: a key left out would also be kept as one of the
+// document's own, and its old value would come back whenever the field is cleared.
+func jsonKeys(rt reflect.Type, m map[string]bool) map[string]bool {
 	for i := 0; i < rt.NumField(); i++ {
-		if k, _, _ := strings.Cut(rt.Field(i).Tag.Get("json"), ","); k != "" && k != "-" {
+		f := rt.Field(i)
+		if f.Anonymous && f.Type.Kind() == reflect.Struct {
+			jsonKeys(f.Type, m)
+		} else if k, _, _ := strings.Cut(f.Tag.Get("json"), ","); k != "" && k != "-" {
 			m[k] = true
 		}
 	}
 	return m
-}()
+}
+
+var knownFields = jsonKeys(reflect.TypeOf(Ticket{}), map[string]bool{})
+
+// ownKeys are the keys of a JSON object that swairm does not read: the document's own, kept as written.
+func ownKeys(b []byte, known map[string]bool) map[string]json.RawMessage {
+	var all map[string]json.RawMessage
+	_ = json.Unmarshal(b, &all)
+	own := map[string]json.RawMessage{}
+	for k, v := range all {
+		if !known[k] {
+			own[k] = v
+		}
+	}
+	return own
+}
+
+// withOwnKeys adds a document's own keys to its marshalled fields.
+func withOwnKeys(b []byte, own map[string]json.RawMessage) ([]byte, error) {
+	if len(own) == 0 {
+		return b, nil
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return b, err
+	}
+	for k, v := range own {
+		if _, ok := m[k]; !ok {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// ownValue is a value given on the command line for one of a document's own keys: JSON when it is JSON (a number,
+// true, a list, an object), otherwise the text itself.
+func ownValue(v string) json.RawMessage {
+	if json.Valid([]byte(v)) {
+		return json.RawMessage(v)
+	}
+	b, _ := json.Marshal(v)
+	return b
+}
+
+// setOwn sets one of a document's own keys, or removes it when the value is empty.
+func setOwn(own *map[string]json.RawMessage, k, v string) {
+	if *own == nil {
+		*own = map[string]json.RawMessage{}
+	}
+	if v == "" {
+		delete(*own, k)
+	} else {
+		(*own)[k] = ownValue(v)
+	}
+}
+
+// ownerSession: the owner's own session or the board, never an agent. Urgent is theirs alone.
+func ownerSession(who string) bool {
+	return (who == "main" || who == "human") && os.Getenv("SWAIRM_AGENT") == ""
+}
 
 func (t *Ticket) UnmarshalJSON(b []byte) error {
 	var all map[string]json.RawMessage
@@ -168,28 +236,16 @@ func (t *Ticket) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	*t = Ticket(a)
-	t.Extra = map[string]json.RawMessage{}
-	for k, v := range all {
-		if !knownFields[k] {
-			t.Extra[k] = v
-		}
-	}
+	t.Extra = ownKeys(b, knownFields)
 	return nil
 }
 
 func (t Ticket) MarshalJSON() ([]byte, error) {
 	b, err := json.Marshal(ticketAlias(t))
-	if err != nil || len(t.Extra) == 0 {
+	if err != nil {
 		return b, err
 	}
-	var m map[string]json.RawMessage
-	_ = json.Unmarshal(b, &m)
-	for k, v := range t.Extra {
-		if _, ok := m[k]; !ok {
-			m[k] = v
-		}
-	}
-	return json.Marshal(m)
+	return withOwnKeys(b, t.Extra)
 }
 
 var idRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
@@ -301,10 +357,10 @@ func (r *Repo) addTicket(t *Ticket, replace bool) error {
 			if !replace {
 				return fmt.Errorf("%s exists (use import --replace to overwrite its definition)", t.ID)
 			}
-			// Keep live state; replace the definition.
-			t.State, t.Created, t.Started, t.LandedAt, t.Commit = old.State, old.Created, old.Started, old.LandedAt, old.Commit
-			t.Bounces, t.Bounce, t.Results, t.ResultsFor, t.Log = old.Bounces, old.Bounce, old.Results, old.ResultsFor, old.Log
-			t.HoldReason = old.HoldReason
+			// Keep what has happened to it; replace the definition. A new definition is a fresh start for conduct's
+			// back-off and for the count of refused dones.
+			t.Live = old.Live
+			t.Attempts, t.NotBefore, t.Refused, t.RefusedOn = 0, time.Time{}, 0, ""
 		}
 		was := t.State
 		if !validState(t.State) {
@@ -364,10 +420,11 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 		return importReader(e, r, os.Stdin, "stdin", false)
 	}
 	t := &Ticket{}
+	var own []string
 	for i := 0; i < len(args); i++ {
 		k := args[i]
 		if !strings.HasPrefix(k, "--") || i+1 >= len(args) && k != "--review" {
-			return e.usage(`ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M]   (or: ticket new - < ticket.json)`)
+			return e.usage(`ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M] [--<any other key> V]   (or: ticket new - < ticket.json)`)
 		}
 		if k == "--review" {
 			t.Review = true
@@ -403,8 +460,13 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 			t.Brief = v
 		case "--model":
 			t.Model = v
-		default:
-			return e.usage("ticket new: unknown flag " + k)
+		default: // any other flag is a key of the ticket's own
+			name := strings.TrimPrefix(k, "--")
+			if name == "" || knownFields[name] {
+				return e.usage("ticket new: " + k + " is kept by swairm, not set here")
+			}
+			setOwn(&t.Extra, name, v)
+			own = append(own, name)
 		}
 	}
 	if err := r.refuseGateChecks(t); err != nil {
@@ -419,7 +481,7 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 		return e.fail(err)
 	}
 	r.event("NEW %s %s", t.ID, t.Title)
-	e.say("NEW %s", t.ID)
+	e.say("NEW %s%s", t.ID, ownNote(own))
 	e.vocabNotes(r, before, []*Ticket{t})
 	noRunNote(e, t)
 	e.autoConduct(r)
@@ -537,7 +599,12 @@ func importReader(e *Env, r *Repo, rd interface{ Read([]byte) (int, error) }, na
 	var ok []*Ticket
 	before := r.vocab(r.all())
 	v := before.clone()
+	owner := ownerSession(e.identity(r))
 	for _, t := range ts {
+		if bool(t.Urgent) && !owner {
+			t.Urgent = false
+			e.say("NOTE %s: urgent is the owner's to set, left off", t.ID)
+		}
 		if err := r.refuseGateChecks(t); err != nil {
 			e.say("SKIP %v", err)
 			bad++
@@ -651,7 +718,7 @@ func ticketList(e *Env, r *Repo, args []string) int {
 
 func ticketSet(e *Env, r *Repo, args []string) int {
 	if len(args) < 2 {
-		return e.usage("ticket set <id> key=value...   keys: state (open|hold|cancelled|landed), reason (required with state=hold), title, priority, milestone, epic, type, labels (labels+=x, labels-=x), deps, scope, brief, review, model, attempts, accept.<id>.run, accept.<id>.text")
+		return e.usage("ticket set <id> key=value...   keys: state (open|hold|cancelled|landed), reason (required with state=hold), title, priority, milestone, epic, type, labels (labels+=x, labels-=x), deps, scope, read, brief, review, model, attempts, accept.<id>.run, accept.<id>.text; any other key is kept as the ticket's own (key= removes it)")
 	}
 	id := args[0]
 	force := false
@@ -664,7 +731,7 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 		}
 	}
 	args = append([]string{id}, kvs...)
-	var changed []string
+	var changed, own []string
 	wasState := ""
 	liveTs := r.liveTickets()
 	who := e.identity(r)
@@ -715,6 +782,8 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 				t.Labels = slices.DeleteFunc(slugs(t.Labels), func(l string) bool { return slices.Contains(drop, l) })
 			case "deps":
 				t.Deps = splitList(v)
+			case "read":
+				t.Read = splitList(v)
 			case "scope":
 				had := map[string]bool{}
 				for _, s := range t.Scope {
@@ -732,7 +801,7 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 				t.Review = Flag(v == "true" || v == "yes" || v == "1")
 			case "urgent":
 				// The owner's lever: it pauses every other ticket. Agents (builders, the conductor) cannot pull it.
-				if (who != "main" && who != "human") || os.Getenv("SWAIRM_AGENT") != "" {
+				if !ownerSession(who) {
 					return errors.New("REFUSED urgent is the owner's to set, from the board or their own session")
 				}
 				t.Urgent = Flag(v == "true" || v == "yes" || v == "1")
@@ -745,8 +814,17 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 				// accept.a3.run="cmd" or accept.a3.text="words": one acceptance line is corrected in place, on the
 				// record. An empty run hands the line to a reviewer. Never by the ticket's own builder.
 				p := strings.Split(k, ".")
-				if len(p) != 3 || p[0] != "accept" || (p[2] != "run" && p[2] != "text") {
-					return errors.New("unknown key " + k)
+				if p[0] != "accept" {
+					// Any other key is the ticket's own: kept as written, an empty value removes it.
+					if k == "" || knownFields[k] {
+						return fmt.Errorf("REFUSED %s is kept by swairm, not set by hand", k)
+					}
+					setOwn(&t.Extra, k, v)
+					own = append(own, k)
+					continue
+				}
+				if len(p) != 3 || (p[2] != "run" && p[2] != "text") {
+					return errors.New("unknown key " + k + " (an acceptance line: accept.<id>.run or accept.<id>.text)")
 				}
 				if who == t.ID {
 					return fmt.Errorf("a builder does not change its own acceptance: swairm ask conductor \"...\"")
@@ -829,6 +907,24 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 			r.send(who, id, "ACCEPTANCE CHANGED on your ticket: run swairm ticket show "+id+" and check against it; swairm done runs the checks again")
 		}
 	}
-	e.say("SET %s %s", id, strings.Join(args[1:], " "))
+	e.say("SET %s %s%s", id, strings.Join(args[1:], " "), ownNote(own))
 	return 0
+}
+
+// ownNote names the keys a command took as the ticket's own, so a mistyped key of swairm's is seen at once.
+func ownNote(own []string) string {
+	if len(own) == 0 {
+		return ""
+	}
+	return " (the ticket's own: " + strings.Join(own, ", ") + ")"
+}
+
+// ownNames are a document's own keys in order.
+func ownNames(own map[string]json.RawMessage) []string {
+	ks := make([]string, 0, len(own))
+	for k := range own {
+		ks = append(ks, k)
+	}
+	sort.Strings(ks)
+	return ks
 }

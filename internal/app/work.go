@@ -520,6 +520,9 @@ func (r *Repo) card(e *Env, t *Ticket, mode string, idx map[string]*Ticket) {
 	if t.Brief != "" {
 		e.say("brief: %s", t.Brief)
 	}
+	if ks := ownNames(t.Extra); len(ks) > 0 {
+		e.say("also on the ticket: %s (swairm ticket show %s)", strings.Join(ks, ", "), t.ID)
+	}
 	if r.Cfg.BriefCommon != "" {
 		e.say("everyone: %s", r.Cfg.BriefCommon)
 	}

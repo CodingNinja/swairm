@@ -135,6 +135,9 @@ It follows your system's dark mode.
 Import tickets with `swairm ticket import tickets.json`. Tickets are stored in `.git/swarm/`, which is shared by
 every worktree and never committed. `swairm ticket export` writes them out.
 
+A ticket can carry any other key you like (`"size": 120`, `"design": "..."` in the file, or
+`swairm ticket set m1-03 owner=sam`). swairm keeps it as written and shows it with the ticket.
+
 ### What a builder does
 
 | Command | Does |

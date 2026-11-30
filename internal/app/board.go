@@ -47,9 +47,10 @@ func cmdBoard(e *Env, args []string) int {
 
 // ticketDetail: the fields a card shows only when it is opened (GET /api/ticket).
 type ticketDetail struct {
-	Brief  string `json:"brief,omitempty"`
-	Accept Checks `json:"accept,omitempty"`
-	Log    []Note `json:"log,omitempty"`
+	Brief  string                     `json:"brief,omitempty"`
+	Accept Checks                     `json:"accept,omitempty"`
+	Log    []Note                     `json:"log,omitempty"`
+	More   map[string]json.RawMessage `json:"more,omitempty"` // the ticket's own keys
 }
 
 type boardTicket struct {
@@ -277,7 +278,7 @@ func boardHandler() http.Handler {
 			http.Error(w, "no such ticket", http.StatusNotFound)
 			return
 		}
-		d := ticketDetail{Brief: t.Brief, Accept: t.Accept}
+		d := ticketDetail{Brief: t.Brief, Accept: t.Accept, More: t.Extra}
 		if n := len(t.Log); n > 0 {
 			d.Log = t.Log[max(0, n-5):]
 		}
