@@ -389,13 +389,21 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 	return nil, fmt.Sprintf("place %d in line; %s", pos+1, use)
 }
 
-// urgentOwner: a job of a red base's fix ticket, or the gate run while the base is red, goes first in its line.
+// urgentOwner: a job of a red base's fix ticket, an urgent ticket or one someone waits on, or the gate run while
+// the base is red, goes first in its line.
 func (r *Repo) urgentOwner(owner string) bool {
 	if owner == "gate" {
 		return r.gateState().State == "red"
 	}
 	t, err := r.load(owner)
-	return err == nil && (t.Milestone == "fix" && !r.isLanded(owner) || urgentSet(r.all())[owner])
+	if err != nil || t.State == Landed || t.State == Cancelled {
+		return false
+	}
+	if t.Milestone == "fix" {
+		return true
+	}
+	ts := r.all()
+	return urgentSet(ts)[owner] || r.awaitedSet(ts)[owner]
 }
 
 // runShell runs a shell command in dir with output to log; it returns the exit code.

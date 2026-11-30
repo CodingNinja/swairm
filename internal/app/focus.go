@@ -13,8 +13,8 @@ import (
 // milestone, area, label or ticket id ("epic:web-app label:backend", "id:m1-03"). While a focus is set, swairm
 // start --next starts the unfinished tickets it matches, and the unlanded tickets they wait for, before any other
 // ready ticket. Other work
-// fills a lane only when none of them is ready, so no lane sits idle. A red base's fix and a ticket a live builder
-// waits on still go first, and urgent tickets still go before everything. Terms of one kind widen for epic, type and
+// fills a lane only when none of them is ready, so no lane sits idle. A red base's fix and a ticket someone waits on
+// (wait.go's awaitedSet) still go first, and urgent tickets still go before everything. Terms of one kind widen for epic, type and
 // milestone (either one) and narrow for areas and labels (all of them); kinds narrow each other, as on the board.
 // A focus is a list of groups, each a set of terms like one filter selection; a ticket is in it when any group picks
 // it. Setting a focus adds a group (the board's Focus buttons add to what is focused), and each group ends by

@@ -676,6 +676,12 @@ func (r *Repo) boardState() boardState {
 		}
 		st.ForFocus = sortedKeys(first)
 	}
+	if aw := r.awaitedSet(ts); len(aw) > 0 { // a ticket someone waits on goes first like a focused one, and shows so
+		for _, id := range st.ForFocus {
+			aw[id] = true
+		}
+		st.ForFocus = sortedKeys(aw)
+	}
 	idx := byID(ts)
 	sortTickets(ts)
 	waits := map[string]waitEdge{}

@@ -104,7 +104,9 @@ default, never blocks.
 
 **Waiting and long commands:** `wait [--for MIN] <cond>...` blocks inside the binary (no tokens) until one of
 `landed:<id>`, `ticket:<id>`, `answer:<n>`, `msg`, `question:<role>`, `job:<name>`, `ready` happens, or the deadline
-(default 9 minutes, under the tool timeout) passes, then prints one line. `run [--heavy] [--name N] -- cmd` runs
+(default 9 minutes, under the tool timeout) passes, then prints one line. A ticket anyone waits on with `landed:` or
+`ticket:`, the owner's own session included, starts first with the deps it waits for (only a red base's fix goes
+before it), its checks go first for a heavy slot, and the board marks it focused. `run [--heavy] [--name N] -- cmd` runs
 a command with its output to a log, prints the tail and exit code; past the deadline it leaves the command
 running and says `RUNNING job:N`. `--heavy` takes one of a few machine-wide slots so ten builds do not thrash the
 machine. A repository's `heavy_alone` words name commands that work on data outside their worktree: jobs and

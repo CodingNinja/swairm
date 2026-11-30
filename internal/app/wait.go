@@ -43,11 +43,16 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 			return 1
 		}
 	}
-	// Recorded while it waits, so status, the board and the daemon (deadlocks) can see who waits on what.
+	// Recorded while it waits, so status, the board and the daemon (deadlocks, what starts first) can see who waits
+	// on what. The owner's sessions are all "main": each keeps its own record.
 	timedOut := false
-	if who != "main" {
+	{
+		key := who
+		if who == "main" {
+			key = fmt.Sprintf("main-%d", os.Getpid())
+		}
 		os.MkdirAll(r.p("waits"), 0o755)
-		wf := r.p("waits", who+".json")
+		wf := r.p("waits", key+".json")
 		rec := waitRec{Who: who, Conds: conds, Since: time.Now(), Pid: os.Getpid()}
 		// The same wait asked again after its deadline is one wait: it keeps the time it first began, so status and
 		// the watcher see 40 minutes, not a new wait every 9.
@@ -64,7 +69,9 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 				os.Remove(wf)
 			}
 		}()
-		defer r.conductorSeen(who) // the ten minutes it has to act start when the wait returns
+		if who != "main" {
+			defer r.conductorSeen(who) // the ten minutes it has to act start when the wait returns
+		}
 	}
 	// ticket:ID fires on any change of state from now.
 	initial := map[string]string{}
@@ -286,6 +293,29 @@ func deadlocks(ws []waitEdge) [][]waitEdge {
 		}
 	}
 	return out
+}
+
+// awaitedSet is the tickets someone waits on (wait landed:<id> or ticket:<id>, from an agent or the owner's own
+// session) and the unlanded deps they wait for: they start before every other ready ticket but a red base's fix,
+// and their checks go first for a heavy slot. A wait that just ended at its deadline still counts while it bridges
+// to the same wait asked again, so the ticket keeps its place between two waits.
+func (r *Repo) awaitedSet(ts []*Ticket) map[string]bool {
+	on := map[string]bool{}
+	for _, f := range listJSON(r.p("waits")) {
+		var w waitRec
+		if readJSON(f, &w) != nil || w.over() && !w.bridges() {
+			continue
+		}
+		for _, c := range w.Conds {
+			if k, v, _ := strings.Cut(c, ":"); (k == "landed" || k == "ticket") && v != w.Who {
+				on[v] = true
+			}
+		}
+	}
+	if len(on) == 0 {
+		return nil
+	}
+	return closure(ts, func(t *Ticket) bool { return on[t.ID] })
 }
 
 func ringText(ring []waitEdge) string {

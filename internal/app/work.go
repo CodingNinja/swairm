@@ -461,12 +461,7 @@ func (r *Repo) claimNext() (string, error) {
 		if len(urg) > 0 {
 			focused = urg // urgent is a focus on its tickets, plus the pause: the loop below skips every other ticket
 		}
-		awaited := map[string]bool{}
-		for _, w := range r.waiting() {
-			if strings.HasPrefix(w.Cond, "landed:") {
-				awaited[w.On] = true
-			}
-		}
+		awaited := r.awaitedSet(ts)
 		for _, t := range ts {
 			if time.Now().Before(t.NotBefore) || len(urg) > 0 && !urg[t.ID] {
 				continue
@@ -512,9 +507,9 @@ func (r *Repo) claimNext() (string, error) {
 }
 
 // urgent says whether a goes before b: a fix for a red base first (milestone "fix", filed by the gate), then a
-// ticket a live builder waits on (swairm wait landed:<id>), then the owner's focus (focus.go), then priority, then
-// id. Once both a gate's fix and a ticket a builder held a lane waiting for sat behind 44 other priority-1 tickets
-// that sort first by id.
+// ticket someone waits on (swairm wait landed:<id> or ticket:<id>, the owner's session too) and its deps, then the
+// owner's focus (focus.go), then priority, then id. Once both a gate's fix and a ticket a builder held a lane
+// waiting for sat behind 44 other priority-1 tickets that sort first by id.
 func urgent(a, b *Ticket, awaited, focused map[string]bool) bool {
 	rank := func(t *Ticket) int {
 		switch {
