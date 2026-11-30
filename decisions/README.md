@@ -43,6 +43,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0032 Each repository picks its merge strategy; builders always rebase](0032-each-repository-picks-its-merge-strategy.md)
 - [0033 The order tickets start in](0033-the-order-tickets-start-in.md)
 - [0035 The board changes what a ticket asks only before it starts](0035-the-board-changes-what-a-ticket-asks-only-before-it-starts.md)
+- [0043 A ticket that holds up a builder is told to land what it has](0043-a-ticket-that-holds-up-a-builder-is-told-to-land-what-it-has.md)
 - [0012 Landing is one squashed commit under one lock](0012-landing-is-one-squashed-commit-under-one-lock.md), superseded by 0032
 - [0013 A question goes to whoever can answer it, and the owner is notified](0013-a-question-goes-to-whoever-can-answer-it.md)
 - [0037 Notifications go through Herald, and a question is answered from one](0037-notifications-go-through-herald-and-a-question-is-answered-from-one.md), threads superseded by 0038

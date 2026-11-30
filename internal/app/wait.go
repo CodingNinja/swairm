@@ -297,6 +297,43 @@ func deadlocks(ws []waitEdge) [][]waitEdge {
 	return out
 }
 
+// countingWaits is the waits that count for what starts first and who is told to hurry: live ones, and ones that
+// just ended at their deadline while they bridge to the same wait asked again.
+func (r *Repo) countingWaits() []waitRec {
+	var out []waitRec
+	for _, f := range listJSON(r.p("waits")) {
+		var w waitRec
+		if readJSON(f, &w) != nil || w.over() && !w.bridges() {
+			continue
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+// waitTarget is the ticket one wait condition waits on: landed:<id> and ticket:<id> name it, free:<path> waits on
+// the ticket that holds the file, job:<name> on the ticket that started the job. "" for anything else, and for a
+// wait on the waiter's own ticket.
+func (r *Repo) waitTarget(who, c string) string {
+	k, v, _ := strings.Cut(c, ":")
+	switch k {
+	case "free":
+		v = r.owner(v, who)
+	case "job":
+		v = ""
+		if j, err := r.job(strings.TrimPrefix(c, "job:")); err == nil {
+			v = j.Owner
+		}
+	case "landed", "ticket":
+	default:
+		v = ""
+	}
+	if v == who {
+		return ""
+	}
+	return v
+}
+
 // awaitedSet is the tickets someone waits on, from an agent or the owner's own session (wait landed:<id>,
 // ticket:<id>, free:<path> for the ticket that holds the file, job:<name> for the ticket that started it), and the
 // unlanded deps they wait for: they start after urgent work and a red base's fix, before the owner's focus, and
@@ -304,26 +341,9 @@ func deadlocks(ws []waitEdge) [][]waitEdge {
 // to the same wait asked again, so the ticket keeps its place between two waits.
 func (r *Repo) awaitedSet(ts []*Ticket) map[string]bool {
 	on := map[string]bool{}
-	for _, f := range listJSON(r.p("waits")) {
-		var w waitRec
-		if readJSON(f, &w) != nil || w.over() && !w.bridges() {
-			continue
-		}
+	for _, w := range r.countingWaits() {
 		for _, c := range w.Conds {
-			k, v, _ := strings.Cut(c, ":")
-			switch k {
-			case "free":
-				v = r.owner(v, w.Who)
-			case "job":
-				v = ""
-				if j, err := r.job(strings.TrimPrefix(c, "job:")); err == nil {
-					v = j.Owner
-				}
-			case "landed", "ticket":
-			default:
-				v = ""
-			}
-			if v != "" && v != w.Who {
+			if v := r.waitTarget(w.Who, c); v != "" {
 				on[v] = true
 			}
 		}

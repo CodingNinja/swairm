@@ -4,6 +4,15 @@ What changed in each release of swairm. Newest first.
 
 ## Unreleased
 
+### Added
+
+- **A ticket that holds up a builder is told to hurry.** When a builder has waited two minutes on a ticket that is
+  being built (`swairm wait landed:<id>`, `ticket:`, a `free:` file it holds, or a ticket that needs it), that
+  ticket's builder gets one `HURRY` message: land what its acceptance lines need now, and file the rest with
+  `swairm ticket new --follow-up`. A follow-up waits for its ticket, joins its feature and, while someone waits on
+  that ticket, goes into the focus so it starts first once its ticket lands. `hurry_after` sets the two minutes;
+  `-1` turns it off.
+
 ## 0.8.3 (2026-12-01)
 
 The 0.8.2 tag has no release: its build failed on a test that ended while a job it started was still running.

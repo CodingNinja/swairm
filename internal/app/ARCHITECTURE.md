@@ -87,6 +87,8 @@ on the board's Jobs. The job's process keeps it when it saves its own state (`sa
 
 [wait.go](wait.go) blocks inside the binary until a condition holds or the deadline passes, then
 prints one line. Live waits are recorded, so a ring of tickets waiting on each other is reported as a deadlock.
+[hurry.go](hurry.go) uses them too: a building ticket that has held up a builder's wait for `hurry_after` minutes
+is told once to land what it has, and `ticket new --follow-up` files the rest, focused while someone waits.
 [machine.go](machine.go) sets how long a wait lasts (9 minutes, or 55 for agents the daemon starts)
 and keeps Claude Code's command timeouts long enough for it.
 
@@ -193,6 +195,7 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `agents/` | each agent the daemon started: role, ticket, context size, cost, stream log |
 | `gate.json`, `gate.log` | the base's health, a gate mode picked on the board, and the last gate run |
 | `stuck.json` | what the stuck-work watcher has already looked at |
+| `hurried.json` | which building tickets were told to hurry, for which waiter and start |
 | `focus.json` | the owner's focus: the filter terms whose tickets start first, and since when |
 | `events.log` | one line per event; the board shows it |
 | `conduct.on`, `conduct.off` | whether the daemon runs agents for this repository |

@@ -61,6 +61,8 @@ max_context    an agent is told to wrap up at this context size (default 150000)
 stop_context   an agent told to wrap up is stopped at this context size (default 1.4 x max_context)
 max_tries      agents that end without landing or submitting a ticket before it goes on hold (default 4)
 stop_blocks    how often a builder that ends before its ticket is done is sent back (default 2, -1 never)
+hurry_after    minutes a builder waits on a ticket being built before that ticket's builder is told to land what
+               it has and file the rest as follow-ups, which go into the focus (default 2, -1 never)
 pause_minutes  launching pauses this long after an agent fails at once, doubling up to an hour (default 5)
 review_every   minutes: a reviewer looks at a queue that has not changed again after this long (default 15)
 review_batch   tickets one reviewer agent reviews at most (default 10)
@@ -109,6 +111,7 @@ type Config struct {
 	StopContext   int               `json:"stop_context"`   // and stopped at this one (default 1.4 x max_context)
 	MaxTries      int               `json:"max_tries"`      // agents ending without landing or submitting before the ticket is held (default 4)
 	StopBlocks    int               `json:"stop_blocks"`    // the Stop hook sends an unfinished builder back this often (default 2, -1 never)
+	HurryAfter    int               `json:"hurry_after"`    // minutes a builder waits on a building ticket before its builder is told to land what it has (default 2, -1 never)
 	PauseMinutes  int               `json:"pause_minutes"`  // launching pauses this long after an agent fails at once, doubling to an hour (default 5)
 	ReviewEvery   int               `json:"review_every"`   // minutes before an unchanged review queue gets a reviewer again (default 15)
 	ReviewBatch   int               `json:"review_batch"`   // tickets one reviewer agent reviews at most (default 10)
@@ -229,6 +232,9 @@ func loadConfig(main string) Config {
 	}
 	if c.StopBlocks == 0 {
 		c.StopBlocks = maxStopBlocks
+	}
+	if c.HurryAfter == 0 {
+		c.HurryAfter = defaultHurryAfter
 	}
 	if c.Base == "" {
 		for _, b := range []string{"main", "master"} {

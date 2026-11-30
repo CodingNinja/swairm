@@ -222,6 +222,7 @@ func (s *supervisor) tick(stopping bool) bool {
 	if time.Since(s.lastRing) > 30*time.Second {
 		s.lastRing = time.Now()
 		s.reportDeadlocks()
+		s.hurry(time.Now())
 		s.watchStuck(time.Now(), can)
 		s.removeLandedWorktrees()
 		s.r.gateByMode()

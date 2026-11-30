@@ -122,7 +122,11 @@ running and says `RUNNING job:N`. `--heavy` takes one of a few machine-wide slot
 machine. A repository's `heavy_alone` words name commands that work on data outside their worktree: jobs and
 checks whose command has the same word are heavy and run one at a time there, the later one waiting for the first.
 A server (a job whose name `stuck.servers` matches) is left out: it runs for hours beside the jobs on the same data.
-A wait asked again after its deadline keeps the time it first began.
+A wait asked again after its deadline keeps the time it first began. A ticket being built that a builder has waited
+on for `hurry_after` minutes (default 2), itself or through a ticket that needs it, is told once with `HURRY`: land
+what its acceptance lines need now, and file the rest with `ticket new --follow-up`, which waits for it, joins its
+feature and, while someone waits on it, goes into the focus as `id:<new>`
+([decision 0043](decisions/0043-a-ticket-that-holds-up-a-builder-is-told-to-land-what-it-has.md)).
 
 **Seeing it:** `status` (one screen: counts, who is building what and how long since they were heard from, open
 questions, base red or green, stale claims) · `board` (one web page for every repo on the machine, milestone

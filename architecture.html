@@ -320,7 +320,9 @@ deliberately few.</p>
     <p><code>wait</code> blocks inside the binary until one condition holds: <code>landed:</code>, <code>ticket:</code>,
     <code>answer:</code>, <code>msg</code>, <code>question:</code>, <code>job:</code>, <code>ready</code> or
     <code>free:&lt;path&gt;</code>. Then it prints one line. It lasts 9 minutes by default (under Claude Code's 10-minute
-    limit) and 55 for daemon agents. Live waits are recorded, so a ring of tickets waiting on each other is reported as a deadlock.</p>
+    limit) and 55 for daemon agents. Live waits are recorded, so a ring of tickets waiting on each other is reported as a deadlock.
+    A building ticket a builder has waited on for <code>hurry_after</code> minutes is told once, with <code>HURRY</code>
+    <span class="tag">hurry.go</span>, to land what it has and file the rest with <code>ticket new --follow-up</code>.</p>
   </div>
   <div class="card">
     <h3>Jobs and heavy slots <span class="tag">job.go</span> <span class="tag">load.go</span></h3>
@@ -355,6 +357,7 @@ deliberately few.</p>
       <li><b>starts a coordinator shift</b> only when there are unread messages or questions for the conductor, and never while the
       owner's own conductor session is active (two answers to the same question once disagreed);</li>
       <li><b>reports deadlocks</b>, once per ring, to the conductor and to each ticket in it;</li>
+      <li><b>hurries a blocker</b>: a building ticket that has held up another builder's wait for two minutes is told once to land what it has;</li>
       <li><b>watches for stuck work</b> <span class="tag">stuck.go</span>: three plain rules on building tickets (a job running 30 minutes, a wait of
       30 minutes, nothing saved for 60). Only for a ticket that trips one does it start a short investigator agent, which may
       stop a job or message the builder and ends with <code>fixed:</code> or <code>not fixed:</code>; the owner is notified of the latter.</li>
@@ -392,6 +395,7 @@ a reader never sees half a record. It lives in the git common dir, so every work
   <tr><td><code>waits/</code></td><td>live waits, for deadlock detection</td><td>wait</td></tr>
   <tr><td><code>agents/</code></td><td>each headless agent: pid, role, ticket, context size, cost, stream log</td><td>supervisor</td></tr>
   <tr><td><code>gate.json</code>, <code>gate.log</code></td><td>base health: green or red, last green commit, suspect landings, fix ticket</td><td>gate</td></tr>
+  <tr><td><code>hurried.json</code></td><td>which building tickets were told to hurry, for which waiter</td><td>supervisor</td></tr>
   <tr><td><code>stuck.json</code></td><td>what the stuck-work watcher has already looked at, so it is left alone for two hours</td><td>supervisor</td></tr>
   <tr><td><code>focus.json</code></td><td>the owner's focus: the filter terms whose tickets start first</td><td>focus, the board</td></tr>
   <tr><td><code>events.log</code></td><td>one line per event: landed, review, stuck, agent started and ended</td><td>everything; the board shows it</td></tr>

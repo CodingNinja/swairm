@@ -41,6 +41,11 @@ From the first two migrations (2026-11-29). Add one only when a repository's age
   `node_modules` while the lockfiles are unchanged, and point Swift builds at a shared cache. Maybe put worktrees
   on their own APFS volume with `.fseventsd/no_log`. Measure the CPU saved first.
 
+- Hurry more than a waiting builder (decision 0043 covers only a builder's wait): an urgent or focused ready ticket
+  kept from starting by a building ticket's files or deps, and an awaited ticket in review (its reviewer goes first).
+  And letting a hurried builder hand an acceptance line to its follow-up, with the waiter's say. Revisit when a lane
+  is seen held that way.
+
 ## Deferred: seen once since the migration
 
 From the investigation of 2026-11-30; tickets tok-01/02, gate-01..05 and stall-01/02 took the rest. One line of

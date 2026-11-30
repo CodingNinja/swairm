@@ -587,13 +587,18 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 	}
 	t := &Ticket{}
 	var own []string
+	followUp := false
 	for i := 0; i < len(args); i++ {
 		k := args[i]
-		if !strings.HasPrefix(k, "--") || i+1 >= len(args) && k != "--review" {
-			return e.usage(`ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M] [--<any other key> V]   (or: ticket new - < ticket.json)`)
+		if !strings.HasPrefix(k, "--") || i+1 >= len(args) && k != "--review" && k != "--follow-up" {
+			return e.usage(`ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M] [--follow-up] [--<any other key> V]   (or: ticket new - < ticket.json)`)
 		}
 		if k == "--review" {
 			t.Review = true
+			continue
+		}
+		if k == "--follow-up" {
+			followUp = true
 			continue
 		}
 		v := args[i+1]
@@ -635,6 +640,13 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 			own = append(own, name)
 		}
 	}
+	var parent *Ticket
+	if followUp {
+		var err error
+		if parent, err = r.followUp(e.identity(r), t); err != nil {
+			return e.fail(err)
+		}
+	}
 	if err := r.refuseGateChecks(t); err != nil {
 		return e.fail(err)
 	}
@@ -647,7 +659,16 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 		return e.fail(err)
 	}
 	r.event("NEW %s %s", t.ID, t.Title)
-	e.say("NEW %s%s", t.ID, ownNote(own))
+	switch {
+	case parent == nil:
+		e.say("NEW %s%s", t.ID, ownNote(own))
+	default:
+		if w := r.focusFollowUp(parent, t); w != "" {
+			e.say("NEW %s follow-up of %s, FOCUSED: it starts first once %s lands (%s waits on it)%s", t.ID, parent.ID, parent.ID, w, ownNote(own))
+		} else {
+			e.say("NEW %s follow-up of %s: it starts once %s lands%s", t.ID, parent.ID, parent.ID, ownNote(own))
+		}
+	}
 	e.vocabNotes(r, before, []*Ticket{t})
 	noRunNote(e, t)
 	e.autoConduct(r)
