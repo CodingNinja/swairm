@@ -42,7 +42,7 @@ Work     start <id>|--next · save "note" · done ["summary"] · review <id> [ac
 Tickets  ticket new|import|list|show|set|export · epic new|list|set
 Talk     msg <to> "text" · ask <to> "question" [--default "x"] · answer <n> [--replace] "text" · inbox
 Wait     wait [--for MIN] <landed:ID|ticket:ID|answer:N|msg|question:ROLE|job:NAME|ready>...
-Run      run [--heavy] [--quiet] [--name N] [--for MIN] [--bg] -- <command>  ·  run --stop N  ·  jobs
+Run      run [--heavy] [--quiet] [--name N] [--for MIN] [--bg] -- <command>  ·  run --stop N  ·  jobs [--all]
 See      status · board · role builder|reviewer|conductor|planner
 Agents   conduct on [--lanes N] | off: the machine daemon runs builders, reviewers and a coordinator (on by itself once tickets exist)
 Machine  install · uninstall · daemon [--status|--stop] · board [--open]
@@ -176,7 +176,7 @@ func Run(e *Env, args []string) int {
 	case "run":
 		return cmdRun(e, r, who, args)
 	case "jobs":
-		return cmdJobs(e, r)
+		return cmdJobs(e, r, args)
 	case "status":
 		return cmdStatus(e, r, args)
 	case "gate":

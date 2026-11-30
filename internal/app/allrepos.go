@@ -78,7 +78,7 @@ func (r *Repo) cachedBoard(names []string) (boardState, []byte) {
 // allBoard merges every repository's state into one.
 func allBoard(names []string) []byte {
 	_, b := cachedState(allRepos, func() boardState {
-		st := boardState{Repo: allRepos, Repos: names, Base: "base", Now: time.Now()}
+		st := boardState{Repo: allRepos, Repos: names, Base: "base", Machine: machineNow(), Now: time.Now()}
 		var events []string
 		paceSum := 0.0
 		for _, n := range names {
@@ -155,8 +155,8 @@ func mergeInto(st *boardState, s boardState, n string, events *[]string, paceSum
 		at, text, _ := strings.Cut(l, " ")
 		*events = append(*events, at+" "+n+" · "+text)
 	}
-	for _, j := range s.Jobs {
-		j.Name = p(j.Name)
+	for _, j := range s.Jobs { // a job keeps its own name and owner: Repo says whose they are
+		j.Repo = n
 		st.Jobs = append(st.Jobs, j)
 	}
 }

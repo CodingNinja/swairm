@@ -6,7 +6,7 @@
 <title>Swairm</title>
 <style>
 /* One board for every repository on this Mac. Views: Board (columns by milestone), Map (dependencies),
-   Timeline (forecast), Insights. State colours are shared by every view. */
+   Timeline (forecast), Insights, Jobs (what runs now). State colours are shared by every view. */
 :root{--bg:#f6f7f9;--panel:#fff;--ink:#1d2433;--muted:#667085;--line:#e4e7ec;--accent:#3b5bdb;--ok:#2f9e44;--warn:#e67700;--bad:#e03131;--rev:#9c36b5;--chip:#eef1f6;--wait:#98a2b3;
   --mono:ui-monospace,SFMono-Regular,Menlo,monospace}
 @media (prefers-color-scheme:dark){:root{--bg:#111418;--panel:#1a1f26;--ink:#e6e9ef;--muted:#98a2b3;--line:#2a313b;--accent:#748ffc;--rev:#da77f2;--chip:#232a34;--wait:#5c6675;--warn:#ffa94d;--ok:#51cf66;--bad:#ff6b6b}}
@@ -20,6 +20,7 @@ button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line
 button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .tabs{display:flex;gap:2px;background:var(--chip);border-radius:8px;padding:2px}
 .tabs button{background:transparent;color:var(--muted);padding:3px 12px}.tabs button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.tabs .n{margin-left:5px;font-size:11px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}.tabs .n:empty{display:none}
 .stats{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted)}.stats b{color:var(--ink)}
 .lanes{display:flex;gap:6px;align-items:center;color:var(--muted)}.lanes b{color:var(--ink);min-width:1.4em;text-align:center;font-variant-numeric:tabular-nums}
 .lanes button.ghost{padding:2px 9px}
@@ -155,6 +156,17 @@ table.t{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}ta
 table.t th{color:var(--muted);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.04em;border-top:0}
 .path{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.path span.arr{color:var(--muted)}
 @media (prefers-reduced-motion:no-preference){.tb.s-building{animation:mv 1.2s linear infinite;background-size:28px 28px}@keyframes mv{to{background-position:28px 0}}}
+/* Jobs: every running job, how long it has run, its CPU and memory */
+.jsum .big small{font-size:14px;font-weight:500;color:var(--muted);margin-left:3px}.jsum .sub{font-size:12px}
+.jobs{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
+table.jt{min-width:980px}table.jt td,table.jt th{padding:8px 12px;vertical-align:top}table.jt th{padding-top:10px;white-space:nowrap}
+table.jt .num{text-align:right;white-space:nowrap}table.jt tbody tr:hover{background:color-mix(in srgb,var(--chip) 55%,transparent)}
+table.jt th button{background:none;color:inherit;padding:0;border-radius:3px;font:inherit;text-transform:inherit;letter-spacing:inherit}
+table.jt th button:hover,table.jt th[aria-sort] button{color:var(--ink)}table.jt th[aria-sort] button::after{content:" ↓"}
+table.jt .jn{font:600 12px var(--mono)}table.jt .jn,table.jt .jp{white-space:nowrap}table.jt .st{min-width:150px}table.jt .st .muted{display:block;font-size:11.5px;margin-top:2px}
+table.jt .cmd{font:12px var(--mono);color:var(--muted);max-width:380px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jm{display:block;width:72px;height:4px;margin:4px 0 0 auto;border-radius:2px;background:var(--chip);overflow:hidden}.jm i{display:block;height:100%;border-radius:2px;background:var(--accent)}
+a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{color:var(--accent)}a.hstat:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 /* Plan / Build: the big switch at the top */
 .mode{position:relative;display:grid;grid-template-columns:1fr 1fr;background:var(--chip);border-radius:999px;padding:3px;box-shadow:inset 0 1px 2px rgba(0,0,0,.08)}
 .mode .thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:999px;background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.18);transition:transform .3s cubic-bezier(.3,.7,.2,1),background .3s}
@@ -376,7 +388,7 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
     <button data-mode="build" title="Build: what the agents are building right now, live"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 0 2 9h5l-1.5 7L14 6.5H9z"/></svg>Build<span class="n" id="moden"></span></button>
   </div>
   <div class="pj" id="pj"><button type="button" class="pjb" id="pjb" aria-haspopup="listbox" aria-expanded="false" title="Switch project"></button><div class="pjm" id="pjm" role="listbox" hidden></div></div>
-  <nav class="tabs" id="tabs"><button data-v="features">Features</button><button data-v="board">Board</button><button data-v="map">Map</button><button data-v="timeline">Timeline</button><button data-v="insights">Insights</button></nav>
+  <nav class="tabs" id="tabs"><button data-v="features">Features</button><button data-v="board">Board</button><button data-v="map">Map</button><button data-v="timeline">Timeline</button><button data-v="insights">Insights</button><button data-v="jobs" title="Every running job: how long it has run, its CPU and memory">Jobs<span class="n" id="jobsn"></span></button></nav>
   <div class="stats" id="stats"></div>
   <span style="flex:1"></span>
   <div class="lanes" id="lanes"></div>
@@ -404,6 +416,7 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
   <div id="v-map" hidden><div class="mapwrap" id="mapwrap"></div><aside class="side"><div class="box" id="mapside"></div></aside></div>
   <div id="v-timeline" hidden></div>
   <div id="v-insights" hidden></div>
+  <div id="v-jobs" hidden></div>
   <div id="v-build" hidden><div id="bqs"></div><div class="hero" id="bhero"></div><div id="crew"></div>
     <section class="tiles" id="tiles"></section>
     <aside class="rail"><div class="box"><h2>Up next</h2><div id="upnext"></div></div><div class="box"><h2>Just landed</h2><div id="justl"></div></div></aside></div>
@@ -432,7 +445,7 @@ $('#showdone').checked=LS.get('swairm.showdone','0')==='1';
 // Filters: "epic:web-app", "label:ui". Every tag (area, label) narrows: user-system then backend shows tickets with
 // both. A ticket has one epic and one type, so two of those show either. Kept in the address.
 let F=new Set((params.get('f')||'').split(',').filter(Boolean)), fmore=new Set(), EP=new Map(), groupBy=params.get('group')||LS.get('swairm.group','epic');
-const VIEWS=['features','board','map','timeline','insights'];
+const VIEWS=['features','board','map','timeline','insights','jobs'];
 let fopen=new Set(JSON.parse(LS.get('swairm.fopen','[]')));
 const COLS=[['backlog','Backlog'],['ready','Ready'],['building','Building'],['review','Review'],['done','Done']];
 const colOf=s=>({waiting:'backlog',hold:'backlog',ready:'ready',open:'ready',building:'building',review:'review',landed:'done',cancelled:'done'})[s]||'backlog';
@@ -543,6 +556,7 @@ function renderHead(){
   const T=st.tickets||[], cnt=s=>T.filter(t=>t.state===s).length;
   const gate=gateHTML();
   $('#moden').textContent=cnt('building')+cnt('review')||'';
+  $('#jobsn').textContent=(st.jobs||[]).length||'';
   $('#stats').innerHTML=`<span><b>${cnt('landed')}</b>/${T.length} landed</span><span><b>${cnt('building')}</b> building</span><span><b>${cnt('ready')}</b> ready</span><span><b>${cnt('review')}</b> review</span><span><b>${cnt('waiting')+cnt('hold')}</b> backlog</span>${gate}<span>$${(st.cost||0).toFixed(2)}</span>${staleSt()?`<span class="pill warn" title="The daemon is rebuilding this project's state; this is what it was then">as of ${ago(st.now)} ago · refreshing…</span>`:''}`;
   const builders=(st.agents||[]).filter(a=>a.role==='builder').length, on=st.conduct, lanes=pendingLanes??st.lanes;
   let note=`${builders} builder${builders===1?'':'s'} running`;
@@ -564,7 +578,7 @@ function renderToolbar(){
   const b=mode==='build';
   $('#mode').classList.toggle('build',b);
   document.querySelectorAll('#mode [data-mode]').forEach(x=>{x.classList.toggle('on',x.dataset.mode===mode);x.setAttribute('aria-pressed',x.dataset.mode===mode)});
-  $('#tabs').hidden=b;$('#toolbar').hidden=b;$('#stats').hidden=b;
+  $('#tabs').hidden=b;$('#toolbar').hidden=b||view==='jobs';$('#stats').hidden=b;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
   const fc=view==='timeline'||view==='insights';
   document.querySelectorAll('#toolbar [data-for]').forEach(e=>e.hidden=!(e.dataset.for===view||e.dataset.for==='fc'&&fc));
@@ -589,7 +603,7 @@ function render(){
   for(const v of VIEWS)$('#v-'+v).hidden=b||v!==view;
   $('#v-build').hidden=!b;
   if(!st.repo){$(b?'#tiles':'#board').innerHTML='<div class="empty">No repositories yet. Run any swairm command in a git repository.</div>';return}
-  if(b)renderBuild();else ({features:renderFeatures,board:renderBoard,map:renderMap,timeline:renderTimeline,insights:renderInsights})[view]();
+  if(b)renderBuild();else ({features:renderFeatures,board:renderBoard,map:renderMap,timeline:renderTimeline,insights:renderInsights,jobs:renderJobs})[view]();
   if(TX.name)txRender();
 }
 
@@ -970,6 +984,40 @@ function velChart(landed,now){
   return s+`</svg><div class="sub">${c[days-1]} landed today · ${avg.toFixed(1)} a day over two weeks.</div>`;
 }
 
+/* ---------- Jobs: every running job (swairm run, a ticket's checks, the gate), how long, CPU, memory ---------- */
+// Under All projects it lists every project's jobs. CPU and memory cover a job's process and everything under it.
+let jsort=LS.get('swairm.jsort','started');
+const fmtMB=m=>m>=1024?(m/1024).toFixed(1)+' GB':m+' MB';
+function renderJobs(){
+  const J=[...(st.jobs||[])], mc=st.machine||{}, all=st.repo==='*', cores=mc.cores||1, by=new Map((st.tickets||[]).map(t=>[t.id,t]));
+  const key={started:j=>Date.parse(j.started),cpu:j=>-(j.cpu||0),mem:j=>-(j.mem||0)}[jsort]||(j=>Date.parse(j.started));
+  J.sort((a,b)=>key(a)-key(b)||Date.parse(a.started)-Date.parse(b.started));
+  const cpu=J.reduce((a,j)=>a+(j.cpu||0),0), mem=J.reduce((a,j)=>a+(j.mem||0),0), maxMem=mc.mem_mb||Math.max(1,...J.map(j=>j.mem||0));
+  const meter=(v,of)=>`<span class="jm"><i style="width:${Math.max(v?2:0,Math.min(100,100*v/of)).toFixed(0)}%"></i></span>`;
+  const projects=new Set(J.map(j=>j.repo)).size, others=!all&&(st.repos||[]).length>1;
+  const sum=`<div class="fsum jsum">
+    <div><div class="k">Running</div><div class="big">${J.length}</div><div class="sub">${J.length===1?'job':'jobs'} ${all?`in ${projects} project${projects===1?'':'s'}`:'in this project'}${others?` · <a class="link" data-pjgo="*">every project’s</a>`:''}</div></div>
+    <div title="100% is one full core"><div class="k">CPU</div><div class="big">${cpu}%</div><div class="sub">of ${cores*100}% (${cores} cores)</div></div>
+    <div><div class="k">Memory</div><div class="big">${fmtMB(mem)}</div><div class="sub">${mc.mem_mb?'of '+fmtMB(mc.mem_mb):'resident'}</div></div>
+    <div title="Heavy jobs (builds, test suites) that may run on this machine at once, across every project"><div class="k">Heavy slots</div><div class="big">${mc.held||0}<small>/ ${mc.slots||0}</small></div><div class="sub">in use on this machine${mc.queued?` · <b>${mc.queued}</b> waiting`:''}</div></div>
+    ${mc.l1?`<div title="The machine’s 1-minute load average; at ${cores} every core is busy"><div class="k">Load</div><div class="big">${mc.l1.toFixed(1)}</div><div class="sub">on ${cores} cores</div></div>`:''}</div>`;
+  if(!J.length){$('#v-jobs').innerHTML=sum+`<div class="empty">No jobs are running ${all?'on this machine':'in this project'}. Agents start them with <span class="mono">swairm run</span>; a ticket’s checks and the gate run as jobs too.</div>`;return}
+  const th=(k,l,t)=>`<th class="num" ${jsort===k?'aria-sort="descending"':''}><button data-jsort="${k}" title="${t}">${l}</button></th>`;
+  const rows=J.map(j=>{
+    const tid=(j.repo?j.repo+'/':'')+(j.owner||''), t=by.get(tid);
+    const who=t?`<a class="link" data-board="${esc(tid)}" title="${esc(plain(t.title))}">${esc(j.owner)}</a>`:esc(j.owner||'—');
+    const state=j.slot?`<span class="pill acc" title="It holds one of the machine’s ${mc.slots||''} heavy slots">heavy slot · <span data-since="${esc(j.slot)}"></span></span>`
+      :j.queued?`<span class="pill warn">waiting for a heavy slot</span><span class="muted">${esc(j.queued)}</span>`:'<span class="muted">running</span>';
+    return `<tr><td class="jn">${esc(j.name)}</td>${all?`<td class="jp"><a class="link" data-pjgo="${esc(j.repo)}" title="Open this project’s jobs">${esc(j.repo)}</a></td>`:''}<td>${who}</td>
+      <td class="num" title="Started ${esc(clock(j.started))}"><span data-since="${esc(j.started)}"></span></td><td class="st">${state}</td>
+      <td class="num" title="100% is one full core">${j.mem?`${j.cpu||0}%${meter(j.cpu||0,cores*100)}`:'—'}</td>
+      <td class="num">${j.mem?fmtMB(j.mem)+meter(j.mem,maxMem):'—'}</td>
+      <td class="num" title="When its log last grew">${j.output?`<span data-since="${esc(j.output)}"></span> ago`:'—'}</td>
+      <td class="cmd" title="${esc(j.cmd)}">${esc(j.cmd)}</td></tr>`}).join('');
+  $('#v-jobs').innerHTML=sum+`<div class="jobs"><table class="t jt"><thead><tr><th>Job</th>${all?'<th>Project</th>':''}<th title="The ticket or role that started it">For</th>${th('started','Running','Longest running first')}<th>State</th>${th('cpu','CPU','Most CPU first. 100% is one full core: the job’s process and everything under it')}${th('mem','Memory','Most memory first. Memory in RAM now (resident): the job’s process and everything under it')}<th class="num">Last output</th><th>Command</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  tick();
+}
+
 /* ---------- Build mode: what is being built right now ---------- */
 const PH=['Claimed','Building','Checks','Review','Landed'];
 const phaseOf=t=>t.state==='review'?3:/job:check|swairm done/.test((t.waiting||'')+' '+(t.tool==='Bash'?t.doing||'':''))?2:1;
@@ -1000,7 +1048,8 @@ function renderBuild(){
   $('#bhero').innerHTML=`<div class="hstat live${act.length?' on':''}"><span class="livedot"></span>${act.length?'Live':'Idle'}</div>
     <div class="hstat"><b>${nb}</b><span>building</span></div><div class="hstat"><b>${act.length-nb}</b><span>in review</span></div>
     ${st.conduct?`<div class="hstat"><b>${free}</b><span>of ${st.lanes} lane${st.lanes===1?'':'s'} free</span></div>`:'<div class="hstat"><b>off</b><span>agents</span></div>'}
-    <div class="hstat"><b>${ready.length}</b><span>ready</span></div>${gateHTML()}<span class="hsp"></span>
+    <div class="hstat"><b>${ready.length}</b><span>ready</span></div>
+    <a class="hstat" href="#jobs" title="See every running job: how long it has run, its CPU and memory"><b>${(st.jobs||[]).length}</b><span>job${(st.jobs||[]).length===1?'':'s'} running ›</span></a>${gateHTML()}<span class="hsp"></span>
     <div class="hstat"><b>${today}</b><span>landed today</span></div>
     <div class="hstat"><b>${m.F.end.size?when(m.now,m.F.span):'—'}</b><span>all landed (forecast)</span></div>
     <div class="hstat"><b>$${(st.cost||0).toFixed(2)}</b><span>spent</span></div>`;
@@ -1591,6 +1640,8 @@ document.addEventListener('click',e=>{
   const ag=e.target.closest('[data-agent]');if(ag&&ag.dataset.agent&&!e.target.closest('#tx')){e.preventDefault();openAgent(ag.dataset.agent);return}
   const mo=e.target.closest('[data-mode]');if(mo&&!e.target.closest('#mode')){setMode(mo.dataset.mode);return}
   const g=e.target.closest('[data-go]');if(g){sel=g.dataset.go;setView('map');return}
+  const js=e.target.closest('[data-jsort]');if(js){jsort=js.dataset.jsort;LS.set('swairm.jsort',jsort);renderJobs();return}
+  const rp=e.target.closest('[data-pjgo]');if(rp){switchRepo(rp.dataset.pjgo);return}
   if(e.target.closest('#rungate')){runGate();return}
   if(e.target.closest('[data-actx]')){ACT=null;typing=false;renderBoard();return}
   const tr=e.target.closest('[data-trace]');if(tr){sel=tr.dataset.trace;setView('map');return}

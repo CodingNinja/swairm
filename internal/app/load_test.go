@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -104,6 +107,86 @@ func TestJobsListsRunningJobsAndSlots(t *testing.T) {
 	must(t, "LOAD ", out, c)
 	out, _ = sw(t, d, "b1", "wait", "--for", "0.02", "job:long")
 	must(t, "job:long has run", out, 0)
+}
+
+// Which jobs run, for how long and at what cost: swairm jobs gives each job's CPU and memory, --all lists every
+// repository's jobs as repo/name, and the board's state carries the same (with when each job's log last grew and
+// the machine's heavy slots) for one repository and for All projects.
+func TestJobsShowUsageAcrossRepositories(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	a, b := newRepo(t, `{"conduct": false}`), newRepo(t, `{"conduct": false}`)
+	sw(t, a, "", "ticket", "new", "--id", "t1", "--title", "one")
+	out, _ := sw(t, a, "t1", "run", "--bg", "--heavy", "--name", "build", "--", "sleep 30")
+	must(t, "STARTED job:build", out, 0)
+	defer sw(t, a, "", "run", "--stop", "build")
+	out, _ = sw(t, b, "", "run", "--bg", "--name", "serve", "--", "sleep 30")
+	must(t, "STARTED job:serve", out, 0)
+	defer sw(t, b, "", "run", "--stop", "serve")
+	for i := 0; i < 500; i++ { // the job takes its heavy slot a moment after it starts
+		if held, _ := heavyUse(); len(held) == 1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	na, nb := filepath.Base(a), filepath.Base(b)
+
+	out, c := sw(t, a, "", "jobs")
+	must(t, "JOBS "+na+": 1 running", out, c)
+	line := ""
+	for _, l := range strings.Split(out, "\n") {
+		if strings.HasPrefix(l, "build t1 ") {
+			line = l
+		}
+	}
+	for _, want := range []string{" · cpu ", "% · ", " MB · heavy slot ", " · sleep 30"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("the job's line lacks %q: %q in\n%s", want, line, out)
+		}
+	}
+	if strings.Contains(out, "serve") {
+		t.Fatalf("jobs without --all lists this repository only:\n%s", out)
+	}
+	out, c = sw(t, a, "", "jobs", "--all")
+	must(t, "JOBS all repositories: 2 running", out, c)
+	must(t, na+"/build t1 ", out, c)
+	must(t, nb+"/serve main ", out, c)
+	if out, c = sw(t, a, "", "jobs", "--every"); c != 2 || !strings.Contains(out, "usage: swairm jobs [--all]") {
+		t.Fatalf("an unknown flag is a usage error: %d %q", c, out)
+	}
+
+	stateCache.Delete(allRepos) // another test's All projects may still be cached
+	srv := httptest.NewServer(boardHandler())
+	defer srv.Close()
+	state := func(repo string) boardState {
+		resp, err := http.Get(srv.URL + "/api/state?repo=" + url.QueryEscape(repo))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var st boardState
+		if err := json.NewDecoder(resp.Body).Decode(&st); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	st := state(na)
+	if len(st.Jobs) != 1 {
+		t.Fatalf("the board lists the repository's running job: %+v", st.Jobs)
+	}
+	if j := st.Jobs[0]; j.Name != "build" || j.Owner != "t1" || j.Repo != "" || j.Mem <= 0 || j.Output.IsZero() || j.Slot.IsZero() || j.Cmd != "sleep 30" {
+		t.Fatalf("a job carries its owner, memory, last output and heavy slot: %+v", j)
+	}
+	if m := st.Machine; m.Slots != heavySlots || m.Held != 1 || m.Cores < 1 {
+		t.Fatalf("the board carries the machine's heavy slots and cores: %+v", m)
+	}
+	st = state(allRepos)
+	got := map[string]boardJob{}
+	for _, j := range st.Jobs {
+		got[j.Repo+"/"+j.Name] = j
+	}
+	if len(st.Jobs) != 2 || got[na+"/build"].Owner != "t1" || got[nb+"/serve"].Mem <= 0 || st.Machine.Held != 1 {
+		t.Fatalf("All projects lists every repository's jobs, each with its repository: %+v %+v", st.Jobs, st.Machine)
+	}
 }
 
 // Claude Code gives its tools ~/.claude/settings.json's env over the process's own, so the 60-minute shell timeout

@@ -78,7 +78,9 @@ A wait asked again after its deadline keeps the time it first began.
 questions, base red or green, stale claims) · `board` (one web page for every repo on the machine, milestone
 swimlanes, landed work hidden after 3 h, the owner answers questions there; a Plan/Build switch, Build showing only
 the work in progress, live; every agent links to its transcript, read from Claude Code's session file, with the
-command that resumes it).
+command that resumes it; a Jobs view of every running job with how long it has run, its CPU, memory, heavy slot and
+when it last wrote output, sortable, for one repository or all) · `jobs [--all]` (the same in the terminal, for
+this repository or every one on the machine).
 
 **Keeping the base healthy:** `gate` runs the full test command on the base daily (at `gate_at`, local "HH:MM", default 03:00; the
 supervisor starts it in the background when landings are untested and the last run was before that moment, so a

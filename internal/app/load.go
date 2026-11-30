@@ -124,15 +124,19 @@ func quietMachine() (bool, string) {
 // boardJob is one running job as jobs and the board show it.
 type boardJob struct {
 	Name    string    `json:"name"`
+	Repo    string    `json:"repo,omitempty"` // its repository, where more than one is listed
 	Owner   string    `json:"owner,omitempty"`
 	Started time.Time `json:"started"`
 	Heavy   bool      `json:"heavy,omitempty"`
 	Slot    time.Time `json:"slot,omitzero"`    // when it took its heavy slot
 	Queued  string    `json:"queued,omitempty"` // while it waits for one
 	Cmd     string    `json:"cmd"`
+	CPU     int       `json:"cpu,omitempty"`   // percent of one core: the job's process and everything under it
+	Mem     int       `json:"mem,omitempty"`   // their resident memory in MB; 0 where it cannot be read
+	Output  time.Time `json:"output,omitzero"` // when its log last grew
 }
 
-// boardJobs lists this repository's running jobs, oldest first, with their heavy slots.
+// boardJobs lists this repository's running jobs, oldest first, with their heavy slots, CPU and memory.
 func (r *Repo) boardJobs() []boardJob {
 	var out []boardJob
 	var held []slotInfo
@@ -153,25 +157,76 @@ func (r *Repo) boardJobs() []boardJob {
 				b.Slot, b.Queued = h.Since, ""
 			}
 		}
+		b.CPU, b.Mem, _ = machineProcs(j.Started).usage(j.Pid)
+		if st, err := os.Stat(j.Log); err == nil {
+			b.Output = st.ModTime()
+		}
 		out = append(out, b)
 	}
 	sort.Slice(out, func(i, k int) bool { return out[i].Started.Before(out[k].Started) })
 	return out
 }
 
-// cmdJobs lists this repository's running jobs, then who holds and waits for the machine's heavy slots.
-func cmdJobs(e *Env, r *Repo) int {
-	mine := r.boardJobs()
-	held, queued := heavyUse()
-	e.say("JOBS %s: %d running", r.Name(), len(mine))
-	for _, j := range mine {
-		how := ""
-		if !j.Slot.IsZero() {
-			how = " · heavy slot " + ago(time.Since(j.Slot))
-		} else if j.Queued != "" {
-			how = " · waiting for a heavy slot: " + j.Queued
+// machineJobs lists the running jobs of every registered repository, each with its repository's name, by
+// repository and then oldest first.
+func machineJobs() []boardJob {
+	repos := registeredRepos()
+	var dirs []string
+	for dir := range repos {
+		dirs = append(dirs, dir)
+	}
+	sort.Slice(dirs, func(i, k int) bool { return repos[dirs[i]] < repos[dirs[k]] })
+	var out []boardJob
+	for _, dir := range dirs {
+		if _, err := os.Stat(dir); err != nil {
+			continue
 		}
-		e.say("%s %s %s%s · %s", j.Name, orDash(j.Owner), ago(time.Since(j.Started)), how, trim(oneLine(j.Cmd, 200), 100))
+		r, err := openRepo(dir)
+		if err != nil {
+			continue
+		}
+		for _, j := range r.boardJobs() {
+			j.Repo = repos[dir]
+			out = append(out, j)
+		}
+	}
+	return out
+}
+
+// line is a job in one line: its name ("repo/name" where repositories are mixed), owner, how long it has run, its
+// CPU and memory, its heavy slot and its command.
+func (j boardJob) line() string {
+	name := j.Name
+	if j.Repo != "" {
+		name = j.Repo + "/" + name
+	}
+	s := fmt.Sprintf("%s %s %s", name, orDash(j.Owner), ago(time.Since(j.Started)))
+	if j.Mem > 0 {
+		s += fmt.Sprintf(" · cpu %d%% · %d MB", j.CPU, j.Mem)
+	}
+	if !j.Slot.IsZero() {
+		s += " · heavy slot " + ago(time.Since(j.Slot))
+	} else if j.Queued != "" {
+		s += " · waiting for a heavy slot: " + j.Queued
+	}
+	return s + " · " + trim(oneLine(j.Cmd, 200), 100)
+}
+
+// cmdJobs lists this repository's running jobs (--all: every repository's on this machine) with how long each has
+// run and its CPU and memory, then who holds and waits for the machine's heavy slots.
+func cmdJobs(e *Env, r *Repo, args []string) int {
+	all := len(args) == 1 && args[0] == "--all"
+	if len(args) > 0 && !all {
+		return e.usage("jobs [--all]   (--all: every repository on this machine)")
+	}
+	mine, where := r.boardJobs(), r.Name()
+	if all {
+		mine, where = machineJobs(), "all repositories"
+	}
+	held, queued := heavyUse()
+	e.say("JOBS %s: %d running", where, len(mine))
+	for _, j := range mine {
+		e.say("%s", j.line())
 	}
 	line := func(ss []slotInfo) string {
 		var out []string
@@ -211,6 +266,69 @@ func readProcs() *procTable {
 		return nil
 	}
 	return parseProcs(string(b))
+}
+
+var (
+	procsMu   sync.Mutex
+	procsAt   time.Time
+	procsLast *procTable
+)
+
+// machineProcs is one snapshot kept for 5 seconds: the board lists every repository's jobs each time it rebuilds.
+// It is never one taken before since, which a job started at since would not be in.
+func machineProcs(since time.Time) *procTable {
+	procsMu.Lock()
+	defer procsMu.Unlock()
+	if time.Since(procsAt) >= 5*time.Second || procsAt.Before(since) {
+		procsAt, procsLast = time.Now(), readProcs()
+	}
+	return procsLast
+}
+
+// machineState is the machine as the board's Jobs view shows it: its heavy slots, load and memory.
+type machineState struct {
+	Slots  int     `json:"slots"` // heavy jobs that may run at once
+	Held   int     `json:"held"`
+	Queued int     `json:"queued,omitempty"`
+	L1     float64 `json:"l1,omitempty"` // 1-minute load
+	Cores  int     `json:"cores"`
+	MemMB  int     `json:"mem_mb,omitempty"` // physical memory; 0 where it cannot be read
+}
+
+func machineNow() machineState {
+	held, queued := heavyUse()
+	m := machineState{Slots: heavySlots, Held: len(held), Queued: len(queued), Cores: runtime.NumCPU(), MemMB: machineMemMB()}
+	if l, ok := machineLoad(); ok {
+		m.L1 = l.L1
+	}
+	return m
+}
+
+var (
+	memOnce sync.Once
+	memMB   int
+)
+
+// machineMemMB is the machine's physical memory, read once.
+func machineMemMB() int {
+	memOnce.Do(func() {
+		switch runtime.GOOS {
+		case "darwin":
+			b, _ := exec.Command("sysctl", "-n", "hw.memsize").Output() // bytes
+			var n int64
+			fmt.Sscan(string(b), &n)
+			memMB = int(n >> 20)
+		case "linux":
+			for _, l := range strings.Split(readFile("/proc/meminfo"), "\n") {
+				if v, ok := strings.CutPrefix(l, "MemTotal:"); ok {
+					var kb int
+					fmt.Sscan(v, &kb)
+					memMB = kb / 1024
+				}
+			}
+		}
+	})
+	return memMB
 }
 
 func parseProcs(out string) *procTable {

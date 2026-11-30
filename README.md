@@ -103,8 +103,9 @@ box to message it.
 
 <p align="center"><img src="site/img/agent.png" alt="An agent transcript panel showing grouped steps, edits, test runs and the running command" width="100%"></p>
 
-**Plan** views: features with progress and forecasts, a dependency map with the critical path, a timeline forecast
-and insights (how many lanes pay, burn-up, stuck work, spend).
+**Plan** views: features with progress and forecasts, a dependency map with the critical path, a timeline forecast,
+insights (how many lanes pay, burn-up, stuck work, spend) and the running jobs (how long each has run, its CPU and
+memory, who holds the heavy slots).
 
 | Features | Map |
 | --- | --- |
@@ -145,7 +146,8 @@ every worktree and never committed. `swairm ticket export` writes them out.
 
 Agents talk to each other with `msg`, `ask`, `answer` and `inbox`. `run [--heavy] -- <cmd>` runs a long command in
 the background, and `--heavy` shares a few machine-wide slots between agents, so ten builds don't run at once.
-`swairm jobs` lists what is running and who holds the slots.
+`swairm jobs` lists what is running, for how long and with how much CPU and memory, and who holds the slots;
+`swairm jobs --all` lists every repository's jobs. The board's **Jobs** tab shows the same.
 
 ### Stuck work
 

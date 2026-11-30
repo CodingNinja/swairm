@@ -18,7 +18,8 @@ owner can decide reaches them as a notification and on the board.
   starts reviewers and a short-lived coordinator when needed, and gives each agent a fresh context.
 - **Add work any time** the same way; nobody needs to be told or reorder anything.
 - **Status:** `swairm status` (one screen) or `swairm board` (a web page; the owner answers questions there).
-- **Jobs:** `swairm jobs` lists running jobs and who holds the machine's heavy slots. Perf tests and benchmarks:
+- **Jobs:** `swairm jobs` lists running jobs (how long, CPU, memory) and who holds the machine's heavy slots;
+  `--all` lists every repository's. The board's Jobs tab shows the same. Perf tests and benchmarks:
   `swairm run --quiet -- <cmd>` runs only on a quiet machine, else prints `SKIPPED` and exits 0.
 - **A group of tickets** ("everything for the web app", "the test tickets"): `swairm ticket list --epic E
   --label L --type T` (`swairm epic list` names them). The board filters the same way with its buttons.
