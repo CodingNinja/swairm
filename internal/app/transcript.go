@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -46,6 +47,19 @@ type txResult struct {
 	MS    int     `json:"ms,omitempty"`
 }
 
+// txRun is a tool call the running agent waits on. A shell command comes in full, with what its processes use
+// now: Procs is 0 when none was found (it just ended, or ps cannot run).
+type txRun struct {
+	ID      string `json:"id"`
+	Tool    string `json:"tool"`
+	What    string `json:"what,omitempty"`    // a command's description; any other tool's one-line summary
+	Command string `json:"command,omitempty"` // a shell command, whole
+	TS      int64  `json:"ts,omitempty"`      // when it was called
+	Procs   int    `json:"procs,omitempty"`
+	CPU     int    `json:"cpu,omitempty"` // percent of one core
+	MB      int    `json:"mb,omitempty"`  // resident memory
+}
+
 type txLimited struct {
 	Shown int    `json:"shown"`
 	Of    int    `json:"of"`
@@ -58,6 +72,7 @@ type transcript struct {
 	Live    bool       `json:"live"`
 	Tool    string     `json:"tool,omitempty"` // what it is doing now, while it runs
 	Doing   string     `json:"doing,omitempty"`
+	Running []txRun    `json:"running,omitempty"` // the tool calls it waits on now, while it runs
 	Session string     `json:"session,omitempty"`
 	Cwd     string     `json:"cwd,omitempty"`
 	Model   string     `json:"model,omitempty"`
@@ -171,6 +186,10 @@ func (r *Repo) transcript(name string, after int, agentCmd string) (transcript, 
 	tr.File = src
 	items, n, usage := parseItems(text)
 	tr.Total, tr.Usage = n, usage
+	if tr.Live {
+		tr.Running = pendingTools(items)
+		runUsage(tr.Running, a.Pid, readCmdProcs())
+	}
 	shown := txTail(items)
 	if len(shown) < len(items) {
 		tr.Limited = &txLimited{Shown: len(shown), Of: len(items), Bytes: len(text), File: src}
@@ -281,6 +300,96 @@ func parseItems(text []byte) ([]txItem, int, txUsage) {
 		}
 	}
 	return items, n, usage
+}
+
+// pendingTools are the tool calls in the agent's latest turn that have no result yet: the ones it waits on.
+// Only calls after its last message count, so a call cut off in an earlier session never shows as running.
+func pendingTools(items []txItem) []txRun {
+	done := map[string]bool{}
+	from := 0
+	for i, it := range items {
+		switch it.Kind {
+		case "result":
+			done[it.ID] = true
+		case "text", "user", "prompt":
+			from = i + 1
+		}
+	}
+	var out []txRun
+	for _, it := range items[from:] {
+		if it.Kind != "tool" || done[it.ID] {
+			continue
+		}
+		run := txRun{ID: it.ID, Tool: it.Name, What: it.Summary, TS: it.TS}
+		var in struct{ Command, Description string }
+		if json.Unmarshal(it.Input, &in) == nil && in.Command != "" {
+			run.Command, run.What = in.Command, in.Description
+		}
+		out = append(out, run)
+	}
+	return out
+}
+
+// cmdProcs is a ps snapshot with each process's command line, whitespace collapsed.
+type cmdProcs struct {
+	*procTable
+	cmd map[int]string
+}
+
+func readCmdProcs() *cmdProcs {
+	b, err := exec.Command("ps", "-A", "-ww", "-o", "pid=,ppid=,pgid=,pcpu=,rss=,command=").Output()
+	if err != nil {
+		return nil
+	}
+	return parseCmdProcs(string(b))
+}
+
+// parseCmdProcs reads ps lines of pid, ppid, pgid, CPU, resident KB and the command line. ps prints a newline
+// inside an argument escaped, so each process is one line.
+func parseCmdProcs(out string) *cmdProcs {
+	p := &cmdProcs{procTable: parseProcs(out), cmd: map[int]string{}}
+	for _, l := range strings.Split(out, "\n") {
+		f := strings.Fields(l)
+		if len(f) < 6 {
+			continue
+		}
+		if pid, err := strconv.Atoi(f[0]); err == nil {
+			p.cmd[pid] = strings.Join(f[5:], " ")
+		}
+	}
+	return p
+}
+
+// runUsage fills in what each running shell command uses: the agent's descendant whose command line holds the
+// command (Claude Code runs it as eval '<command>', each ' written '"'"'), nearest the agent first, with
+// everything under it.
+func runUsage(runs []txRun, agent int, p *cmdProcs) {
+	if p == nil || agent <= 1 {
+		return
+	}
+	var under []int // the agent's descendants, nearest first
+	for q := []int{agent}; len(q) > 0; q = q[1:] {
+		for _, k := range p.kids[q[0]] {
+			under = append(under, k)
+			q = append(q, k)
+		}
+	}
+	for i := range runs {
+		first, _, _ := strings.Cut(runs[i].Command, "\n")
+		key := strings.Join(strings.Fields(strings.ReplaceAll(first, "'", `'"'"'`)), " ")
+		if key == "" {
+			continue
+		}
+		key = "eval '" + oneLine(key, 120)
+		key = strings.TrimSuffix(key, "…")
+		for _, pid := range under {
+			if strings.Contains(p.cmd[pid], key) {
+				cpu, kb, n, _ := p.tree(map[int]bool{}, pid)
+				runs[i].Procs, runs[i].CPU, runs[i].MB = n, int(cpu+.5), int(kb/1024+.5)
+				break
+			}
+		}
+	}
 }
 
 // txTail keeps the newest items that fit in txMaxBytes, and the task prompt.

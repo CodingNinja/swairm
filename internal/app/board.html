@@ -480,7 +480,11 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
 .tx .prompt-preview{color:var(--muted);white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:13px}
 .tx .msg-final{border:1px solid var(--done);background:color-mix(in srgb,var(--done) 10%,var(--panel2))}.tx .msg-final .msg-who{color:var(--done)}
 .tx .msg-final.bad{border-color:var(--failed);background:color-mix(in srgb,var(--failed) 10%,var(--panel2))}.tx .msg-final.bad .msg-who{color:var(--failed)}
-.tx .working{display:flex;align-items:center;gap:10px;color:var(--running);padding:6px 4px;font-size:13px;min-width:0}.tx .working span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tx .working{display:flex;align-items:center;gap:10px;color:var(--running);padding:6px 4px;font-size:13px;min-width:0}.tx .working span{overflow-wrap:anywhere}
+.tx .running{border:1px solid var(--running);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:8px;background:color-mix(in srgb,var(--running) 6%,var(--panel))}
+.tx .run-head{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;font-size:13px}.tx .run-head b{font-weight:600;overflow-wrap:anywhere;min-width:0}
+.tx .run-stats{margin-left:auto;display:flex;gap:12px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}.tx .run-stats b{color:var(--text);font-weight:600}
+.tx .running .term{max-height:320px;overflow:auto}
 .md{font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
 .md p{margin:.5em 0}.md ul,.md ol{margin:.4em 0;padding-left:1.4em}.md li{margin:.15em 0}
 .md h1,.md h2,.md h3,.md h4{margin:.9em 0 .35em;font-size:14.5px;text-transform:none;letter-spacing:0;color:var(--text)}.md h1{font-size:16px}
@@ -1868,6 +1872,16 @@ function Group(g,running,last){
   return `<div class="group-steps ${open?'open':''}"><button class="group-sum" data-group="${g.i}"><span class="chev">${open?'▾':'▸'}</span><b>${plural(sum.count,'step')}</b><span class="muted ellipsis">${esc(sum.text)}</span>${sum.errors>0?`<span class="t-del small">${plural(sum.errors,'error')}</span>`:''}${last&&running?'<i class="spin"></i>':''}</button>`+
     (open?`<div class="steps">${g.steps.map((s,i)=>s.kind==='thinking'?Thinking(s):Step(s,running&&last&&i===g.steps.length-1)).join('')}</div>`:'')+'</div>';
 }
+// A tool call the running agent waits on: a shell command in full, with how long it has run and what its
+// processes use now.
+function Running(r){
+  let what=r.what||r.tool;
+  if(r.tool==='Bash'&&!r.what){const c=describeCommand(r.command);what=[c.verb,c.detail].filter(Boolean).join(' ')}
+  const stats=[r.ts?`<span title="Running since ${clock(r.ts)}">⏱ <b>${fmtDur(Date.now()-r.ts)}</b></span>`:'',
+    r.procs?`<span title="Every process the command runs, added up; 100% is one full core">CPU <b>${r.cpu}%</b></span><span title="Resident memory of those processes">Mem <b>${fmtMB(r.mb)}</b></span><span>${plural(r.procs,'process','processes')}</span>`:''].join('');
+  return `<div class="running"><div class="run-head"><i class="spin"></i><span class="muted">${esc(r.tool)}</span><b>${esc(what)}</b><span class="run-stats">${stats}</span></div>`+
+    (r.command?`<div class="term"><pre><span class="ps">$ </span>${esc(r.command)}</pre></div>`:'')+'</div>';
+}
 function Message(it,t0){
   const who=it.kind==='text'?'Agent':it.kind==='prompt'?'Task':'Message to the agent';
   return `<div data-row="${it.i}" data-msg="${it.i}" class="msg msg-${it.kind} linkable ${TX.sel===it.i?'sel':''}"><div class="msg-head"><span class="msg-who">${who}</span><span class="muted small" title="${clock(it.ts)}">${it.ts&&t0?'+'+fmtDur(it.ts-t0):''}</span></div>${md(it.text)}</div>`;
@@ -2007,7 +2021,7 @@ function txRender(){
     if(flat)h+=flat.length?flat.map(x=>x.kind==='tool'?Step(x):x.kind==='thinking'?Thinking(x):Message(x,m.t0)).join(''):'<p class="muted center">Nothing matches.</p>';
     else h+=m.entries.map((e,i)=>e.kind==='prompt'?PromptCard(e):e.kind==='group'?Group(e,running,i===m.entries.length-1):Message(e,m.t0)).join('');
     if(!flat&&d?.result)h+=`<button class="msg msg-final${d.result.error?' bad':''}" data-txtab="result"><div class="msg-head"><span class="msg-who">${d.result.error?'✗ Ended with an error':'✓ Finished'}</span><span class="muted small">open the Result tab</span></div>${d.result.text?`<div class="prompt-preview">${mdInline(d.result.text.split('\n')[0])}</div>`:''}</button>`;
-    if(!flat&&running)h+=`<div class="working"><i class="spin"></i><span>${d.doing?say(d.tool,d.doing):'working…'}</span></div>`;
+    if(!flat&&running)h+=d.running?.length?d.running.map(Running).join(''):`<div class="working"><i class="spin"></i><span>${d.doing?say(d.tool,d.doing):'working…'}</span></div>`;
   }
   else if(TX.tab==='result')h=AgentResult(d?.result);
   else if(TX.tab==='files')h=Files(m.steps);
@@ -2042,6 +2056,10 @@ function txFlash(s){const e=$('#txMsg');e.textContent=s;clearTimeout(txFlash.t);
 $('#txBody').addEventListener('scroll',()=>{const b=$('#txBody'),at=b.scrollHeight-b.scrollTop-b.clientHeight<60;if(at!==TX.atBottom){TX.atBottom=at;$('#txJump').hidden=at||TX.tab!=='activity'||!!txFlat(txModel())}});
 $('#txJump').onclick=()=>{const b=$('#txBody');b.scrollTop=b.scrollHeight};
 $('#txQ').oninput=e=>{TX.q=e.target.value;txRender()};
+// A press outside the panel closes it, as a side sheet does; one on another agent opens that one instead. A press
+// (not a click) so a text selection dragged out of the panel does not close it.
+document.addEventListener('pointerdown',e=>{if(!TX.name||TX.full||popUp()||e.button!==0)return;const t=e.target;
+  if(!t.isConnected||t.closest('#tx,[data-agent],dialog'))return;closeAgent()});
 // Esc leaves full screen first, then closes the panel
 document.addEventListener('keydown',e=>{if(e.key!=='Escape'||!TX.name||popUp())return;if(TX.full){TX.full=false;txRender()}else closeAgent()});
 

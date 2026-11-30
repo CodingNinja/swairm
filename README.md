@@ -100,8 +100,8 @@ Focus on a feature from its card in Features, or on whatever the filters show wi
 | --- | --- |
 | <img src="site/img/board.png" alt="The Board view: tickets in backlog, ready, building, review and done columns, with agents and activity on the side"> | <img src="site/img/ticket.png" alt="An opened ticket card with actions, brief, accept checks, log and agents"> |
 
-**Agent transcripts.** Click any agent to follow its session live: messages, edits, commands and their results, and a
-box to message it.
+**Agent transcripts.** Click any agent to follow its session live: messages, edits, commands and their results, the
+command running now in full with its time, CPU and memory, and a box to message it.
 
 <p align="center"><img src="site/img/agent.png" alt="An agent transcript panel showing grouped steps, edits, test runs and the running command" width="100%"></p>
 
