@@ -1,6 +1,10 @@
 package app
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -112,5 +116,48 @@ func TestTicketSearch(t *testing.T) {
 		if out, code := sw(t, d, "", append([]string{"ticket", "search"}, args...)...); code != 2 || !strings.Contains(out, "usage: swairm ticket search") {
 			t.Errorf("ticket search %v: want usage, got exit %d:\n%s", args, code, out)
 		}
+	}
+}
+
+// The board's search lists what ticket search lists, in its order, with why's parts; under All projects the keys are
+// "repo/id".
+func TestSearchAPI(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	d := newRepo(t, `{"conduct": false}`)
+	write(t, filepath.Join(d, "imp.json"), `[
+	 {"id": "s1", "title": "Add the tide table parser", "brief": "Reads a tide table from a file."},
+	 {"id": "s2", "title": "Add a chart view", "brief": "It draws the parsed tides as a chart.", "state": "landed"},
+	 {"id": "s3", "title": "Add the moon phase", "brief": "From the date."}]`)
+	out, code := sw(t, d, "", "ticket", "import", filepath.Join(d, "imp.json"))
+	must(t, "IMPORTED 3", out, code)
+	r, _ := openRepo(d)
+	r.register()
+	srv := httptest.NewServer(boardHandler())
+	defer srv.Close()
+	get := func(repo, q string) (res struct {
+		Hits []searchResult `json:"hits"`
+		More int            `json:"more"`
+	}) {
+		t.Helper()
+		resp, err := http.Get(srv.URL + "/api/search?repo=" + url.QueryEscape(repo) + "&q=" + url.QueryEscape(q))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	res := get(r.Name(), "parsing tides")
+	if len(res.Hits) != 2 || res.Hits[0].ID != "s1" || res.Hits[1].ID != "s2" || res.Hits[0].Field != "" ||
+		res.Hits[1].Field != "brief" || !strings.Contains(res.Hits[1].Text, "parsed tides") {
+		t.Fatalf("parsing tides: %+v", res)
+	}
+	if res = get(allRepos, "moon"); len(res.Hits) != 1 || res.Hits[0].ID != r.Name()+"/s3" {
+		t.Fatalf("moon under All projects: %+v", res)
+	}
+	if res = get(r.Name(), "submarine"); len(res.Hits) != 0 || res.More != 0 {
+		t.Fatalf("submarine: %+v", res)
 	}
 }

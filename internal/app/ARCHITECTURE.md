@@ -55,7 +55,8 @@ first prints up to five unread messages for whoever runs it.
 
 [ticket.go](ticket.go) holds the ticket record, its states and the `ticket` commands (new, import,
 list, show, set, export). [search.go](search.go) is `ticket search`: the tickets about some words, in any state,
-ranked by how rare each word is and where it was found. [epic.go](epic.go) groups tickets by feature, type and label.
+ranked by how rare each word is and where it was found; the board's search box asks it too (`GET /api/search`).
+[epic.go](epic.go) groups tickets by feature, type and label.
 [focus.go](focus.go) is the owner's focus: the tickets some filter terms match, and their deps, start first.
 [urgent.go](urgent.go) pushes tickets through: the same set, ranked first, and while a ticket is urgent, only it and
 its deps start. [work.go](work.go)'s `startOrder` is the one place that ranks what starts next.

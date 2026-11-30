@@ -163,7 +163,24 @@ html:has(dialog.pop[open]){overflow:hidden;scrollbar-gutter:stable}
 .toolbar{position:sticky;top:var(--hh,0px);z-index:2;display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;padding:8px 18px;border-bottom:1px solid var(--line);color:var(--muted);background:color-mix(in srgb,var(--panel) 88%,transparent);-webkit-backdrop-filter:saturate(1.8) blur(18px);backdrop-filter:saturate(1.8) blur(18px)}
 .toolbar label{display:flex;gap:6px;align-items:center;cursor:pointer}
 .muted{color:var(--muted)}.mono{font-family:var(--mono);font-size:12px}
-main{padding:14px 18px;transition:opacity .12s}main.switching{opacity:.35;pointer-events:none}
+main{padding:14px 18px;transition:opacity .12s}
+/* Search: the box at the start of the toolbar (/ focuses it). While it holds words its results replace the view:
+   ticket search on the daemon, the same ranking as swairm ticket search (every state, best first), each the board's
+   card under its state, with the text around the word it was found by when the title does not hold it. */
+.srch{position:relative;display:flex;align-items:center;cursor:text}.toolbar label.srch{gap:0;cursor:text}
+.srch svg{position:absolute;left:9px;width:13px;height:13px;fill:none;stroke:var(--muted);stroke-width:1.6;pointer-events:none}
+.srch input[type=search]{width:min(240px,60vw);height:28px;padding:0 26px 0 28px;border-radius:7px;background:var(--panel)}
+.srch kbd{position:absolute;right:7px;padding:0 5px;border:1px solid var(--line);border-radius:4px;font:11px/16px var(--mono);color:var(--muted);pointer-events:none}
+.srch input:focus~kbd,.srch input:not(:placeholder-shown)~kbd{display:none}
+.srt{margin:2px 0 14px;color:var(--muted)}.srt b{color:var(--ink);font-weight:600}
+.srl{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px 14px;align-items:start}#v-search.busy .srl{opacity:.55}
+.srh{display:flex;align-items:center;gap:6px;min-width:0;margin:0 2px 5px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.srh i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--c)}
+.srh span{font-weight:400;text-transform:none;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr .card{margin-bottom:0}
+.why{margin-top:7px;padding-top:6px;border-top:1px dashed var(--line);font-size:12px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.why b{margin-right:6px;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.why mark{background:color-mix(in srgb,var(--warn) 30%,transparent);color:var(--ink);border-radius:2px;padding:0 1px}main.switching{opacity:.35;pointer-events:none}
 #v-board{display:grid;grid-template-columns:1fr 280px;gap:16px}@media(max-width:1000px){#v-board{grid-template-columns:minmax(0,1fr)}}
 .detail .md{white-space:normal;font-size:inherit;line-height:1.45;color:var(--ink)}.detail .md p{margin:.2em 0}
 .q code,.detail code,.tile code,.card code,.fcard code,.nxt code,.prompt-preview code,.doing code,.crewc code{font:.92em var(--mono);background:var(--code);border-radius:4px;padding:0 3px}
@@ -579,6 +596,7 @@ header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;pa
  <div class="hd-alert fo" id="focus" role="status" hidden></div>
 </header>
 <div class="toolbar" id="toolbar">
+  <label class="srch" id="srch" title="Search every ticket, in any state, as swairm ticket search does. Key: /"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg><input type="search" id="q" placeholder="Search tickets" aria-label="Search tickets" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
   <select id="msf" title="Milestone"><option value="">All milestones</option></select>
   <span class="filters" id="filters" role="group" aria-label="Filters" hidden></span>
   <label data-for="board" title="What the board's swimlanes are">Group by <select id="grp"><option value="milestone">Milestone</option><option value="epic">Epic</option><option value="type">Type</option></select></label>
@@ -602,6 +620,7 @@ header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;pa
   <div id="v-map" hidden><div class="mapwrap" id="mapwrap"></div><aside class="side"><div class="box" id="mapside"></div></aside></div>
   <div id="v-timeline" hidden></div>
   <div id="v-insights" hidden></div>
+  <div id="v-search" hidden></div>
   <div id="v-build" hidden><div id="bqs"></div><div class="hero" id="bhero"></div><div id="crew"></div>
     <section class="tiles" id="tiles"></section>
     <aside class="rail"><div class="box"><h2>Up next</h2><div id="upnext"></div></div><div class="box"><h2>Just landed</h2><div id="justl"></div></div></aside></div>
@@ -865,8 +884,9 @@ function renderToolbar(){
   $('#hdsub').hidden=b;$('#toolbar').hidden=b;
   document.querySelectorAll('#tabs button').forEach(b=>{b.classList.toggle('on',b.dataset.v===view);b.setAttribute('aria-current',b.dataset.v===view?'page':'false')});
   const fc=view==='timeline'||view==='insights';
-  document.querySelectorAll('#toolbar [data-for]').forEach(e=>e.hidden=!(e.dataset.for===view||e.dataset.for==='fc'&&fc));
-  $('#msf').hidden=!(view==='board'||view==='map'||view==='features');
+  const sq=!!Q.trim();
+  document.querySelectorAll('#toolbar [data-for]').forEach(e=>e.hidden=sq||!(e.dataset.for===view||e.dataset.for==='fc'&&fc));
+  $('#msf').hidden=sq||!(view==='board'||view==='map'||view==='features');
   if(!st)return;
   const o=opts();
   if(document.activeElement!==$('#wl'))$('#wl').value=o.lanes;
@@ -884,10 +904,11 @@ function render(){
   EP=new Map((st.epics||[]).map(e=>[e.id,e]));FF=new Set(st.for_focus||[]);
   renderHead();renderToolbar();renderFilters();
   const b=mode==='build';
-  for(const v of VIEWS)$('#v-'+v).hidden=b||v!==view;
-  $('#v-build').hidden=!b;
+  const sq=!b&&!!Q.trim();
+  for(const v of VIEWS)$('#v-'+v).hidden=b||sq||v!==view;
+  $('#v-build').hidden=!b;$('#v-search').hidden=!sq;
   if(!st.repo){$(b?'#tiles':'#board').innerHTML='<div class="empty">No repositories yet. Run any swairm command in a git repository.</div>';return}
-  if(b)renderBuild();else ({features:renderFeatures,board:renderBoard,map:renderMap,timeline:renderTimeline,insights:renderInsights})[view]();
+  if(b)renderBuild();else if(sq)renderSearch();else ({features:renderFeatures,board:renderBoard,map:renderMap,timeline:renderTimeline,insights:renderInsights})[view]();
   if(jobsWant){jobsWant=false;openJobs()}else if(jobsOn)renderJobs();
   if(gmOn)renderGateMode();
   if(TX.name)txRender();
@@ -908,7 +929,7 @@ function fTickets(){const cur=LS.get('swairm.ms.'+repo,'');return (st.tickets||[
 // One menu a group: its button names what is chosen; the menu ticks values and stays open for more.
 let FD=null; // the open menu: its group and its rows' order, fixed while it is open so a tick never moves a row
 function renderFilters(){
-  const el=$('#filters'), on=!!st&&!!st.repo&&mode==='plan'&&(view==='board'||view==='map'||view==='features');el.hidden=!on;if(!on){fdShow(null);return}
+  const el=$('#filters'), on=!!st&&!!st.repo&&mode==='plan'&&!Q.trim()&&(view==='board'||view==='map'||view==='features');el.hidden=!on;if(!on){fdShow(null);return}
   const T=fTickets();let h='';
   for(const [g,l] of FG){if(!fcounts(g,T).size)continue;const w=wanted(g),names=w.map(x=>fname(g,x));
     const dd=`<button type="button" class="fdd${w.length?' on':''}" data-fdd="${g}" aria-haspopup="dialog" aria-expanded="${FD?.g===g}" title="${esc(w.length?l+': '+names.join(', '):'Show only some '+l.toLowerCase()+'s')}"><span class="v">${w.length?`${l}: <b>${esc(names[0])}</b>${w.length>1?' +'+(w.length-1):''}`:l}</span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>`;
@@ -1022,6 +1043,35 @@ Written on this Mac by Apple’s on-device model from the feature’s name and i
   $('#fshowfin')&&($('#fshowfin').onclick=()=>{$('#showfin').checked=true;LS.set('swairm.showfin','1');renderFeatures()});
 }
 
+/* ---------- Search ---------- */
+// The daemon ranks (GET /api/search, the code behind swairm ticket search); the board renders each hit from its own
+// copy of the ticket. A hit not in that copy yet waits for the next poll.
+let Q=params.get('q')||'', SR={key:null,hits:[],more:0,want:null};
+async function search(){
+  const q=Q.trim(), want=repo, key=q+'\n'+want;if(!q||SR.key===key||SR.want===key)return;SR.want=key;
+  try{const d=await (await fetch(`/api/search?repo=${encodeURIComponent(want)}&q=${encodeURIComponent(q)}`)).json();
+    if(SR.want===key){SR={key,hits:d.hits||[],more:d.more||0,want:null};render()}}catch(e){if(SR.want===key)SR.want=null}
+}
+function setQ(v){Q=v;$('#q').value=v}
+function renderSearch(){
+  const el=$('#v-search'), q=Q.trim(), key=q+'\n'+repo, all=repo==='*', T=new Map((st.tickets||[]).map(t=>[t.id,t]));
+  if(SR.key!==key&&!search.t)search();
+  el.classList.toggle('busy',SR.key!==key);
+  if(SR.key===null||(SR.key!==key&&!SR.hits.length)){el.innerHTML='<div class="empty">Searching…</div>';return}
+  const H=SR.hits.filter(h=>T.has(h.id)), sk=SR.key.split('\n')[0];
+  const ws=sk.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>1).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+  const re=ws.length?new RegExp(`(?<![\\p{L}\\p{N}])(${ws.join('|')})`,'giu'):null;
+  const mark=s=>re?String(s).split(re).map((x,i)=>i%2?`<mark>${esc(x)}</mark>`:esc(x)).join(''):esc(s);
+  const SN={waiting:'Backlog',hold:'On hold',ready:'Ready',open:'Ready',building:'Building',review:'Review',landed:'Landed',cancelled:'Cancelled'};
+  if(!H.length){el.innerHTML=`<div class="empty">No ticket is about “${esc(sk)}”${all?' in any project':''}. Try other words: a ticket is found by its words and their other forms.</div>`;return}
+  el.innerHTML=`<div class="srt"><b>${H.length}${SR.more?'+':''}</b> ticket${H.length===1?'':'s'} about “${esc(sk)}”${all?' in every project':''}, best first${SR.more?` · ${SR.more} more not shown: add a word`:''}</div><div class="srl">${H.map(h=>{const t=T.get(h.id), e=t.epic?epicName(t.epic):'';
+    return `<div class="sr"><div class="srh" style="--c:${SC[t.state]||'var(--wait)'}"><i></i>${SN[t.state]||esc(t.state)}${e?`<span>· ${esc(e)}</span>`:''}${t.milestone?`<span>· ${esc(t.milestone)}</span>`:''}</div>${card(t,h.field?`<div class="why"><b>${esc(h.field)}</b>${mark(h.text)}</div>`:'')}</div>`}).join('')}</div>`;
+  el.querySelectorAll('.card').forEach(c=>c.onclick=e=>{if(e.target.closest('.detail,[data-agent],[data-f],a,button,input,select,form'))return;const id=c.dataset.id;open.has(id)?open.delete(id):open.add(id);save();renderSearch()});
+}
+$('#q').value=Q;
+$('#q').oninput=e=>{const was=!!Q.trim();Q=e.target.value;nav(was&&!!Q.trim());clearTimeout(search.t);search.t=setTimeout(()=>{search.t=0;search()},150);render()};
+$('#q').onkeydown=e=>{if(e.key!=='Escape')return;e.stopPropagation();if(Q){setQ('');nav();render()}else e.target.blur()};
+
 /* ---------- Board ---------- */
 function renderBoard(){
   const T0=st.tickets||[], showDone=$('#showdone').checked, now=Date.now(), cur=LS.get('swairm.ms.'+repo,'');
@@ -1132,7 +1182,7 @@ document.addEventListener('pointerover',e=>{
   const x=Math.max(8,Math.min(vw-b.width-8,r.left+r.width/2-b.width/2)), up=r.top-b.height-10, y=up>8?up:r.bottom+10;
   TLT.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px)`;TLT.classList.add('on');
 });
-function card(t){
+function card(t,extra=''){
   const res={};(t.results||[]).forEach(r=>res[r.id]=r);
   const badges=[t.priority===1?'<span class="p1">P1</span>':`P${t.priority}`];
   if(urgentTag(t))badges.push(urgentTag(t));else if(focusTag(t))badges.push(focusTag(t));
@@ -1161,7 +1211,7 @@ function card(t){
       (t.state!=='landed'&&t.state!=='cancelled'?`\n<a class="link" data-trace="${esc(t.id)}">Trace on the map →</a>`:'')+'</div>';
   }
   const flag=lv?`<div class="cflag ${L.cls[lv]}">${L.why.map(w=>`<div>⚠ ${esc(w)}</div>`).join('')}</div>`:'';
-  return `<div class="card ${t.stale?'stale':''} ${t.state==='hold'?'hold':''} ${['','att-warn','att-bad'][lv]}" data-id="${esc(t.id)}">${timeline(t)}<div class="id">${esc(t.id)} ${badges.join(' ')}</div><div class="t">${mdInline(t.title)}</div>${t.state==='hold'?`<div class="holdwhy"><b>On hold:</b> ${mdInline(t.hold_reason||'no reason given')}</div>`:''}${tags(t)}${flag}${d}</div>`;
+  return `<div class="card ${t.stale?'stale':''} ${t.state==='hold'?'hold':''} ${['','att-warn','att-bad'][lv]}" data-id="${esc(t.id)}">${timeline(t)}<div class="id">${esc(t.id)} ${badges.join(' ')}</div><div class="t">${mdInline(t.title)}</div>${t.state==='hold'?`<div class="holdwhy"><b>On hold:</b> ${mdInline(t.hold_reason||'no reason given')}</div>`:''}${tags(t)}${flag}${extra}${d}</div>`;
 }
 
 /* ---------- Map ---------- */
@@ -1966,7 +2016,7 @@ function txReset(name,row){
     open:new Set(row!=null?[String(row)]:[]),closed:new Set(),gopen:new Map(),outAll:new Set(),fileOpen:null,m:null,mN:-1,f:null,fKey:''});
   TX.gen++;
 }
-function pageURL(){const p=new URLSearchParams();if(repo)p.set('repo',repo);if(F.size)p.set('f',[...F].join(','));if(groupBy!=='milestone')p.set('group',groupBy);if(sel&&view==='map'&&mode==='plan')p.set('t',sel);if(TX.name){p.set('agent',TX.name);if(TX.sel!=null)p.set('row',TX.sel)}return '?'+p+'#'+(jobsOn?'jobs':mode==='build'?'build':view)}
+function pageURL(){const p=new URLSearchParams();if(repo)p.set('repo',repo);if(F.size)p.set('f',[...F].join(','));if(groupBy!=='milestone')p.set('group',groupBy);if(Q.trim())p.set('q',Q.trim());if(sel&&view==='map'&&mode==='plan')p.set('t',sel);if(TX.name){p.set('agent',TX.name);if(TX.sel!=null)p.set('row',TX.sel)}return '?'+p+'#'+(jobsOn?'jobs':mode==='build'?'build':view)}
 // The address: each change of project, view, mode, filter, grouping, the map's ticket, the transcript or Jobs is a
 // history entry, so Back and Forward step through them; what one click changes is one entry (the address is
 // written once, after the click). A row picked in a transcript, and Back itself, replace the entry instead.
@@ -2102,7 +2152,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Escape'||!TX.name||popUp())r
 
 /* ---------- wiring ---------- */
 let mode='plan';
-function setView(v){jobsOff();view=v;mode='plan';LS.set('swairm.mode','plan');LS.set('swairm.view',v);nav();renderToolbar();render()}
+function setView(v){jobsOff();if(Q)setQ('');view=v;mode='plan';LS.set('swairm.mode','plan');LS.set('swairm.view',v);nav();renderToolbar();render()}
 function setMode(m){jobsOff();mode=m;LS.set('swairm.mode',m);nav();renderToolbar();render()}
 document.addEventListener('click',e=>{
   const fo=e.target.closest('[data-focus]');if(fo){fo.disabled=true;setFocus(fo.dataset.frepo,JSON.parse(fo.dataset.focus));return}
@@ -2134,7 +2184,7 @@ document.addEventListener('click',e=>{
 });
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)setView(b.dataset.v)};
 $('#mode').onclick=e=>{const b=e.target.closest('[data-mode]');if(b&&b.dataset.mode!==mode)setMode(b.dataset.mode)};
-document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='j'){jobsOn?closeJobs():openJobs();return}if(popUp())return;if(e.key==='b'&&mode!=='build')setMode('build');else if(e.key==='p'&&mode!=='plan')setMode('plan')});
+document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='j'){jobsOn?closeJobs():openJobs();return}if(popUp())return;if(e.key==='/'&&mode==='plan'){e.preventDefault();$('#q').focus();$('#q').select();return}if(e.key==='b'&&mode!=='build')setMode('build');else if(e.key==='p'&&mode!=='plan')setMode('plan')});
 // Back and Forward (or an address typed in): the board as the address says, without a new entry.
 window.addEventListener('popstate',()=>{
   nav(true);const p=new URLSearchParams(location.search), h=location.hash.slice(1), r=p.get('repo')||'', a=p.get('agent'), row=p.get('row');
@@ -2143,6 +2193,7 @@ window.addEventListener('popstate',()=>{
   groupBy=p.get('group')||'milestone';$('#grp').value=groupBy;sel=p.get('t')||null;
   if(h==='jobs')openJobs();else{jobsOff();if(h==='build'){if(mode!=='build')setMode('build')}else if(VIEWS.includes(h)&&(h!==view||mode!=='plan'))setView(h)}
   if(a&&a!==TX.name)openAgent(a,row?+row:null);else if(!a)closeAgent();
+  setQ(p.get('q')||'');
   renderToolbar();render();
 });
 function switchRepo(name){if(st&&name===st.repo)return;repo=name;if(ctl)ctl.abort();$('main').classList.toggle('switching',true);setH($('#stats'),`<span class="muted">Loading ${repo==='*'?'all projects':esc(repo)}…</span>`);F.clear();fdShow(null);LS.set('swairm.repo',repo);collapsed=new Set(JSON.parse(LS.get('swairm.collapsed.'+repo,'[]')));sel=null;tlOpen=null;closeAgent();built=false;$('#tiles').innerHTML='';nav();lastJSON='';load()}

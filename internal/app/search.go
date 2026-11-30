@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"math"
+	"net/http"
 	"slices"
 	"sort"
 	"strconv"
@@ -155,17 +156,38 @@ func ticketSearch(e *Env, r *Repo, args []string) int {
 			words = append(words, args[i])
 		}
 	}
+	ts := r.all()
+	kept, worth := searchTickets(ts, strings.Join(words, " "))
+	if worth == nil {
+		return e.usage(usage)
+	}
+	if len(kept) == 0 {
+		e.say("NONE")
+		return 0
+	}
+	idx := byID(ts)
+	for _, h := range kept[:min(limit, len(kept))] {
+		e.say("%-10s %-8s p%d %-4s %s%s", h.t.ID, shown(h.t, idx), prio(h.t), h.t.Milestone, h.t.Title, h.why(worth))
+	}
+	if more := len(kept) - limit; more > 0 {
+		e.say("MORE %d not shown: add a word or --limit N", more)
+	}
+	return 0
+}
+
+// searchTickets ranks ts for the words of query, as ticket search and the board's search show them: the tickets worth
+// listing, best first, and each word's worth (for why). Both are nil when query has no words.
+func searchTickets(ts []*Ticket, query string) ([]*searchHit, []float64) {
 	var q []searchTerm
-	for _, w := range searchTerms(strings.Join(words, " ")) {
+	for _, w := range searchTerms(query) {
 		if !slices.ContainsFunc(q, func(t searchTerm) bool { return t.stem == w.stem }) {
 			q = append(q, w)
 		}
 	}
 	if len(q) == 0 {
-		return e.usage(usage)
+		return nil, nil
 	}
 
-	ts := r.all()
 	holds := make([]float64, len(q)) // how many tickets hold each word
 	var hits []*searchHit
 	for _, t := range ts {
@@ -223,23 +245,20 @@ func ticketSearch(e *Env, r *Repo, args []string) int {
 		}
 		return a.t.ID < b.t.ID
 	})
-	if len(kept) == 0 {
-		e.say("NONE")
-		return 0
-	}
-	idx := byID(ts)
-	for _, h := range kept[:min(limit, len(kept))] {
-		e.say("%-10s %-8s p%d %-4s %s%s", h.t.ID, shown(h.t, idx), prio(h.t), h.t.Milestone, h.t.Title, h.why(worth))
-	}
-	if more := len(kept) - limit; more > 0 {
-		e.say("MORE %d not shown: add a word or --limit N", more)
-	}
-	return 0
+	return kept, worth
 }
 
 // why shows the text around the most telling word that the title does not hold, so the agent can judge the ticket
 // without opening it.
 func (h *searchHit) why(worth []float64) string {
+	if name, text := h.whyParts(worth); name != "" {
+		return " | " + name + ": " + text
+	}
+	return ""
+}
+
+// whyParts is why's part of the ticket and its text; "" when the title holds every word found.
+func (h *searchHit) whyParts(worth []float64) (string, string) {
 	pick := -1
 	for i, f := range h.in {
 		if f != nil && f.name != "title" && (pick < 0 || worth[i] > worth[pick]) {
@@ -247,9 +266,47 @@ func (h *searchHit) why(worth []float64) string {
 		}
 	}
 	if pick < 0 {
-		return ""
+		return "", ""
 	}
-	return " | " + h.in[pick].name + ": " + around(h.in[pick].text, h.at[pick])
+	return h.in[pick].name, around(h.in[pick].text, h.at[pick])
+}
+
+// searchResult is one ticket the board's search lists: its key ("repo/id" under All projects) and why's parts.
+type searchResult struct {
+	ID    string `json:"id"`
+	Field string `json:"field,omitempty"`
+	Text  string `json:"text,omitempty"`
+	score float64
+}
+
+// serveSearch is ticket search for the board: the tickets about q, best first, at most 50 and how many more. Under
+// All projects each repository is ranked on its own and the lists are merged by score.
+func serveSearch(w http.ResponseWriter, req *http.Request) {
+	const limit = 50
+	q, want := req.URL.Query().Get("q"), req.URL.Query().Get("repo")
+	out := []searchResult{}
+	add := func(r *Repo, key string) {
+		hits, worth := searchTickets(r.all(), q)
+		for _, h := range hits {
+			f, t := h.whyParts(worth)
+			out = append(out, searchResult{ID: key + h.t.ID, Field: f, Text: t, score: h.score})
+		}
+	}
+	r, names, err := repoByName(want)
+	switch {
+	case want == allRepos:
+		for _, n := range names {
+			if r, _, err := repoByName(n); err == nil {
+				add(r, n+"/")
+			}
+		}
+		sort.SliceStable(out, func(i, j int) bool { return out[i].score > out[j].score })
+	case err == nil:
+		add(r, "")
+	}
+	more := max(0, len(out)-limit)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"hits": out[:len(out)-more], "more": more})
 }
 
 // around is the text near the word at byte at, on one line: about 30 characters before it and 50 from it on, cut

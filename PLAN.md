@@ -127,7 +127,8 @@ project's), each opening a table of what makes up the project's share: its agent
 program running in its folder, such as the owner's own sessions and a build left running; how many builders run
 of how many may, with a stepper; how much of the Claude plan's weekly limit is left, read every 10 minutes
 ([decision 0034](decisions/0034-the-week-meter-reads-claude-codes-login.md)); every view, filter, transcript and
-menu it opens is a history entry, so Back works) · `jobs [--all]` (the same in the terminal, for this
+menu it opens is a history entry, so Back works; a search box (key /) that lists what `ticket search` finds, best
+first, each the board's card with the text the words were found in) · `jobs [--all]` (the same in the terminal, for this
 repository or every one on the machine).
 
 **Keeping the base healthy:** `gate` runs the full test command on the base on request (`swairm gate`, the board's
