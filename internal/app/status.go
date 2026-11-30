@@ -54,6 +54,9 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 		}
 	}
 	e.say("%s · %s", r.Name(), base)
+	if urg := urgentSet(ts); len(urg) > 0 {
+		e.say("URGENT %s: only these start, one at a time, until they land (swairm ticket set <id> urgent=false)", strings.Join(sortedKeys(urg), ", "))
+	}
 	for _, n := range r.unusableRules() {
 		e.say("gate_rerun.%s needs \"match\": a pattern with one group for a failed test in the gate log", n)
 	}

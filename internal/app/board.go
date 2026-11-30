@@ -69,6 +69,7 @@ type boardTicket struct {
 	Updated   time.Time  `json:"updated,omitzero"`
 	Bounces   int        `json:"bounces,omitempty"`
 	Bounce    string     `json:"bounce,omitempty"`
+	Urgent    bool       `json:"urgent,omitempty"` // marked urgent by the owner
 	HoldWhy   string     `json:"hold_reason,omitempty"`
 	Results   []Result   `json:"results,omitempty"`
 	Model     string     `json:"model,omitempty"`
@@ -148,6 +149,7 @@ type boardState struct {
 	MaxCtx    int           `json:"max_context"`
 	TokWarn   int           `json:"token_warn"`
 	Agents    []boardAgent  `json:"agents"`
+	Urgent    []string      `json:"urgent,omitempty"` // the only tickets that start now: the owner's urgent ones and their deps
 	Recent    []boardAgent  `json:"recent,omitempty"` // the last agents that ended
 	Tickets   []boardTicket `json:"tickets"`
 	Epics     []Epic        `json:"epics,omitempty"`
@@ -491,6 +493,7 @@ func (r *Repo) boardState() boardState {
 	sort.Slice(ended, func(i, j int) bool { return ended[i].Ended.After(ended[j].Ended) })
 	st.Recent = ended[:min(8, len(ended))]
 	ts := r.all()
+	st.Urgent = sortedKeys(urgentSet(ts))
 	idx := byID(ts)
 	sortTickets(ts)
 	waits := map[string]waitEdge{}
@@ -511,7 +514,7 @@ func (r *Repo) boardState() boardState {
 	for _, t := range ts {
 		bt := boardTicket{ID: t.ID, Title: t.Title, Milestone: t.Milestone, Epic: t.Epic, Labels: t.Labels, Areas: areasOf(t, areas), Type: t.Type, State: shown(t, idx),
 			Priority: prio(t), Deps: t.Deps, Cost: t.Cost, LandedAt: t.LandedAt, Updated: t.Updated, Bounces: t.Bounces,
-			Bounce: t.Bounce, HoldWhy: t.HoldReason, Results: t.Results, Model: t.Model, Attempts: t.Attempts}
+			Bounce: t.Bounce, Urgent: bool(t.Urgent), HoldWhy: t.HoldReason, Results: t.Results, Model: t.Model, Attempts: t.Attempts}
 		if bt.State == Building {
 			h := r.heard(t.ID)
 			bt.Heard, bt.Stale = ago(h), h >= r.stale()
@@ -585,6 +588,12 @@ func (r *Repo) boardAct(id, act, text string) (string, int) {
 		code = ticketSet(e, r, []string{id, "state=open"})
 	case "cancel":
 		code = ticketSet(e, r, []string{id, "state=cancelled"})
+	case "urgent", "unurgent":
+		on := act == "urgent"
+		code = ticketSet(e, r, []string{id, "urgent=" + strconv.FormatBool(on)})
+		if code == 0 {
+			r.event("URGENT %s %s (set on the board)", id, map[bool]string{true: "on", false: "off"}[on])
+		}
 	case "priority":
 		if n, err := strconv.Atoi(text); err != nil || n < 1 || n > 3 {
 			return "priority is 1, 2 or 3", 2

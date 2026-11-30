@@ -432,6 +432,10 @@ func (r *Repo) claimNext() (string, error) {
 			}
 		}
 		locks := r.locks(liveTs)
+		urg := urgentSet(ts)
+		if u := r.buildingUrgent(ts, urg); u != "" {
+			return fmt.Errorf("NONE: urgent %s is building; nothing else starts until the urgent tickets land", u)
+		}
 		awaited := map[string]bool{}
 		for _, w := range r.waiting() {
 			if strings.HasPrefix(w.Cond, "landed:") {
@@ -439,7 +443,7 @@ func (r *Repo) claimNext() (string, error) {
 			}
 		}
 		for _, t := range ts {
-			if time.Now().Before(t.NotBefore) {
+			if time.Now().Before(t.NotBefore) || len(urg) > 0 && !urg[t.ID] {
 				continue
 			}
 			switch shown(t, idx) {
@@ -459,6 +463,9 @@ func (r *Repo) claimNext() (string, error) {
 				}
 				building++
 			}
+		}
+		if best == nil && len(urg) > 0 {
+			return fmt.Errorf("NONE: only urgent tickets start now, and none is ready (%s)", strings.Join(sortedKeys(urg), ", "))
 		}
 		if best == nil {
 			return fmt.Errorf("NONE ready (%d waiting on deps, %d on files a building ticket owns, %d building)", waiting, onFiles, building)

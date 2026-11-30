@@ -348,10 +348,18 @@ func (s *supervisor) pending() bool {
 	return s.coordNeeded()
 }
 
-// fill starts what is missing: builders up to the lane count, a reviewer, a coordinator.
+// fill starts what is missing: builders up to the lane count, a reviewer, a coordinator. While tickets are urgent
+// it starts only them, one at a time, at once even when every lane is busy (start --next hands out nothing else).
 func (s *supervisor) fill() bool {
 	launched := false
-	for s.count("builder") < s.lanes {
+	for {
+		if ts := s.r.all(); len(urgentSet(ts)) > 0 {
+			if s.r.buildingUrgent(ts, urgentSet(ts)) != "" {
+				break
+			}
+		} else if s.count("builder") >= s.lanes {
+			break
+		}
 		var b bytes.Buffer
 		Run(&Env{Out: &b, Cwd: s.r.Main, As: "main"}, []string{"start", "--next"})
 		// The card starts at the result line; a banner line may come before it.

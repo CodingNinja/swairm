@@ -116,6 +116,7 @@ type Ticket struct {
 	Accept    Checks   `json:"accept,omitempty"`
 	Brief     string   `json:"brief,omitempty"`
 	Review    Flag     `json:"review,omitempty"`
+	Urgent    Flag     `json:"urgent,omitempty"` // the owner's: no other work starts until it lands (see urgentSet)
 	Model     string   `json:"model,omitempty"`
 
 	// Live state.
@@ -725,6 +726,12 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 				t.Brief = v
 			case "review":
 				t.Review = Flag(v == "true" || v == "yes" || v == "1")
+			case "urgent":
+				// The owner's lever: it pauses every other ticket. Agents (builders, the conductor) cannot pull it.
+				if (who != "main" && who != "human") || os.Getenv("SWAIRM_AGENT") != "" {
+					return errors.New("REFUSED urgent is the owner's to set, from the board or their own session")
+				}
+				t.Urgent = Flag(v == "true" || v == "yes" || v == "1")
 			case "model":
 				t.Model = v
 			case "attempts":

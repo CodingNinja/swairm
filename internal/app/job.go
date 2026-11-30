@@ -277,7 +277,7 @@ func (r *Repo) urgentOwner(owner string) bool {
 		return r.gateState().State == "red"
 	}
 	t, err := r.load(owner)
-	return err == nil && t.Milestone == "fix" && !r.isLanded(owner)
+	return err == nil && (t.Milestone == "fix" && !r.isLanded(owner) || urgentSet(r.all())[owner])
 }
 
 // runShell runs a shell command in dir with output to log; it returns the exit code.

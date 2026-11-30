@@ -514,6 +514,8 @@ function renderHead(){
   let note=`${builders} builder${builders===1?'':'s'} running`;
   if(on&&builders>lanes)note+=` · ${builders-lanes} stop${builders-lanes===1?'s':''} after finishing ${builders-lanes===1?'its ticket':'their tickets'}`;
   if(!on&&builders)note=`stopping · ${builders} finishing their tickets`;
+  const U=st.urgent||[];
+  if(on&&U.length)note=`<span class="pill bad" title="Only urgent tickets (and what they wait for) start, one at a time; running builders finish their tickets. Lanes come back when they land.">urgent</span> only ${U.map(id=>`<a class="link" data-board="${esc(id)}">${esc(id)}</a>`).join(', ')} start${U.length===1?'s':''}; other work paused · ${builders} running`;
   $('#lanes').innerHTML=on?`<span>Agents</span><button class="ghost" id="ldn" title="One lane fewer: a builder stops after its ticket" ${lanes<=1?'disabled':''}>−</button><b>${lanes}</b><span>lanes</span><button class="ghost" id="lup" title="One lane more: the daemon starts another builder" ${lanes>=20?'disabled':''}>+</button><button class="ghost" id="loff" title="Start no new agents; running ones finish">Stop</button><span class="muted">${note}</span>`
     :`<span class="pill">agents off</span><button id="lon">Start ${opts().lanes} lanes</button>${builders?`<span class="muted">${note}</span>`:''}`;
   const setL=n=>{pendingLanes=n;renderHead();clearTimeout(setL.t);setL.t=setTimeout(()=>post('/api/lanes',{repo:st.repo,lanes:n}).catch(e=>{$('#lanes').insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(e.message)}</span>`)}).finally(()=>{pendingLanes=null}),450)};
@@ -726,6 +728,7 @@ function actions(t){
   if(OPEN_ST(s))b.push(B('msg','Message…',s==='review'?'Message its reviewer':t.agent?`Message ${t.agent}: it reads it after its next step`:`Left for whoever builds ${t.id} next`),
     `<select data-prio="${id}" title="Priority" aria-label="Priority">${[1,2,3].map(n=>`<option value="${n}" ${t.priority===n?'selected':''}>P${n}</option>`).join('')}</select>`,
     B('cancel','Cancel ticket','Drop it from the plan; Reopen brings it back'));
+  if(OPEN_ST(s))b.push(t.urgent?B('unurgent','Not urgent','Lanes go back to normal once no ticket is urgent'):B('urgent','Mark urgent','Only urgent tickets (and what they wait for) start, one at a time, until they land; running builders finish their tickets'));
   if(s==='cancelled')b.push(B('reopen','Reopen','Back to ready'));
   if(!b.length)return '';
   let f='';
@@ -744,6 +747,7 @@ async function act(id,kind,text=''){
 function card(t){
   const res={};(t.results||[]).forEach(r=>res[r.id]=r);
   const badges=[t.priority===1?'<span class="p1">P1</span>':`P${t.priority}`];
+  if(urgentTag(t))badges.push(urgentTag(t));
   if(t.state==='waiting')badges.push('<span class="pill">waiting on '+esc((t.deps||[]).join(', '))+'</span>');
   if(t.state==='hold')badges.push(`<span class="pill warn" title="${esc(plain(t.hold_reason||'No reason given'))}">on hold</span>`);
   if(t.waiting)badges.push(`<span class="pill ${(Date.now()-new Date(t.wait_since))>6e5?'warn':''}" title="Its builder is blocked in swairm wait">waiting ${esc(t.waiting)} ${ago(t.wait_since)}</span>`);
@@ -955,7 +959,8 @@ function renderBuild(){
   renderQs($('#bqs'));
   const act=T.filter(t=>t.state==='building'||t.state==='review').sort((a,b)=>(Date.parse(a.started||0)||0)-(Date.parse(b.started||0)||0)||(a.id<b.id?-1:1));
   const builders=agents.filter(a=>a.role==='builder').length, free=st.conduct?Math.max(0,st.lanes-builders):0;
-  const ready=m.U.filter(t=>t.state==='ready').sort((a,b)=>((a.priority||2)-(b.priority||2))||(m.down.get(b.id).size-m.down.get(a.id).size)||(a.id<b.id?-1:1));
+  const UR=st.urgent||[], paused=UR.length?m.U.filter(t=>t.state==='ready'&&!UR.includes(t.id)).length:0;
+  const ready=m.U.filter(t=>t.state==='ready'&&(!UR.length||UR.includes(t.id))).sort((a,b)=>((a.priority||2)-(b.priority||2))||(m.down.get(b.id).size-m.down.get(a.id).size)||(a.id<b.id?-1:1));
   const d0=new Date();d0.setHours(0,0,0,0);
   const today=T.filter(t=>t.landed_at&&Date.parse(t.landed_at)>=d0.getTime()).length, nb=act.filter(t=>t.state==='building').length;
   $('#bhero').innerHTML=`<div class="hstat live${act.length?' on':''}"><span class="livedot"></span>${act.length?'Live':'Idle'}</div>
@@ -979,7 +984,7 @@ function renderBuild(){
       :`<b>Everything has landed.</b><div>Ask an agent to plan more work; it shows up here as it is built.</div>`});
   }
   reconcile($('#tiles'),items);built=true;
-  $('#upnext').innerHTML=ready.slice(0,8).map((t,i)=>`<div class="nx" data-board="${esc(t.id)}" title="${esc(plain(t.summary||t.title))}"><span class="pos">${i+1}</span><div style="min-width:0"><div class="nxt"><span class="mono">${esc(t.id)}</span> ${mdInline(t.title)}</div><div class="nxs">${t.priority===1?'<span class="p1">P1</span> · ':''}${t.files_of?'waits on the files of '+esc(t.files_of):esc(t.milestone||'')}</div></div><span class="muted small" title="Tickets it unblocks">+${m.down.get(t.id).size}</span></div>`).join('')+(ready.length>8?`<div class="muted small" style="padding-top:6px">and ${ready.length-8} more ready</div>`:'')||'<div class="muted">Nothing ready.</div>';
+  $('#upnext').innerHTML=(ready.slice(0,8).map((t,i)=>`<div class="nx" data-board="${esc(t.id)}" title="${esc(plain(t.summary||t.title))}"><span class="pos">${i+1}</span><div style="min-width:0"><div class="nxt"><span class="mono">${esc(t.id)}</span> ${mdInline(t.title)}</div><div class="nxs">${t.priority===1?'<span class="p1">P1</span> · ':''}${t.files_of?'waits on the files of '+esc(t.files_of):esc(t.milestone||'')}</div></div><span class="muted small" title="Tickets it unblocks">+${m.down.get(t.id).size}</span></div>`).join('')+(ready.length>8?`<div class="muted small" style="padding-top:6px">and ${ready.length-8} more ready</div>`:'')||`<div class="muted">${UR.length?'No urgent ticket is ready.':'Nothing ready.'}</div>`)+(paused?`<div class="muted small" style="padding-top:6px" title="Only urgent tickets start until they land">${paused} more ready, paused for urgent work</div>`:'');
   const landed=T.filter(t=>t.state==='landed'&&t.landed_at).sort((a,b)=>Date.parse(b.landed_at)-Date.parse(a.landed_at)).slice(0,8);
   $('#justl').innerHTML=landed.map(t=>{const a=(t.agents||[]).slice(-1)[0];return `<div class="ld" ${a?`data-agent="${esc(a)}"`:`data-board="${esc(t.id)}"`} title="${a?'Watch the agent that built it':'Open the ticket'}"><span class="ck">✓</span><span class="nxt"><span class="mono">${esc(t.id)}</span> ${mdInline(t.title)}</span><span class="muted small">${ago(t.landed_at)}</span></div>`}).join('')||'<div class="muted">Nothing landed yet.</div>';
   tick();
@@ -1000,8 +1005,11 @@ function tileInner(t,m,rev,quiet){
   const L=limits(t),k=n=>Math.round(n/1000)+'k';
   const flag=L.level?`<div class="flag ${L.level===2?'bad':'warn'}">${L.why.map(w=>`<span>⚠ ${esc(w)}</span>`).join('')}</div>`:'';
   const meta=`${flag}<div class="meta">${t.agent?`<span class="gauge ${L.cls[L.ctxLvl]}" title="${(t.runs||[]).length>1?'This agent’s context':'Context'} ${k(L.ctx)}. At ${k(L.mx)} (the mark) it is told to wrap up and hand over; at ${k(L.stop)} it is stopped."><i style="width:${Math.min(100,100*L.ctx/L.stop).toFixed(0)}%"></i><b style="left:${(100/1.4).toFixed(1)}%"></b></span><span class="${L.cls[L.ctxLvl]}">${k(L.ctx)} / ${k(L.mx)}</span>`:''}${t.tokens?`<span class="${L.cls[L.tokLvl]}" title="Tokens used on this ticket so far by every agent that worked on it (input, output and cache). Flagged past ${fmtTok(L.tw)}, red past ${fmtTok(2*L.tw)}: set token_warn in swairm.json.">${fmtTok(t.tokens)} tokens${(t.runs||[]).length>1?` · ${t.runs.length} agents`:''}</span>`:''}${t.cost?`<span>$${t.cost.toFixed(2)}</span>`:''}${t.attempts>1?`<span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?`<span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?'<span class="pill bad">a check failed</span>':''}<span style="flex:1"></span><span class="go">${t.agent||rev?'Watch the agent ›':'Open the ticket ›'}</span></div>`;
-  return `<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${ph}${now}${relay(t)}${meta}`;
+  return `<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):''}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${ph}${now}${relay(t)}${meta}`;
 }
+// urgentTag: marked urgent by the owner, or urgent because an urgent ticket waits for it.
+const urgentTag=t=>t.urgent&&!['landed','cancelled'].includes(t.state)?'<span class="pill bad" title="Marked urgent: only urgent work starts until it lands">urgent</span>'
+  :(st.urgent||[]).includes(t.id)?'<span class="pill bad" title="An urgent ticket waits for it, so it is urgent too">for urgent</span>':'';
 // A ticket's agents, oldest first: each one that filled its context handed over to the next.
 const stackCls=t=>{const n=(t.runs||[]).length;return n>2?' stack stack2':n>1?' stack':''};
 const runHow=r=>{const k=Math.round((r.context||0)/1000)+'k';return r.how==='live'?`running, ${k} context`:r.how==='handed over'||r.how==='stopped'?`${r.how} at ${k}`:r.how};
