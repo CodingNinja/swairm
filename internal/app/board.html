@@ -583,6 +583,7 @@ a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{col
 .tile .fb{--k:var(--accent);flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 12px;border:0;border-top:1px solid color-mix(in srgb,var(--k) 22%,var(--line));border-radius:0;font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;color:var(--k);background:color-mix(in srgb,var(--k) 6%,transparent);transition:background .15s}
 .tile .fb+.fb{border-left:1px solid color-mix(in srgb,var(--k) 22%,var(--line))}
 .tile .fb:hover,.tile:hover .fb.go,.tile:focus-visible .fb.go{background:color-mix(in srgb,var(--k) 13%,transparent)}.tile .fb:focus-visible{outline:2px solid var(--k);outline-offset:-2px}
+.tile .fb.wt{flex:0 0 auto;--k:var(--muted)}.tile .fb.wt.on{--k:var(--accent)}
 .tile .urg{--k:var(--bad)}.tile .urg.on{color:var(--muted);border-top-color:var(--line);background:none;font-weight:500}.tile .urg.on:hover{background:var(--chip)}
 .tile .flag{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600;border-radius:9px;padding:7px 10px}
 .tile .flag.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}.tile .flag.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
@@ -2027,7 +2028,7 @@ function tileInner(t,m,rev,quiet){
   const gauge=(pct,mark)=>`<span class="gauge"><i style="width:${Math.max(2,Math.min(100,pct)).toFixed(0)}%"></i><b style="left:${mark.toFixed(1)}%"></b></span>`;
   const stats=(t.agent||t.tokens?tokCtx(t,L,gauge):'')+(t.agent?usage(t,stat):'');
   const pills=`${t.attempts>1?` <span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?` <span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?' <span class="pill bad">a check failed</span>':''}`;
-  const foot=`<div class="tfoot">${sv&&sv.wait?now:''}${stats?`<div class="tstats">${stats}</div>`:''}<div class="tbar">${urgentBtn(t,el)}<span class="fb go">${t.agent||rev?'Watch the agent':'Open the ticket'}<i aria-hidden="true">›</i></span></div></div>`;
+  const foot=`<div class="tfoot">${sv&&sv.wait?now:''}${stats?`<div class="tstats">${stats}</div>`:''}<div class="tbar">${urgentBtn(t,el)}${watchBtn(t)}<span class="fb go">${t.agent||rev?'Watch the agent':'Open the ticket'}<i aria-hidden="true">›</i></span></div></div>`;
   return `${timeline(t)}<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):focusTag(t)?' '+focusTag(t):''}${watchTag(t)?' '+watchTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${sv&&sv.wait?'':ph+now}${relay(t)}${flag}${foot}`;
 }
 // sparkLine: samples as a small line chart over the latest value, a dot on its newest point; top is the least the
@@ -2062,6 +2063,11 @@ function usage(t,stat){
 // urgentBtn: a ticket running over half an hour gets a button in its card's footer, beside Watch the agent, to push
 // it through; shorter ones have it in the agent transcript panel (and on the board's card).
 const UP2='<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6 6 2.5 9.5 6M2.5 10 6 6.5 9.5 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// watchBtn: a card's bell: watch the ticket, so every event about it is a notification (decision 0054).
+const BELL='<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M3.5 10V6.5a3.5 3.5 0 0 1 7 0V10l1 1h-9zM5.8 12.2a1.3 1.3 0 0 0 2.4 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+const watchBtn=t=>!OPEN_ST(t.state)&&!t.watch?'':t.watch
+  ?`<button type="button" class="fb wt on" data-act="unwatch" data-id="${esc(t.id)}" title="Watching: every event about ${esc(t.id)} comes to you as a notification. Click to stop.">${BELL}Watching</button>`
+  :`<button type="button" class="fb wt" data-act="watch" data-id="${esc(t.id)}" title="Watch ${esc(t.id)}: every event about it comes to you as a notification in its own thread, whatever Settings tick" aria-label="Watch ${esc(t.id)}">${BELL}</button>`;
 const urgentBtn=(t,el)=>!['building','review'].includes(t.state)||el<30?'':t.urgent
   ?`<button type="button" class="fb urg on" data-act="unurgent" data-id="${esc(t.id)}" title="Urgent: no other new work starts until it lands. Undo, and other work starts again once no ticket is urgent.">Urgent · undo</button>`
   :`<button type="button" class="fb urg" data-act="urgent" data-id="${esc(t.id)}" title="No other new work starts until it lands; running builders finish theirs, so it gets the machine">${UP2}Mark urgent</button>`;
@@ -2614,7 +2620,8 @@ function txRender(){
     (d?`<a href="/api/agent/log?repo=${encodeURIComponent(st?.repo||repo)}&name=${encodeURIComponent(a.name)}" target="_blank" title="The agent's stream log, as the daemon wrote it">Raw log</a>`:'')+
     `<button data-copy="${esc(location.origin+location.pathname+pageURL())}" title="A link to this transcript${TX.sel!=null?' at the selected row':''}">Copy link</button>`+
     (d?.file?`<button data-copy="${esc(d.file)}" title="${esc(d.file)}">Copy session file path</button>`:'')+
-    (tk&&OPEN_ST(tk.state)?`<button data-act="${tk.urgent?'unurgent':'urgent'}" data-id="${esc(tk.id)}" title="${tk.urgent?'Other work starts again once no ticket is urgent':`Push ${esc(tk.id)} through: no other new work starts until it lands; running builders finish theirs`}">${tk.urgent?'Not urgent':'Mark urgent'}</button>`:''));
+    (tk&&OPEN_ST(tk.state)?`<button data-act="${tk.urgent?'unurgent':'urgent'}" data-id="${esc(tk.id)}" title="${tk.urgent?'Other work starts again once no ticket is urgent':`Push ${esc(tk.id)} through: no other new work starts until it lands; running builders finish theirs`}">${tk.urgent?'Not urgent':'Mark urgent'}</button>`:'')+
+    (tk&&(OPEN_ST(tk.state)||tk.watch)?`<button data-act="${tk.watch?'unwatch':'watch'}" data-id="${esc(tk.id)}" title="${tk.watch?'Its notifications go back to what Settings tick':`Every event about ${esc(tk.id)} comes to you as a notification in its own thread, whatever Settings tick`}">${tk.watch?'Stop watching':'Watch ticket'}</button>`:''));
   {const can=a.ticket&&a.role==='builder'&&tk&&OPEN_ST(tk.state),f=$('#txSend'),inp=$('#txSendIn');f.hidden=!can;
     if(can){f.dataset.id=a.ticket;inp.placeholder=running?`Message ${a.name}: it reads it after its next step`:`Message for the next builder of ${a.ticket}`}}
   setHTML('#txTabs',`<button data-txtab="activity" class="${TX.tab==='activity'?'on':''}">Activity</button><button data-txtab="result" class="${TX.tab==='result'?'on':''}">Result${d?.result?' ✓':''}</button>`+
