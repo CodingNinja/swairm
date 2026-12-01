@@ -131,6 +131,7 @@ type Ticket struct {
 // all of it, so a field added here is kept without being named anywhere else.
 type Live struct {
 	Urgent     Flag      `json:"urgent,omitempty"`       // the owner's: no other work starts until it lands (see urgentSet)
+	Watch      Flag      `json:"watch,omitempty"`        // the owner's: every event about it is sent to them, whatever they ticked (sends)
 	FollowUpOf string    `json:"follow_up_of,omitempty"` // the ticket whose builder filed it (ticket new --follow-up, hurry.go)
 	State      string    `json:"state"`
 	Created    time.Time `json:"created"`
@@ -236,6 +237,9 @@ func datesAfter(prev, t *Ticket, now time.Time, by string) []Dated {
 	if bool(prev.Urgent) != bool(t.Urgent) {
 		add("updated", map[bool]string{true: "marked urgent", false: "no longer urgent"}[bool(t.Urgent)])
 	}
+	if bool(prev.Watch) != bool(t.Watch) {
+		add("updated", map[bool]string{true: "watched: every event about it is sent to you", false: "no longer watched"}[bool(t.Watch)])
+	}
 	if prev.State != t.State {
 		switch t.State {
 		case Building:
@@ -272,7 +276,7 @@ func changedKeys(a, b *Ticket) []string {
 		json.Unmarshal(raw, &m)
 		out := map[string]string{}
 		for k, v := range m {
-			if !liveKeys[k] {
+			if !liveKeys[k] && k != "watch" { // watching is told as its own event
 				out[k] = string(v)
 			}
 		}
@@ -793,6 +797,10 @@ func importReader(e *Env, r *Repo, rd interface{ Read([]byte) (int, error) }, na
 			t.Urgent = false
 			e.say("NOTE %s: urgent is the owner's to set, left off", t.ID)
 		}
+		if bool(t.Watch) && !owner {
+			t.Watch = false
+			e.say("NOTE %s: watch is the owner's to set, left off", t.ID)
+		}
 		if err := r.refuseGateChecks(t); err != nil {
 			e.say("SKIP %v", err)
 			bad++
@@ -993,6 +1001,12 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 					return errors.New("REFUSED urgent is the owner's to set, from the board or their own session")
 				}
 				t.Urgent = Flag(v == "true" || v == "yes" || v == "1")
+			case "watch":
+				// The owner's notifications: every event about the ticket is sent to them, whatever they ticked.
+				if !ownerSession(who) {
+					return errors.New("REFUSED watch is the owner's to set, from the board or their own session")
+				}
+				t.Watch = Flag(v == "true" || v == "yes" || v == "1")
 			case "model":
 				t.Model = v
 			case "attempts":

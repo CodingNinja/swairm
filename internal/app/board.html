@@ -1262,7 +1262,7 @@ function renderTicket(){
   const t0=tkTicket(), x=t0?detail(t0):null, t={...(t0||{}),...(x||{})};
   const close=`<button type="button" class="tk-x" data-tkx aria-label="Close" title="Close (Esc)">✕</button>`;
   if(!t0){setH($('#tkHead'),`<div class="tk-top"><span class="mono">${esc(TK.id)}</span><span class="tk-tools">${close}</span></div>`);setH($('#tkBody'),`<div class="muted">${st?'This ticket is not on this board.':'Loading…'}</div>`);$('#tkFoot').hidden=true;return}
-  setH($('#tkHead'),`<div class="tk-top"><span class="mono">${esc(t.id)}</span><span class="tk-st" style="--c:${SC[t.state]||'var(--wait)'}"><i></i>${SNAME[t.state]||esc(t.state)}</span>${t.priority===1?'<span class="p1">P1</span>':`<span>P${t.priority}</span>`}${urgentTag(t)||focusTag(t)||''}<span class="tk-tools">${TK.edit?'':`<button type="button" class="ghost" data-tkedit ${x?'':'disabled'} title="${STARTED(t.state)?'Change how it is filed; what its builder works from is locked':'Change anything on it'}">Edit</button>`}${close}</span></div><h3 class="tk-t" title="${esc(plain(t.title))}">${mdInline(t.title)}</h3>`);
+  setH($('#tkHead'),`<div class="tk-top"><span class="mono">${esc(t.id)}</span><span class="tk-st" style="--c:${SC[t.state]||'var(--wait)'}"><i></i>${SNAME[t.state]||esc(t.state)}</span>${t.priority===1?'<span class="p1">P1</span>':`<span>P${t.priority}</span>`}${urgentTag(t)||focusTag(t)||''}${watchTag(t)}<span class="tk-tools">${TK.edit?'':`<button type="button" class="ghost" data-tkedit ${x?'':'disabled'} title="${STARTED(t.state)?'Change how it is filed; what its builder works from is locked':'Change anything on it'}">Edit</button>`}${close}</span></div><h3 class="tk-t" title="${esc(plain(t.title))}">${mdInline(t.title)}</h3>`);
   $('#tkFoot').hidden=!TK.edit;
   if(TK.edit){
     if($('#tkBody')._h!=='form'){$('#tkBody').innerHTML=tkForm(TK.base);$('#tkBody')._h='form';const f=$('#tkForm');
@@ -1402,6 +1402,7 @@ function actions(t){
   if(OPEN_ST(s))b.push(t.urgent?B('unurgent','Not urgent','Lanes go back to normal once no ticket is urgent'):B('urgent','Mark urgent','Only urgent tickets (and what they wait for) start, filling every lane, until they land; running builders finish their tickets'));
   if(OPEN_ST(s)&&!t.urgent){const [rp,lid]=fkey(t.id);b.push(isFocus(rp,['id:'+lid])?B('unfocus','Stop focusing','Take this ticket out of the focus; the rest stays')
     :B('focus','Focus','Add it to the focus: it, and what it waits for, start before other ready work; other work still fills free lanes. Mark urgent pauses everything else instead'))}
+  if(OPEN_ST(s)||t.watch)b.push(t.watch?B('unwatch','Stop watching','Its notifications go back to what Settings tick'):B('watch','Watch','Every event about it comes to you as a notification in its own thread, whatever Settings tick, until it lands'));
   if(s==='cancelled')b.push(B('reopen','Reopen','Back to ready'));
   if(!b.length)return '';
   let f='';
@@ -2026,7 +2027,7 @@ function tileInner(t,m,rev,quiet){
   const stats=(t.agent||t.tokens?tokCtx(t,L,gauge):'')+(t.agent?usage(t,stat):'');
   const pills=`${t.attempts>1?` <span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?` <span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?' <span class="pill bad">a check failed</span>':''}`;
   const foot=`<div class="tfoot">${sv&&sv.wait?now:''}${stats?`<div class="tstats">${stats}</div>`:''}<div class="tbar">${urgentBtn(t,el)}<span class="fb go">${t.agent||rev?'Watch the agent':'Open the ticket'}<i aria-hidden="true">›</i></span></div></div>`;
-  return `${timeline(t)}<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):focusTag(t)?' '+focusTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${sv&&sv.wait?'':ph+now}${relay(t)}${flag}${foot}`;
+  return `${timeline(t)}<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):focusTag(t)?' '+focusTag(t):''}${watchTag(t)?' '+watchTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${sv&&sv.wait?'':ph+now}${relay(t)}${flag}${foot}`;
 }
 // sparkLine: samples as a small line chart over the latest value, a dot on its newest point; top is the least the
 // chart's height stands for. '' under two samples.
@@ -2073,6 +2074,8 @@ const isFocus=(rp,terms)=>(st.focus||[]).some(f=>(f.repo||st.repo)===rp&&f.terms
 const filterTerms=()=>{const cur=LS.get('swairm.ms.'+repo,'');return [...F,...(cur&&cur!=='(none)'?['milestone:'+cur]:[])]};
 function setFocus(rp,terms,off){FERR='';post('/api/focus',{repo:rp,terms,off:!!off}).catch(e=>{FERR=e.message}).finally(()=>{$('#focus')._h=null;load()})}
 const focusTag=t=>FF.has(t.id)&&OPEN_ST(t.state)?'<span class="pill acc" title="In the focus, or work it waits for: it starts before other ready tickets">focus</span>':'';
+// watchTag: the owner watches it, so every event about it is a notification.
+const watchTag=t=>t.watch?'<span class="pill" title="Watched: every event about it comes to you as a notification">watching</span>':'';
 // urgentTag: marked urgent by the owner, or urgent because an urgent ticket waits for it.
 const urgentTag=t=>t.urgent&&!['landed','cancelled'].includes(t.state)?'<span class="pill bad" title="Marked urgent: only urgent work starts until it lands">urgent</span>'
   :(st.urgent||[]).includes(t.id)?'<span class="pill bad" title="An urgent ticket waits for it, so it is urgent too">for urgent</span>':'';

@@ -324,3 +324,34 @@ func TestHeraldAnswersAnyQuestion(t *testing.T) {
 		t.Fatalf("answered from the alert: %+v", q)
 	}
 }
+
+// A ticket the owner watches has every event sent, whatever is ticked, in its thread, each one shown: routine ones
+// silently. Watching is the owner's: an agent cannot set it.
+func TestWatchedTicket(t *testing.T) {
+	_, _, seen := heraldStub(t)
+	d := newRepo(t, `{"conduct": false, "notify_tags": ["question"]}`)
+	r, _ := openRepo(d)
+	write(t, filepath.Join(d, "imp.json"), `[{"id": "w1", "title": "Watch me", "brief": "b", "priority": 3}]`)
+	sw(t, d, "", "ticket", "import", filepath.Join(d, "imp.json"))
+	if r.sends("job started", "w1", nil) {
+		t.Fatal("an unticked event was sent before the ticket was watched")
+	}
+	out, code := sw(t, d, "w1", "ticket", "set", "w1", "watch=true")
+	if code == 0 || !strings.Contains(out, "REFUSED watch") {
+		t.Fatalf("an agent set watch (exit %d): %s", code, out)
+	}
+	sw(t, d, "", "ticket", "set", "w1", "watch=true")
+	thread := "--thread swairm-" + r.Name() + "-w1"
+	seen("w1 · Updated", "watched: every event", thread, "--level active", "--sound none")
+	sw(t, d, "w1", "run", "--name", "w1-build", "--", "true")
+	seen("w1 · Job started", thread, "--level active", "--sound none")
+	r.announceOn("w1", "job failed", "build: exit 2", "")
+	seen("w1 · Job failed", thread, "--level active", "--sound default")
+	if !r.sends("created", "w1", nil) || !r.sends("alert", "w1", nil) {
+		t.Fatal("a watched ticket's events are not all sent")
+	}
+	sw(t, d, "", "ticket", "set", "w1", "watch=false")
+	if r.sends("job started", "w1", nil) {
+		t.Fatal("an unwatched ticket still has every event sent")
+	}
+}

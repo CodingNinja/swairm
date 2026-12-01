@@ -135,17 +135,21 @@ func expandNotifyTags(tags []string) []string {
 }
 
 // sends is whether a notification about what (a notifyTags box) on id, a ticket, a role or "", is sent: its box is
-// ticked and, for a ticket, so is the ticket's priority. t is id's ticket when it is loaded already.
+// ticked and, for a ticket, so is the ticket's priority. A ticket the owner watches has every one sent (decision
+// 0054). t is id's ticket when it is loaded already.
 func (r *Repo) sends(what, id string, t *Ticket) bool {
+	if t == nil && id != "" && fileExists(r.ticketFile(id)) {
+		t, _ = r.load(id)
+	}
+	if t != nil && bool(t.Watch) {
+		return true
+	}
 	tags := r.Cfg.NotifyTags
 	if !slices.Contains(tags, strings.ReplaceAll(what, " ", "-")) {
 		return false
 	}
 	if id == "" || !fileExists(r.ticketFile(id)) {
 		return true
-	}
-	if t == nil {
-		t, _ = r.load(id)
 	}
 	return t == nil || slices.Contains(tags, fmt.Sprintf("p%d", prio(t)))
 }
@@ -212,6 +216,7 @@ type heraldNote struct {
 	Level                    string  // passive (silent), active, timeSensitive (through Focus)
 	Relevance                float64 // its place in the thread's stack, 0 to 1
 	Open                     string  // the page a click on it opens (linkFor, jobLink, questionLink)
+	Quiet                    bool    // no sound, whatever its level
 }
 
 // dateNotes are how each kind of event in a ticket's dates is told: what it is called, its relevance and its
@@ -266,9 +271,13 @@ func (r *Repo) announceAt(t *Ticket, events []Dated, open string) {
 		if d.By != "" && d.By != "swairm" {
 			msg += " (" + d.By + ")"
 		}
+		quiet := k.Level == "passive"
+		if quiet && bool(t.Watch) { // a watched ticket's routine events come up too, silently, to stay until closed
+			k.Level = "active"
+		}
 		thread, sub := r.about(t.ID, t)
 		r.herald(h, heraldNote{Title: t.ID + " · " + k.Say, Subtitle: sub, Message: msg, Thread: thread,
-			Level: k.Level, Relevance: k.Rel, Open: cmp.Or(open, r.linkFor(t.ID))})
+			Level: k.Level, Relevance: k.Rel, Open: cmp.Or(open, r.linkFor(t.ID)), Quiet: quiet})
 	}
 }
 
@@ -340,10 +349,10 @@ func (r *Repo) tellOwner(kind, id, title, message string, q *Question) bool {
 }
 
 // heraldArgs are a notification's flags; a click on it opens its page (Open), else the repository's board. A
-// passive one is silent.
+// passive or quiet one is silent.
 func (r *Repo) heraldArgs(n heraldNote) []string {
 	return []string{"--title", n.Title, "--subtitle", n.Subtitle, "--message", n.Message, "--thread", n.Thread,
-		"--on-click", "open:" + cmp.Or(n.Open, r.boardURL()), "--sound", map[bool]string{true: "none", false: "default"}[n.Level == "passive"],
+		"--on-click", "open:" + cmp.Or(n.Open, r.boardURL()), "--sound", map[bool]string{true: "none", false: "default"}[n.Level == "passive" || n.Quiet],
 		"--level", n.Level, "--relevance", strconv.FormatFloat(n.Relevance, 'f', 2, 64)}
 }
 

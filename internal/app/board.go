@@ -78,6 +78,7 @@ type boardTicket struct {
 	Bounces   int        `json:"bounces,omitempty"`
 	Bounce    string     `json:"bounce,omitempty"`
 	Urgent    bool       `json:"urgent,omitempty"` // marked urgent by the owner
+	Watch     bool       `json:"watch,omitempty"`  // watched by the owner: every event about it is a notification
 	HoldWhy   string     `json:"hold_reason,omitempty"`
 	Results   []Result   `json:"results,omitempty"`
 	Model     string     `json:"model,omitempty"`
@@ -824,7 +825,7 @@ func (r *Repo) boardState() boardState {
 	for _, t := range ts {
 		bt := boardTicket{ID: t.ID, Title: t.Title, Milestone: t.Milestone, Epic: t.Epic, Labels: t.Labels, Areas: areasOf(t, areas), Type: t.Type, State: shown(t, idx),
 			Priority: prio(t), Deps: t.Deps, Cost: t.Cost, LandedAt: t.LandedAt, Updated: t.Updated, Bounces: t.Bounces,
-			Bounce: t.Bounce, Urgent: bool(t.Urgent), HoldWhy: t.HoldReason, Results: t.Results, Model: t.Model, Attempts: t.Attempts}
+			Bounce: t.Bounce, Urgent: bool(t.Urgent), Watch: bool(t.Watch), HoldWhy: t.HoldReason, Results: t.Results, Model: t.Model, Attempts: t.Attempts}
 		if bt.State == Building {
 			h := r.heard(t.ID)
 			bt.Heard, bt.Stale, bt.Cut = ago(h), h >= r.stale(), r.startCut(t.ID)
@@ -886,7 +887,7 @@ func pace(ts []*Ticket) (float64, int) {
 	return ds[len(ds)/2], len(ds)
 }
 
-// boardAct is one button on the board: hold "why", release, cancel, reopen, urgent, focus, priority N, accept,
+// boardAct is one button on the board: hold "why", release, cancel, reopen, urgent, watch, focus, priority N, accept,
 // bounce "why", or msg "text" to whoever builds the ticket.
 // The board edits a ticket with ticket set, as the owner, and one rule on top (decision 0035). How a ticket is filed
 // takes effect at once in any state. What its builder works from is fixed once it has started: a running builder
@@ -955,6 +956,8 @@ func (r *Repo) boardAct(id, act, text string) (string, int) {
 		if code == 0 {
 			r.event("URGENT %s %s (set on the board)", id, map[bool]string{true: "on", false: "off"}[on])
 		}
+	case "watch", "unwatch":
+		code = ticketSet(e, r, []string{id, "watch=" + strconv.FormatBool(act == "watch")})
 	case "focus": // a focus on this one ticket; urgent is the same with every other start paused
 		code = cmdFocus(e, r, "human", []string{"id:" + id})
 	case "unfocus":

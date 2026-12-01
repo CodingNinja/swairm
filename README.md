@@ -90,6 +90,7 @@ swairm board --open    # the live board for every repository on this machine (ht
 swairm conduct off     # pause the agents for this repository (conduct on --lanes 4 resumes them)
 swairm focus epic:web-app             # build a feature first (or label:, area:, type:, milestone:); adds to the focus; focus off ends it
 swairm ticket set m1-03 urgent=true   # push one ticket through: only it and its deps start until it lands
+swairm ticket set m1-03 watch=true    # every event about it comes to you as a notification, in its own thread
 ```
 
 When an agent asks something only you can decide, you get a notification. You answer it from the notification
