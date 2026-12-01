@@ -1018,6 +1018,11 @@ func cmdChecks(e *Env, r *Repo, args []string) int {
 		start := time.Now()
 		code := runShell(c.Run, wt, log, append(r.cfgEnv(), checkEnv(t)...))
 		res := Result{ID: c.ID, Pass: code == 0, Exit: code, Secs: time.Since(start).Seconds(), Log: log}
+		how := "pass"
+		if code != 0 {
+			how = fmt.Sprintf("exit %d", code)
+		}
+		r.activity(span{Start: start, Kind: "check", Ticket: t.ID, Who: t.ID, What: c.ID, Result: how, Note: c.Run})
 		results = append(results, res)
 		if code != 0 {
 			res.Tail = tailOf(readFile(log), checkTailLines, checkTailBytes)

@@ -321,6 +321,10 @@ func (r *Repo) answer(n int, by, text string, replace bool) (Question, error) {
 	if err != nil {
 		return q, err
 	}
+	if was == "" {
+		r.activity(span{Start: q.At, End: q.Answered, Kind: "question", Ticket: r.ticketOf(q.From), Who: q.From,
+			What: fmt.Sprintf("Q%d to %s", n, q.To), Result: "answered by " + by, Note: q.Text})
+	}
 	if q.To == "human" || r.replyWaiting(n) {
 		r.withdrawQuestion(n)
 	}

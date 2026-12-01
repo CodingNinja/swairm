@@ -429,6 +429,7 @@ a reader never sees half a record. It lives in the git common dir, so every work
   <tr><td><code>stuck.json</code></td><td>what the stuck-work watcher has already looked at, so it is left alone for two hours</td><td>supervisor</td></tr>
   <tr><td><code>focus.json</code></td><td>the owner's focus: the filter terms whose tickets start first</td><td>focus, the board</td></tr>
   <tr><td><code>events.log</code></td><td>one line per event: landed, review, stuck, agent started and ended</td><td>everything; the board shows it</td></tr>
+  <tr><td><code>activity.csv</code></td><td>one row per thing that took time: agent runs, jobs, waits, checks, ticket states, questions, with start, end and length</td><td>everything; <code>swairm activity</code> prints it</td></tr>
   <tr><td><code>conduct.on</code> / <code>conduct.off</code>, <code>bin/</code></td><td>whether the daemon runs agents here; this binary first on the agents' PATH, so they never run another version</td><td>conduct</td></tr>
   <tr><td><code>seq/</code>, <code>land.lock</code></td><td>counters for ids; the one-at-a-time landing lock</td><td>internal</td></tr>
 </table>

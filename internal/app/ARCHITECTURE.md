@@ -57,7 +57,8 @@ first prints up to five unread messages for whoever runs it.
 [ticket.go](ticket.go) holds the ticket record, its states and the `ticket` commands (new, import,
 list, show, set, export). [search.go](search.go) is `ticket search`: the tickets about some words, in any state,
 ranked by how rare each word is and where it was found; the board's search box asks it too (`GET /api/search`).
-[epic.go](epic.go) groups tickets by feature, type and label.
+[epic.go](epic.go) groups tickets by feature, type and label. [sizing.go](sizing.go) checks a ticket's `effort`
+and `weight`, the planner's guesses at its length and load (decision 0058).
 [focus.go](focus.go) is the owner's focus: the tickets some filter terms match, and their deps, start first.
 [urgent.go](urgent.go) pushes tickets through: the same set, ranked first, and while a ticket is urgent, only it and
 its deps start. [work.go](work.go)'s `startOrder` is the one place that ranks what starts next.
@@ -196,6 +197,9 @@ are kept in memory only.
 [quota.go](quota.go) reads how much of the Claude plan's weekly limit is used every 10 minutes, with Claude Code's
 own login (never refreshed here), for the same pill (decision 0034).
 [status.go](status.go) is the same picture as one screen in the terminal.
+[activity.go](activity.go) is the activity log: a row in `activity.csv` for each agent run, job, slot wait, wait,
+check, ticket state, question, gate run, reset and event, written where each ends, and `swairm activity`, which
+prints it for one repository or all (decision 0057).
 
 ### Settings
 
@@ -236,6 +240,7 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `hurried.json` | which building tickets were told to hurry, for which waiter and start |
 | `focus.json` | the owner's focus: the filter terms whose tickets start first, and since when |
 | `events.log` | one line per event; the board shows it |
+| `activity.csv` | one row per thing that took time, with its start, end and length (`swairm activity`) |
 | `conduct.on`, `conduct.off` | whether the daemon runs agents for this repository |
 | `land.lock`, `seq/` | the one-at-a-time landing lock; counters for ids |
 

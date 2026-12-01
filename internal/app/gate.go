@@ -385,6 +385,7 @@ func cmdGate(e *Env, r *Repo, args []string) int {
 			r.send("gate", "all", "GREEN base "+r.Cfg.Base+" passes the gate again")
 		}
 		r.event("GATE green %s", short(sha))
+		r.activity(span{Start: start, Kind: "gate", Who: "gate", What: short(sha), Result: "green"})
 		e.say("GREEN %s gate passed in %.0fs", short(sha), secs)
 		return 0
 	}
@@ -411,6 +412,7 @@ func cmdGate(e *Env, r *Repo, args []string) int {
 		}
 	})
 	r.event("GATE red %s %s", short(sha), fix)
+	r.activity(span{Start: start, Kind: "gate", Who: "gate", What: short(sha), Result: "red, fix " + fix})
 	e.say("RED %s gate failed (exit %d, %.0fs). Fix ticket %s. Log %s\n%s", short(sha), code, secs, fix, log, lastLines(readFile(log), 15))
 	return 1
 }

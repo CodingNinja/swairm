@@ -133,6 +133,8 @@ type Ticket struct {
 	Brief     string `json:"brief,omitempty"`
 	Review    Flag   `json:"review,omitempty"`
 	Model     string `json:"model,omitempty"`
+	Effort    Effort `json:"effort,omitempty"` // a guess at how long it takes to build ("20m", "2h"): a guide, never required
+	Weight    string `json:"weight,omitempty"` // a guess at the load it puts on the machine: light, medium or heavy
 
 	Live
 
@@ -468,6 +470,9 @@ func (r *Repo) save(t *Ticket) error {
 	if err := writeJSON(r.ticketFile(t.ID), t); err != nil {
 		return err
 	}
+	if prev != nil && prev.State != t.State {
+		r.stateSpan(prev, t, t.Updated)
+	}
 	had := 0 // the dates it was saved with: new ones are told (announce)
 	if prev != nil {
 		had = len(prev.Dates)
@@ -680,6 +685,10 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 			t.Brief = v
 		case "--model":
 			t.Model = v
+		case "--effort":
+			t.Effort = Effort(v)
+		case "--weight":
+			t.Weight = v
 		default: // any other flag is a key of the ticket's own
 			name := strings.TrimPrefix(k, "--")
 			if name == "" || knownFields[name] {
@@ -1053,6 +1062,10 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 				t.Watch = Flag(v == "true" || v == "yes" || v == "1")
 			case "model":
 				t.Model = v
+			case "effort":
+				t.Effort = Effort(v)
+			case "weight":
+				t.Weight = v
 			case "attempts":
 				t.Attempts, _ = strconv.Atoi(v)
 				t.NotBefore = time.Time{}

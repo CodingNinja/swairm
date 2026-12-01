@@ -63,7 +63,10 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 			r.announceOn(who, "waiting", "for "+strings.Join(conds, " "), "")
 		}
 		writeJSON(wf, rec)
+		callStart := time.Now()
 		defer func() {
+			r.activity(span{Start: callStart, Kind: "wait", Ticket: r.ticketOf(who), Who: who, What: strings.Join(conds, " "),
+				Result: map[bool]string{true: "timeout", false: "ended"}[timedOut]})
 			if timedOut {
 				rec.Until = time.Now()
 				writeJSON(wf, rec)

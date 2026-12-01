@@ -191,8 +191,10 @@ func (r *Repo) event(format string, a ...any) {
 	if err != nil {
 		return
 	}
-	defer f.Close()
-	fmt.Fprintf(f, "%s %s\n", time.Now().Format(time.RFC3339), fmt.Sprintf(format, a...))
+	line := fmt.Sprintf(format, a...)
+	fmt.Fprintf(f, "%s %s\n", time.Now().Format(time.RFC3339), line)
+	f.Close()
+	r.eventSpan(line)
 }
 
 func ago(d time.Duration) string {

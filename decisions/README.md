@@ -76,3 +76,5 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0054 A watched ticket tells the owner everything](0054-a-watched-ticket-tells-the-owner-everything.md)
 - [0055 A card's network is a running total](0055-a-cards-network-is-a-running-total.md)
 - [0056 A failed check run is kept, and linked from its date](0056-a-failed-check-run-is-kept-and-linked-from-its-date.md)
+- [0057 An activity log records where the time went](0057-an-activity-log-records-where-the-time-went.md)
+- [0058 A ticket carries a guess at its effort and weight](0058-a-ticket-carries-a-guess-at-its-effort-and-weight.md)

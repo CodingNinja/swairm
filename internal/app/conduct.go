@@ -905,6 +905,12 @@ func (s *supervisor) reap() {
 		s.save(a)
 		delete(s.agents, name)
 		s.r.event("AGENT %s ended exit %d, %dk context, $%.2f", name, a.Exit, a.Context/1000, a.Cost)
+		res := fmt.Sprintf("exit %d", a.Exit)
+		if a.Stopped {
+			res += ", stopped by swairm"
+		}
+		s.r.activity(span{Start: a.Started, End: a.Ended, Kind: "agent", Ticket: cmp.Or(a.Ticket, a.About), Who: name, What: a.Role,
+			Result: res, Tokens: a.Tokens, Cost: a.Cost, Note: fmt.Sprintf("%dk context; %s", a.Context/1000, a.Result)})
 		s.e.say("ENDED %s exit %d %dk $%.2f %s", name, a.Exit, a.Context/1000, a.Cost, a.Result)
 		offline := offlineResult(a.Result)
 		quick := a.Ended.Sub(a.Started) < time.Minute && a.Exit != 0

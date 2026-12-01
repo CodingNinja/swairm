@@ -88,6 +88,13 @@ evidence each. Build one only when it shows up again.
 - Refuse a question to a role nobody plays: 1 of 99 questions went to "architect" and nobody was told
   (2026-11-30). `swairm ask` takes any name.
 
+## Ideas
+
+- Start more small tickets than there are lanes when the machine is quiet: tickets with a short `effort` and a
+  `light` weight (decision 0058) could start beside the full lanes while the load is low, up to a limit, to raise
+  throughput. Needs planners to fill the two keys first, and the activity log (decision 0057) to check the guesses
+  against the time agents really took. Asked for 2026-12-01.
+
 ## Open questions
 
 - Role card size: can the cards go back under 1.5 KB? Asked 2026-11-30. The limit was 1.5 KB and three cards were

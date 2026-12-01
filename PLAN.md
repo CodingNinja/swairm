@@ -56,7 +56,9 @@ library only. State is plain JSON files under `<git common dir>/swarm/`, shared 
 every worktree, never committed, so it never conflicts or dirties the main checkout.
 
 **Tickets** (`tickets/<id>.json`: `id, title, milestone, epic, priority, deps,
-scope, accept[{text, run}], brief, review`). Stored in the state dir; `ticket import` reads swairm's own ticket files
+scope, accept[{text, run}], brief, review, effort, weight`). `effort` (how long it should take: `20m`, `2h`) and
+`weight` (its load on the machine: `light`, `medium`, `heavy`) are the planner's optional guesses; nothing schedules
+by them yet ([decision 0058](decisions/0058-a-ticket-carries-a-guess-at-its-effort-and-weight.md)). Stored in the state dir; `ticket import` reads swairm's own ticket files
 or directories, `ticket export` writes them back out for backup or commit. States: `ready` (deps landed), `building`,
 `review`, `landed`, `hold`, `cancelled`. A ticket is a document: those keys are the ones swairm reads, and any other
 key is the ticket's own (`ticket set <id> size=120`, `ticket new --design "..."`, or in an imported file). It is kept
@@ -156,7 +158,11 @@ menu it opens is a history entry, so Back works; a card opens its ticket in a si
 an editor that runs `ticket set` as the owner, where what the builder works from locks once the ticket has started
 ([decision 0035](decisions/0035-the-board-changes-what-a-ticket-asks-only-before-it-starts.md)); a search box (key /) that lists what `ticket search` finds, best
 first, each the board's card with the text the words were found in) · `jobs [--all]` (the same in the terminal, for this
-repository or every one on the machine).
+repository or every one on the machine) · `activity [--since 7d] [--all]` (the owner's: a CSV with one row for each
+thing that took time, written as it ends: agent runs with their tokens and cost, jobs and their wait for a heavy
+slot, waits, each check, each ticket's time in each state, questions to their answer, gate runs, worktree resets and
+the events log, to hand to a model to find where time went;
+[decision 0057](decisions/0057-an-activity-log-records-where-the-time-went.md)).
 
 **Keeping the base healthy:** `gate` runs the full test command on the base on request (`swairm gate`, the board's
 button) and by itself in the repository's `gate_mode`, which the supervisor checks on its loop; in every mode only

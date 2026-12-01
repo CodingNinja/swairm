@@ -176,6 +176,9 @@ func (r *Repo) ensureEpic(id, title, brief string, v *vocab) error {
 // capitals (e9 for E9, WEB-APP for web-app) is the existing one. A ticket cannot make a new epic: a feature needs a
 // description, so it is made first with epic new.
 func (r *Repo) tidy(t *Ticket, v *vocab) error {
+	if err := tidySizing(t); err != nil {
+		return err
+	}
 	t.Type = slug(t.Type)
 	t.Labels = slugs(t.Labels)
 	raw := strings.TrimSpace(t.Epic)

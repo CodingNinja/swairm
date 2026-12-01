@@ -143,6 +143,7 @@ func (r *Repo) resetWorktree(id string) string {
 		head = fmt.Sprintf("RESET FAILED exit %d: worktree_reset (log %s). Its setup may be incomplete: rerun it (%s) or ask the conductor", code, log, c)
 	}
 	r.event("RESET %s exit %d in %s", id, code, took)
+	r.activity(span{Start: start, Kind: "reset", Ticket: id, Who: id, What: "worktree_reset", Result: fmt.Sprintf("exit %d", code), Note: c})
 	if len(ls) == 0 {
 		return head
 	}

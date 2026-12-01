@@ -360,6 +360,15 @@ func cmdJobChild(args []string) int {
 			what, how = "job failed", fmt.Sprintf("exit %d", j.Exit)
 		}
 		r.announceOn(j.Owner, what, fmt.Sprintf("%s: %s after %s", j.Name, how, ago(j.Ended.Sub(j.Started))), "")
+		if waited := j.Ran.Sub(j.Started); j.Heavy && waited >= time.Second {
+			got := "got a slot"
+			if j.Now {
+				got = "run now by the owner"
+			}
+			r.activity(span{Start: j.Started, End: j.Ran, Kind: "slot", Ticket: r.ticketOf(j.Owner), Who: j.Owner, What: j.Name, Result: got})
+		}
+		r.activity(span{Start: j.Ran, End: j.Ended, Kind: "job", Ticket: r.ticketOf(j.Owner), Who: j.Owner, What: j.Name,
+			Result: how, Note: strings.Join(j.Argv, " ")})
 	}
 	return 0
 }
