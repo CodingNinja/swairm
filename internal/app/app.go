@@ -46,11 +46,11 @@ func (e *Env) usage(s string) int {
 const help = `swairm: many agents, one repository. Run 'swairm role <name>' once and follow it.
 Work     start <id>|--next · save "note" · done [--for MIN] ["summary"] · review <id> [accept|bounce "why"]
 Tickets  ticket new [--follow-up]|import|list|show|set|export · ticket search <words> (what exists, in any state) · epic new|list|set · focus [epic:E label:L ...|off [terms]] (the owner's: adds what starts first)
-Talk     msg <to> "text" · ask <to> "question" [--default "x"] · answer <n> [--replace] "text" · inbox
-Wait     wait [--for MIN] <landed:ID|ticket:ID|answer:N|msg|question:ROLE|job:NAME|free:PATH|ready>...
+Talk     msg <to> "text" · ask <to> "question" [--default "x"] · answer <n> [--replace] "text" · confirm <n> · followup <n> "text" · inbox
+Wait     wait [--for MIN] <landed:ID|ticket:ID|answer:N|settled:N|msg|question:ROLE|job:NAME|free:PATH|ready>...
 Run      run [--heavy] [--quiet] [--name N] [--desc "markdown"] [--for MIN] [--bg] -- <command>  ·  run --name N --desc "..."  ·  run --stop N  ·  run --now N (the owner's)  ·  jobs [--all]
 See      status · board · role builder|reviewer|conductor|planner
-Agents   conduct on [--lanes N] | off: the machine daemon runs builders, reviewers and a coordinator (on by itself once tickets exist)
+Agents   conduct on [--lanes N] | off: the machine daemon runs builders, reviewers, answerers and a coordinator (on by itself once tickets exist)
 Machine  install · uninstall · daemon [--status|--stop] · board [--open]
 Upkeep   gate · doctor [--fix] · config [key[=value]...] (settings in effect; set one) · help config (what each means)
 The owner's session needs no --as: it is a front end and never waits. <to> is a ticket, a role, all, or human.`
@@ -181,6 +181,10 @@ func Run(e *Env, args []string) int {
 		return cmdAsk(e, r, who, args)
 	case "answer":
 		return cmdAnswer(e, r, who, args)
+	case "confirm":
+		return cmdConfirm(e, r, who, args)
+	case "followup":
+		return cmdFollowup(e, r, who, args)
 	case "notify-reply":
 		return cmdNotifyReply(e, r, args)
 	case "inbox":

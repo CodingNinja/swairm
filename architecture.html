@@ -157,6 +157,7 @@ being alive.</p>
     <div class="box"><b>Builders</b><span>headless <code>claude -p</code>, one per ticket, each in its own worktree</span></div>
     <div class="box"><b>Reviewer</b><span>started when tickets wait for review; accepts or bounces</span></div>
     <div class="box"><b>Coordinator shift</b><span>started only when messages or questions need judgement; short, then gone</span></div>
+    <div class="box"><b>Answerer</b><span>one per question to the conductor; answers, then ends once the asker confirms</span></div>
   </div>
   <div class="link">every one runs the same <code>swairm &lt;command&gt;</code>; identity comes from the worktree, or <code>--as</code></div>
   <div class="row r21">
@@ -315,7 +316,9 @@ deliberately few.</p>
     <p><code>msg</code>, <code>ask</code>, <code>answer</code> and <code>inbox</code> address a ticket, a role, <code>all</code>
     or <code>human</code>. Messages are numbered files with a read cursor per reader. A question to <code>human</code>
     notifies the owner, who can answer it from the notification; a question with <code>--default</code> never blocks. A question has one
-    answer: a second one needs <code>--replace</code>, and the asker is told.</p>
+    answer: a second one needs <code>--replace</code>, and the asker is told. A question to the conductor gets its own
+    answerer agent <span class="tag">answerer.go</span>, which ends once the asker runs <code>confirm</code>; <code>followup</code>
+    opens the question again.</p>
   </div>
   <div class="card">
     <h3>Waiting <span class="tag">wait.go</span></h3>
@@ -379,7 +382,8 @@ deliberately few.</p>
       <li><b>lends a lane</b>: when every lane is busy, a builder waiting on a ticket that has not landed lends its lane,
       and that ticket starts beside the full lanes; nothing else does;</li>
       <li><b>starts a reviewer</b> when the review queue changed, or every 15 minutes while it has work;</li>
-      <li><b>starts a coordinator shift</b> only when there are unread messages or questions for the conductor, and never while the
+      <li><b>starts an answerer</b> for each question to the conductor (Opus unless <code>agent_models.answerer</code> says otherwise);</li>
+      <li><b>starts a coordinator shift</b> only when there are unread messages or other questions for the conductor, and never while the
       owner's own conductor session is active (two answers to the same question once disagreed);</li>
       <li><b>reports deadlocks</b>, once per ring, to the conductor and to each ticket in it;</li>
       <li><b>hurries a blocker</b> <span class="tag">hurry.go</span>: a building ticket that has held up another builder's wait for two minutes is told once to land what it has;</li>
@@ -484,7 +488,7 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
   <tr><td><code>work.go</code></td><td class="n">1,251</td><td>start, save, done, review, bounce; file ownership and locks; checks; landing; ports</td></tr>
   <tr><td><code>ticket.go</code></td><td class="n">1,125</td><td>the ticket record, states, the ticket forms, ticket new/import/list/show/set/export</td></tr>
   <tr><td><code>board.go</code> + <code>board.html</code></td><td class="n">974 + 2,721</td><td>the machine-wide board, its JSON state, its actions and the page itself</td></tr>
-  <tr><td><code>conduct.go</code></td><td class="n">924</td><td>the supervisor: lanes and lent lanes, reviewer, coordinator shifts, context limits, reaping, adoption</td></tr>
+  <tr><td><code>conduct.go</code></td><td class="n">948</td><td>the supervisor: lanes and lent lanes, reviewer, coordinator shifts, context limits, reaping, adoption</td></tr>
   <tr><td><code>config.go</code> + <code>settings.go</code></td><td class="n">749 + 234</td><td><code>swairm.json</code> and the machine's settings, <code>help config</code>, <code>swairm config</code>, the board's Settings window</td></tr>
   <tr><td><code>job.go</code></td><td class="n">721</td><td>detached jobs, fair heavy slots, queued runs and Run now, one-at-a-time jobs, the checks' cut-down environment</td></tr>
   <tr><td><code>notify.go</code></td><td class="n">588</td><td>notifications through Herald or a <code>notify</code> command: threads, what is sent, answers from a notification</td></tr>
@@ -495,7 +499,8 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
   <tr><td><code>epic.go</code></td><td class="n">463</td><td>epics, types and labels: how tickets are grouped and filtered</td></tr>
   <tr><td><code>wait.go</code></td><td class="n">414</td><td>blocking waits and deadlock detection</td></tr>
   <tr><td><code>stuck.go</code></td><td class="n">394</td><td>the watcher for stuck work, the investigator's brief and what becomes of its answer</td></tr>
-  <tr><td><code>talk.go</code></td><td class="n">363</td><td>messages, questions, answers, inbox, the banner</td></tr>
+  <tr><td><code>talk.go</code></td><td class="n">375</td><td>messages, questions, answers, inbox, the banner</td></tr>
+  <tr><td><code>answerer.go</code></td><td class="n">229</td><td>the answerer agent for a question to the conductor, <code>confirm</code>, <code>followup</code>, <code>wait settled:</code></td></tr>
   <tr><td><code>focus.go</code></td><td class="n">363</td><td>the owner's focus: the tickets some filter terms match, and their deps, start first</td></tr>
   <tr><td><code>summary.go</code> + <code>summarize.swift</code></td><td class="n">315 + 48</td><td>one-line task descriptions for the Build view, from the Mac's on-device model</td></tr>
   <tr><td><code>daemon.go</code></td><td class="n">343</td><td>the launchd agent, start on demand, restart on a newer binary, the daemon's clean environment</td></tr>

@@ -102,7 +102,7 @@ around the word.
 | `swairm review <id> [accept \| bounce "why"]` | the reviewer's packet (diff stat, checks, results) and verdict |
 
 **Talking:** `msg <to> "text"` (to = ticket, role, `all`, `human`) · `ask <to> "q" [--default "x"]` ·
-`answer <n> "text"` · `inbox`. Every command prints up to five unread lines for whoever is running it at the top
+`answer <n> "text"` · `confirm <n>` · `followup <n> "text"` · `inbox`. Every command prints up to five unread lines for whoever is running it at the top
 of its output. A question to `human` notifies the owner through Herald, who can answer it from the notification
 (a reply, Yes or No, or the asker's default), and, with a default, never blocks. Every ticket event, job start and
 end and new wait is a notification in its ticket's thread, routine ones silent
@@ -177,8 +177,10 @@ drops locks of finished tickets, and prunes landed worktrees.
 **Running the swarm without a long-lived coordinator:** the daemon's per-repository supervisor (also
 `swairm conduct --until-idle` in the foreground) is a plain loop (no model,
 no tokens). It keeps N builder lanes full (claiming each ticket and passing its card in the prompt), starts a
-reviewer when the review queue has work, and starts a coordinator only when there are new messages or questions
-for it. Every agent is a fresh headless `claude -p` session; the loop reads each one's context size from its
+reviewer when the review queue has work, starts an answerer agent (Opus unless `agent_models.answerer` says
+otherwise) for each question to the conductor, which answers it and ends once the asker confirms
+([decision 0049](decisions/0049-a-question-to-the-conductor-gets-its-own-answerer.md)), and starts a coordinator
+only when there are new messages or other questions for it. Every agent is a fresh headless `claude -p` session; the loop reads each one's context size from its
 stream and sends `WRAP UP` at `max_context` (150k), stopping it at `stop_context` (1.4x). An agent that ends without finishing
 puts its ticket back with a back-off (on hold after `max_tries`, four); an agent that dies within a minute pauses
 launching (usage limits; `pause_minutes`, five, doubling up to an hour). Agent cost is recorded per ticket. The session the owner talks to is then only a

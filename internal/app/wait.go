@@ -23,7 +23,7 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 		conds = append(conds, args[i])
 	}
 	if len(conds) == 0 && who == "main" {
-		return e.usage("wait [--for MIN] <landed:ID|ticket:ID|answer:N|msg|question:ROLE|job:NAME|ready|free:PATH>...")
+		return e.usage("wait [--for MIN] <landed:ID|ticket:ID|answer:N|settled:N|msg|question:ROLE|job:NAME|ready|free:PATH>...")
 	}
 	if len(conds) == 0 {
 		conds = []string{"msg", "question:" + who}
@@ -31,9 +31,9 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 	for _, c := range conds {
 		k, _, _ := strings.Cut(c, ":")
 		switch k {
-		case "landed", "ticket", "answer", "msg", "question", "job", "ready", "free":
+		case "landed", "ticket", "answer", "settled", "msg", "question", "job", "ready", "free":
 		default:
-			return e.usage("wait [--for MIN] <landed:ID|ticket:ID|answer:N|msg|question:ROLE|job:NAME|ready|free:PATH>...")
+			return e.usage("wait [--for MIN] <landed:ID|ticket:ID|answer:N|settled:N|msg|question:ROLE|job:NAME|ready|free:PATH>...")
 		}
 	}
 	for _, c := range conds {
@@ -149,6 +149,9 @@ func (r *Repo) check(e *Env, who, c string, initial map[string]string) (int, boo
 		for _, q := range r.questions() {
 			if q.N == n && q.Answer != "" {
 				e.say("ANSWER Q%d by %s: %s", n, q.By, q.Answer)
+				if q.To == "conductor" && r.answererOn(n) != "" {
+					e.say("%s", confirmHint(n))
+				}
 				// The answer was also sent as a message; it is read now.
 				ms, last := r.unread(who)
 				_ = ms
@@ -156,6 +159,8 @@ func (r *Repo) check(e *Env, who, c string, initial map[string]string) (int, boo
 				return 0, true
 			}
 		}
+	case "settled":
+		return r.settled(e, v)
 	case "msg":
 		if ms, last := r.unread(who); len(ms) > 0 {
 			for _, m := range ms {

@@ -24,8 +24,8 @@ and manager agents checking on other agents. swairm keeps coordination in the bi
 - **No polling.** `swairm wait landed:m1-03` blocks inside the binary until that ticket lands or the deadline passes.
 - **Four short role cards** ([builder](internal/app/roles/builder.md), [reviewer](internal/app/roles/reviewer.md),
   [conductor](internal/app/roles/conductor.md), [planner](internal/app/roles/planner.md)), each about 2 KB or less.
-- **No manager agents.** A plain loop keeps the builder lanes full. A coordinator agent starts only when there are
-  messages or questions to handle.
+- **No manager agents.** A plain loop keeps the builder lanes full. A question to the conductor gets its own
+  answerer agent, which ends once the asker confirms; a coordinator agent starts only for other messages.
 - **Fresh contexts.** Each agent is told to wrap up at 150k tokens, and the next one resumes from the ticket's log.
 - **Stuck work is noticed without a model.** A plain check finds a builder blocked behind a long job or a wait; only
   then does a short investigator agent look, and you hear about what it could not fix.
@@ -262,7 +262,8 @@ settings go in `swairm.json` at the repository root (commit it); the common ones
 | `notify_tags` | the notifications you get: a profile, `quiet`, `standard` (the default) or `verbose`, or boxes you tick in the board's Settings, under Notifications, by kind (`question`, `landed`, `job-failed`, ...) and ticket priority (`p1` to `p3`); by default questions, messages, alerts and what needs a look |
 
 The limits the daemon acts on are settings too: `stop_context`, `max_tries`, `stop_blocks`, `pause_minutes`,
-`review_every`, `review_batch`, `conductor_away`, `dir_lock_at`, `hurry_after` and `stuck.investigators`.
+`review_every`, `review_batch`, `answerers`, `conductor_away`, `dir_lock_at`, `hurry_after` and
+`stuck.investigators`.
 
 At most three heavy jobs (builds, test suites) run on the machine at once, across every repository. That number
 (`heavy_slots`) and the board's port (`board_port`) are machine settings, kept in `~/.swarm/config.json`:

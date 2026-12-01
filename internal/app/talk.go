@@ -27,7 +27,11 @@ type Question struct {
 	Answer   string    `json:"answer,omitempty"`
 	By       string    `json:"by,omitempty"`
 	Answered time.Time `json:"answered,omitzero"`
-	Repo     string    `json:"repo,omitempty"` // its repository, on the board's All projects only
+	// Confirmed: the asker said the answer settles it (swairm confirm), so its answerer ends. Followups: how often
+	// the asker said the answer left something open (swairm followup); each is added to Text.
+	Confirmed time.Time `json:"confirmed,omitzero"`
+	Followups int       `json:"followups,omitempty"`
+	Repo      string    `json:"repo,omitempty"` // its repository, on the board's All projects only
 }
 
 func (r *Repo) send(from, to, text string) (Msg, error) {
@@ -318,7 +322,11 @@ func (r *Repo) answer(n int, by, text string, replace bool) (Question, error) {
 		r.event("ANSWER Q%d corrected by %s %s", n, by, text)
 		return q, nil
 	}
-	r.send(by, q.From, fmt.Sprintf("ANSWER Q%d: %s", n, text))
+	hint := ""
+	if q.To == "conductor" && r.answererOn(n) != "" {
+		hint = "\n" + confirmHint(n)
+	}
+	r.send(by, q.From, fmt.Sprintf("ANSWER Q%d: %s%s", n, text, hint))
 	r.event("ANSWER Q%d by %s %s", n, by, text)
 	return q, nil
 }
@@ -331,6 +339,10 @@ func cmdInbox(e *Env, r *Repo, who string, args []string) int {
 	r.markSeen(who, last)
 	qs := r.openQuestions(who)
 	for _, q := range qs {
+		if a := r.answererOn(q.N); a != "" && who == "conductor" {
+			e.say("%s   (%s answers it: leave it)", fmtQ(q), a)
+			continue
+		}
 		e.say("%s   -> swairm answer %d \"...\"", fmtQ(q), q.N)
 	}
 	if len(ms) == 0 && len(qs) == 0 {

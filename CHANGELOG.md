@@ -2,6 +2,22 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.11.0 (2026-12-01)
+
+### Changed
+
+- **A question to the conductor gets its own answerer agent.** A coordinator shift no longer answers it. The
+  daemon starts one agent per question, Opus unless `agent_models.answerer` says otherwise, at most `answerers`
+  at once (default 3, `-1` for none). The agent answers, then waits at no token cost. The asker runs
+  `swairm confirm <n>` when the answer settles it, or `swairm followup <n> "..."` to get a further answer from the
+  same agent. The answerer also ends when the asker's ticket stops building, or after 15 minutes with no
+  follow-up. When two answerers end without answering a question, a coordinator shift takes it.
+
+### Fixed
+
+- **A live card's moving edge light** no longer shows as a blue wedge over the whole card on the board: the light
+  is drawn without the mask some browsers dropped.
+
 ## 0.10.3 (2026-12-01)
 
 ### Docs

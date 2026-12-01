@@ -66,9 +66,13 @@ hurry_after    minutes a builder waits on a ticket being built before that ticke
 pause_minutes  launching pauses this long after an agent fails at once, doubling up to an hour (default 5)
 review_every   minutes: a reviewer looks at a queue that has not changed again after this long (default 15)
 review_batch   tickets one reviewer agent reviews at most (default 10)
+answerers      questions to the conductor answered at once, each by its own agent (agent_models.answerer, default
+               opus) that answers, then ends when the asker confirms (swairm confirm), answering a follow-up
+               (swairm followup) first (default 3, -1: none, coordinator shifts answer them)
 conductor_away minutes: a conductor session counts as there this long after its last command (default 10)
 token_warn     the board flags a ticket past this many tokens, red at twice (default 5000000)
-agent_models   model per role: {"builder": "sonnet", "conductor": "...", "reviewer": "..."}; a ticket's model wins
+agent_models   model per role: {"builder": "sonnet", "conductor": "...", "reviewer": "...", "answerer": "opus"};
+               a ticket's model wins
 conduct        false: creating tickets does not turn agents on
 agent_tools    the tools a claude agent loads (default Bash, Read, Edit, Write)
 agent_mcp      true: agents keep their MCP servers
@@ -115,9 +119,10 @@ type Config struct {
 	PauseMinutes  int               `json:"pause_minutes"`  // launching pauses this long after an agent fails at once, doubling to an hour (default 5)
 	ReviewEvery   int               `json:"review_every"`   // minutes before an unchanged review queue gets a reviewer again (default 15)
 	ReviewBatch   int               `json:"review_batch"`   // tickets one reviewer agent reviews at most (default 10)
+	Answerers     int               `json:"answerers"`      // questions to the conductor answered at once, each by its own agent (default 3, -1 none)
 	ConductorAway int               `json:"conductor_away"` // minutes a conductor session counts as there after its last command (default 10)
 	TokenWarn     int               `json:"token_warn"`     // the board flags a ticket past this many tokens, red at twice (default 5000000)
-	Models        map[string]string `json:"agent_models"`   // model per role: builder, conductor, reviewer (a ticket's model wins)
+	Models        map[string]string `json:"agent_models"`   // model per role: builder, conductor, reviewer, investigator, answerer (a ticket's model wins)
 	Conduct       *bool             `json:"conduct"`        // false: creating tickets does not turn agents on
 	// A claude agent loads only these tools (default Bash, Read, Edit, Write) and no MCP servers; agent_mcp true
 	// leaves the MCP servers on. Both cut the context every agent starts with.
@@ -235,6 +240,9 @@ func loadConfig(main string) Config {
 	}
 	if c.HurryAfter == 0 {
 		c.HurryAfter = defaultHurryAfter
+	}
+	if c.Answerers == 0 {
+		c.Answerers = 3 // -1: none
 	}
 	if c.Base == "" {
 		for _, b := range []string{"main", "master"} {

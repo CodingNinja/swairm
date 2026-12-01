@@ -72,7 +72,10 @@ type supervisor struct {
 	told       map[string]bool // deadlocks already reported
 	kept       map[string]bool // landed tickets whose worktree has changes, already said
 	lastReview string
-	reviewAt   time.Time
+	// Questions answerers gave no answer to, by number, and when a coordinator shift was handed each (answerer.go).
+	answerFails map[int]int
+	handedOver  map[int]time.Time
+	reviewAt    time.Time
 }
 
 // conduct.on in the state dir turns the machine daemon's supervisor on for this repository.
@@ -205,7 +208,8 @@ func newSupervisor(r *Repo, e *Env, lanes int) (*supervisor, error) {
 	}
 	writeJSON(r.p("conduct.json"), map[string]any{"pid": os.Getpid(), "lanes": lanes, "started": time.Now()})
 	e.say("CONDUCTING %s with %d lanes (agent %q, wrap-up at %dk context)", r.Name(), lanes, r.Cfg.Agent, r.Cfg.MaxContext/1000)
-	s := &supervisor{r: r, e: e, lanes: lanes, agents: map[string]*running{}, pauseFor: time.Duration(r.Cfg.PauseMinutes) * time.Minute}
+	s := &supervisor{r: r, e: e, lanes: lanes, agents: map[string]*running{}, pauseFor: time.Duration(r.Cfg.PauseMinutes) * time.Minute,
+		answerFails: map[int]int{}, handedOver: map[int]time.Time{}}
 	s.adopt()
 	return s, nil
 }
@@ -371,7 +375,8 @@ func (s *supervisor) pending() bool {
 	return s.coordNeeded()
 }
 
-// fill starts what is missing: builders up to the lane count, a reviewer, a coordinator. While tickets are urgent
+// fill starts what is missing: builders up to the lane count, a reviewer, an answerer for each question to the
+// conductor, a coordinator. While tickets are urgent
 // it starts only them (start --next hands out nothing else), and one at once beside full lanes when none is building.
 // Beside full lanes, a builder waiting on a ticket that has not landed lends its lane: the ticket it waits on, or
 // a dep of it, starts in its place (decision 0048; wait.go's lentTo).
@@ -423,6 +428,9 @@ fill:
 		s.launch("reviewer", "", s.r.Main, roleText("reviewer"), fmt.Sprintf("Review the queue now (swairm review), at most %d tickets, then end with one line.", s.r.Cfg.ReviewBatch), "reviewer")
 		launched = true
 	}
+	if s.fillAnswerers() {
+		launched = true
+	}
 	if s.count("conductor") == 0 && s.coordNeeded() {
 		s.lastCoord = time.Now()
 		s.launch("conductor", "", s.r.Main, coordPrompt, "Start your shift now.", "conductor")
@@ -433,7 +441,8 @@ fill:
 
 const coordPrompt = `You are the swarm's coordinator for one short shift. A supervisor (swairm conduct) runs builders and
 reviewers, so never start agents and never build tickets yourself. Your swairm commands act as the conductor.
-1. swairm inbox: every message and open question for you, including the owner's.
+1. swairm inbox: every message and open question for you, including the owner's. A question an answerer
+   agent answers is marked so: leave it.
 2. Deal with each. Answer what the repo, the tickets and their logs settle (swairm answer <n> "..."), so the asker
    can go on without asking again: the decision, and the file or command it needs. When a ticket's scope or check
    is what is wrong, change the ticket (swairm ticket set <id> scope=... or accept.<line>.run=...) and say so.
@@ -486,8 +495,8 @@ func (r *Repo) conductorLive() bool {
 	return err == nil && time.Since(st.ModTime()) < time.Duration(r.Cfg.ConductorAway)*time.Minute
 }
 
-// coordNeeded: unread messages for the conductor, or questions to it (or the owner) since its last shift.
-// Never while a conductor session is there.
+// coordNeeded: unread messages for the conductor, or questions to it (or the owner) since its last shift, but not
+// the questions an answerer takes, unless it was handed one since. Never while a conductor session is there.
 func (s *supervisor) coordNeeded() bool {
 	if s.r.conductorLive() {
 		return false
@@ -496,7 +505,7 @@ func (s *supervisor) coordNeeded() bool {
 		return true
 	}
 	for _, q := range s.r.openQuestions("conductor") {
-		if q.At.After(s.lastCoord) {
+		if !s.answererTakes(q) && (q.At.After(s.lastCoord) || s.handedOver[q.N].After(s.lastCoord)) {
 			return true
 		}
 	}
@@ -529,6 +538,12 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 	}
 	prompt, extra := system+"\n\n"+task, []string(nil)
 	tools, look := s.r.Cfg.AgentTools, role == "investigator"
+	if role == "answerer" {
+		tools = []string{"Bash", "Read"} // it looks and answers; it edits nothing
+		if model == "" {
+			model = "opus" // a question holds a builder up: the best answer the first time
+		}
+	}
 	if isClaude(s.r.Cfg.Agent) {
 		sys := agentRule + "\n\n" + system
 		if look {
@@ -784,6 +799,12 @@ func (s *supervisor) watchOne(x *running) {
 			}
 			a.Stopped = true
 		}
+		if a.Role == "answerer" && time.Since(a.Started) > answererMax && !a.Stopped {
+			s.e.say("STOPPING %s: still on %s after %s", a.Name, a.About, ago(answererMax))
+			s.r.event("ANSWERER %s stopped after %s on %s", a.Name, ago(answererMax), a.About)
+			stopPid(a.Pid)
+			a.Stopped = true
+		}
 		if a.Ticket != "" {
 			if x.prior < 0 { // the tokens its ticket's earlier agents used, read once
 				x.prior = 0
@@ -845,6 +866,9 @@ func (s *supervisor) reap() {
 		}
 		if a.Role == "investigator" {
 			s.investigated(a, offline || quick)
+		}
+		if a.Role == "answerer" {
+			s.answered(a, offline || quick)
 		}
 		if a.Ticket == "" {
 			continue

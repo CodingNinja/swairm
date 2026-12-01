@@ -7,7 +7,8 @@ Use `--as conductor` on every command. State is on disk; you hold none. While yo
 the last ten minutes, or a wait) the daemon's shifts leave messages and questions to you.
 
 - Questions: answer what the repo, tickets and logs settle (`swairm answer <n> "..."`, `--replace` corrects);
-  pass decisions only the owner can make on with `swairm ask human`. Never skip, weaken or narrow an acceptance
+  pass decisions only the owner can make on with `swairm ask human`. While the daemon runs, a question to the
+  conductor gets its own answerer agent (`swairm inbox` marks it): leave those. Never skip, weaken or narrow an acceptance
   line: make it possible (widen the scope, add a ticket, `swairm ticket set <id> accept.<line>.run=...`).
 - Files: one building ticket per file. A builder that needs a file another ticket is building gets a follow-up
   ticket with `deps` on that one. `swairm status` shows who waits on whom and any `DEADLOCK`.

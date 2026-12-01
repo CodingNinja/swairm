@@ -24,6 +24,7 @@ no part depends on another one being alive.
 | Builder | a headless Claude Code agent, one per ticket, in the ticket's own worktree |
 | Reviewer | started when tickets wait for review; accepts or bounces |
 | Coordinator shift | started only when messages or questions need judgement; short, then gone |
+| Answerer | one per question to the conductor; answers, then ends once the asker confirms |
 | Investigator | started only for a ticket that looks stuck; one tool, a small model |
 
 Each of them runs `swairm <command>`. Who is asking comes from the worktree the command runs in, or from `--as`
@@ -105,13 +106,17 @@ and keeps Claude Code's command timeouts long enough for it.
 
 ### Talking
 
-[talk.go](talk.go) holds `msg`, `ask`, `answer` and `inbox`. Messages are numbered files with a read cursor for
+[talk.go](talk.go) holds `msg`, `ask`, `answer` and `inbox`; [answerer.go](answerer.go) holds `confirm`,
+`followup` and the answerer agent. Messages are numbered files with a read cursor for
 each reader. A question to `human` notifies the owner. [notify.go](notify.go) tells the owner through Herald, or
 through the repository's own `notify` command when it sets one; with neither, nothing is sent (decision 0037).
 
 - **Answering.** A question is a notification the owner answers from, and so is every notification about an open
   question: the "Asked" one when an agent asks another, and the alert when a ticket waits too long for an answer
   (decision 0047).
+- **Answerers.** The supervisor starts one answerer agent for each open question to the conductor, instead of a
+  coordinator shift. It answers, waits in `wait settled:<n>`, answers a follow-up, and ends when the asker
+  confirms, stops building or says nothing more for 15 minutes (decision 0049).
 - **Threads.** Every ticket event, job and new wait is a notification in its ticket's thread, with the ticket's
   questions, messages and alerts, each event told once (decision 0038).
 - **What is sent.** The repository's `notify_tags` is the boxes ticked in the board's Settings, or a profile naming
@@ -136,8 +141,9 @@ runs. `doctor` checks the machine's setup and, inside a repository, what crashed
 
 [conduct.go](conduct.go) is the loop the daemon runs for each repository, with no model. It fills the builder
 lanes (three by default). When they are full, a builder waiting on a ticket that has not landed lends its lane, and
-the ticket it waits on starts beside them (decision 0048). It starts a reviewer when the review queue has work, and
-starts a coordinator shift only when there are messages or questions for the conductor, and never while a conductor
+the ticket it waits on starts beside them (decision 0048). It starts a reviewer when the review queue has work,
+an answerer for each question to the conductor, and starts a coordinator shift only when there are messages or
+other questions for the conductor, and never while a conductor
 session of the owner's is active.
 
 Each agent writes its stream to a log file, so it outlives a daemon restart and the next daemon adopts it. On
