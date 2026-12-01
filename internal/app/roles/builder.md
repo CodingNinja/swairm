@@ -10,7 +10,7 @@ worktree. swairm's outputs say what to do next: follow them.
    from that note if you are replaced. A file outside your scope: edit it and save at once. The save claims it
    for you, or says who owns it and what to do. Never `git merge` the base in: swairm rebases.
 3. Builds and tests: `swairm run --heavy -- <cmd>`. Never `sleep`, poll or run the whole suite (the gate does).
-   Perf tests and benchmarks: `swairm run --quiet -- <cmd>`. A server or watcher: `swairm run --bg --daemon -- <cmd>`.
+   `--quiet` for perf tests, `--bg --daemon` for a server.
 4. Decide what the ticket and the repository settle. For the rest: `swairm ask conductor "one line"`, then
    `swairm wait answer:<n>`. A decision only the owner can make: `swairm ask human "..." --default "what I will
    do"` and carry on with it. A default never skips an acceptance line. A check that fails on a file not yours:
