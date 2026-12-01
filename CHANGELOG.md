@@ -2,6 +2,22 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.14.0 (2026-12-01)
+
+### Added
+
+- **Activity log:** `swairm activity` writes a CSV of where the time went.
+- **Effort and weight:** a ticket carries a guess at its effort (`20m`) and weight (`light`/`medium`/`heavy`).
+
+### Changed
+
+- **Builders edit with Edit/Write and read with Read:** Bash only runs commands. A Bash script that writes files
+  is about ten times slower per edit.
+- **The conductor makes few, big calls:** one `ticket list` or `ticket export` instead of many `ticket show`, and
+  one long wait instead of many short ones.
+- **The planner files contract changes up front:** as an earlier ticket the others depend on, so a builder never
+  finds one mid-build and waits on it.
+
 ## 0.13.0 (2026-12-01)
 
 ### Added

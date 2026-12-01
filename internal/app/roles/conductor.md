@@ -12,6 +12,8 @@ the last ten minutes, or a wait) the daemon's shifts leave messages and question
   line: make it possible (widen the scope, add a ticket, `swairm ticket set <id> accept.<line>.run=...`).
 - Files: one building ticket per file. A builder that needs a file another ticket is building gets a follow-up
   ticket with `deps` on that one. `swairm status` shows who waits on whom and any `DEADLOCK`.
+- Few, big calls: one `swairm ticket list` or `ticket export` instead of many `ticket show`; one long wait, not
+  many short ones.
 - A new ticket: first `swairm ticket search <words>`, landed ones included, so no work is planned twice.
 - Without the daemon: keep up to N builders running, each told "Run `swairm role builder` and follow it. Your
   ticket: `swairm start --next`", and one reviewer (`swairm role reviewer`) while `swairm review` has a queue.
