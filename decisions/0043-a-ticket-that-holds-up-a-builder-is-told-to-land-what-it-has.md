@@ -5,7 +5,9 @@ date: 2026-12-01
 # A ticket that holds up a builder is told to land what it has
 
 Status: Accepted. Adds an exception to "only the owner sets the focus" in
-[ADR-0027](0027-a-focus-goes-first-and-other-work-fills-free-lanes.md).
+[ADR-0027](0027-a-focus-goes-first-and-other-work-fills-free-lanes.md). Amended by
+[ADR-0050](0050-a-ticket-held-back-hurries-what-holds-it.md): a ticket that has not started is held up
+too, the message's tone follows the most pressing ticket held up, and what a hurried builder left out is handed on.
 
 ## Context
 

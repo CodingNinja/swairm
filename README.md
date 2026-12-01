@@ -224,7 +224,9 @@ or `free:<path>` for a file another ticket holds). swairm helps the awaited tick
 - **The holdup is told to hurry.** After two minutes (`hurry_after`), the awaited ticket's builder gets one `HURRY`
   message: land what its acceptance lines need now, and file the rest with `swairm ticket new --follow-up`. A
   follow-up waits for its ticket and joins its feature. While someone waits on that ticket it goes into the focus,
-  so it starts first once its ticket lands.
+  so it starts first once its ticket lands. A ticket that has not started does the same to the building ticket it
+  needs landed, or whose files it wants: firmly when it is urgent or focused, as a gentle `BLOCKING` nudge when it
+  is plain. The builder who starts next sees what was left out (`HANDOFF`).
 
 ### Stuck work
 

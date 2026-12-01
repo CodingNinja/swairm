@@ -137,6 +137,9 @@ func (r *Repo) check(e *Env, who, c string, initial map[string]string) (int, boo
 	case "landed":
 		if t, err := r.load(v); err == nil && (t.State == Landed || t.State == Cancelled) {
 			e.say("%s %s %s", strings.ToUpper(t.State), v, short(t.Commit))
+			for _, l := range r.handOff(v, who, byID(r.all())) {
+				e.say("%s", l)
+			}
 			return 0, true
 		}
 	case "ticket":

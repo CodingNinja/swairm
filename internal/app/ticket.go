@@ -130,7 +130,8 @@ type Ticket struct {
 // Live is what has happened to a ticket, apart from its definition. An import that replaces the definition keeps
 // all of it, so a field added here is kept without being named anywhere else.
 type Live struct {
-	Urgent     Flag      `json:"urgent,omitempty"` // the owner's: no other work starts until it lands (see urgentSet)
+	Urgent     Flag      `json:"urgent,omitempty"`       // the owner's: no other work starts until it lands (see urgentSet)
+	FollowUpOf string    `json:"follow_up_of,omitempty"` // the ticket whose builder filed it (ticket new --follow-up, hurry.go)
 	State      string    `json:"state"`
 	Created    time.Time `json:"created"`
 	Started    time.Time `json:"started,omitzero"`

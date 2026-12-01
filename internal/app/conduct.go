@@ -76,6 +76,7 @@ type supervisor struct {
 	answerFails map[int]int
 	handedOver  map[int]time.Time
 	reviewAt    time.Time
+	heldSince   map[string]time.Time // "<blocker><<held ticket>": when hurry first saw an unstarted ticket held up
 }
 
 // conduct.on in the state dir turns the machine daemon's supervisor on for this repository.

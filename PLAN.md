@@ -127,11 +127,17 @@ running and says `RUNNING job:N`. `--heavy` takes one of a few machine-wide slot
 machine. A repository's `heavy_alone` words name commands that work on data outside their worktree: jobs and
 checks whose command has the same word are heavy and run one at a time there, the later one waiting for the first.
 A server (a job whose name `stuck.servers` matches) is left out: it runs for hours beside the jobs on the same data.
-A wait asked again after its deadline keeps the time it first began. A ticket being built that a builder has waited
-on for `hurry_after` minutes (default 2), itself or through a ticket that needs it, is told once with `HURRY`: land
-what its acceptance lines need now, and file the rest with `ticket new --follow-up`, which waits for it, joins its
-feature and, while someone waits on it, goes into the focus as `id:<new>`
-([decision 0043](decisions/0043-a-ticket-that-holds-up-a-builder-is-told-to-land-what-it-has.md)).
+A wait asked again after its deadline keeps the time it first began. A ticket being built that has held another up
+for `hurry_after` minutes (default 2) is told once: a builder waited on it, itself or through a ticket that needs
+it, or a ticket that has not started needs it landed or wants files it holds. The tone follows the most pressing
+ticket held up: `HURRY urgent` (wrap up now; if it takes long, file the rest and land what holds or give the files
+back), `HURRY focused` (any waiting builder too: write the core change, stop extra tests and heavy builds) or
+`BLOCKING` (only plain tickets wait: work fast, file non-critical parts), once per start. Each asks for what was left
+out in the done summary and the rest filed with `ticket new --follow-up`. The follow-up waits for it, joins its
+feature and, while it holds up urgent or focused work or a waiting builder, goes into the focus as `id:<new>`. The held ticket's start card and a waiting builder's `wait
+landed:` show that summary and the follow-ups as `HANDOFF`
+([decisions 0043](decisions/0043-a-ticket-that-holds-up-a-builder-is-told-to-land-what-it-has.md),
+[0050](decisions/0050-a-ticket-held-back-hurries-what-holds-it.md)).
 
 **Seeing it:** `status` (one screen: counts, who is building what and how long since they were heard from, open
 questions, base red or green, stale claims) · `board` (one web page for every repo on the machine, milestone

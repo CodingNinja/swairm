@@ -4,6 +4,15 @@ What changed in each release of swairm. Newest first.
 
 ## Unreleased
 
+### Added
+
+- **A ticket held back hurries what holds it, in the tone of its priority.** A ticket that has not started, kept
+  back two minutes by a building ticket it needs landed or whose files it wants, now tells that ticket's builder,
+  as a waiting builder already did. Urgent work gets `HURRY urgent` (wrap up now, file the rest, land what holds or
+  give the files back). Focused work and waiting builders get `HURRY focused` (core change, no extra tests or
+  heavy builds). Plain work gets one `BLOCKING` nudge per start. What the builder left out reaches the next builder
+  as `HANDOFF`, on its start card and in `wait landed:`.
+
 ### Docs
 
 - **A card's timeline**, with a screenshot, in the README and on the website: each card's dates as dots on its top

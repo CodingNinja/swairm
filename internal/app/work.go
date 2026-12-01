@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -687,9 +688,15 @@ func (r *Repo) card(e *Env, t *Ticket, mode string, idx map[string]*Ticket) {
 	if len(t.Read) > 0 {
 		e.say("read: %s", strings.Join(t.Read, " "))
 	}
+	hurried := r.hurriedFor(t.ID)
 	for _, d := range t.Deps {
-		if dt := idx[d]; dt != nil && len(dt.Log) > 0 {
+		if dt := idx[d]; dt != nil && len(dt.Log) > 0 && !slices.Contains(hurried, d) {
 			e.say("dep %s: %s", d, dt.Log[len(dt.Log)-1].Text)
+		}
+	}
+	for _, b := range hurried {
+		for _, l := range r.handOff(b, t.ID, idx) {
+			e.say("%s", l)
 		}
 	}
 	if len(t.Accept) > 0 {
