@@ -1448,7 +1448,7 @@ function card(t,extra=''){
   if(t.agent)badges.push(`<span class="pill acc live" data-agent="${esc(t.agent)}" title="Watch ${esc(t.agent)}${t.doing?': '+esc((t.tool?t.tool+' · ':'')+t.doing):''}"><span class="livedot"></span>live</span>`);
   const L=limits(t),done=t.state==='landed'||t.state==='cancelled',lv=done?0:L.level;
   if(t.context)badges.push(`<span class="pill ${L.cls[L.ctxLvl]}" title="Context: it wraps up at ${Math.round(L.mx/1000)}k and is stopped at ${Math.round(L.stop/1000)}k">${Math.round(t.context/1000)}k / ${Math.round(L.mx/1000)}k</span>`);
-  if(t.tokens)badges.push(`<span class="pill ${done?'':L.cls[L.tokLvl]}" title="Tokens used on this ticket by every agent that worked on it. Flagged past ${fmtTok(L.tw)}, red past ${fmtTok(2*L.tw)}.">${fmtTok(t.tokens)} tok</span>`);
+  if(t.tokens)badges.push(`<span class="pill ${done?'':L.cls[L.tokLvl]}" title="Tokens used on this ticket by every agent that worked on it, priced as input (output ×5, cache writes ×1.25, cache reads ×0.1). Flagged past ${fmtTok(L.tw)}, red past ${fmtTok(2*L.tw)}.">${fmtTok(t.tokens)} tok</span>`);
   if((t.runs||[]).length>1&&!done)badges.push(`<span class="pill" title="${esc(t.runs.map(r=>r.name+': '+runHow(r)).join('\n'))}">agent ${t.runs.length}</span>`);
   if(t.bounces)badges.push(`<span class="pill warn">bounced ${t.bounces}</span>`);
   if(t.cost)badges.push(`<span class="pill">$${t.cost.toFixed(2)}</span>`);
@@ -2012,7 +2012,7 @@ function tileInner(t,m,rev,quiet){
   const stat=(name,v,viz,title,cls)=>`<div class="stat ${cls||''}" title="${title}"><span class="k">${name}</span><span class="v">${v}</span><span class="viz">${viz}</span></div>`;
   const gauge=(pct,mark)=>`<span class="gauge"><i style="width:${Math.max(2,Math.min(100,pct)).toFixed(0)}%"></i><b style="left:${mark.toFixed(1)}%"></b></span>`;
   const stats=(t.agent?stat('Context',`${k(L.ctx)}<small>/ ${k(L.mx)}</small>`,gauge(100*L.ctx/L.stop,100/1.4),`${runs>1?'This agent’s context':'Context'} ${k(L.ctx)}. At ${k(L.mx)} (the mark) it is told to wrap up and hand over; at ${k(L.stop)} it is stopped.`,L.cls[L.ctxLvl]):'')+
-    (t.agent||t.tokens?stat('Tokens',fmtTok(t.tokens||0)+(t.cost?`<small>$${t.cost.toFixed(2)}</small>`:''),gauge(50*(t.tokens||0)/L.tw,50),`Tokens used on this ticket so far by every agent that worked on it (input, output and cache)${runs>1?`: ${runs} agents`:''}${t.cost?`, $${t.cost.toFixed(2)} so far`:''}. Flagged past ${fmtTok(L.tw)} (the mark), red past ${fmtTok(2*L.tw)}: set token_warn in swairm.json.`,L.cls[L.tokLvl]):'')+
+    (t.agent||t.tokens?stat('Tokens',fmtTok(t.tokens||0)+(t.cost?`<small>$${t.cost.toFixed(2)}</small>`:''),gauge(50*(t.tokens||0)/L.tw,50),`Tokens used on this ticket so far by every agent that worked on it, priced as input: output ×5, cache writes ×1.25, cache reads ×0.1${runs>1?` (${runs} agents)`:''}${t.cost?`, $${t.cost.toFixed(2)} so far`:''}. Flagged past ${fmtTok(L.tw)} (the mark), red past ${fmtTok(2*L.tw)}: set token_warn in swairm.json.`,L.cls[L.tokLvl]):'')+
     (t.agent?usage(t,stat):'');
   const pills=`${t.attempts>1?` <span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?` <span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?' <span class="pill bad">a check failed</span>':''}`;
   const foot=`<div class="tfoot">${sv&&sv.wait?now:''}${stats?`<div class="tstats">${stats}</div>`:''}<div class="tbar">${urgentBtn(t,el)}<span class="fb go">${t.agent||rev?'Watch the agent':'Open the ticket'}<i aria-hidden="true">›</i></span></div></div>`;
@@ -2059,11 +2059,12 @@ function relay(t){
 // limits: how close a ticket is to the context limit (its agent wraps up at max_context and is stopped at 1.4×)
 // and to the token budget (token_warn, red at twice). level 0 fine, 1 worth a look, 2 needs a look.
 function limits(t){
-  const ctx=t.agent?t.context||0:0,mx=st.max_context||150000,stop=mx*1.4,tw=st.token_warn||5e6,tok=t.tokens||0,k=n=>Math.round(n/1000)+'k';
+  const ctx=t.agent?t.context||0:0,mx=st.max_context||150000,stop=mx*1.4,tw=st.token_warn||1.5e6,tok=t.tokens||0,k=n=>Math.round(n/1000)+'k';
   const ctxLvl=ctx>=mx?2:ctx>=mx*.8?1:0,tokLvl=tok>=2*tw?2:tok>=tw?1:0,why=[];
   if(ctxLvl===2)why.push(`Over the context limit (${k(ctx)} of ${k(mx)}): told to wrap up, stopped at ${k(stop)}`);
   else if(ctxLvl)why.push(`Nearing the context limit: ${k(ctx)} of ${k(mx)}`);
-  if(tokLvl)why.push(`${fmtTok(tok)} tokens used${tokLvl===2?`, over twice the ${fmtTok(tw)} budget`:`, past the ${fmtTok(tw)} budget`}: is it going round in circles?`);
+  const R=t.runs||[],now=R.find(r=>r.how==='live'),by=R.length>1?` across ${R.length} agents${now?` (this one ${fmtTok(now.tokens||0)})`:''}`:'';
+  if(tokLvl)why.push(`${fmtTok(tok)} tokens used${by}${tokLvl===2?`, over twice the ${fmtTok(tw)} budget`:`, past the ${fmtTok(tw)} budget`}: is it going round in circles?`);
   return {ctx,mx,stop,tw,ctxLvl,tokLvl,level:Math.max(ctxLvl,tokLvl),why,cls:['','warn','bad']};
 }
 const desc=t=>t.summary?`<div class="tdesc" title="Described on this Mac by Apple’s on-device model">${mdInline(t.summary)}</div>`:'<div class="tdesc wait" title="Apple’s on-device model describes tickets in the background">Waiting for an AI description…</div>';

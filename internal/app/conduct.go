@@ -30,7 +30,8 @@ type Agent struct {
 	Started time.Time `json:"started"`
 	Ended   time.Time `json:"ended,omitzero"`
 	Context int       `json:"context"`
-	Tokens  int       `json:"tokens,omitempty"` // every token its turns used (input, output, cache), subagents too
+	Tokens  int       `json:"tokens,omitempty"` // its turns' tokens (subagents too) priced as input: output ×5, cache writes ×1.25, cache reads ×0.1
+	Priced  bool      `json:"priced,omitempty"` // Tokens are priced; an older record is recounted from its log once
 	Cost    float64   `json:"cost_usd"`
 	Exit    int       `json:"exit"`
 	Log     string    `json:"log"`
@@ -53,6 +54,7 @@ type running struct {
 	off     int64          // how much of the agent's log has been read
 	adopted bool           // started by an earlier daemon: no Wait, its end is seen when the pid goes
 	msgTok  map[string]int // tokens counted per message id: the stream repeats a message's usage on each block
+	priorN  int            // how many other agents worked on its ticket
 	prior   int            // tokens its ticket's other agents used; -1 until read
 	done    chan struct{}
 }
@@ -212,6 +214,7 @@ func newSupervisor(r *Repo, e *Env, lanes int) (*supervisor, error) {
 	s := &supervisor{r: r, e: e, lanes: lanes, agents: map[string]*running{}, pauseFor: time.Duration(r.Cfg.PauseMinutes) * time.Minute,
 		answerFails: map[int]int{}, handedOver: map[int]time.Time{}}
 	s.adopt()
+	s.recount()
 	return s, nil
 }
 
@@ -658,7 +661,8 @@ func (x *running) readLog() {
 			if x.msgTok == nil {
 				x.msgTok = map[string]int{}
 			}
-			tok := u.In + u.Out + u.Read + u.Create
+			tok := priced(u.In, u.Out, u.Read, u.Create)
+			a.Priced = true
 			a.Tokens += tok - x.msgTok[ev.Message.ID]
 			if ev.Message.ID != "" {
 				x.msgTok[ev.Message.ID] = tok
@@ -666,6 +670,27 @@ func (x *running) readLog() {
 		case "result":
 			a.Cost, a.Result = ev.Cost, lastLines(ev.Result, 1)
 		}
+	}
+}
+
+// priced counts a turn's tokens as what they cost in input tokens, so re-reading a long cached context each turn
+// does not swamp the work done: output costs 5 times input, a cache write 1.25 times, a cache read a tenth.
+func priced(in, out, read, create int) int { return in + 5*out + read/10 + create*5/4 }
+
+// recount prices the tokens of ended agents recorded before tokens were priced, from their logs, once.
+func (s *supervisor) recount() {
+	for _, f := range listJSON(s.r.p("agents")) {
+		var a Agent
+		if readJSON(f, &a) != nil || a.Priced || a.Ended.IsZero() {
+			continue
+		}
+		if _, err := os.Stat(a.Log); err != nil {
+			continue
+		}
+		x := &running{a: &Agent{Log: a.Log}}
+		x.readLog()
+		a.Tokens, a.Priced = x.a.Tokens, true
+		s.save(&a)
 	}
 }
 
@@ -812,11 +837,16 @@ func (s *supervisor) watchOne(x *running) {
 				for _, o := range s.r.allAgents() {
 					if o.Ticket == a.Ticket && o.Name != a.Name {
 						x.prior += o.Tokens
+						x.priorN++
 					}
 				}
 			}
 			if tw := s.r.Cfg.TokenWarn; x.prior+a.Tokens >= 2*tw {
-				s.r.alertOnce("tokens-"+a.Ticket, a.Ticket, "Swarm ticket needs a look", fmt.Sprintf("%s has used %.1fM tokens, over twice the %.1fM budget: is it going round in circles?", a.Ticket, float64(x.prior+a.Tokens)/1e6, float64(tw)/1e6))
+				by := ""
+				if x.priorN > 0 {
+					by = fmt.Sprintf(" across %d agents (this one %.1fM)", x.priorN+1, float64(a.Tokens)/1e6)
+				}
+				s.r.alertOnce("tokens-"+a.Ticket, a.Ticket, "Swarm ticket needs a look", fmt.Sprintf("%s has used %.1fM tokens%s, over twice the %.1fM budget: is it going round in circles?", a.Ticket, float64(x.prior+a.Tokens)/1e6, by, float64(tw)/1e6))
 			}
 		}
 		s.save(a)

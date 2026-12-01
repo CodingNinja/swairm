@@ -71,7 +71,8 @@ answerers      questions to the conductor answered at once, each by its own agen
                opus) that answers, then ends when the asker confirms (swairm confirm), answering a follow-up
                (swairm followup) first (default 3, -1: none, coordinator shifts answer them)
 conductor_away minutes: a conductor session counts as there this long after its last command (default 10)
-token_warn     the board flags a ticket past this many tokens, red at twice (default 5000000)
+token_warn     the board flags a ticket past this many tokens, red at twice; tokens are priced as input: output
+               ×5, cache writes ×1.25, cache reads ×0.1 (default 1500000)
 agent_models   model per role: {"builder": "sonnet", "conductor": "...", "reviewer": "...", "answerer": "opus"};
                a ticket's model wins
 conduct        false: creating tickets does not turn agents on
@@ -122,7 +123,7 @@ type Config struct {
 	ReviewBatch   int               `json:"review_batch"`   // tickets one reviewer agent reviews at most (default 10)
 	Answerers     int               `json:"answerers"`      // questions to the conductor answered at once, each by its own agent (default 3, -1 none)
 	ConductorAway int               `json:"conductor_away"` // minutes a conductor session counts as there after its last command (default 10)
-	TokenWarn     int               `json:"token_warn"`     // the board flags a ticket past this many tokens, red at twice (default 5000000)
+	TokenWarn     int               `json:"token_warn"`     // the board flags a ticket past this many priced tokens, red at twice (default 1500000)
 	Models        map[string]string `json:"agent_models"`   // model per role: builder, conductor, reviewer, investigator, answerer (a ticket's model wins)
 	Conduct       *bool             `json:"conduct"`        // false: creating tickets does not turn agents on
 	// A claude agent loads only these tools (default Bash, Read, Edit, Write) and no MCP servers; agent_mcp true
@@ -227,7 +228,7 @@ func loadConfig(main string) Config {
 		def int
 	}{{&c.GateLoad, defaultGateLoad}, {&c.GateEvery, defaultGateEvery},
 		{&c.StaleMinutes, 20}, {&c.DirLockAt, dirLockAt}, {&c.Lanes, 3}, {&c.MaxContext, 150000}, {&c.MaxTries, 4},
-		{&c.PauseMinutes, 5}, {&c.ReviewEvery, 15}, {&c.ReviewBatch, 10}, {&c.TokenWarn, 5_000_000},
+		{&c.PauseMinutes, 5}, {&c.ReviewEvery, 15}, {&c.ReviewBatch, 10}, {&c.TokenWarn, 1_500_000},
 		{&c.ConductorAway, int(conductorAway / time.Minute)}} {
 		if *f.v <= 0 {
 			*f.v = f.def

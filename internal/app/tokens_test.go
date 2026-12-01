@@ -11,8 +11,9 @@ import (
 	"time"
 )
 
-// An agent's tokens count each message once (the stream repeats its usage on every content block), a line the
-// agent is still writing is read on the next pass, and the board totals every agent that worked on a ticket.
+// An agent's tokens count each message once (the stream repeats its usage on every content block), priced as
+// input (output ×5, cache reads ×0.1), a line the agent is still writing is read on the next pass, and the board
+// totals every agent that worked on a ticket.
 func TestAgentTokensCountEachMessageOnce(t *testing.T) {
 	d := newRepo(t, "")
 	sw(t, d, "", "ticket", "new", "--id", "tk", "--title", "tokens")
@@ -24,15 +25,15 @@ func TestAgentTokensCountEachMessageOnce(t *testing.T) {
 	write(t, log, msg("m1", 10, 5)+msg("m1", 10, 5)+msg("m2", 20, 1)[:30])
 	x := &running{a: &Agent{Name: "builder-tk-1", Role: "builder", Ticket: "tk", Log: log, Started: time.Now()}}
 	x.readLog()
-	if x.a.Tokens != 1015 {
-		t.Fatalf("m1 counted %d tokens, want 1015 once", x.a.Tokens)
+	if x.a.Tokens != 135 || !x.a.Priced {
+		t.Fatalf("m1 counted %d tokens (priced %v), want 10+5×5+1000/10 = 135 once", x.a.Tokens, x.a.Priced)
 	}
 	f, _ := os.OpenFile(log, os.O_APPEND|os.O_WRONLY, 0o644)
 	f.WriteString(msg("m2", 20, 1)[30:] + msg("m2", 20, 9))
 	f.Close()
 	x.readLog()
-	if x.a.Tokens != 1015+1029 {
-		t.Fatalf("after m2: %d tokens, want %d", x.a.Tokens, 1015+1029)
+	if x.a.Tokens != 135+165 {
+		t.Fatalf("after m2: %d tokens, want %d", x.a.Tokens, 135+165)
 	}
 	x.a.Ended = time.Now()
 	os.MkdirAll(r.p("agents"), 0o755)
@@ -41,8 +42,8 @@ func TestAgentTokensCountEachMessageOnce(t *testing.T) {
 	seen := false
 	for _, bt := range r.boardState().Tickets {
 		seen = seen || bt.ID == "tk"
-		if bt.ID == "tk" && bt.Tokens != 1015+1029+7 {
-			t.Fatalf("board shows %d tokens for tk, want %d", bt.Tokens, 1015+1029+7)
+		if bt.ID == "tk" && bt.Tokens != 300+7 {
+			t.Fatalf("board shows %d tokens for tk, want %d", bt.Tokens, 300+7)
 		}
 	}
 	if !seen {
@@ -77,6 +78,34 @@ func TestTokenBudgetAlertsOnce(t *testing.T) {
 	b, _ = os.ReadFile(got)
 	if n := strings.Count(string(b), "tb has used"); n != 1 {
 		t.Fatalf("want one alert for tb, got %d:\n%s", n, b)
+	}
+	if !strings.Contains(string(b), "across 2 agents (this one ") {
+		t.Fatalf("the alert does not say the tokens are its 2 agents' together:\n%s", b)
+	}
+}
+
+// An ended agent recorded before tokens were priced is recounted from its log once; one without a log is kept.
+func TestOldAgentTokensArePricedOnce(t *testing.T) {
+	d := newRepo(t, "")
+	r, _ := openRepo(d)
+	os.MkdirAll(r.p("agents"), 0o755)
+	log := filepath.Join(t.TempDir(), "old.log")
+	write(t, log, `{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":10,"output_tokens":2,"cache_read_input_tokens":90000,"cache_creation_input_tokens":800}}}`+"\n")
+	writeJSON(r.p("agents", "builder-ot-1.json"), Agent{Name: "builder-ot-1", Ticket: "ot", Log: log, Tokens: 90812, Started: time.Now(), Ended: time.Now()})
+	writeJSON(r.p("agents", "builder-ot-2.json"), Agent{Name: "builder-ot-2", Ticket: "ot", Log: log + ".gone", Tokens: 50, Started: time.Now(), Ended: time.Now()})
+	s := &supervisor{r: r, e: &Env{Out: &bytes.Buffer{}}}
+	s.recount()
+	a, _ := r.loadAgent("builder-ot-1")
+	if want := 10 + 10 + 9000 + 1000; a.Tokens != want || !a.Priced {
+		t.Fatalf("old agent has %d tokens (priced %v), want %d priced", a.Tokens, a.Priced, want)
+	}
+	write(t, log, "")
+	s.recount()
+	if a, _ = r.loadAgent("builder-ot-1"); a.Tokens != 10020 {
+		t.Fatalf("a priced agent was recounted again: %d tokens", a.Tokens)
+	}
+	if b, _ := r.loadAgent("builder-ot-2"); b.Tokens != 50 || b.Priced {
+		t.Fatalf("an agent with no log changed: %+v", b)
 	}
 }
 

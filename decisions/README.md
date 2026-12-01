@@ -47,6 +47,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0046 A ticket's files give way to the ticket it waits on](0046-a-tickets-files-give-way-to-the-ticket-it-waits-on.md)
 - [0048 A waiting builder lends its lane to the ticket it waits on](0048-a-waiting-builder-lends-its-lane-to-the-ticket-it-waits-on.md)
 - [0050 A ticket held back hurries what holds it, in the tone of its priority](0050-a-ticket-held-back-hurries-what-holds-it.md)
+- [0051 Tokens are priced as input, and the token budget says whose they are](0051-tokens-are-priced-as-input.md)
 - [0012 Landing is one squashed commit under one lock](0012-landing-is-one-squashed-commit-under-one-lock.md), superseded by 0032
 - [0013 A question goes to whoever can answer it, and the owner is notified](0013-a-question-goes-to-whoever-can-answer-it.md)
 - [0037 Notifications go through Herald, and a question is answered from one](0037-notifications-go-through-herald-and-a-question-is-answered-from-one.md), threads superseded by 0038
