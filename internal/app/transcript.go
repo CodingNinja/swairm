@@ -59,6 +59,7 @@ type txRun struct {
 	Procs   int    `json:"procs,omitempty"`
 	CPU     int    `json:"cpu,omitempty"` // percent of one core
 	MB      int    `json:"mb,omitempty"`  // resident memory
+	Net     int    `json:"net,omitempty"` // network in and out, KB per second
 }
 
 // txMsg is a message swairm delivered to the agent (from the owner, the board, swairm, another agent): the
@@ -432,8 +433,8 @@ func runUsage(runs []txRun, agent int, p *cmdProcs) {
 		key = strings.TrimSuffix(key, "…")
 		for _, pid := range under {
 			if strings.Contains(p.cmd[pid], key) {
-				cpu, kb, n, _ := p.tree(map[int]bool{}, pid)
-				runs[i].Procs, runs[i].CPU, runs[i].MB = n, int(cpu+.5), int(kb/1024+.5)
+				cpu, kb, net, n, _ := p.tree(map[int]bool{}, pid)
+				runs[i].Procs, runs[i].CPU, runs[i].MB, runs[i].Net = n, int(cpu+.5), int(kb/1024+.5), int(net+.5)
 				break
 			}
 		}

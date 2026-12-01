@@ -33,7 +33,8 @@ import (
 type usageSample struct {
 	SysCPU int               // the machine's CPU in use, percent of one core (1000 is ten busy cores)
 	SysMB  int               // memory in use: app memory, wired and compressed, as Activity Monitor counts it
-	Repo   map[string][2]int // by repository name, and allRepos for every one: CPU (percent of one core), MB
+	SysNet int               // every process's network in and out, KB per second
+	Repo   map[string][3]int // by repository name, and allRepos for every one: CPU (percent of one core), MB, KB/s
 }
 
 // usageRoot is one agent, running job or program whose processes count towards its repository's share.
@@ -51,6 +52,7 @@ type usagePart struct {
 	For   string `json:"for,omitempty"`
 	CPU   int    `json:"cpu"` // percent of one core
 	MB    int    `json:"mb"`
+	Net   int    `json:"net,omitempty"` // KB per second in and out
 	Procs int    `json:"procs"`
 	Jobs  int    `json:"jobs,omitempty"` // an agent's: the detached jobs counted in its row
 }
@@ -197,12 +199,12 @@ func programRoots(p *procTable, at map[int]procDir, dirs, alias map[string]strin
 // usageRows adds roots up into the rows of one share. A row is a root's kind, name and what it is for, so a
 // program running several times is one row. The share is the sum of its rows as they are shown.
 type usageRows struct {
-	at      map[usagePart]int
-	rows    []usagePart
-	cpu, kb []float64
+	at           map[usagePart]int
+	rows         []usagePart
+	cpu, kb, net []float64
 }
 
-func (u *usageRows) add(repo string, rt usageRoot, cpu, kb float64, procs, jobs int) {
+func (u *usageRows) add(repo string, rt usageRoot, cpu, kb, net float64, procs, jobs int) {
 	k := usagePart{Repo: repo, Kind: rt.Kind, Name: rt.Name, For: rt.For}
 	i, ok := u.at[k]
 	if !ok {
@@ -210,17 +212,18 @@ func (u *usageRows) add(repo string, rt usageRoot, cpu, kb float64, procs, jobs 
 			u.at = map[usagePart]int{}
 		}
 		i, u.at[k] = len(u.rows), len(u.rows)
-		u.rows, u.cpu, u.kb = append(u.rows, k), append(u.cpu, 0), append(u.kb, 0)
+		u.rows, u.cpu, u.kb, u.net = append(u.rows, k), append(u.cpu, 0), append(u.kb, 0), append(u.net, 0)
 	}
-	u.cpu[i], u.kb[i], u.rows[i].Procs, u.rows[i].Jobs = u.cpu[i]+cpu, u.kb[i]+kb, u.rows[i].Procs+procs, u.rows[i].Jobs+jobs
+	u.cpu[i], u.kb[i], u.net[i] = u.cpu[i]+cpu, u.kb[i]+kb, u.net[i]+net
+	u.rows[i].Procs, u.rows[i].Jobs = u.rows[i].Procs+procs, u.rows[i].Jobs+jobs
 }
 
-func (u *usageRows) sum() (rows []usagePart, cpu, mb int) {
+func (u *usageRows) sum() (rows []usagePart, cpu, mb, kbs int) {
 	for i := range u.rows {
-		u.rows[i].CPU, u.rows[i].MB = int(u.cpu[i]+.5), int(u.kb[i]/1024+.5)
-		cpu, mb = cpu+u.rows[i].CPU, mb+u.rows[i].MB
+		u.rows[i].CPU, u.rows[i].MB, u.rows[i].Net = int(u.cpu[i]+.5), int(u.kb[i]/1024+.5), int(u.net[i]+.5)
+		cpu, mb, kbs = cpu+u.rows[i].CPU, mb+u.rows[i].MB, kbs+u.rows[i].Net
 	}
-	return u.rows, cpu, mb
+	return u.rows, cpu, mb, kbs
 }
 
 // recordUsage adds one sample: roots are each repository's agents, jobs and programs, whose descendants count
@@ -229,11 +232,15 @@ func (u *usageRows) sum() (rows []usagePart, cpu, mb int) {
 // or role. The machine's CPU is the kernel's figure, or every process's where that is not known, and never less
 // than every process's.
 func recordUsage(p *procTable, sysMB int, roots map[string][]usageRoot) {
-	s := usageSample{SysMB: sysMB, Repo: map[string][2]int{}}
-	var procs float64
+	s := usageSample{SysMB: sysMB, Repo: map[string][3]int{}}
+	var procs, net float64
 	for _, c := range p.cpu {
 		procs += c
 	}
+	for _, n := range p.net {
+		net += n
+	}
+	s.SysNet = int(net + .5)
 	s.SysCPU = int(max(p.busy, procs) + .5)
 	if sysMB <= 0 { // where it cannot be read, every process's memory stands in
 		var kb float64
@@ -259,20 +266,20 @@ func recordUsage(p *procTable, sysMB int, roots map[string][]usageRoot) {
 			if a, ok := agent[rt.For]; ok && rt.Kind == "job" {
 				row, jobs = a, 1
 			}
-			c, k, n, ok := p.tree(mine, rt.Pid)
+			c, k, nt, n, ok := p.tree(mine, rt.Pid)
 			if !ok {
 				continue
 			}
-			rows.add("", row, c, k, n, jobs)
-			if c, k, n, ok := p.tree(everyone, rt.Pid); ok {
-				all.add(name, row, c, k, n, jobs)
+			rows.add("", row, c, k, nt, n, jobs)
+			if c, k, nt, n, ok := p.tree(everyone, rt.Pid); ok {
+				all.add(name, row, c, k, nt, n, jobs)
 			}
 		}
-		rs, cpu, mb := rows.sum()
-		s.Repo[name], parts[name] = [2]int{cpu, mb}, rs
+		rs, cpu, mb, kbs := rows.sum()
+		s.Repo[name], parts[name] = [3]int{cpu, mb, kbs}, rs
 	}
-	rs, cpu, mb := all.sum()
-	s.Repo[allRepos], parts[allRepos] = [2]int{cpu, mb}, rs
+	rs, cpu, mb, kbs := all.sum()
+	s.Repo[allRepos], parts[allRepos] = [3]int{cpu, mb, kbs}, rs
 	usageMu.Lock()
 	usageHist = append(usageHist, s)[max(0, len(usageHist)+1-usageKeep):]
 	usageParts, usageFoot = parts, p.foot
@@ -304,7 +311,10 @@ type usageView struct {
 	CPU    []int       `json:"cpu"`     // the repository's (or every repository's) share, same scale
 	SysMem []int       `json:"sys_mem"` // percent of physical memory
 	Mem    []int       `json:"mem"`
-	Now    [4]int      `json:"now"`                 // the latest: machine CPU and the share (percent of one core), machine MB and the share's
+	Now    [4]int      `json:"now"`              // the latest: machine CPU and the share (percent of one core), machine MB and the share's
+	NetOn  bool        `json:"net_on,omitempty"` // network is measured: SysNet and Net hold KB per second
+	SysNet []int       `json:"sys_net"`
+	Net    []int       `json:"net"`
 	Parts  []usagePart `json:"parts"`               // what makes up the latest share
 	Quota  *planQuota  `json:"quota,omitempty"`     // the Claude plan's limits (quota.go)
 	Foot   bool        `json:"footprint,omitempty"` // memory is footprints, as Activity Monitor counts it, not resident memory
@@ -312,7 +322,8 @@ type usageView struct {
 
 func usageFor(repo string) usageView {
 	v := usageView{Every: int(usageEvery / time.Second), Cores: runtime.NumCPU(), MemMB: machineMemMB(),
-		SysCPU: []int{}, CPU: []int{}, SysMem: []int{}, Mem: []int{}, Parts: []usagePart{}}
+		SysCPU: []int{}, CPU: []int{}, SysMem: []int{}, Mem: []int{}, SysNet: []int{}, Net: []int{}, Parts: []usagePart{},
+		NetOn: netShown()}
 	pct := func(n, of int) int {
 		if of <= 0 {
 			return 0
@@ -328,6 +339,7 @@ func usageFor(repo string) usageView {
 		v.SysMem = append(v.SysMem, pct(s.SysMB, v.MemMB))
 		v.Mem = append(v.Mem, pct(min(mine[1], max(s.SysMB, mine[1])), v.MemMB))
 		v.Now = [4]int{s.SysCPU, min(mine[0], s.SysCPU), s.SysMB, mine[1]}
+		v.SysNet, v.Net = append(v.SysNet, max(s.SysNet, mine[2])), append(v.Net, mine[2])
 	}
 	v.Parts, v.Foot = append(v.Parts, usageParts[repo]...), usageFoot
 	v.Quota = quotaView()

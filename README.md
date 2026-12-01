@@ -105,7 +105,8 @@ One local page for every repository on the machine: pick a project from the menu
 project's tickets and agents on one board. It costs no tokens to look at. (Screenshots use invented projects.)
 
 **Build** shows the work in progress: each live agent, where its ticket is between claimed and landed, what it is doing
-right now, its context, tokens, CPU and memory (its jobs included), and the questions waiting for you. A builder
+right now, its tokens and context as two lines over the last ten minutes, its CPU, memory and network (its jobs
+included), and the questions waiting for you. A builder
 that waits says what for (a job, a ticket to land), with a button to it.
 
 <p align="center"><img src="site/img/build.png" alt="The Build view: questions for the owner, live stats, a card per building ticket with its progress and current step, up next and just landed" width="100%"></p>
@@ -146,7 +147,7 @@ them all.
 <p align="center"><img src="site/img/dates.png" alt="A ticket's dates: everything that happened to it, when, and who did it" width="100%"></p>
 
 **Agent transcripts.** Click any agent to follow its session live: messages, edits, commands and their results, the
-command running now in full with its time, CPU and memory, and a box to message it.
+command running now in full with its time, CPU, memory and network, and a box to message it.
 
 <p align="center"><img src="site/img/agent.png" alt="An agent transcript panel showing grouped steps, edits, test runs and the running command" width="100%"></p>
 
@@ -160,7 +161,7 @@ memory, who holds the heavy slots).
 | **Timeline** | **Insights** |
 | <img src="site/img/timeline.png" alt="The timeline forecast per milestone"> | <img src="site/img/insights.png" alt="Insights: finish line, how many lanes pay, burn-up, stuck work, milestones, velocity and spend"> |
 
-**Jobs** and **Settings**: every job with its description, CPU, memory and heavy slot, and Run now for one that
+**Jobs** and **Settings**: every job with its description, CPU, memory, network and heavy slot, and Run now for one that
 waits; every setting in one window (the cog, or `,`), notifications included.
 
 | Jobs | Settings |

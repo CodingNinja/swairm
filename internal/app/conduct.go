@@ -38,11 +38,15 @@ type Agent struct {
 	Warned  bool      `json:"warned,omitempty"`
 	Stopped bool      `json:"stopped,omitempty"` // swairm stopped it (context, deadline): dated on its ticket once
 	Result  string    `json:"result,omitempty"`
-	CPU     []int     `json:"cpu,omitempty"` // recent samples, oldest first: percent of one core; everything it started and its ticket's running jobs
-	Mem     []int     `json:"mem,omitempty"` // the same samples' resident memory, MB
+	CPU     []int     `json:"cpu,omitempty"`   // recent samples, oldest first: percent of one core; everything it started and its ticket's running jobs
+	Mem     []int     `json:"mem,omitempty"`   // the same samples' resident memory, MB
+	Net     []int     `json:"net,omitempty"`   // and network in and out, KB per second (macOS)
+	CtxS    []int     `json:"ctx_s,omitempty"` // its context at each sample
+	TokS    []int     `json:"tok_s,omitempty"` // its tokens at each sample
 }
 
-// usageEvery and usageKeep: one CPU and memory sample every 15 seconds, the last 10 minutes kept for the board.
+// usageEvery and usageKeep: one CPU, memory and network sample every 15 seconds, the last 10 minutes kept for the
+// board.
 const (
 	usageEvery = 15 * time.Second
 	usageKeep  = 40
@@ -793,14 +797,22 @@ func (s *supervisor) watch() {
 		if who == "" {
 			who = x.a.Role
 		}
-		if cpu, mb, ok := procs.usage(append([]int{x.a.Pid}, jobs[who]...)...); ok {
-			x.a.CPU = append(x.a.CPU, cpu)[max(0, len(x.a.CPU)+1-usageKeep):]
-			x.a.Mem = append(x.a.Mem, mb)[max(0, len(x.a.Mem)+1-usageKeep):]
+		if procs != nil {
+			x.a.CtxS, x.a.TokS = keepLast(x.a.CtxS, x.a.Context), keepLast(x.a.TokS, x.a.Tokens)
+		}
+		if cpu, mb, kbs, ok := procs.usage(append([]int{x.a.Pid}, jobs[who]...)...); ok {
+			x.a.CPU, x.a.Mem = keepLast(x.a.CPU, cpu), keepLast(x.a.Mem, mb)
+			if netShown() {
+				x.a.Net = keepLast(x.a.Net, kbs)
+			}
 		}
 		s.watchOne(x)
 		x.mu.Unlock()
 	}
 }
+
+// keepLast adds a sample, keeping the last usageKeep.
+func keepLast(s []int, v int) []int { return append(s, v)[max(0, len(s)+1-usageKeep):] }
 
 func (s *supervisor) watchOne(x *running) {
 	a := x.a

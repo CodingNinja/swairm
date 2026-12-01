@@ -138,6 +138,7 @@ type boardJob struct {
 	Desc    string    `json:"desc,omitempty"`    // what it is for, in markdown
 	CPU     int       `json:"cpu,omitempty"`     // percent of one core: the job's process and everything under it
 	Mem     int       `json:"mem,omitempty"`     // their resident memory in MB; 0 where it cannot be read
+	Net     int       `json:"net,omitempty"`     // their network in and out, KB per second
 	Output  time.Time `json:"output,omitzero"`   // when its log last grew
 	Type    string    `json:"type"`              // daemon or oneshot (Job.kind, or a name stuck.servers matches)
 	Waiters []string  `json:"waiters,omitempty"` // who waits on it now (wait job:<name>)
@@ -176,7 +177,7 @@ func (r *Repo) boardJobs() []boardJob {
 				b.Slot, b.Queued = h.Since, ""
 			}
 		}
-		b.CPU, b.Mem, _ = machineProcs(j.Started).usage(j.Pid)
+		b.CPU, b.Mem, b.Net, _ = machineProcs(j.Started).usage(j.Pid)
 		if st, err := os.Stat(j.Log); err == nil {
 			b.Output = st.ModTime()
 		}
@@ -282,6 +283,7 @@ type procTable struct {
 	time    map[int]float64 // CPU seconds used since it started, where ps was asked
 	age     map[int]float64 // seconds since it started
 	busy    float64         // the whole machine's CPU in use, percent of one core, from the kernel; 0 when unknown
+	net     map[int]float64 // network in and out, KB per second, from nettop (netsample.go); nil where unknown
 	foot    bool            // kb is each process's footprint, as Activity Monitor counts it, not its resident memory
 	at      time.Time
 }
@@ -323,11 +325,12 @@ type machineState struct {
 	L1     float64 `json:"l1,omitempty"` // 1-minute load
 	Cores  int     `json:"cores"`
 	MemMB  int     `json:"mem_mb,omitempty"` // physical memory; 0 where it cannot be read
+	Net    bool    `json:"net,omitempty"`    // network use is measured (netsample.go)
 }
 
 func machineNow() machineState {
 	held, queued := heavyUse()
-	m := machineState{Slots: machineConfig().HeavySlots, Held: len(held), Queued: len(queued), Cores: runtime.NumCPU(), MemMB: machineMemMB()}
+	m := machineState{Slots: machineConfig().HeavySlots, Held: len(held), Queued: len(queued), Cores: runtime.NumCPU(), MemMB: machineMemMB(), Net: netShown()}
 	if l, ok := machineLoad(); ok {
 		m.L1 = l.L1
 	}
@@ -411,28 +414,29 @@ func psSecs(s string) (float64, bool) {
 	return days*86400 + v, true
 }
 
-// usage is the CPU (percent of one core) and memory (MB) of the roots and everything under them, each
+// usage is the CPU (percent of one core), memory (MB) and network (KB per second) of the roots and everything
+// under them, each
 // process once: every root's process group and all their descendants. A process group alone is not enough: an
 // agent's shell commands each run in a group of their own, and a swairm job is detached into its own session, so
 // an agent's group held only the agent (a builder's card showed a few hundred MB beside its 3 GB build).
 // ok is false when none of the roots is running.
-func (p *procTable) usage(roots ...int) (cpu, mb int, ok bool) {
+func (p *procTable) usage(roots ...int) (cpu, mb, kbs int, ok bool) {
 	if p == nil {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
 	seen := map[int]bool{}
-	var c, r float64
+	var c, r, n float64
 	for _, root := range roots {
-		rc, rr, _, rok := p.tree(seen, root)
-		c, r, ok = c+rc, r+rr, ok || rok
+		rc, rr, rn, _, rok := p.tree(seen, root)
+		c, r, n, ok = c+rc, r+rr, n+rn, ok || rok
 	}
-	return int(c + .5), int(r/1024 + .5), ok
+	return int(c + .5), int(r/1024 + .5), int(n + .5), ok
 }
 
 // tree adds up one root as usage does: its process group and every descendant, skipping what seen already holds
 // and adding what it counts, so roots walked in turn with one seen count each process once. n is the processes
 // counted; ok is false when none of them is running.
-func (p *procTable) tree(seen map[int]bool, root int) (cpu, kb float64, n int, ok bool) {
+func (p *procTable) tree(seen map[int]bool, root int) (cpu, kb, net float64, n int, ok bool) {
 	if root <= 1 {
 		return
 	}
@@ -444,7 +448,7 @@ func (p *procTable) tree(seen map[int]bool, root int) (cpu, kb float64, n int, o
 		seen[pid] = true
 		if _, there := p.cpu[pid]; there {
 			ok, n = true, n+1
-			cpu, kb = cpu+p.cpu[pid], kb+p.kb[pid]
+			cpu, kb, net = cpu+p.cpu[pid], kb+p.kb[pid], net+p.net[pid]
 		}
 		for _, k := range p.kids[pid] {
 			walk(k)

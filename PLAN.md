@@ -143,9 +143,9 @@ landed:` show that summary and the follow-ups as `HANDOFF`
 questions, base red or green, stale claims) · `board` (one web page for every repo on the machine, milestone
 swimlanes, landed work hidden after 3 h, the owner answers questions there; a Plan/Build switch, Build showing only
 the work in progress, live; every agent links to its transcript, read from Claude Code's session file, with the
-command that resumes it; a Jobs view of every running job with how long it has run, its CPU, memory, heavy slot and
+command that resumes it; a Jobs view of every running job with how long it has run, its CPU, memory, network, heavy slot and
 when it last wrote output, sortable, for one repository or all; one machine pill in the header with CPU, memory,
-jobs, builders and the week: CPU and memory over ten minutes, the machine's against the project's (or every
+network, jobs, builders and the week: CPU, memory and network (macOS, decision 0053) over ten minutes, the machine's against the project's (or every
 project's), measured as Activity Monitor measures them
 ([decision 0036](decisions/0036-cpu-and-memory-are-measured-as-activity-monitor-measures-them.md)), each opening a
 table of what makes up the project's share: its agents, each with the jobs it started, its other jobs, and every

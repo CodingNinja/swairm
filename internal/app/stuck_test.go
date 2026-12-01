@@ -364,17 +364,17 @@ func TestUsageCountsTheWholeTreeAndJobs(t *testing.T) {
   202   201   202   4.5   51200
   300     1   300  70.0  512000
 `)
-	if cpu, mb, ok := p.usage(100); !ok || cpu != 210 || mb != 1324 {
+	if cpu, mb, _, ok := p.usage(100); !ok || cpu != 210 || mb != 1324 {
 		t.Fatalf("the agent with its shell command and that command's child: cpu %d, %d MB, %v", cpu, mb, ok)
 	}
 	// Its ticket's job (session leader 200, a child in the job's group, a grandchild in a group of its own).
-	if cpu, mb, ok := p.usage(100, 200); !ok || cpu != 310 || mb != 4384 {
+	if cpu, mb, _, ok := p.usage(100, 200); !ok || cpu != 310 || mb != 4384 {
 		t.Fatalf("the agent and its job: cpu %d, %d MB, %v", cpu, mb, ok)
 	}
-	if cpu, mb, _ := p.usage(100, 110, 100); cpu != 210 || mb != 1324 {
+	if cpu, mb, _, _ := p.usage(100, 110, 100); cpu != 210 || mb != 1324 {
 		t.Fatalf("a process named twice is counted once: cpu %d, %d MB", cpu, mb)
 	}
-	if _, _, ok := p.usage(999); ok {
+	if _, _, _, ok := p.usage(999); ok {
 		t.Fatal("a process that is gone has no usage")
 	}
 	// A real job: its command's memory is found through the job's pid.
@@ -388,7 +388,7 @@ func TestUsageCountsTheWholeTreeAndJobs(t *testing.T) {
 	if len(roots) != 1 {
 		t.Fatalf("job roots of u1: %v", r.jobRoots())
 	}
-	if _, _, ok := readProcs().usage(roots...); !ok {
+	if _, _, _, ok := readProcs().usage(roots...); !ok {
 		t.Fatal("the running job's processes were not found")
 	}
 }

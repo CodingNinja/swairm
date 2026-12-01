@@ -39,6 +39,9 @@ func measure(p *procTable, now time.Time) *procTable {
 			p.busy = t.busy * float64(runtime.NumCPU())
 		}
 	}
+	if n := netLatest(); n != nil && now.Sub(n.at) < 2*usageEvery+10*time.Second {
+		p.net = n.kbs
+	}
 	return p
 }
 

@@ -113,7 +113,7 @@ func (r *Repo) suspects(now time.Time) []suspect {
 				procs = parseProcs("")
 			}
 		}
-		if cpu, mb, ok := procs.usage(j.Pid); ok {
+		if cpu, mb, _, ok := procs.usage(j.Pid); ok {
 			why += fmt.Sprintf(", cpu %d%%, %d MB", cpu, mb)
 		}
 		if st, err := os.Stat(j.Log); err == nil {
