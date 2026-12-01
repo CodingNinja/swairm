@@ -64,12 +64,12 @@ func TestHealthRunStoresFindings(t *testing.T) {
 }
 
 func TestHealthDoctorLines(t *testing.T) {
-	d, _ := healthRepo(t, `{"conduct": false}`)
+	d, _ := healthRepo(t, `{"conduct": false, "gate": "true"}`)
 	out, _ := sw(t, d, "", "doctor")
 	if strings.Contains(out, "HEALTH") {
 		t.Fatalf("a clean repository printed findings:\n%s", out)
 	}
-	write(t, filepath.Join(d, "swairm.json"), `{"conduct": false, "shraed": ["*.lock"]}`)
+	write(t, filepath.Join(d, "swairm.json"), `{"conduct": false, "gate": "true", "shraed": ["*.lock"]}`)
 	out, _ = sw(t, d, "", "doctor")
 	must(t, `HEALTH unknown-key:shraed swairm.json has "shraed", which swairm does not know, so it does nothing (nearest known: shared). fix: in swairm.json rename "shraed" to "shared", or remove it`, out, 0)
 	must(t, "HEALTH main-changed:main the main checkout has 1 changed file(s) on main; landings stop if they touch the same files. fix: ", out, 0)
@@ -141,7 +141,7 @@ func TestHealthNotifiesNewOnly(t *testing.T) {
 
 func TestHealthIgnore(t *testing.T) {
 	_, calls, _ := heraldStub(t)
-	d, r := healthRepo(t, `{"conduct": false, "shraed": []}`)
+	d, r := healthRepo(t, `{"conduct": false, "gate": "true", "shraed": []}`)
 	out, code := sw(t, d, "", "doctor", "--ignore", "unknown-key:shraed")
 	must(t, "IGNORED unknown-key:shraed", out, code)
 	out, _ = sw(t, d, "", "doctor")
