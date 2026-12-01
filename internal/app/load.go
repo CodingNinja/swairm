@@ -139,7 +139,7 @@ type boardJob struct {
 	CPU     int       `json:"cpu,omitempty"`     // percent of one core: the job's process and everything under it
 	Mem     int       `json:"mem,omitempty"`     // their resident memory in MB; 0 where it cannot be read
 	Output  time.Time `json:"output,omitzero"`   // when its log last grew
-	Type    string    `json:"type"`              // daemon or oneshot (jobType)
+	Type    string    `json:"type"`              // daemon or oneshot (Job.kind, or a name stuck.servers matches)
 	Waiters []string  `json:"waiters,omitempty"` // who waits on it now (wait job:<name>)
 }
 
@@ -167,7 +167,10 @@ func (r *Repo) boardJobs() []boardJob {
 		if len(j.Argv) == 3 && j.Argv[0] == "bash" {
 			b.Cmd = j.Argv[2]
 		}
-		b.Type, b.Waiters = r.jobType(j.Name, b.Cmd), waiters[j.Name]
+		b.Type, b.Waiters = j.kind(), waiters[j.Name]
+		if r.daemon(j) {
+			b.Type = jobDaemon
+		}
 		for _, h := range held {
 			if h.Repo == r.Name() && h.Job == j.Name {
 				b.Slot, b.Queued = h.Since, ""

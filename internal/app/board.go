@@ -717,7 +717,7 @@ func (r *Repo) boardGate() string {
 	if j, err := r.job("gate"); (err == nil && j.running()) || r.gateState().Running() {
 		return "RUNNING gate already"
 	}
-	if _, err := r.startJob("gate", []string{selfPath(), "--as", "gate", "gate"}, r.Main, true, aloneWord(r.Cfg, r.Cfg.Gate), "gate", ""); err != nil {
+	if _, err := r.startJob("gate", []string{selfPath(), "--as", "gate", "gate"}, r.Main, true, aloneWord(r.Cfg, r.Cfg.Gate), "gate", "", ""); err != nil {
 		return "FAILED gate: " + err.Error()
 	}
 	r.event("GATE started (from the board)")

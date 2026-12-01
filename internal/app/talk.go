@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -43,6 +44,10 @@ func (r *Repo) send(from, to, text string) (Msg, error) {
 	return m, writeJSON(r.p("msgs", fmt.Sprintf("%08d.json", n)), m)
 }
 
+// msgCache holds every message read, by file: a message never changes once sent, and the board's transcripts
+// read them all every two seconds.
+var msgCache sync.Map
+
 func (r *Repo) msgsAfter(n int) []Msg {
 	var out []Msg
 	for _, f := range listJSON(r.p("msgs")) {
@@ -50,8 +55,13 @@ func (r *Repo) msgsAfter(n int) []Msg {
 		if k <= n {
 			continue
 		}
+		if m, ok := msgCache.Load(f); ok {
+			out = append(out, m.(Msg))
+			continue
+		}
 		var m Msg
 		if readJSON(f, &m) == nil {
+			msgCache.Store(f, m)
 			out = append(out, m)
 		}
 	}

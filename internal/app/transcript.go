@@ -221,8 +221,10 @@ func (r *Repo) agentMsgs(a Agent, live bool) []txMsg {
 	who, from := a.Role, a.Started
 	if a.Role == "builder" && a.Ticket != "" {
 		who, from = a.Ticket, time.Time{}
-		for _, o := range r.allAgents() {
-			if o.Ticket == a.Ticket && o.Role == "builder" && o.Name != a.Name && !o.Ended.IsZero() && !o.Ended.After(a.Started) && o.Ended.After(from) {
+		fs, _ := filepath.Glob(r.p("agents", "builder-"+a.Ticket+"-*.json")) // only this ticket's builders
+		for _, f := range fs {
+			var o Agent
+			if readJSON(f, &o) == nil && o.Ticket == a.Ticket && o.Name != a.Name && !o.Ended.IsZero() && !o.Ended.After(a.Started) && o.Ended.After(from) {
 				from = o.Ended
 			}
 		}

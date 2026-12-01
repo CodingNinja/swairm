@@ -1624,7 +1624,7 @@ function velChart(landed,now){
 // Jobs is a menu under the header's Jobs button, not a view: that button, the j key, Build's jobs count and a #jobs
 // address open it in Plan and in Build alike. A click beside it, its x or Escape close it, and so does going to
 // another view.
-let jsort=LS.get('swairm.jsort','started'), jtype=LS.get('swairm.jtype','all'), jcmdOpen=new Set(), jopen=new Set(), jmsg='', jobsOn=false, jobsWant=false, jhi='', jscroll=false; // jhi: the job a link opened the menu for, until it closes
+let jsort=LS.get('swairm.jsort','started'), jtype=LS.get('swairm.jobtype','oneshot'), jcmdOpen=new Set(), jopen=new Set(), jmsg='', jobsOn=false, jobsWant=false, jhi='', jscroll=false; // jhi: the job a link opened the menu for, until it closes
 // Header menus: a <dialog class="pop"> hangs from the part of a pill (or the button) that owns it. popPlace lays
 // its top border on the pill's bottom border, puts its right edge on the pill's (its left edge on the pill's where
 // that does not fit) and keeps it inside the window, and
@@ -1707,7 +1707,7 @@ function renderJobs(){
   const shownJ=J.filter(j=>jtype==='all'||(jtype==='daemon')===isD(j));
   const pill=(k,l,t)=>`<button role="tab" aria-selected="${jtype===k}" data-jtype="${k}" title="${t}">${l}<span class="badge">${tc[k]}</span></button>`;
   const sortb=(k,l,t)=>`<button data-jsort="${k}" aria-pressed="${jsort===k}" title="${t}">${l}</button>`;
-  const bar=`<div class="jbar"><div class="jtypes" role="tablist" aria-label="Job type">${pill('all','All','Every running job')}${pill('daemon','Daemons','Servers and watchers: they run until stopped')}${pill('oneshot','One-shot','Builds, checks and scripts: they run to an end')}</div>`+
+  const bar=`<div class="jbar"><div class="jtypes" role="tablist" aria-label="Job type">${pill('oneshot','One-shot','Builds, checks and scripts: they run to an end')}${pill('daemon','Daemons','Servers and watchers, started with swairm run --daemon: they run until stopped')}${pill('all','All','Every running job')}</div>`+
     `<div class="jsorts" role="group" aria-label="Order">${sortb('started','Newest','Newest first')}${sortb('cpu','CPU','Most CPU first. 100% is one full core: the job’s process and everything under it')}${sortb('mem','Memory','Most memory first: the job’s process and everything under it, in RAM now')}</div></div>`;
   const cards=shownJ.map(j=>{const k=jkey(j);
     const tid=(j.repo?j.repo+'/':'')+(j.owner||''), t=by.get(tid);
@@ -2669,7 +2669,7 @@ document.addEventListener('click',e=>{
   const jx=e.target.closest('[data-jstop]');if(jx){stopJob(jx.dataset.jstop);return}
   const jn=e.target.closest('[data-jnow]');if(jn){runJobNow(jn.dataset.jnow);return}
   const js=e.target.closest('[data-jsort]');if(js){jsort=js.dataset.jsort;LS.set('swairm.jsort',jsort);renderJobs();return}
-  const jt=e.target.closest('[data-jtype]');if(jt){jtype=jt.dataset.jtype;LS.set('swairm.jtype',jtype);renderJobs();return}
+  const jt=e.target.closest('[data-jtype]');if(jt){jtype=jt.dataset.jtype;LS.set('swairm.jobtype',jtype);renderJobs();return}
   const jc=e.target.closest('[data-jcmd]');if(jc&&!getSelection()?.toString()){const k=jc.dataset.jcmd;if(!jcmdOpen.has(k)){jcmdOpen.add(k);renderJobs()}return}
   const rp=e.target.closest('[data-pjgo]');if(rp){switchRepo(rp.dataset.pjgo);return}
   if(e.target.closest('#rungate')){runGate();return}

@@ -1,12 +1,12 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -22,6 +22,7 @@ type Job struct {
 	Owner   string    `json:"owner,omitempty"`
 	Repo    string    `json:"repo,omitempty"`
 	Desc    string    `json:"desc,omitempty"`   // what it is for, in markdown (what it serves, its URLs): shown under it on the board
+	Type    string    `json:"type,omitempty"`   // daemon (run --daemon: runs until stopped) or oneshot, the default
 	Queued  string    `json:"queued,omitempty"` // while it waits for a heavy slot: its place in line
 	Urgent  bool      `json:"urgent,omitempty"` // a red base's fix or gate run: first in its repository's line
 	Alone   string    `json:"alone,omitempty"`  // its heavy_alone word: no other job of its repository with that word runs beside it
@@ -61,46 +62,32 @@ func selfPath() string {
 var nameRe = strings.NewReplacer("/", "-", " ", "-", ":", "-")
 
 // Job types: a daemon serves until it is stopped (a server, a watcher); a oneshot runs to an end (a build, the
-// checks, a script). A job's type is inferred from its command, and a name stuck.servers matches is a daemon.
+// checks, a script). It is said when the job starts (run --daemon); a job started without it is a oneshot.
 const (
 	jobDaemon  = "daemon"
 	jobOneshot = "oneshot"
 )
 
-var daemonCmd = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)(^|[\s'"])--(port|listen|bind|watch)([\s=]|$)`),
-	regexp.MustCompile(`(?i)(^|[^a-z0-9_])(serve|server|runserver|devserver|dev-server|http\.server|uvicorn|gunicorn|hypercorn)([^a-z0-9_]|$)`),
-	regexp.MustCompile(`(?i)(^|\s)(npm|pnpm|yarn|bun)( run)? (dev|start|preview|serve)(\s|$)`),
-	regexp.MustCompile(`(?i)(^|[\s/])vite( (dev|preview|--\S+))*\s*$`),
-}
+// kind is the job's type: daemon or oneshot.
+func (j Job) kind() string { return cmp.Or(j.Type, jobOneshot) }
 
-// jobType is daemon or oneshot: daemon when stuck.servers names the job or its command starts a server.
-func (r *Repo) jobType(name, cmd string) string {
-	if r.Cfg.Stuck.server(name) {
-		return jobDaemon
-	}
-	for _, re := range daemonCmd {
-		if re.MatchString(cmd) {
-			return jobDaemon
-		}
-	}
-	return jobOneshot
-}
+// daemon: a job that runs until stopped, said so when it started or named by stuck.servers.
+func (r *Repo) daemon(j Job) bool { return j.Type == jobDaemon || r.Cfg.Stuck.server(j.Name) }
 
 // startJob starts argv detached, or returns the job of that name if it is still running. alone is the job's
 // heavy_alone word ("" for none): such a job is heavy, and waits while another with the same word runs.
-// A server (a name stuck.servers matches) has no such word: it runs for hours beside the jobs that use the same
-// data, and would otherwise hold their place, and a heavy slot, until it is stopped. desc is what it is for.
-func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, alone, owner, desc string, env ...string) (Job, error) {
+// A daemon (typ, or a name stuck.servers matches) has no such word: it runs for hours beside the jobs that use the
+// same data, and would otherwise hold their place, and a heavy slot, until it is stopped. desc is what it is for.
+func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, alone, owner, desc, typ string, env ...string) (Job, error) {
 	name = nameRe.Replace(name)
 	if j, err := r.job(name); err == nil && j.running() {
 		return j, nil
 	}
-	if r.Cfg.Stuck.server(name) {
-		alone = ""
-	}
-	j := Job{Name: name, Argv: argv, Dir: dir, Env: env, Heavy: heavy || alone != "", Alone: alone, Owner: owner, Repo: r.Name(), Desc: desc,
+	j := Job{Name: name, Argv: argv, Dir: dir, Env: env, Heavy: heavy || alone != "", Alone: alone, Owner: owner, Repo: r.Name(), Desc: desc, Type: typ,
 		Log: r.p("jobs", name+".log"), Started: time.Now(), Exit: -1, Urgent: r.urgentOwner(owner)}
+	if r.daemon(j) {
+		j.Alone, j.Heavy = "", heavy
+	}
 	r.announceOn(owner, "job started", name+": "+oneLine(strings.Join(argv, " "), 200), r.jobLink(name))
 	return r.launch(j)
 }
@@ -198,7 +185,7 @@ func (r *Repo) restartJobByOwner(j Job) (string, error) {
 			return "", fmt.Errorf("job:%s is still stopping (pid %d); try again in a moment", j.Name, j.Pid)
 		}
 	}
-	nj, err := r.startJob(j.Name, j.Argv, j.Dir, j.Heavy, j.Alone, j.Owner, j.Desc, j.Env...)
+	nj, err := r.startJob(j.Name, j.Argv, j.Dir, j.Heavy, j.Alone, j.Owner, j.Desc, j.Type, j.Env...)
 	if err != nil {
 		return "", err
 	}
@@ -580,7 +567,7 @@ func runShell(cmd, dir, log string, env []string) int {
 }
 
 func cmdRun(e *Env, r *Repo, who string, args []string) int {
-	heavy, bg, quiet := false, false, false
+	heavy, bg, quiet, typ := false, false, false, ""
 	name, stop, desc, hasDesc, now := "", "", "", false, ""
 	forMin := waitMin()
 	var cmd []string
@@ -596,6 +583,8 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 			bg = true
 		case a == "--quiet":
 			quiet = true
+		case a == "--daemon":
+			typ = jobDaemon
 		case a == "--name" && i+1 < len(args):
 			name = args[i+1]
 			i++
@@ -647,7 +636,7 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 		return 0
 	}
 	if len(cmd) == 0 {
-		return e.usage("run [--heavy] [--quiet] [--name N] [--desc \"markdown\"] [--for MIN] [--bg] -- <command>   ·   run --stop N   ·   run --now N\n--now: the owner starts a job that waits for a heavy slot at once, without one\n--quiet: only on a quiet machine (1-minute load under the core count), else SKIPPED, exit 0: for perf tests and benchmarks\n--desc: what it is for, shown under it on the board's Jobs (what it serves, its URLs); run --name N --desc \"...\" sets it after it started")
+		return e.usage("run [--heavy] [--quiet] [--daemon] [--name N] [--desc \"markdown\"] [--for MIN] [--bg] -- <command>   ·   run --stop N   ·   run --now N\n--daemon: it runs until stopped (a server, a watcher): never counted as stuck, shown as a daemon on the board\n--now: the owner starts a job that waits for a heavy slot at once, without one\n--quiet: only on a quiet machine (1-minute load under the core count), else SKIPPED, exit 0: for perf tests and benchmarks\n--desc: what it is for, shown under it on the board's Jobs (what it serves, its URLs); run --name N --desc \"...\" sets it after it started")
 	}
 	if name == "" {
 		n, _ := r.next("job")
@@ -665,7 +654,7 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 		env = append(env, checkEnv(t)...)
 	}
 	script := jobScript(cmd)
-	j, err := r.startJob(name, []string{"bash", "-c", script}, e.Cwd, heavy, aloneWord(r.Cfg, script), who, desc, env...)
+	j, err := r.startJob(name, []string{"bash", "-c", script}, e.Cwd, heavy, aloneWord(r.Cfg, script), who, desc, typ, env...)
 	if err != nil {
 		return e.fail(err)
 	}

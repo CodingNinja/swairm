@@ -210,7 +210,7 @@ heavy run that has to wait for a slot returns at once with `QUEUED job:N` and it
 itself, and `swairm wait job:N` waits for its result.
 `swairm jobs` lists what is running, for how long and with how much CPU and memory, and who holds the slots;
 `swairm jobs --all` lists every repository's jobs. The board's **Jobs** menu (key `j`) shows the same as one card per job, newest first, with how many wait on it,
-its whole command and its notes. Pills pick All, Daemons (servers, which run until stopped) or One-shot. Each card
+its whole command and its notes. Pills pick One-shot (the default), Daemons (started with `swairm run --daemon`: they run until stopped) or All. Each card
 has Log, Notes, Restart and Stop, and Run now when it waits for a slot.
 
 ### When a builder waits on another ticket

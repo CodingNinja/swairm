@@ -88,7 +88,7 @@ func (r *Repo) suspects(now time.Time) []suspect {
 	var procs *procTable
 	for _, f := range listJSON(r.p("jobs")) {
 		var j Job
-		if readJSON(f, &j) != nil || !j.running() || building[j.Owner] == nil || c.server(j.Name) {
+		if readJSON(f, &j) != nil || !j.running() || building[j.Owner] == nil || c.server(j.Name) || j.Type == jobDaemon {
 			continue
 		}
 		busy[j.Owner] = true
