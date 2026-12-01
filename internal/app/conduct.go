@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -295,13 +296,6 @@ func (s *supervisor) removeLandedWorktrees() {
 			busy[x.a.Ticket] = true
 		}
 	}
-	var jobDirs []string
-	for _, f := range listJSON(s.r.p("jobs")) {
-		var j Job
-		if readJSON(f, &j) == nil && j.Dir != "" && j.Ended.IsZero() && (j.Pid == 0 || alive(j.Pid)) {
-			jobDirs = append(jobDirs, realPath(j.Dir))
-		}
-	}
 	removed := false
 	for _, t := range s.r.all() {
 		if t.State != Landed || t.ID == gateWorktree || busy[t.ID] {
@@ -311,16 +305,10 @@ func (s *supervisor) removeLandedWorktrees() {
 		if !fileExists(wt) {
 			continue
 		}
-		rwt, inUse := realPath(wt), false
-		for _, d := range jobDirs {
-			if d == rwt || strings.HasPrefix(d, rwt+string(filepath.Separator)) {
-				inUse = true
-			}
-		}
-		if inUse {
+		spared, err := s.r.retireWorktree(t.ID)
+		if errors.As(err, new(worktreeInUse)) { // a job or agent still runs in it: the next pass tries again
 			continue
 		}
-		spared, err := s.r.retireWorktree(t.ID)
 		if err != nil {
 			if !s.kept[t.ID] {
 				s.kept[t.ID] = true

@@ -184,7 +184,8 @@ green and tells everyone; tickets keep landing while the base is red. The fix ti
 failed (read from the log by the repository's own `gate_rerun` rules; none matching: the full gate); landing it does not rerun the gate: status
 says "red, fix landed, not re-tested yet" until the next run. No ticket checks with the gate command: it would run the full suite beside the gate and pass only on a
 green base. `doctor [--fix]` returns stale claims to `ready` (worktree kept, so the next builder resumes),
-drops locks of finished tickets, and retires landed worktrees (kept as spares for the next ticket: decision 0052).
+drops locks of finished tickets, and retires landed worktrees (kept as spares for the next ticket: decision 0052)
+once no job or agent runs in them.
 It then runs the health checks (`health.go`, plain Go, no tokens) that report how the repository is set up for
 swairm and its tickets (deps that cannot land, scope globs in a folder that does not exist, long holds, unordered overlapping
 scopes, whole-suite checks on older tickets), each finding one line `HEALTH <id> <message>. fix: <command>`; they never edit the repository's files.

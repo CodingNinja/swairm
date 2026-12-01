@@ -1,10 +1,12 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func treeRepo(t *testing.T, cfg string) (string, *Repo) {
@@ -231,5 +233,41 @@ func TestDoctorStrayFolderAtLandedPath(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(wt, "data", "cache.db")); err != nil {
 		t.Fatal("doctor --fix removed files it did not make")
+	}
+}
+
+// A landed ticket's worktree is not retired while its job still runs there: moved from under the job, the job would
+// write its files back at the old path. doctor --fix says which job and retires it once the job has ended.
+func TestRetireWaitsForRunningJob(t *testing.T) {
+	d := newRepo(t, `{"conduct": false}`)
+	sw(t, d, "", "ticket", "new", "--id", "x", "--title", "x", "--scope", "x.txt")
+	sw(t, d, "", "start", "x")
+	wt := filepath.Join(d, ".worktrees", "x")
+	write(t, filepath.Join(wt, "x.txt"), "x\n")
+	sw(t, wt, "", "save", "x")
+	out, c := sw(t, wt, "", "done")
+	must(t, "LANDED x", out, c)
+	r, _ := openRepo(d)
+	os.MkdirAll(r.p("jobs"), 0o755)
+	writeJSON(r.jobFile("long"), Job{Name: "long", Argv: []string{"bash", "-c", "sleep 1000"}, Dir: filepath.Join(wt, "tools"),
+		Owner: "x", Pid: os.Getpid(), Started: time.Now(), Ran: time.Now()})
+	if _, err := r.retireWorktree("x"); !errors.As(err, new(worktreeInUse)) {
+		t.Fatalf("retired under a running job: %v", err)
+	}
+	out, _ = sw(t, d, "", "doctor", "--fix")
+	must(t, "x landed: worktree kept while job long still runs in it", out, 0)
+	if !fileExists(filepath.Join(wt, ".git")) {
+		t.Fatal("doctor --fix moved the worktree from under the job")
+	}
+	j, _ := r.job("long")
+	j.Ended = time.Now()
+	writeJSON(r.jobFile("long"), j)
+	out, _ = sw(t, d, "", "doctor", "--fix")
+	must(t, "FIXED x landed: worktree retired", out, 0)
+	if fileExists(filepath.Join(wt, ".git")) {
+		t.Fatal("not retired once the job ended")
+	}
+	if b, _ := os.ReadFile(r.p("events.log")); !strings.Contains(string(b), "WORKTREE x") {
+		t.Fatal("doctor's retirement is not in the events log")
 	}
 }

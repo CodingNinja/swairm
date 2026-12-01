@@ -35,9 +35,40 @@ func (r *Repo) spareCap() int {
 
 var errChanged = errors.New("it has changes")
 
+// worktreeInUse is retireWorktree's refusal while something still works in the worktree.
+type worktreeInUse struct{ by string }
+
+func (e worktreeInUse) Error() string { return e.by + " still runs in it" }
+
+// worktreeUser is what still works in a ticket's worktree: a job that has not ended whose folder is in it, or a
+// live agent on the ticket; "" when nothing does. A worktree moved from under a running job makes the job write its
+// files back at the old path, outside any worktree.
+func (r *Repo) worktreeUser(id string) string {
+	wt := realPath(r.WorktreePath(id))
+	for _, f := range listJSON(r.p("jobs")) {
+		var j Job
+		if readJSON(f, &j) != nil || j.Dir == "" || !j.Ended.IsZero() || (j.Pid != 0 && !alive(j.Pid)) {
+			continue
+		}
+		if d := realPath(j.Dir); d == wt || strings.HasPrefix(d, wt+string(filepath.Separator)) {
+			return "job " + j.Name
+		}
+	}
+	for _, a := range r.allAgents() {
+		if a.Ticket == id && a.live() {
+			return "agent " + a.Name
+		}
+	}
+	return ""
+}
+
 // retireWorktree gives up a landed ticket's worktree: kept as a spare when it is clean and there is room, else
-// removed. A worktree with changes is neither (errChanged), as git refuses to remove one.
+// removed. A worktree with changes is neither (errChanged), as git refuses to remove one, and nor is one a job or
+// an agent still works in (worktreeInUse): every caller, the supervisor's sweep and doctor --fix alike, waits for it.
 func (r *Repo) retireWorktree(id string) (spared bool, err error) {
+	if by := r.worktreeUser(id); by != "" {
+		return false, worktreeInUse{by}
+	}
 	wt := r.WorktreePath(id)
 	if st, err := git(wt, "status", "--porcelain"); err == nil && st != "" {
 		return false, errChanged

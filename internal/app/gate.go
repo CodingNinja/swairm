@@ -490,11 +490,17 @@ func cmdDoctor(e *Env, r *Repo, args []string) int {
 					e.say("WARN %s landed: %s is no worktree, only files written there after it was retired. Once nothing writes there: rm -rf %s", t.ID, wt, shq(wt))
 					continue
 				}
+				if by := r.worktreeUser(t.ID); by != "" {
+					e.say("WARN %s landed: worktree kept while %s still runs in it; it is retired once that ends", t.ID, by)
+					continue
+				}
 				if fix {
-					if _, err := r.retireWorktree(t.ID); err != nil {
-						e.say("WARN %s worktree kept (it has changes): %s", t.ID, r.WorktreePath(t.ID))
+					spared, err := r.retireWorktree(t.ID)
+					if err != nil {
+						e.say("WARN %s worktree kept (%v): %s", t.ID, err, r.WorktreePath(t.ID))
 						continue
 					}
+					r.event("WORKTREE %s %s (landed, doctor --fix)", t.ID, map[bool]string{true: "kept as a spare", false: "removed"}[spared])
 				}
 				report("%s landed: worktree retired (kept as a spare or removed)", t.ID)
 			}
