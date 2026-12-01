@@ -2,9 +2,32 @@
 
 What changed in each release of swairm. Newest first.
 
-## Unreleased
+## 0.12.0 (2026-12-01)
 
 ### Added
+
+- **A landed ticket's worktree is kept for the next ticket.** Once a ticket lands, its clean worktree becomes a
+  spare (`.worktrees/_spare-<id>`, up to one per lane), and the next ticket takes it on its own branch. Only the
+  files that differ change; installed packages and caches stay, so they are not made and deleted once per ticket.
+- **`worktree_reset` in swairm.json:** a command the daemon runs in a ticket's worktree just before its builder
+  starts, for what a moved worktree needs redoing (a virtualenv, for one). The builder is told the result and the
+  end of its log. Without it nothing runs.
+- **Network beside CPU and memory, on macOS:** on a ticket's card, on job cards and their totals (sortable), on a
+  transcript's running command, and as a Net pill in the header that opens the same breakdown with a Network
+  column. Measured with `nettop` every 15 seconds; a process that starts and ends between two samples is not seen.
+- **A card's tokens and context as two lines** over the last ten minutes, tokens above context, each label in its
+  line's colour (orange or red past its limit).
+
+### Changed
+
+- **Tokens are priced as input:** output ×5, cache writes ×1.25, cache reads ×0.1, so an agent re-reading its
+  cached context no longer looks like it is going round in circles. `token_warn` defaults to 1.5M, and the warning
+  says how many agents a ticket's total covers.
+
+### Fixed
+
+- **A card's step timer** counts from when the step began. It restarted whenever the agent's log grew, so a long
+  command never showed more than a minute.
 
 - **Messages to an agent show in its transcript.** Every message sent to it (from you, swairm, the gate, another
   agent) sits in its timeline at the time it was sent, like its own messages, with *not read yet* until a running
