@@ -125,8 +125,23 @@ Focus on a feature from its card in Features, or on whatever the filters show wi
 
 **Ticket dates.** Every ticket keeps its history: each thing that happened to it, when, who did it (an agent, you or
 swairm) and a note. Created, started, a question asked and answered, a builder stopped for its context and taken
-over, bounced and why, landed with its commit. A card shows them as dots along its top edge (hover one for what and
-when), and an opened card lists them all.
+over, bounced and why, landed with its commit.
+
+**A card's timeline.** Each card on the board, and each tile in Build, draws its dates as dots along its top edge,
+oldest on the left. The dots are spaced by the time between them, so a burst of changes stays readable beside a gap
+of days. The colour says what happened:
+
+- blue: started or taken over
+- purple: sent for review
+- green: landed
+- orange: bounced or looked stuck
+- red: an agent stopped, or put on hold
+
+A hollow dot is something said: created, a message, a question or its answer. Hover a dot for what happened, when,
+who did it, its note and how long after the one before (here, the question a builder asked); an opened card lists
+them all.
+
+<p align="center"><img src="site/img/card-timeline.png" alt="A swimlane on the board: each card has its dates as dots on its top edge; one dot is hovered and shows Asked, when, by builder-2, the question, and the time since the one before" width="100%"></p>
 
 <p align="center"><img src="site/img/dates.png" alt="A ticket's dates: everything that happened to it, when, and who did it" width="100%"></p>
 

@@ -2,6 +2,14 @@
 
 What changed in each release of swairm. Newest first.
 
+## Unreleased
+
+### Docs
+
+- **A card's timeline**, with a screenshot, in the README and on the website: each card's dates as dots on its top
+  edge, what the colours and hollow dots mean, and what hovering one shows. Pictures more than twice as wide as
+  they are high, this one and the map, span the website's galleries so their text stays readable.
+
 ## 0.11.0 (2026-12-01)
 
 ### Changed
