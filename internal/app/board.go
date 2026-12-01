@@ -184,7 +184,9 @@ type boardState struct {
 	Questions []Question    `json:"questions"`
 	Events    []string      `json:"events"`
 	Cost      float64       `json:"cost"`
-	Jobs      []boardJob    `json:"jobs,omitempty"` // this repository's running jobs; All projects: every repository's
+	Jobs      []boardJob    `json:"jobs,omitempty"`      // this repository's running jobs; All projects: every repository's
+	Health    []Finding     `json:"health,omitempty"`    // the repository's health findings the owner does not ignore (health.go)
+	HealthRan time.Time     `json:"health_ran,omitzero"` // when the health checks last ran; zero: never
 	Machine   machineState  `json:"machine"`
 	Now       time.Time     `json:"now"`
 }
@@ -749,8 +751,61 @@ func boardHandler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"ok": true, "when": when})
 	})
+	// Health from the board: ignore a finding (doctor --ignore) and run the checks now (doctor), for one repository.
+	mux.HandleFunc("POST /api/health/ignore", func(w http.ResponseWriter, req *http.Request) { boardHealthAct(w, req, "ignore") })
+	mux.HandleFunc("POST /api/health/check", func(w http.ResponseWriter, req *http.Request) { boardHealthAct(w, req, "check") })
 	settingsRoutes(mux) // the Settings window: every setting, and saving some as swairm config does
 	return mux
+}
+
+// boardHealthAct is the two health buttons: the same as swairm doctor --ignore <id> and swairm doctor, as the owner
+// (the board's page sends X-Swairm). The reply is one line; the board then reloads its state.
+func boardHealthAct(w http.ResponseWriter, req *http.Request, act string) {
+	if req.Header.Get("X-Swairm") != "1" {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var in struct {
+		Repo string `json:"repo"`
+		ID   string `json:"id"`
+	}
+	if err := json.NewDecoder(req.Body).Decode(&in); err != nil || in.Repo == "" || act == "ignore" && in.ID == "" {
+		http.Error(w, "repo and id are required", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if in.Repo == allRepos { // health belongs to one repository
+		json.NewEncoder(w).Encode(map[string]string{"out": "Pick a project to check its health"})
+		return
+	}
+	r, _, err := repoByName(in.Repo)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	var out string
+	if act == "ignore" {
+		var b strings.Builder
+		doctorHealth(&Env{Out: &b, As: "human"}, r, []string{"--ignore", in.ID})
+		out = strings.TrimSpace(b.String())
+	} else {
+		shown, _ := r.runHealth(false) // the owner is looking: nobody is told
+		out = fmt.Sprintf("CHECKED %d finding(s)", len(shown))
+	}
+	forget(r)
+	json.NewEncoder(w).Encode(map[string]string{"out": out})
+}
+
+// boardHealth is the findings the owner does not ignore, and when the checks last ran.
+func (r *Repo) boardHealth() ([]Finding, time.Time) {
+	h := r.healthState()
+	var shown []Finding
+	for _, f := range h.Findings {
+		if !slices.Contains(h.Ignored, f.ID) {
+			shown = append(shown, f)
+		}
+	}
+	return shown, h.Ran
 }
 
 // boardGate starts the gate job for the board's button and says what happened in one line.
@@ -777,6 +832,7 @@ func (r *Repo) boardState() boardState {
 	f, on := r.conductFlag()
 	st.Conduct, st.Lanes, st.MaxCtx, st.TokWarn = on, f.Lanes, r.Cfg.MaxContext, r.Cfg.TokenWarn
 	st.Jobs, st.Machine = r.boardJobs(), machineNow()
+	st.Health, st.HealthRan = r.boardHealth()
 	byTicket := map[string]boardAgent{}
 	worked := map[string][]string{}
 	runs := map[string][]agentRun{}

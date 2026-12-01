@@ -147,7 +147,9 @@ runs. `doctor` checks the machine's setup and, inside a repository, what crashed
 registry from an `init()` there. `doctor` runs them and prints their findings; the daemon's `healthLoop` runs them
 for every registered repository a day after the last run and after each gate run, keeps them in `health.json` and
 notifies the owner of new ones; so does a `doctor` run by an agent (`SWAIRM_AGENT` set, decision 0060), not the
-owner's own.
+owner's own. The board's state carries the findings
+not ignored and when the checks ran (`health`, `health_ran`); `POST /api/health/ignore` and `/api/health/check` are
+`doctor --ignore` and `doctor` for the owner (board.go).
 
 [health_shared.go](health_shared.go) adds the checks of `shared`: a glob that matches no tracked file, generated files
 (`linguist-generated` or a marker in the first lines) it does not cover, files with 3+ waits or conflicts in a week,

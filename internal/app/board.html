@@ -205,6 +205,17 @@ dialog.setd[open]{display:flex;flex-direction:column}dialog.setd::backdrop{backg
 .pj{position:relative}
 .pjb{display:flex;align-items:center;gap:8px;height:30px;font:600 14px inherit;font-family:inherit;letter-spacing:-.005em;color:var(--ink);background:none;border-radius:8px;padding:0 9px;cursor:pointer;max-width:280px;transition:background .15s}
 .pjb:hover,.pjb[aria-expanded=true]{background:var(--chip)}
+/* The repository's health: a quiet word beside its name, with a count when there are findings, and the list they open.
+   Colour only when a finding is a warning. */
+.hlb{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border-radius:7px;background:none;color:var(--muted);font-size:12.5px;font-weight:500}
+.hlb:hover,.hlb[aria-expanded=true]{background:var(--chip);color:var(--ink)}.hlb b{font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}.hlb.warn,.hlb.warn b{color:var(--warn)}
+#healthd{--pw:560px}
+.hl-f{display:grid;gap:5px;padding:11px 12px}.hl-f+.hl-f{border-top:1px solid var(--line)}
+.hl-m{display:flex;gap:10px;align-items:baseline;line-height:1.4}.hl-m span{flex:1;min-width:0;overflow-wrap:anywhere}.hl-f.warn .hl-m::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--warn);transform:translateY(-1px)}
+.hl-c{display:flex;gap:6px;align-items:flex-start}.hl-c code{flex:1;min-width:0;font:12px/1.45 var(--mono);background:var(--code);border-radius:6px;padding:5px 8px;overflow-wrap:anywhere;white-space:pre-wrap}
+.hl-f button,.hl-foot button{height:26px;padding:0 10px;font-size:12px}
+.hl-foot{display:flex;align-items:center;gap:10px;padding:10px 12px 6px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}.hl-foot:first-child{border-top:0}.hl-foot span{flex:1}
+.hl-none{padding:12px;color:var(--muted)}
 .pjb .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pjb svg{flex:none;width:10px;height:10px;fill:none;stroke:var(--muted);stroke-width:1.8}
 .pdot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--wait)}.pdot.on{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 20%,transparent)}
 .pdot.all{border-radius:2px;background:none;width:10px;height:10px;background-image:radial-gradient(circle,var(--accent) 1.6px,transparent 1.8px);background-size:5px 5px}
@@ -725,6 +736,7 @@ header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;pa
   <h1><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><circle cx="10" cy="11" r="3" fill="#fff"/><circle cx="22" cy="11" r="3" fill="#fff"/><circle cx="16" cy="21" r="3" fill="#fff"/><circle cx="8" cy="23" r="2" fill="#fff" opacity=".6"/><circle cx="24" cy="23" r="2" fill="#fff" opacity=".6"/></svg>Swairm</h1>
   <span class="crumb" aria-hidden="true">/</span>
   <div class="pj" id="pj"><button type="button" class="pjb" id="pjb" aria-haspopup="listbox" aria-expanded="false" title="Switch project"></button><div class="pjm" id="pjm" role="listbox" hidden></div></div>
+  <button type="button" class="hlb" id="healthb" aria-haspopup="dialog" aria-expanded="false" title="How this project is set up for swairm: what is off, and the fix" hidden></button>
   <div class="mode" id="mode" role="group" aria-label="Mode"><span class="thumb"></span>
     <button data-mode="plan" title="Plan: every ticket, the map, the timeline and insights"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg>Plan</button>
     <button data-mode="build" title="Build: what the agents are building right now, live"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 0 2 9h5l-1.5 7L14 6.5H9z"/></svg>Build<span class="n" id="moden"></span></button>
@@ -782,6 +794,10 @@ header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;pa
   <div class="pop-body pop-menu"><div id="gmodel" role="radiogroup" aria-labelledby="gmodet"></div>
     <div class="gmf">The gate runs only when tickets have landed since its last run. Run gate now always works.</div>
     <div class="gmm" id="gmodem" aria-live="polite"></div></div>
+</div></dialog>
+<dialog class="pop" id="healthd" aria-labelledby="healthdt"><div class="pop-in">
+  <div class="pop-head"><h3 id="healthdt">Health</h3><span class="muted" id="healths"></span><button type="button" class="pop-x" aria-label="Close" title="Close (Esc)">✕</button></div>
+  <div class="pop-body pop-menu" id="healthl"></div>
 </div></dialog>
 <dialog class="setd" id="setd" aria-labelledby="setdt"><form class="pop-in" id="setf" style="flex:1;min-height:0;border-radius:0" novalidate>
   <div class="pop-head"><h3 id="setdt">Settings</h3><span class="muted" id="setds"></span><button type="button" class="pop-x" data-setx aria-label="Close" title="Close (Esc)">✕</button></div>
@@ -1008,6 +1024,7 @@ function renderHead(){
   $('#moden').textContent=c.building+c.review||'';
   const nj=(st.jobs||[]).length;setH($('#jobsb'),`<b>${nj}</b> job${nj===1?'':'s'}`);
   setH($('#stats'),`<span class="prog">${n?segBar(c,n,false,`${c.landed} of ${T.length} tickets landed`):''}<span><b>${c.landed}</b>/${T.length} landed</span></span>${ct('review',c.review,'review')}${ct('building',c.building,'building')}${ct('ready',c.ready,'ready')}${ct('waiting',c.waiting+c.hold,'backlog')}<span class="spend"><b>$${(st.cost||0).toFixed(2)}</b> spent</span>${staleSt()?`<span class="pill warn" title="The daemon is rebuilding this project's state; this is what it was then">as of ${ago(st.now)} ago · refreshing…</span>`:''}`);
+  renderHealth();
   const gh=gateHTML();$('#gate').hidden=!gh;setH($('#gate'),gh);if(MU.repo===repo)renderMach();
   const builders=(st.agents||[]).filter(a=>a.role==='builder').length, on=st.conduct, lanes=pendingLanes??st.lanes, all=st.repo==='*', over=builders-lanes;
   const theirs=k=>k===1?'its ticket':'their tickets';
@@ -1810,6 +1827,29 @@ function gateHTML(){
   return `<span class="muted" id="gatemsg" title="${esc(gateMsg)}">${esc(gateMsg)}</span><span class="gatec ${cls}"><span class="gs" title="${name}${more?': '+more:''}">${all?'':g.pid?'<span class="spin"></span>':'<i></i>'}<b>${name}</b>${more?`<span class="gd">${more}</span>`:''}</span>${g.pid||all?'':'<button id="rungate" title="Run the full gate on the base now">Run gate now</button>'}${modeb}</span>`;
 }
 let gateMsg='';
+// Health: the findings of the repository's checks (state health, health_ran), each with its fix in a code line to
+// copy and an Ignore button, and Check now. The same as swairm doctor and doctor --ignore; none under All projects.
+let hlOn=false, hlMsg='';
+function renderHealth(){
+  const b=$('#healthb'), one=st.repo&&st.repo!=='*', H=st.health||[], warn=H.some(f=>f.severity==='warn');
+  b.hidden=!one;b.classList.toggle('warn',warn);setH(b,`Health${H.length?` <b>${H.length}</b>`:''}`);
+  if(!one&&$('#healthd').open)$('#healthd').close();
+  if(!hlOn||!one)return;
+  const ran=st.health_ran&&!st.health_ran.startsWith('0001')?`last checked ${ago(st.health_ran)} ago`:'not checked yet';
+  const rows=H.map(f=>`<div class="hl-f${f.severity==='warn'?' warn':''}"><div class="hl-m"><span>${esc(f.message)}</span><button class="ghost" data-hlignore="${esc(f.id)}" title="Leave this out of the list and of notifications (swairm doctor --ignored lists them)">Ignore</button></div><div class="hl-c"><code>${esc(f.fix)}</code><button class="ghost" data-hlcopy="${esc(f.fix)}" title="Copy the fix">Copy</button></div></div>`).join('');
+  setH($('#healthl'),(rows||`<div class="hl-none">Nothing to fix.</div>`)+`<div class="hl-foot"><span>${esc(hlMsg||ran)}</span><button class="ghost" id="hlcheck">Check now</button></div>`);
+}
+async function healthPost(path,body){
+  hlMsg='Working…';renderHealth();
+  try{hlMsg=((await post(path,{repo:st.repo,...body})).out||'').trim()}catch(e){hlMsg=e.message}
+  renderHealth();clearTimeout(healthPost.t);healthPost.t=setTimeout(()=>{hlMsg='';if(st)renderHealth()},8000);
+}
+function openHealth(){if(popUp()||!st||!st.repo||st.repo==='*')return;hlOn=true;hlMsg='';renderHealth();popOpen($('#healthd'),'#healthb')}
+popInit($('#healthd'));$('#healthd').addEventListener('close',e=>{if(!e.target.open)hlOn=false});$('#healthb').onclick=openHealth;
+$('#healthd').addEventListener('click',e=>{
+  const ig=e.target.closest('[data-hlignore]');if(ig){healthPost('/api/health/ignore',{id:ig.dataset.hlignore});return}
+  const cp=e.target.closest('[data-hlcopy]');if(cp){navigator.clipboard?.writeText(cp.dataset.hlcopy).then(()=>{hlMsg='Copied.';renderHealth()},()=>{});return}
+  if(e.target.closest('#hlcheck'))healthPost('/api/health/check',{})});
 async function runGate(){
   try{gateMsg=((await post('/api/gate',{repo:st.repo})).out||'').trim()}catch(e){gateMsg=e.message}
   renderHead();clearTimeout(runGate.t);runGate.t=setTimeout(()=>{gateMsg='';if(st)renderHead()},10000);
