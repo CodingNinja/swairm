@@ -1145,7 +1145,7 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 		r.event("ACCEPT %s changed by %s", c, who)
 	}
 	if wasUrgent != bool(after.Urgent) { // the work it waits for is urgent too, or no longer
-		on := map[bool]string{true: "for urgent ", false: "no longer for urgent "}[bool(after.Urgent)]
+		on := map[bool]string{true: "needed by urgent ", false: "no longer needed by urgent "}[bool(after.Urgent)]
 		for _, d := range sortedKeys(closure(r.all(), func(t *Ticket) bool { return t.ID == id })) {
 			if d != id {
 				r.note(d, "updated", on+id)

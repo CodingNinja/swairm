@@ -159,7 +159,7 @@ func TestDatesSayWhoDidIt(t *testing.T) {
 	sw(t, d, "", "focus", "off")
 	has("b", "focus|owner|focus id:b ended")
 	sw(t, d, "", "ticket", "set", "b", "urgent=true")
-	has("c", "updated|owner|for urgent b")
+	has("c", "updated|owner|needed by urgent b")
 	if bd := boardDates(mustLoad(t, r, "c")); bd[len(bd)-1][3] != "owner" {
 		t.Fatalf("the board's dates leave out who: %v", bd[len(bd)-1])
 	}

@@ -2107,9 +2107,15 @@ function setFocus(rp,terms,off){FERR='';post('/api/focus',{repo:rp,terms,off:!!o
 const focusTag=t=>FF.has(t.id)&&OPEN_ST(t.state)?'<span class="pill acc" title="In the focus, or work it waits for: it starts before other ready tickets">focus</span>':'';
 // watchTag: the owner watches it, so every event about it is a notification.
 const watchTag=t=>t.watch?'<span class="pill" title="Watched: every event about it comes to you as a notification">watching</span>':'';
-// urgentTag: marked urgent by the owner, or urgent because an urgent ticket waits for it.
-const urgentTag=t=>t.urgent&&!['landed','cancelled'].includes(t.state)?'<span class="pill bad" title="Marked urgent: only urgent work starts until it lands">urgent</span>'
-  :(st.urgent||[]).includes(t.id)?'<span class="pill bad" title="An urgent ticket waits for it, so it is urgent too">for urgent</span>':'';
+// urgentFor: the owner's urgent tickets that wait for this one, directly or through their deps (urgent.go's closure).
+let UF=null,UFst=null;
+const urgentFor=id=>{if(UFst!==st){UFst=st;UF=new Map();const by=new Map((st.tickets||[]).map(t=>[t.id,t])),live=t=>t&&!['landed','cancelled','hold'].includes(t.state);
+  for(const u of st.tickets||[]){if(!u.urgent||!live(u))continue;const seen=new Set(),walk=x=>{for(const d of x.deps||[]){const y=by.get(d);if(seen.has(d)||!live(y))continue;seen.add(d);UF.has(d)||UF.set(d,[]);UF.get(d).push(u.id);walk(y)}};walk(u)}}
+  return UF.get(id)||[]};
+// urgentTag: marked urgent by the owner, or urgent because an urgent ticket needs it first (named, so it never reads as waiting).
+const urgentTag=t=>{if(t.urgent&&!['landed','cancelled'].includes(t.state))return '<span class="pill bad" title="Marked urgent: only urgent work starts until it lands">urgent</span>';
+  if(!(st.urgent||[]).includes(t.id))return '';const w=urgentFor(t.id);
+  return `<span class="pill bad" title="Urgent too: ${esc(w.join(', ')||'urgent work')} ${w.length>1?'need':'needs'} it first, so it goes ahead of other work">needed by ${esc(w[0]||'urgent')}${w.length>1?' +'+(w.length-1):''}</span>`};
 // A ticket's agents, oldest first: each one that filled its context handed over to the next.
 const stackCls=t=>{const n=(t.runs||[]).length;return n>2?' stack stack2':n>1?' stack':''};
 const runHow=r=>{const k=Math.round((r.context||0)/1000)+'k';return r.how==='live'?`running, ${k} context`:r.how==='handed over'||r.how==='stopped'?`${r.how} at ${k}`:r.how};
