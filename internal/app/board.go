@@ -91,16 +91,17 @@ type boardTicket struct {
 	FilesOf   string     `json:"files_of,omitempty"` // a ready ticket waiting for this building ticket's files
 	Waiting   string     `json:"waiting,omitempty"`  // what its builder is blocked in swairm wait on, and since when
 	WaitSince time.Time  `json:"wait_since,omitzero"`
-	Summary   string     `json:"summary,omitempty"` // what the task is, in one line, from the on-device model
-	Agents    []string   `json:"agents,omitempty"`  // every agent that worked on it, oldest first
-	Runs      []agentRun `json:"runs,omitempty"`    // the same agents with how each one went, oldest first
-	Tool      string     `json:"tool,omitempty"`    // its running agent's latest tool call
-	Doing     string     `json:"doing,omitempty"`   // what that call does, or the agent's latest message
-	Cmd       string     `json:"cmd,omitempty"`     // that call's shell command, when it runs swairm (the board links what it names)
-	DoingAt   time.Time  `json:"doing_at,omitzero"` // when that agent's log last grew
-	CPU       []int      `json:"cpu,omitempty"`     // its running agent's recent CPU samples (percent of one core)
-	Mem       []int      `json:"mem,omitempty"`     // and memory samples (MB)
-	Dates     [][4]any   `json:"dates,omitempty"`   // its dates, kept small for the poll: unix seconds, what, note (cut), by
+	Summary   string     `json:"summary,omitempty"`    // what the task is, in one line, from the on-device model
+	Agents    []string   `json:"agents,omitempty"`     // every agent that worked on it, oldest first
+	Runs      []agentRun `json:"runs,omitempty"`       // the same agents with how each one went, oldest first
+	Tool      string     `json:"tool,omitempty"`       // its running agent's latest tool call
+	Doing     string     `json:"doing,omitempty"`      // what that call does, or the agent's latest message
+	Cmd       string     `json:"cmd,omitempty"`        // that call's shell command, when it runs swairm (the board links what it names)
+	DoingAt   time.Time  `json:"doing_at,omitzero"`    // when that agent's log last grew
+	DoingFrom time.Time  `json:"doing_since,omitzero"` // when that call or message began (the card counts from it)
+	CPU       []int      `json:"cpu,omitempty"`        // its running agent's recent CPU samples (percent of one core)
+	Mem       []int      `json:"mem,omitempty"`        // and memory samples (MB)
+	Dates     [][4]any   `json:"dates,omitempty"`      // its dates, kept small for the poll: unix seconds, what, note (cut), by
 }
 
 // agentRun is one agent's turn on a ticket, so the board can show a ticket handed from agent to agent.
@@ -147,6 +148,7 @@ type boardAgent struct {
 	Doing   string    `json:"doing,omitempty"`
 	Cmd     string    `json:"cmd,omitempty"`
 	DoingAt time.Time `json:"doing_at,omitzero"`
+	Since   time.Time `json:"doing_since,omitzero"`
 }
 
 type boardState struct {
@@ -781,7 +783,7 @@ func (r *Repo) boardState() boardState {
 			continue
 		}
 		ba := boardAgent{Agent: a}
-		ba.Tool, ba.Doing, ba.Cmd, ba.DoingAt = doing(a.Log)
+		ba.Tool, ba.Doing, ba.Cmd, ba.DoingAt, ba.Since = doing(a.Log)
 		st.Agents = append(st.Agents, ba)
 		if a.Ticket != "" {
 			byTicket[a.Ticket] = ba
@@ -825,7 +827,7 @@ func (r *Repo) boardState() boardState {
 			bt.Heard, bt.Stale, bt.Cut = ago(h), h >= r.stale(), r.startCut(t.ID)
 		}
 		if a, ok := byTicket[t.ID]; ok {
-			bt.Agent, bt.Context, bt.Tool, bt.Doing, bt.Cmd, bt.DoingAt, bt.CPU, bt.Mem = a.Name, a.Context, a.Tool, a.Doing, a.Cmd, a.DoingAt, a.CPU, a.Mem
+			bt.Agent, bt.Context, bt.Tool, bt.Doing, bt.Cmd, bt.DoingAt, bt.DoingFrom, bt.CPU, bt.Mem = a.Name, a.Context, a.Tool, a.Doing, a.Cmd, a.DoingAt, a.Since, a.CPU, a.Mem
 		}
 		bt.Agents, bt.Runs, bt.Tokens = worked[t.ID], runs[t.ID], tokens[t.ID]
 		if t.State != Landed && t.State != Cancelled {

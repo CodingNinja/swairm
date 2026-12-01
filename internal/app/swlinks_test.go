@@ -2,11 +2,13 @@ package app
 
 import (
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The board turns a builder's swairm command into links to the ticket or job it names (swairmActs in board.html).
@@ -89,7 +91,7 @@ func TestDoingKeepsSwairmCommands(t *testing.T) {
 	run := func(log string) (string, string) {
 		f := filepath.Join(t.TempDir(), "agent.log")
 		write(t, f, log)
-		_, what, cmd, _ := doing(f)
+		_, what, cmd, _, _ := doing(f)
 		return what, cmd
 	}
 	what, cmd := run(line("Bash", `{"command":"swairm wait ticket:foo && make test","description":"Wait for foo"}`))
@@ -137,5 +139,31 @@ const c=JSON.parse(process.argv[1]);console.log(JSON.stringify(Object.fromEntrie
 		if got[k] != want {
 			t.Errorf("%q:\n got %s\nwant %s", k, got[k], want)
 		}
+	}
+}
+
+// The card counts a step's time from when the step began: a log that grows while the call runs (progress, hook
+// output) does not restart it; the next step does.
+func TestDoingSinceKeepsTheStepStart(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "agent.log")
+	tool := func(id string) string {
+		return `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"` + id + `","name":"Bash","input":{"command":"sleep 99","description":"Wait"}}]}}` + "\n"
+	}
+	write(t, f, tool("a"))
+	old := time.Now().Add(-90 * time.Second)
+	os.Chtimes(f, old, old)
+	_, _, _, _, s1 := doing(f)
+	af, _ := os.OpenFile(f, os.O_APPEND|os.O_WRONLY, 0)
+	af.WriteString(`{"type":"system","subtype":"progress"}` + "\n")
+	af.Close()
+	_, _, _, at, s2 := doing(f)
+	if !s2.Equal(s1) || !at.After(s1) {
+		t.Fatalf("log grew during the call: since %v -> %v (log grew %v)", s1, s2, at)
+	}
+	af, _ = os.OpenFile(f, os.O_APPEND|os.O_WRONLY, 0)
+	af.WriteString(tool("b"))
+	af.Close()
+	if _, _, _, _, s3 := doing(f); !s3.After(s1) {
+		t.Fatalf("a new step kept the old start: %v", s3)
 	}
 }

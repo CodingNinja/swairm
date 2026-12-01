@@ -1978,7 +1978,7 @@ function swTile(t,m){
   if(!items.length)return null;
   const btn=(x,short)=>x.k==='job'?`<button type="button" class="wbtn" data-wjob="${esc(rp+'/'+x.id)}" title="Open the Jobs menu at ${esc(x.id)}">View job${short?' →':' '+esc(x.id)}</button>`
     :`<button type="button" class="wbtn" data-wtk="${esc(pre+x.id)}" title="Open ${esc(x.id)}">View ticket${short?' →':' '+esc(x.id)}</button>`;
-  const since=t.waiting?t.wait_since:t.doing_at, age=since?`<span class="age" data-since="${esc(since)}"></span>`:'';
+  const since=t.waiting?t.wait_since:t.doing_since||t.doing_at, age=since?`<span class="age" data-since="${esc(since)}"></span>`:'';
   // A wait: one row for each thing it waits for, what for in a label and the job or ticket under it. ticket:<id>
   // waits for the ticket to change state, landed:<id> for it to land, job:<name> for the job to end.
   if(v.wait){
@@ -2001,7 +2001,7 @@ function tileInner(t,m,rev,quiet){
   const sv=swTile(t,m);
   if(sv)now=sv.html;
   else if(t.waiting)now=`<div class="now held"><span class="tn">wait</span><span class="nt">${esc(t.waiting)}</span><span class="age" data-since="${esc(t.wait_since)}"></span></div>`;
-  else if(t.agent&&t.doing)now=`<div class="now${fresh?' typing':''}"><span class="tn">${esc(t.tool||'says')}</span><span class="nt" title="${esc(t.tool?t.doing:plain(t.doing))}">${t.tool?esc(t.doing):mdInline(t.doing)}</span><span class="age" ${quiet?'title="quiet this long"':''} data-since="${esc(t.doing_at)}"></span></div>`;
+  else if(t.agent&&t.doing)now=`<div class="now${fresh?' typing':''}"><span class="tn">${esc(t.tool||'says')}</span><span class="nt" title="${esc(t.tool?t.doing:plain(t.doing))}">${t.tool?esc(t.doing):mdInline(t.doing)}</span><span class="age" title="${quiet?'quiet this long':'on this step this long'}" data-since="${esc(quiet?t.doing_at:t.doing_since||t.doing_at)}"></span></div>`;
   else if(rev)now=`<div class="now"><span class="tn">review</span><span class="nt">${esc(rev.name)}: ${rev.doing?say(rev.tool,rev.doing):'reviewing the queue'}</span></div>`;
   else if(t.state==='review')now='<div class="now held"><span class="tn">queue</span><span class="nt">waiting for a reviewer</span></div>';
   else if(t.cut)now='<div class="now held"><span class="tn">—</span><span class="nt">its start was cut off (a restart): it starts again in the next free lane</span></div>';

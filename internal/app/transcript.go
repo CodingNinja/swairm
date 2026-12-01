@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -155,7 +156,7 @@ func (r *Repo) transcript(name string, after int, agentCmd string) (transcript, 
 	}
 	tr := transcript{Agent: a, Live: a.live(), Items: []txItem{}}
 	if tr.Live {
-		tr.Tool, tr.Doing, _, _ = doing(a.Log)
+		tr.Tool, tr.Doing, _, _, _ = doing(a.Log)
 	}
 	stream, _ := os.ReadFile(a.Log)
 	for _, line := range bytes.Split(stream, []byte("\n")) {
@@ -573,16 +574,17 @@ func shellQuote(s string) string {
 }
 
 // doing is what a running agent is doing now: its latest tool call (tool and summary) or message, read from the
-// end of its stream log, and when the log last grew.
-func doing(log string) (tool, what, cmd string, at time.Time) {
+// end of its stream log; at is when the log last grew, since when that call or message began (the board counts a
+// step's time from it: the log also grows while a call runs, so at alone restarts the count).
+func doing(log string) (tool, what, cmd string, at, since time.Time) {
 	f, err := os.Open(log)
 	if err != nil {
-		return "", "", "", at
+		return "", "", "", at, since
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		return "", "", "", at
+		return "", "", "", at, since
 	}
 	at = fi.ModTime()
 	off := max(0, fi.Size()-96<<10)
@@ -605,10 +607,38 @@ func doing(log string) (tool, what, cmd string, at time.Time) {
 					cmd = clip(in.Command, 2000)
 				}
 			}
-			return it.Name, it.Summary, cmd, at
+			return it.Name, it.Summary, cmd, at, stepSince(log, "tool "+it.ID+" "+it.Name+" "+it.Summary, it.TS, at)
 		case "text":
-			return "", oneLine(it.Text, 240), "", at
+			what = oneLine(it.Text, 240)
+			return "", what, "", at, stepSince(log, "text "+what, it.TS, at)
 		}
 	}
-	return "", "starting", "", at
+	return "", "starting", "", at, stepSince(log, "starting", 0, at)
+}
+
+// stepSeen remembers, for each agent log, its latest step and when this process first saw it: a builder's stream log
+// carries no times, and the item numbers shift as the window read from its end moves.
+var stepSeen = struct {
+	sync.Mutex
+	m map[string]seenStep
+}{m: map[string]seenStep{}}
+
+type seenStep struct {
+	key string
+	at  time.Time
+}
+
+// stepSince is when the step named key began: its own time when the log has one, else when it was first seen as the
+// log's latest step (the log's last write then, the closest the log gives).
+func stepSince(log, key string, ts int64, grew time.Time) time.Time {
+	if ts > 0 {
+		return time.UnixMilli(ts)
+	}
+	stepSeen.Lock()
+	defer stepSeen.Unlock()
+	if s, ok := stepSeen.m[log]; ok && s.key == key {
+		return s.at
+	}
+	stepSeen.m[log] = seenStep{key, grew}
+	return grew
 }
