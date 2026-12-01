@@ -219,7 +219,9 @@ func (r *Repo) transcript(name string, after int, agentCmd string) (transcript, 
 	items, n, usage := parseItems(text)
 	tr.Total, tr.Usage = n, usage
 	if tr.Live {
-		tr.Running = pendingTools(items)
+		if tr.Running = pendingTools(items); len(tr.Running) == 0 {
+			tr.Running = streamPending(stream)
+		}
 		runUsage(tr.Running, a.Pid, readCmdProcs())
 	}
 	shown := txTail(items)
@@ -415,6 +417,22 @@ func pendingTools(items []txItem) []txRun {
 		out = append(out, run)
 	}
 	return out
+}
+
+// streamPending are the calls pending in the tail of the agent's stream log. Claude Code writes a tool call to
+// the session file a few seconds after it starts, while the stream log has it at once: without this the board
+// shows the bare one-line "doing" until the session file catches up. Only the tail is read, as each poll does
+// this while the agent thinks; a call started before the tail would show as the bare line, as before.
+func streamPending(stream []byte) []txRun {
+	const tail = 512 << 10
+	if len(stream) > tail {
+		stream = stream[len(stream)-tail:]
+		if i := bytes.IndexByte(stream, '\n'); i >= 0 {
+			stream = stream[i+1:]
+		}
+	}
+	items, _, _ := parseItems(stream)
+	return pendingTools(items)
 }
 
 // cmdProcs is a ps snapshot with each process's command line, whitespace collapsed.

@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -34,4 +35,20 @@ func TestPendingToolsAndRunUsage(t *testing.T) {
 		t.Fatalf("a Grep has no process: %+v", runs[1])
 	}
 	runUsage(runs, 100, nil) // ps could not run
+}
+
+// A call the stream log has and the session file does not yet still shows as running, with its command.
+func TestStreamPending(t *testing.T) {
+	stream := `{"type":"system","subtype":"init","session_id":"s"}
+{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"a","name":"Bash","input":{"command":"ls"}}]},"parent_tool_use_id":null}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"x"}]},"parent_tool_use_id":null}
+{"type":"assistant","message":{"id":"m2","content":[{"type":"tool_use","id":"b","name":"Bash","input":{"command":"swairm done x","description":"Ran swairm done"}}]},"parent_tool_use_id":null}
+`
+	runs := streamPending([]byte(stream))
+	if len(runs) != 1 || runs[0].ID != "b" || runs[0].Command != "swairm done x" || runs[0].What != "Ran swairm done" {
+		t.Fatalf("pending %+v", runs)
+	}
+	if runs := streamPending([]byte(strings.Repeat("x", 600<<10) + "\n" + stream)); len(runs) != 1 { // a long log: only its tail is read
+		t.Fatalf("tail %+v", runs)
+	}
 }
