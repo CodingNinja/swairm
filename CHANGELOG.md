@@ -2,6 +2,31 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.13.0 (2026-12-01)
+
+### Added
+
+- **Watch a ticket:** every notification about it is sent to you, whatever Settings tick, in the ticket's own
+  thread: its events, jobs, waits, messages, questions and alerts. Routine ones come up as silent banners; with
+  Herald's style set to Alerts they stay until you close them. The Watch button is on the ticket sheet, as a bell on
+  its build card, and in its agent transcript; `swairm ticket set <id> watch=true` from your own session. Agents
+  cannot set it.
+- **Failed check runs are kept, with why.** Each run of a ticket's checks that fails is kept on the ticket (the
+  newest 12) with the end of each failed check's output. A card's "N failed checks" button opens them, newest
+  first; the agent's transcript shows each run at its time, with its output in place.
+- **Timeline dates can link to what they are about.** A failed check run is a red "Checks failed" date; its dot on
+  the card's timeline opens that run.
+- **`checks-failed` notification box** (off by default; on for a watched ticket).
+
+### Changed
+
+- **A card's network is a running total:** a ticket's, a job's and a running command's network is what they sent
+  and received so far, not KB per second. The header's machine meter stays a rate.
+
+### Fixed
+
+- A timeline popover showed seconds with a long fraction ("51.513 s ago").
+
 ## 0.12.0 (2026-12-01)
 
 ### Added
