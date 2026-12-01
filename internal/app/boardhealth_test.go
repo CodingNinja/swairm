@@ -98,3 +98,73 @@ func TestBoardHealthActions(t *testing.T) {
 		t.Fatalf("unknown repository: %d %s", c, out)
 	}
 }
+
+// Under All projects the board's health is every repository's findings, each with its repository; Ignore takes
+// "repo/id" and Check now checks every repository. A single repository's board holds only its own.
+func TestBoardHealthAllProjects(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	var rs []*Repo
+	for i := range 2 {
+		r, _ := openRepo(newRepo(t, `{"conduct": false}`))
+		r.register()
+		ran := time.Now().Add(-time.Duration(i+1) * time.Hour).Truncate(time.Second)
+		r.healthUpdate(func(h *HealthState) {
+			h.Ran = ran
+			h.Findings = []Finding{{ID: "made-up:x", Severity: "warn", Message: "thing is off", Fix: "run fix"}}
+		})
+		rs = append(rs, r)
+	}
+	srv := httptest.NewServer(boardHandler())
+	defer srv.Close()
+	call := func(method, path string, body any) string {
+		var rd io.Reader
+		if body != nil {
+			b, _ := json.Marshal(body)
+			rd = bytes.NewReader(b)
+		}
+		req, _ := http.NewRequest(method, srv.URL+path, rd)
+		req.Header.Set("X-Swairm", "1")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
+	}
+	state := func(repo string) boardState {
+		var st boardState
+		if err := json.Unmarshal([]byte(call("GET", "/api/state?repo="+repo, nil)), &st); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	if st := state(rs[0].Name()); len(st.Health) != 1 || st.Health[0].Repo != "" {
+		t.Fatalf("one repository's board holds only its own findings: %+v", st.Health)
+	}
+	st := state(allRepos)
+	if len(st.Health) != 2 || st.Health[0].Repo == st.Health[1].Repo || st.Health[0].Repo == "" {
+		t.Fatalf("All must hold every repository's findings, each named: %+v", st.Health)
+	}
+	if want := rs[1].healthState().Ran; !st.HealthRan.Equal(want) {
+		t.Fatalf("All's last run %v, want the oldest %v", st.HealthRan, want)
+	}
+	if out := call("POST", "/api/health/ignore", map[string]string{"repo": allRepos, "id": rs[1].Name() + "/made-up:x"}); !strings.Contains(out, "IGNORED") {
+		t.Fatalf("ignore under All: %s", out)
+	}
+	if !slices.Contains(rs[1].healthState().Ignored, "made-up:x") || len(rs[0].healthState().Ignored) != 0 {
+		t.Fatalf("ignore under All must reach only its repository: %+v %+v", rs[0].healthState(), rs[1].healthState())
+	}
+	if st := state(allRepos); len(st.Health) != 1 || st.Health[0].Repo != rs[0].Name() {
+		t.Fatalf("after ignore: %+v", st.Health)
+	}
+	before := time.Now()
+	if out := call("POST", "/api/health/check", map[string]string{"repo": allRepos}); !strings.Contains(out, "CHECKED") {
+		t.Fatalf("check under All: %s", out)
+	}
+	for _, r := range rs {
+		if r.healthState().Ran.Before(before.Truncate(time.Second)) {
+			t.Fatalf("check under All must check %s", r.Name())
+		}
+	}
+}

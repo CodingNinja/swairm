@@ -215,7 +215,7 @@ dialog.setd[open]{display:flex;flex-direction:column}dialog.setd::backdrop{backg
 .hl-c{display:flex;gap:6px;align-items:flex-start}.hl-c code{flex:1;min-width:0;font:12px/1.45 var(--mono);background:var(--code);border-radius:6px;padding:5px 8px;overflow-wrap:anywhere;white-space:pre-wrap}
 .hl-f button,.hl-foot button{height:26px;padding:0 10px;font-size:12px}
 .hl-foot{display:flex;align-items:center;gap:10px;padding:10px 12px 6px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}.hl-foot:first-child{border-top:0}.hl-foot span{flex:1}
-.hl-none{padding:12px;color:var(--muted)}
+.hl-none{padding:12px;color:var(--muted)}.hl-p{flex:none;max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-weight:600}
 .pjb .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pjb svg{flex:none;width:10px;height:10px;fill:none;stroke:var(--muted);stroke-width:1.8}
 .pdot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--wait)}.pdot.on{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 20%,transparent)}
 .pdot.all{border-radius:2px;background:none;width:10px;height:10px;background-image:radial-gradient(circle,var(--accent) 1.6px,transparent 1.8px);background-size:5px 5px}
@@ -1828,23 +1828,25 @@ function gateHTML(){
 }
 let gateMsg='';
 // Health: the findings of the repository's checks (state health, health_ran), each with its fix in a code line to
-// copy and an Ignore button, and Check now. The same as swairm doctor and doctor --ignore; none under All projects.
+// copy and an Ignore button, and Check now. The same as swairm doctor and doctor --ignore. Under All projects: every
+// project's findings, each with its project's name, and Check now checks them all.
 let hlOn=false, hlMsg='';
 function renderHealth(){
-  const b=$('#healthb'), one=st.repo&&st.repo!=='*', H=st.health||[], warn=H.some(f=>f.severity==='warn');
-  b.hidden=!one;b.classList.toggle('warn',warn);setH(b,`Health${H.length?` <b>${H.length}</b>`:''}`);
-  if(!one&&$('#healthd').open)$('#healthd').close();
-  if(!hlOn||!one)return;
+  const b=$('#healthb'), on=!!st.repo, all=st.repo==='*', H=st.health||[], warn=H.some(f=>f.severity==='warn');
+  b.hidden=!on;b.classList.toggle('warn',warn);setH(b,`Health${H.length?` <b>${H.length}</b>`:''}`);
+  b.title=all?'How every project is set up for swairm: what is off, and the fix':'How this project is set up for swairm: what is off, and the fix';
+  if(!on&&$('#healthd').open)$('#healthd').close();
+  if(!hlOn||!on)return;
   const ran=st.health_ran&&!st.health_ran.startsWith('0001')?`last checked ${ago(st.health_ran)} ago`:'not checked yet';
-  const rows=H.map(f=>`<div class="hl-f${f.severity==='warn'?' warn':''}"><div class="hl-m"><span>${esc(f.message)}</span><button class="ghost" data-hlignore="${esc(f.id)}" title="Leave this out of the list and of notifications (swairm doctor --ignored lists them)">Ignore</button></div><div class="hl-c"><code>${esc(f.fix)}</code><button class="ghost" data-hlcopy="${esc(f.fix)}" title="Copy the fix">Copy</button></div></div>`).join('');
-  setH($('#healthl'),(rows||`<div class="hl-none">Nothing to fix.</div>`)+`<div class="hl-foot"><span>${esc(hlMsg||ran)}</span><button class="ghost" id="hlcheck">Check now</button></div>`);
+  const rows=H.map(f=>`<div class="hl-f${f.severity==='warn'?' warn':''}"><div class="hl-m">${all?`<b class="hl-p" title="${esc(f.repo)}">${esc(f.repo)}</b>`:''}<span>${esc(f.message)}</span><button class="ghost" data-hlignore="${esc(all?f.repo+'/'+f.id:f.id)}" title="Leave this out of the list and of notifications (swairm doctor --ignored lists them)">Ignore</button></div><div class="hl-c"><code>${esc(f.fix)}</code><button class="ghost" data-hlcopy="${esc(f.fix)}" title="Copy the fix">Copy</button></div></div>`).join('');
+  setH($('#healthl'),(rows||`<div class="hl-none">Nothing to fix.</div>`)+`<div class="hl-foot"><span>${esc(hlMsg||ran)}</span><button class="ghost" id="hlcheck"${all?' title="Check every project now"':''}>Check now</button></div>`);
 }
 async function healthPost(path,body){
   hlMsg='Working…';renderHealth();
   try{hlMsg=((await post(path,{repo:st.repo,...body})).out||'').trim()}catch(e){hlMsg=e.message}
   renderHealth();clearTimeout(healthPost.t);healthPost.t=setTimeout(()=>{hlMsg='';if(st)renderHealth()},8000);
 }
-function openHealth(){if(popUp()||!st||!st.repo||st.repo==='*')return;hlOn=true;hlMsg='';renderHealth();popOpen($('#healthd'),'#healthb')}
+function openHealth(){if(popUp()||!st||!st.repo)return;hlOn=true;hlMsg='';renderHealth();popOpen($('#healthd'),'#healthb')}
 popInit($('#healthd'));$('#healthd').addEventListener('close',e=>{if(!e.target.open)hlOn=false});$('#healthb').onclick=openHealth;
 $('#healthd').addEventListener('click',e=>{
   const ig=e.target.closest('[data-hlignore]');if(ig){healthPost('/api/health/ignore',{id:ig.dataset.hlignore});return}

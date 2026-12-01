@@ -193,7 +193,8 @@ repository daily and after each gate run, keeps the findings in `health.json` an
 (tag `health`); a `doctor` run by an agent (`SWAIRM_AGENT` set) notifies too, the owner's own does not
 ([decision 0059](decisions/0059-a-daily-health-check-reports-how-a-repository-is-set-up.md), [0060](decisions/0060-a-doctor-run-by-an-agent-notifies-new-health-findings.md)).
 The board shows them: a Health count beside the project's name (a colour only for a warning) opens each finding with its
-fix in a copyable line and an Ignore button, plus Check now and when the checks last ran.
+fix in a copyable line and an Ignore button, plus Check now and when the checks last ran. Under All projects it holds
+every project's findings, each named with its project, and Check now checks them all.
 
 **Running the swarm without a long-lived coordinator:** the daemon's per-repository supervisor (also
 `swairm conduct --until-idle` in the foreground) is a plain loop (no model,

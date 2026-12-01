@@ -23,8 +23,9 @@ type Finding struct {
 	ID       string    `json:"id"`
 	Severity string    `json:"severity"` // warn or info
 	Message  string    `json:"message"`
-	Fix      string    `json:"fix"`   // the exact command or edit that fixes it
-	First    time.Time `json:"first"` // when it was first seen, in an unbroken run of runs
+	Fix      string    `json:"fix"`            // the exact command or edit that fixes it
+	First    time.Time `json:"first"`          // when it was first seen, in an unbroken run of runs
+	Repo     string    `json:"repo,omitempty"` // whose it is: set only on the board's All projects
 }
 
 // healthCheck is one check: name prefixes its findings' ids; run returns findings whose ID is only the subject.

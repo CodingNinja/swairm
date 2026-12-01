@@ -759,7 +759,8 @@ func boardHandler() http.Handler {
 }
 
 // boardHealthAct is the two health buttons: the same as swairm doctor --ignore <id> and swairm doctor, as the owner
-// (the board's page sends X-Swairm). The reply is one line; the board then reloads its state.
+// (the board's page sends X-Swairm). Under All projects the id is "repo/id" and Check now checks every repository.
+// The reply is one line; the board then reloads its state.
 func boardHealthAct(w http.ResponseWriter, req *http.Request, act string) {
 	if req.Header.Get("X-Swairm") != "1" {
 		http.Error(w, "forbidden", http.StatusForbidden)
@@ -774,11 +775,20 @@ func boardHealthAct(w http.ResponseWriter, req *http.Request, act string) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if in.Repo == allRepos { // health belongs to one repository
-		json.NewEncoder(w).Encode(map[string]string{"out": "Pick a project to check its health"})
+	if act == "check" && in.Repo == allRepos {
+		_, names, _ := repoByName("")
+		n := 0
+		for _, name := range names {
+			if r, _, err := repoByName(name); err == nil {
+				shown, _ := r.runHealth(false) // the owner is looking: nobody is told
+				n += len(shown)
+				forget(r)
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]string{"out": fmt.Sprintf("CHECKED %d finding(s) in %d project(s)", n, len(names))})
 		return
 	}
-	r, _, err := repoByName(in.Repo)
+	r, id, err := boardTarget(in.Repo, in.ID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -786,7 +796,7 @@ func boardHealthAct(w http.ResponseWriter, req *http.Request, act string) {
 	var out string
 	if act == "ignore" {
 		var b strings.Builder
-		doctorHealth(&Env{Out: &b, As: "human"}, r, []string{"--ignore", in.ID})
+		doctorHealth(&Env{Out: &b, As: "human"}, r, []string{"--ignore", id})
 		out = strings.TrimSpace(b.String())
 	} else {
 		shown, _ := r.runHealth(false) // the owner is looking: nobody is told

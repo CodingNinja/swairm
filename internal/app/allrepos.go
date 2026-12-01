@@ -170,6 +170,13 @@ func mergeInto(st *boardState, s boardState, n string, events *[]string, paceSum
 		at, text, _ := strings.Cut(l, " ")
 		*events = append(*events, at+" "+n+" · "+text)
 	}
+	for _, f := range s.Health { // a finding keeps its id: Repo says whose it is
+		f.Repo = n
+		st.Health = append(st.Health, f)
+	}
+	if !s.HealthRan.IsZero() && (st.HealthRan.IsZero() || s.HealthRan.Before(st.HealthRan)) {
+		st.HealthRan = s.HealthRan // the oldest run: every project was checked since
+	}
 	for _, j := range s.Jobs { // a job keeps its own name and owner: Repo says whose they are
 		j.Repo = n
 		st.Jobs = append(st.Jobs, j)
