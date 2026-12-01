@@ -12,7 +12,8 @@ What changed in each release of swairm. Newest first.
 - **Jobs are cards, by type.** The Jobs menu shows one card per job: what it is, how long it has run, CPU, memory,
   last output, how many wait on it, and its whole command on the left (two lines, click for all), its notes on the
   right, its actions along the bottom. Pills pick One-shot (the default), Daemons or All, each with its count. A job is a daemon
-  when it was started with `swairm run --daemon` (or `stuck.servers` names it); any other job is one-shot. A
+  when it was started with `swairm run --daemon` (or `stuck.servers` names it); any other job is one-shot. Make
+  daemon / Make one-shot on its card, or `swairm run --name N --daemon|--oneshot`, changes it. A
   daemon never counts as stuck. Newest first by
   default, so long-running servers no longer fill the top.
 - **A ticket held back hurries what holds it, in the tone of its priority.** A ticket that has not started, kept

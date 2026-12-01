@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -34,6 +35,16 @@ func TestJobType(t *testing.T) {
 	}
 	if j, _ := r.job("srv"); j.Type != jobDaemon || j.Alone != "" {
 		t.Fatalf("a daemon is recorded as one and holds no heavy_alone word: %+v", j)
+	}
+	// Changed after it started, and kept when the job's own process saves it.
+	if out, c := sw(t, d, "", "run", "--name", "web", "--daemon"); c != 0 || !strings.Contains(out, "TYPE job:web daemon") {
+		t.Fatal(out)
+	}
+	j, _ := r.job("web")
+	j.Type = ""
+	saveJob(r.jobFile("web"), &j)
+	if j, _ := r.job("web"); j.Type != jobDaemon {
+		t.Fatalf("saveJob keeps the type set while it runs: %q", j.Type)
 	}
 }
 

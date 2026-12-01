@@ -1728,7 +1728,7 @@ function renderJobs(){
       <div class="jc-cmdw"><pre class="jc-cmd${jcmdOpen.has(k)?' open':''}" data-jcmd="${esc(k)}" title="${jcmdOpen.has(k)?'':'Click to show the whole command'}"><span class="ps">$ </span>${esc(j.cmd)}</pre></div></div>
       <div class="jc-r"><div class="k">Notes</div>${notes}</div></div>
       ${jopen.has(k)?`<div class="jc-log"><div class="jlh"><span>Last output of <b class="mono">${esc(j.name)}</b>, following</span></div><pre data-jlogp="${esc(k)}"></pre></div>`:''}
-      <div class="jc-btns">${j.queued&&!j.slot&&!j.now?`<button class="now" data-jnow="${esc(k)}" title="Start it now without waiting for a heavy slot: the machine runs one heavy job more than its slots until it ends">Run now</button>`:''}<button data-jlog="${esc(k)}" aria-expanded="${jopen.has(k)}" title="Show its output as it runs">Log</button><button data-jdesc="${esc(k)}" aria-expanded="${JEDIT?.k===k}" title="Say what it is for: what it serves, its URLs (markdown)">${j.desc?'Edit notes':'Add notes'}</button><button data-jrestart="${esc(k)}" title="Stop it and start the same command again">Restart</button><button class="stop" data-jstop="${esc(k)}" title="Stop it and everything it started">Stop</button></div></article>`}).join('');
+      <div class="jc-btns">${j.queued&&!j.slot&&!j.now?`<button class="now" data-jnow="${esc(k)}" title="Start it now without waiting for a heavy slot: the machine runs one heavy job more than its slots until it ends">Run now</button>`:''}<button data-jlog="${esc(k)}" aria-expanded="${jopen.has(k)}" title="Show its output as it runs">Log</button><button data-jdesc="${esc(k)}" aria-expanded="${JEDIT?.k===k}" title="Say what it is for: what it serves, its URLs (markdown)">${j.desc?'Edit notes':'Add notes'}</button><button data-jtypeset="${esc(k)}" data-to="${isD(j)?'oneshot':'daemon'}" title="${isD(j)?'It runs to an end: show it under One-shot':'It runs until stopped (a server, a watcher): show it under Daemons, and never count it as stuck'}">${isD(j)?'Make one-shot':'Make daemon'}</button><button data-jrestart="${esc(k)}" title="Stop it and start the same command again">Restart</button><button class="stop" data-jstop="${esc(k)}" title="Stop it and everything it started">Stop</button></div></article>`}).join('');
   const none=`<div class="empty">No ${jtype==='daemon'?'daemons':'one-shot jobs'} are running ${all?'on this machine':'in this project'}.</div>`;
   const html=sum+msg+bar+(shownJ.length?`<div class="jcards">${cards}</div>`:none);
   // Keep each open log's place across the 3-second refresh.
@@ -1741,6 +1741,9 @@ function renderJobs(){
     jf.onsubmit=e=>{e.preventDefault();saveJobDesc(jf.dataset.jdf,ta.value)};if(JEDIT.focus){JEDIT.focus=false;ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)}}
   tick();jhiScroll();
 }
+async function setJobType(k,type){const [r,n]=jsplit(k);
+  try{jmsg=((await post('/api/job/type',{repo:r,name:n,type})).out||'').trim();const j=(st.jobs||[]).find(x=>jkey(x)===k);if(j)j.type=type}catch(e){jmsg=e.message}
+  renderJobs();clearTimeout(stopJob.t);stopJob.t=setTimeout(()=>{jmsg='';if(jobsOn)renderJobs()},8000)}
 // The job whose description is being written: {k, val, focus}.
 let JEDIT=null;
 function describeJob(k){const j=(st.jobs||[]).find(x=>jkey(x)===k);JEDIT=JEDIT?.k===k?null:{k,val:j?.desc||'',focus:true};typing=false;renderJobs()}
@@ -2669,6 +2672,7 @@ document.addEventListener('click',e=>{
   const jx=e.target.closest('[data-jstop]');if(jx){stopJob(jx.dataset.jstop);return}
   const jn=e.target.closest('[data-jnow]');if(jn){runJobNow(jn.dataset.jnow);return}
   const js=e.target.closest('[data-jsort]');if(js){jsort=js.dataset.jsort;LS.set('swairm.jsort',jsort);renderJobs();return}
+  const jts=e.target.closest('[data-jtypeset]');if(jts){setJobType(jts.dataset.jtypeset,jts.dataset.to);return}
   const jt=e.target.closest('[data-jtype]');if(jt){jtype=jt.dataset.jtype;LS.set('swairm.jobtype',jtype);renderJobs();return}
   const jc=e.target.closest('[data-jcmd]');if(jc&&!getSelection()?.toString()){const k=jc.dataset.jcmd;if(!jcmdOpen.has(k)){jcmdOpen.add(k);renderJobs()}return}
   const rp=e.target.closest('[data-pjgo]');if(rp){switchRepo(rp.dataset.pjgo);return}

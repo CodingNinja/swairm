@@ -540,6 +540,34 @@ func boardHandler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{"out": out})
 	})
+	// A job's type from the board: daemon or oneshot.
+	mux.HandleFunc("POST /api/job/type", func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("X-Swairm") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var in struct {
+			Repo string `json:"repo"`
+			Name string `json:"name"`
+			Type string `json:"type"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
+			http.Error(w, "repo, name and type are required", http.StatusBadRequest)
+			return
+		}
+		r, j, err := findJob(in.Repo, in.Name)
+		if err == nil {
+			err = r.setJobType(j.Name, in.Type)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		r.event("TYPE job:%s %s by the owner", j.Name, in.Type)
+		forget(r)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"out": "TYPE job:" + j.Name + " " + in.Type})
+	})
 	// Describe a job from the board: what it is for, in markdown.
 	mux.HandleFunc("POST /api/job/desc", func(w http.ResponseWriter, req *http.Request) {
 		if req.Header.Get("X-Swairm") != "1" {

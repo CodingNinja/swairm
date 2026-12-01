@@ -277,7 +277,7 @@ func saveJob(f string, j *Job) {
 	withLock(f+".lock", func() error {
 		var cur Job
 		if readJSON(f, &cur) == nil {
-			j.Desc = cur.Desc
+			j.Desc, j.Type = cur.Desc, cur.Type // set while it runs (describeJob, setJobType)
 		}
 		return writeJSON(f, *j)
 	})
@@ -292,6 +292,22 @@ func (r *Repo) describeJob(name, desc string) error {
 			return fmt.Errorf("no job %s", name)
 		}
 		j.Desc = strings.TrimSpace(desc)
+		return writeJSON(f, j)
+	})
+}
+
+// setJobType makes job name a daemon or a oneshot, while it runs or after.
+func (r *Repo) setJobType(name, typ string) error {
+	if typ != jobDaemon && typ != jobOneshot {
+		return fmt.Errorf("a job's type is %s or %s", jobDaemon, jobOneshot)
+	}
+	f := r.jobFile(nameRe.Replace(name))
+	return withLock(f+".lock", func() error {
+		var j Job
+		if err := readJSON(f, &j); err != nil {
+			return fmt.Errorf("no job %s", name)
+		}
+		j.Type = typ
 		return writeJSON(f, j)
 	})
 }
@@ -585,6 +601,8 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 			quiet = true
 		case a == "--daemon":
 			typ = jobDaemon
+		case a == "--oneshot":
+			typ = jobOneshot
 		case a == "--name" && i+1 < len(args):
 			name = args[i+1]
 			i++
@@ -627,6 +645,16 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 		e.say("%s", r.runJobNow(j, "the owner"))
 		return 0
 	}
+	if len(cmd) == 0 && typ != "" && name != "" { // a job's type, changed after it started
+		if err := r.setJobType(name, typ); err != nil {
+			return e.fail(err)
+		}
+		r.event("TYPE job:%s %s by %s", name, typ, who)
+		e.say("TYPE job:%s %s", name, typ)
+		if !hasDesc {
+			return 0
+		}
+	}
 	if len(cmd) == 0 && hasDesc && name != "" { // a job's description, set or changed after it started
 		if err := r.describeJob(name, desc); err != nil {
 			return e.fail(err)
@@ -636,7 +664,7 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 		return 0
 	}
 	if len(cmd) == 0 {
-		return e.usage("run [--heavy] [--quiet] [--daemon] [--name N] [--desc \"markdown\"] [--for MIN] [--bg] -- <command>   ·   run --stop N   ·   run --now N\n--daemon: it runs until stopped (a server, a watcher): never counted as stuck, shown as a daemon on the board\n--now: the owner starts a job that waits for a heavy slot at once, without one\n--quiet: only on a quiet machine (1-minute load under the core count), else SKIPPED, exit 0: for perf tests and benchmarks\n--desc: what it is for, shown under it on the board's Jobs (what it serves, its URLs); run --name N --desc \"...\" sets it after it started")
+		return e.usage("run [--heavy] [--quiet] [--daemon] [--name N] [--desc \"markdown\"] [--for MIN] [--bg] -- <command>   ·   run --stop N   ·   run --now N\n--daemon: it runs until stopped (a server, a watcher): never counted as stuck, shown as a daemon on the board; run --name N --daemon|--oneshot changes it\n--now: the owner starts a job that waits for a heavy slot at once, without one\n--quiet: only on a quiet machine (1-minute load under the core count), else SKIPPED, exit 0: for perf tests and benchmarks\n--desc: what it is for, shown under it on the board's Jobs (what it serves, its URLs); run --name N --desc \"...\" sets it after it started")
 	}
 	if name == "" {
 		n, _ := r.next("job")
