@@ -1,5 +1,7 @@
 BIN ?= bin
-VERSION ?= $(shell git describe --always --dirty 2>/dev/null || echo dev)
+# An uncommitted build carries its build time: the daemon restarts only on a new version, so two builds of one dirty
+# tree must differ.
+VERSION ?= $(shell git describe --always --dirty=-dirty.$(shell date +%Y%m%d%H%M%S) 2>/dev/null || echo dev)
 LDFLAGS = -ldflags "-X github.com/CodingNinja/swairm/internal/app.Version=$(VERSION)"
 
 .PHONY: build check test pkg release deploy
