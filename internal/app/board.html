@@ -2073,9 +2073,12 @@ function swTile(t,m){
 }
 function tileInner(t,m,rev,quiet){
   const p=phaseOf(t), failed=(t.results||[]).filter(r=>!r.pass).length;
-  const started=t.started?Date.parse(t.started):0, el=started?(Date.now()-started)/60000:0, est=m.est(t), over=est?el/est:0;
+  // The ring counts the running builder's time on the ticket (its run's start), not the ticket's age since it was
+  // first started: a ticket a third builder picks up is not 20h into this one's work.
+  const run=t.agent&&(t.runs||[]).find(r=>r.name===t.agent), from=run&&run.started&&!run.started.startsWith('0001')?run.started:t.started;
+  const started=from?Date.parse(from):0, el=started?(Date.now()-started)/60000:0, est=m.est(t), over=est?el/est:0;
   const R=19,C=2*Math.PI*R, frac=Math.round(Math.min(1,over)*50)/50, rc=over>1.5?'var(--bad)':over>1?'var(--warn)':'var(--c)';
-  const ring=`<div class="ring" title="${started?`${dur(el)} so far, about ${dur(est)} expected at this pace`:'not started'}"><svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><circle cx="24" cy="24" r="${R}" class="rt"/><circle cx="24" cy="24" r="${R}" class="ra" style="stroke:${rc};stroke-dasharray:${(C*frac).toFixed(1)} ${C.toFixed(1)}"/></svg><span ${started?`data-since="${esc(t.started)}" data-fmt="ring"`:''}></span></div>`;
+  const ring=`<div class="ring" title="${started?`${run?'this builder: ':''}${dur(el)} so far, about ${dur(est)} expected at this pace`:'not started'}"><svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><circle cx="24" cy="24" r="${R}" class="rt"/><circle cx="24" cy="24" r="${R}" class="ra" style="stroke:${rc};stroke-dasharray:${(C*frac).toFixed(1)} ${C.toFixed(1)}"/></svg><span ${started?`data-since="${esc(from)}" data-fmt="ring"`:''}></span></div>`;
   const ph=`<ol class="phases">${PH.map((n,i)=>`<li class="${i<p?'done':i===p?'on':''}${i===2&&failed?' bad':''}">${n}</li>`).join('')}</ol>`;
   const fresh=t.doing_at&&Date.now()-Date.parse(t.doing_at)<45e3;
   let now;
