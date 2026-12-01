@@ -102,7 +102,7 @@ type boardTicket struct {
 	DoingFrom time.Time  `json:"doing_since,omitzero"` // when that call or message began (the card counts from it)
 	CPU       []int      `json:"cpu,omitempty"`        // its running agent's recent CPU samples (percent of one core)
 	Mem       []int      `json:"mem,omitempty"`        // and memory samples (MB)
-	Net       []int      `json:"net,omitempty"`        // and network samples (KB per second, macOS)
+	Net       []int      `json:"net,omitempty"`        // and network samples (KB so far, macOS)
 	CtxS      []int      `json:"ctx_s,omitempty"`      // and its context at each sample
 	TokS      []int      `json:"tok_s,omitempty"`      // and its own tokens at each sample
 	Dates     [][4]any   `json:"dates,omitempty"`      // its dates, kept small for the poll: unix seconds, what, note (cut), by

@@ -40,7 +40,7 @@ func measure(p *procTable, now time.Time) *procTable {
 		}
 	}
 	if n := netLatest(); n != nil && now.Sub(n.at) < 2*usageEvery+10*time.Second {
-		p.net = n.kbs
+		p.net, p.netB = n.kbs, n.bytes
 	}
 	return p
 }

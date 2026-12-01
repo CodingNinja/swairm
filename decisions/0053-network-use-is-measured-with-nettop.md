@@ -4,7 +4,7 @@ date: 2026-12-01
 
 # Network use is measured per process with nettop, on macOS
 
-Status: Accepted. Extends [ADR-0036](0036-cpu-and-memory-are-measured-as-activity-monitor-measures-them.md).
+Status: Accepted. Extends [ADR-0036](0036-cpu-and-memory-are-measured-as-activity-monitor-measures-them.md). Amended by [ADR-0055](0055-a-cards-network-is-a-running-total.md): a card shows a total.
 
 ## Context
 

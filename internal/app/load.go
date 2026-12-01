@@ -138,7 +138,7 @@ type boardJob struct {
 	Desc    string    `json:"desc,omitempty"`    // what it is for, in markdown
 	CPU     int       `json:"cpu,omitempty"`     // percent of one core: the job's process and everything under it
 	Mem     int       `json:"mem,omitempty"`     // their resident memory in MB; 0 where it cannot be read
-	Net     int       `json:"net,omitempty"`     // their network in and out, KB per second
+	Net     int       `json:"net,omitempty"`     // their network in and out so far, KB (netTotal)
 	Output  time.Time `json:"output,omitzero"`   // when its log last grew
 	Type    string    `json:"type"`              // daemon or oneshot (Job.kind, or a name stuck.servers matches)
 	Waiters []string  `json:"waiters,omitempty"` // who waits on it now (wait job:<name>)
@@ -177,7 +177,9 @@ func (r *Repo) boardJobs() []boardJob {
 				b.Slot, b.Queued = h.Since, ""
 			}
 		}
-		b.CPU, b.Mem, b.Net, _ = machineProcs(j.Started).usage(j.Pid)
+		p := machineProcs(j.Started)
+		b.CPU, b.Mem, _, _ = p.usage(j.Pid)
+		b.Net, _ = p.netTotal(fmt.Sprintf("job:%s/%s@%d", r.Name(), j.Name, j.Started.Unix()), j.Pid)
 		if st, err := os.Stat(j.Log); err == nil {
 			b.Output = st.ModTime()
 		}
@@ -284,6 +286,7 @@ type procTable struct {
 	age     map[int]float64 // seconds since it started
 	busy    float64         // the whole machine's CPU in use, percent of one core, from the kernel; 0 when unknown
 	net     map[int]float64 // network in and out, KB per second, from nettop (netsample.go); nil where unknown
+	netB    map[int]int64   // network in and out, bytes since each process's first socket (netTotal); nil where unknown
 	foot    bool            // kb is each process's footprint, as Activity Monitor counts it, not its resident memory
 	at      time.Time
 }

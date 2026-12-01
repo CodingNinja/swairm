@@ -40,7 +40,7 @@ type Agent struct {
 	Result  string    `json:"result,omitempty"`
 	CPU     []int     `json:"cpu,omitempty"`   // recent samples, oldest first: percent of one core; everything it started and its ticket's running jobs
 	Mem     []int     `json:"mem,omitempty"`   // the same samples' resident memory, MB
-	Net     []int     `json:"net,omitempty"`   // and network in and out, KB per second (macOS)
+	Net     []int     `json:"net,omitempty"`   // and network in and out so far, KB (macOS; netTotal)
 	CtxS    []int     `json:"ctx_s,omitempty"` // its context at each sample
 	TokS    []int     `json:"tok_s,omitempty"` // its tokens at each sample
 }
@@ -800,10 +800,11 @@ func (s *supervisor) watch() {
 		if procs != nil {
 			x.a.CtxS, x.a.TokS = keepLast(x.a.CtxS, x.a.Context), keepLast(x.a.TokS, x.a.Tokens)
 		}
-		if cpu, mb, kbs, ok := procs.usage(append([]int{x.a.Pid}, jobs[who]...)...); ok {
+		roots := append([]int{x.a.Pid}, jobs[who]...)
+		if cpu, mb, _, ok := procs.usage(roots...); ok {
 			x.a.CPU, x.a.Mem = keepLast(x.a.CPU, cpu), keepLast(x.a.Mem, mb)
-			if netShown() {
-				x.a.Net = keepLast(x.a.Net, kbs)
+			if kb, on := procs.netTotal("agent:"+s.r.Name()+"/"+x.a.Name, roots...); on {
+				x.a.Net = keepLast(x.a.Net, kb)
 			}
 		}
 		s.watchOne(x)

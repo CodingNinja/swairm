@@ -74,3 +74,4 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0052 A landed ticket's worktree is kept as a spare for the next ticket](0052-a-landed-tickets-worktree-is-kept-as-a-spare.md)
 - [0053 Network use is measured per process with nettop, on macOS](0053-network-use-is-measured-with-nettop.md)
 - [0054 A watched ticket tells the owner everything](0054-a-watched-ticket-tells-the-owner-everything.md)
+- [0055 A card's network is a running total](0055-a-cards-network-is-a-running-total.md)

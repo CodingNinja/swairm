@@ -1696,8 +1696,9 @@ async function stopJob(k){
   renderJobs();clearTimeout(stopJob.t);stopJob.t=setTimeout(()=>{jmsg='';if(jobsOn)renderJobs()},8000);
 }
 const fmtMB=m=>m>=1024?(m/1024).toFixed(1)+' GB':m+' MB';
-// fmtRate: network in KB per second.
+// fmtRate: network in KB per second (the machine's meter); fmtKB: network sent and received so far (a card's).
 const fmtRate=k=>k>=1024?(k/1024).toFixed(1)+' MB/s':Math.round(k)+' KB/s';
+const fmtKB=k=>k>=1048576?(k/1048576).toFixed(1)+' GB':k>=1024?(k/1024).toFixed(1)+' MB':Math.round(k)+' KB';
 function renderJobs(){
   const J=[...(st.jobs||[])], mc=st.machine||{}, all=st.repo==='*', cores=mc.cores||1, by=new Map((st.tickets||[]).map(t=>[t.id,t]));
   $('#jobsds').textContent=all?'All projects':st.repo;
@@ -1710,7 +1711,7 @@ function renderJobs(){
     <div><div class="k">Running</div><div class="big">${J.length}</div><div class="sub">${J.length===1?'job':'jobs'} ${all?`in ${projects} project${projects===1?'':'s'}`:'in this project'}${others?` · <a class="link" data-pjgo="*">every project’s</a>`:''}</div></div>
     <div title="100% is one full core"><div class="k">CPU</div><div class="big">${cpu}%</div><div class="sub">of ${cores*100}% (${cores} cores)</div></div>
     <div><div class="k">Memory</div><div class="big">${fmtMB(mem)}</div><div class="sub">${mc.mem_mb?'of '+fmtMB(mc.mem_mb):'resident'}</div></div>
-    ${mc.net?`<div title="Network in and out, per second, as nettop counts it"><div class="k">Network</div><div class="big">${fmtRate(jnet)}</div><div class="sub">in and out</div></div>`:''}
+    ${mc.net?`<div title="Network the running jobs sent and received since they started, as nettop counts it"><div class="k">Network</div><div class="big">${fmtKB(jnet)}</div><div class="sub">in and out so far</div></div>`:''}
     <div title="Heavy jobs (builds, test suites) that may run on this machine at once, across every project"><div class="k">Heavy slots</div><div class="big">${mc.held||0}<small>/ ${mc.slots||0}</small></div><div class="sub">in use on this machine${mc.queued?` · <b>${mc.queued}</b> waiting`:''}</div></div>
     ${mc.l1?`<div title="The machine’s 1-minute load average; at ${cores} every core is busy"><div class="k">Load</div><div class="big">${mc.l1.toFixed(1)}</div><div class="sub">on ${cores} cores</div></div>`:''}</div>`;
   const gone=jhi&&!J.some(j=>jkey(j)===jhi)?`<div class="jgone">Job <b class="mono">${esc(jsplit(jhi)[1])}</b> is not running now: it has finished or was stopped.</div>`:'';
@@ -1721,7 +1722,7 @@ function renderJobs(){
   const pill=(k,l,t)=>`<button role="tab" aria-selected="${jtype===k}" data-jtype="${k}" title="${t}">${l}<span class="badge">${tc[k]}</span></button>`;
   const sortb=(k,l,t)=>`<button data-jsort="${k}" aria-pressed="${jsort===k}" title="${t}">${l}</button>`;
   const bar=`<div class="jbar"><div class="jtypes" role="tablist" aria-label="Job type">${pill('oneshot','One-shot','Builds, checks and scripts: they run to an end')}${pill('daemon','Daemons','Servers and watchers, started with swairm run --daemon: they run until stopped')}${pill('all','All','Every running job')}</div>`+
-    `<div class="jsorts" role="group" aria-label="Order">${sortb('started','Newest','Newest first')}${sortb('cpu','CPU','Most CPU first. 100% is one full core: the job’s process and everything under it')}${sortb('mem','Memory','Most memory first: the job’s process and everything under it, in RAM now')}${mc.net?sortb('net','Network','Most network first: the job’s process and everything under it, in and out per second'):''}</div></div>`;
+    `<div class="jsorts" role="group" aria-label="Order">${sortb('started','Newest','Newest first')}${sortb('cpu','CPU','Most CPU first. 100% is one full core: the job’s process and everything under it')}${sortb('mem','Memory','Most memory first: the job’s process and everything under it, in RAM now')}${mc.net?sortb('net','Network','Most network first: the job’s process and everything under it, sent and received since it started'):''}</div></div>`;
   const cards=shownJ.map(j=>{const k=jkey(j);
     const tid=(j.repo?j.repo+'/':'')+(j.owner||''), t=by.get(tid);
     const who=t?`<a class="link" data-board="${esc(tid)}" title="${esc(plain(t.title))}">${esc(j.owner)}</a>`:esc(j.owner||'—');
@@ -1730,7 +1731,7 @@ function renderJobs(){
       :j.queued?`<span class="pill warn" title="${esc(j.queued)}">waiting for a heavy slot</span>`:'';
     const w=j.waiters||[];
     const facts=[`<span title="Started ${esc(clock(j.started))}">Running <b data-since="${esc(j.started)}"></b></span>`,state,
-      j.mem?`<span title="100% is one full core">CPU <b>${j.cpu||0}%</b>${meter(j.cpu||0,cores*100)}</span><span title="Memory in RAM now (resident)">Memory <b>${fmtMB(j.mem)}</b>${meter(j.mem,maxMem)}</span>${mc.net?`<span title="Network in and out, per second">Network <b>${fmtRate(j.net||0)}</b>${meter(j.net||0,maxNet)}</span>`:''}`:'',
+      j.mem?`<span title="100% is one full core">CPU <b>${j.cpu||0}%</b>${meter(j.cpu||0,cores*100)}</span><span title="Memory in RAM now (resident)">Memory <b>${fmtMB(j.mem)}</b>${meter(j.mem,maxMem)}</span>${mc.net?`<span title="Network sent and received since it started">Network <b>${fmtKB(j.net||0)}</b>${meter(j.net||0,maxNet)}</span>`:''}`:'',
       j.output?`<span title="When its log last grew">Output <b><span data-since="${esc(j.output)}"></span> ago</b></span>`:'<span>No output yet</span>',
       w.length?`<span class="jw" title="Waiting on it now (swairm wait job:${esc(j.name)}): ${esc(w.join(', '))}"><b>${w.length}</b> waiting</span>`:''].filter(Boolean).join('');
     const notes=JEDIT?.k===k?`<form class="jdf" data-jdf="${esc(k)}"><textarea rows="${Math.min(10,Math.max(4,JEDIT.val.split('\n').length+1))}" aria-label="What ${esc(j.name)} is for" placeholder="What it is for: what it serves, its URLs. Markdown; addresses like localhost:3000 become links">${esc(JEDIT.val)}</textarea><div class="jdb"><button>Save</button><button type="button" class="ghost" data-jdx>Cancel</button><span class="muted">⌘↩ saves · Esc cancels</span></div></form>`
@@ -2056,7 +2057,7 @@ function usage(t,stat){
   const c=C[C.length-1],m=M[M.length-1]||0,mb=m>=1024?(m/1024).toFixed(1)+' GB':m+' MB',mins=Math.max(1,Math.round(C.length/4)),n=N[N.length-1]||0;
   return stat('CPU',c+'%',sparkLine(C,100),`CPU of this agent, everything it started and its ticket's running jobs (tests, builds, swairm run): ${c}% now, 100% is one full core. Last ${mins} min.`)+
     stat('Memory',mb,sparkLine(M,1),`Memory of this agent, everything it started and its ticket's running jobs: ${mb} now. Last ${mins} min.`)+
-    (st.machine&&st.machine.net?stat('Network',fmtRate(n),sparkLine(N,1),`Network in and out of this agent, everything it started and its ticket's running jobs: ${fmtRate(n)} now. Measured with nettop: a process that starts and ends between two samples is not seen. Last ${mins} min.`):'');
+    (st.machine&&st.machine.net?stat('Network',fmtKB(n),sparkLine(N,1),`Network this agent sent and received since it started, with everything it started and its ticket's running jobs: ${fmtKB(n)}. Measured with nettop: a process that starts and ends between two samples is not seen. The line is the last ${mins} min.`):'');
 }
 // urgentBtn: a ticket running over half an hour gets a button in its card's footer, beside Watch the agent, to push
 // it through; shorter ones have it in the agent transcript panel (and on the board's card).
@@ -2459,7 +2460,7 @@ function Running(r){
   let what=r.what||r.tool;
   if(r.tool==='Bash'&&!r.what){const c=describeCommand(r.command);what=[c.verb,c.detail].filter(Boolean).join(' ')}
   const stats=[r.ts?`<span title="Running since ${clock(r.ts)}">⏱ <b>${fmtDur(Date.now()-r.ts)}</b></span>`:'',
-    r.procs?`<span title="Every process the command runs, added up; 100% is one full core">CPU <b>${r.cpu}%</b></span><span title="Memory of those processes, as Activity Monitor counts it">Mem <b>${fmtMB(r.mb)}</b></span>${st&&st.machine&&st.machine.net?`<span title="Network in and out of those processes, per second">Net <b>${fmtRate(r.net||0)}</b></span>`:''}<span>${plural(r.procs,'process','processes')}</span>`:''].join('');
+    r.procs?`<span title="Every process the command runs, added up; 100% is one full core">CPU <b>${r.cpu}%</b></span><span title="Memory of those processes, as Activity Monitor counts it">Mem <b>${fmtMB(r.mb)}</b></span>${st&&st.machine&&st.machine.net?`<span title="Network those processes sent and received so far">Net <b>${fmtKB(r.net||0)}</b></span>`:''}<span>${plural(r.procs,'process','processes')}</span>`:''].join('');
   return `<div class="running"><div class="run-head"><i class="spin"></i><span class="muted">${esc(r.tool)}</span><b>${esc(what)}</b><span class="run-stats">${stats}</span></div>`+
     (r.command?`<div class="term"><pre><span class="ps">$ </span>${esc(r.command)}</pre></div>`:'')+swRun(r.command)+'</div>';
 }

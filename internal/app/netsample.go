@@ -16,11 +16,12 @@ import (
 // process that starts and ends between two reports is not seen. Elsewhere there is no per-process count without
 // root, and network is left out.
 
-// netSample is each process's network rate between nettop's two latest reports.
+// netSample is each process's network rate between nettop's two latest reports, and its count in the latest.
 type netSample struct {
 	at    time.Time
 	kbs   map[int]float64 // KB per second in and out, by pid
 	total float64         // every process's, KB per second
+	bytes map[int]int64   // bytes in and out since each process opened its first socket, by pid (netTotal)
 }
 
 var (
@@ -64,7 +65,7 @@ func netLoop(stop chan struct{}) {
 			cur, at := parseNettop(string(b)), time.Now()
 			if prev != nil {
 				s := netRates(prev, cur, at.Sub(prevAt).Seconds())
-				s.at = at
+				s.at, s.bytes = at, cur
 				netMu.Lock()
 				netLast = s
 				netMu.Unlock()
@@ -124,4 +125,61 @@ func netRates(prev, cur map[int]int64, secs float64) *netSample {
 		}
 	}
 	return s
+}
+
+// A card's network (an agent's, a job's, a running command's) is what its processes sent and received so far
+// (decision 0055), not a rate: most of the time a builder's rate is zero, and what it fetched is what tells. Each
+// process's count stays in the tally after the process ends, so a finished download still counts; a process that
+// starts and ends between two reports is still not seen. The tally lives in the daemon's memory: a restart keeps
+// only what running processes count.
+type netTally struct {
+	gone int64         // bytes of earlier processes that had a pid now reused
+	last map[int]int64 // each process's latest count, kept after it ends
+	at   time.Time     // when it was last counted
+}
+
+var (
+	tallyMu sync.Mutex
+	tallies = map[string]*netTally{}
+)
+
+// netKeep is how long a tally nobody asks for is kept.
+const netKeep = 30 * time.Minute
+
+// netTotal is the KB that key's processes (the roots and everything under them, as usage counts them) sent and
+// received so far. ok is false where network is not measured.
+func (p *procTable) netTotal(key string, roots ...int) (kb int, ok bool) {
+	if p == nil || p.netB == nil {
+		return 0, false
+	}
+	seen := map[int]bool{}
+	for _, root := range roots {
+		p.tree(seen, root)
+	}
+	tallyMu.Lock()
+	defer tallyMu.Unlock()
+	for k, t := range tallies {
+		if p.at.Sub(t.at) > netKeep {
+			delete(tallies, k)
+		}
+	}
+	t := tallies[key]
+	if t == nil {
+		t = &netTally{last: map[int]int64{}}
+		tallies[key] = t
+	}
+	t.at = p.at
+	for pid := range seen {
+		if b, there := p.netB[pid]; there {
+			if was := t.last[pid]; b < was { // a new process under a reused pid
+				t.gone += was
+			}
+			t.last[pid] = b
+		}
+	}
+	sum := t.gone
+	for _, b := range t.last {
+		sum += b
+	}
+	return int(sum / 1024), true
 }

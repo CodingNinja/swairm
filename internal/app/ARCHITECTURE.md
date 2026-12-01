@@ -182,7 +182,9 @@ repository's share and every repository's together, for the header's machine pil
 [hoststat.go](hoststat.go) measures them as Activity Monitor does: a process's CPU from its CPU time since an
 earlier snapshot, and on macOS each process's footprint and the machine's CPU from one `top` that runs for the
 daemon's life (decision 0036). [netsample.go](netsample.go) adds each process's network rate on macOS from two
-`nettop` reports in a row (decision 0053). Every view shares one snapshot (`machineProcs`). A share is
+`nettop` reports in a row (decision 0053), and its count so far, which `netTotal` keeps in a tally per card
+(an agent, a job, a running command) so the cards show a total (decision 0055). Every view shares one snapshot
+(`machineProcs`). A share is
 the repository's live agents, what they started and its running jobs, then every other process whose working
 directory is inside the repository's folder, with what that started (read with one `lsof` call on macOS, from
 `/proc` on Linux): a process whose parent has ended is under no agent or job. It also keeps what makes up each
