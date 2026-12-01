@@ -180,3 +180,47 @@ func TestHealthUnknownKeys(t *testing.T) {
 		t.Fatalf("a machine key: %+v", fs[0])
 	}
 }
+
+func healthCalls(t *testing.T, calls string) int {
+	t.Helper()
+	time.Sleep(200 * time.Millisecond)
+	b, _ := os.ReadFile(calls)
+	return strings.Count(string(b), "health finding")
+}
+
+func TestHealthAgentDoctorNotifies(t *testing.T) {
+	_, calls, seen := heraldStub(t)
+	d, r := healthRepo(t, `{"conduct": false, "shraed": []}`, healthCheck{"unknown-key", checkUnknownKeys})
+	t.Setenv("SWAIRM_AGENT", "builder-x")
+	out, code := sw(t, d, "", "doctor")
+	must(t, "HEALTH unknown-key:shraed", out, code)
+	seen("Swarm: 1 new health finding(s)", `swairm.json has "shraed"`, "--thread swairm-"+r.Name())
+	sw(t, d, "", "doctor")
+	if n := healthCalls(t, calls); n != 1 {
+		t.Fatalf("the same findings again notified: %d calls", n)
+	}
+	if _, fresh := r.runHealth(true); len(fresh) != 0 {
+		t.Fatalf("the daemon's run finds the agent's findings new: %+v", fresh)
+	}
+}
+
+func TestHealthOwnerDoctorQuiet(t *testing.T) {
+	_, calls, _ := heraldStub(t)
+	d, r := healthRepo(t, `{"conduct": false, "shraed": [], "gaet": "x"}`, healthCheck{"unknown-key", checkUnknownKeys})
+	t.Setenv("SWAIRM_AGENT", "")
+	sw(t, d, "", "doctor", "--ignore", "unknown-key:gaet")
+	out, code := sw(t, d, "", "doctor")
+	must(t, "HEALTH unknown-key:shraed", out, code)
+	if strings.Contains(out, "unknown-key:gaet") {
+		t.Fatalf("an ignored finding is printed:\n%s", out)
+	}
+	if got := r.healthState().Findings; len(got) != 2 {
+		t.Fatalf("findings not recorded: %+v", got)
+	}
+	// An agent's doctor with nothing new, and the ignored finding, notify nobody either.
+	t.Setenv("SWAIRM_AGENT", "builder-x")
+	sw(t, d, "", "doctor")
+	if n := healthCalls(t, calls); n != 0 {
+		t.Fatalf("notified %d times", n)
+	}
+}

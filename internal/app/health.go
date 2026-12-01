@@ -187,8 +187,8 @@ func healthLoop(stop chan struct{}) {
 	}
 }
 
-// doctorHealth is doctor's part: --ignore <id> and --ignored, or else a run whose findings it prints. A run from
-// doctor tells nobody: the owner reads it.
+// doctorHealth is doctor's part: --ignore <id> and --ignored, or else a run whose findings it prints. The owner's own
+// run tells nobody (they are reading it); an agent's (SWAIRM_AGENT is set) tells the owner, who is not.
 func doctorHealth(e *Env, r *Repo, args []string) {
 	switch {
 	case len(args) == 2 && args[0] == "--ignore":
@@ -208,7 +208,7 @@ func doctorHealth(e *Env, r *Repo, args []string) {
 			e.say("NONE ignored")
 		}
 	default:
-		shown, _ := r.runHealth(false)
+		shown, _ := r.runHealth(os.Getenv("SWAIRM_AGENT") != "")
 		for _, f := range shown {
 			e.say("HEALTH %s %s", f.ID, f.line())
 		}

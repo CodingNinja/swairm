@@ -146,7 +146,8 @@ runs. `doctor` checks the machine's setup and, inside a repository, what crashed
 []Finding`, that report how a repository is set up for swairm and never edit it. A check in another file joins the
 registry from an `init()` there. `doctor` runs them and prints their findings; the daemon's `healthLoop` runs them
 for every registered repository a day after the last run and after each gate run, keeps them in `health.json` and
-notifies the owner of new ones.
+notifies the owner of new ones; so does a `doctor` run by an agent (`SWAIRM_AGENT` set, decision 0060), not the
+owner's own.
 
 ### The supervisor
 

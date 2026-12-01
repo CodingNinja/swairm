@@ -4,7 +4,7 @@ date: 2026-12-01
 
 # A daily health check reports how a repository is set up
 
-Status: Accepted
+Status: Accepted. Its rule that a run from doctor tells nobody is superseded by ADR-0060.
 
 ## Context
 

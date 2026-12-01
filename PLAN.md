@@ -189,7 +189,8 @@ It then runs the health checks (`health.go`, plain Go, no tokens) that report ho
 swairm, each finding one line `HEALTH <id> <message>. fix: <command>`; they never edit the repository's files.
 `doctor --ignore <id>` keeps a finding out, `doctor --ignored` lists them. The daemon runs the checks for every
 repository daily and after each gate run, keeps the findings in `health.json` and notifies the owner of new ones
-(tag `health`) ([decision 0059](decisions/0059-a-daily-health-check-reports-how-a-repository-is-set-up.md)).
+(tag `health`); a `doctor` run by an agent (`SWAIRM_AGENT` set) notifies too, the owner's own does not
+([decision 0059](decisions/0059-a-daily-health-check-reports-how-a-repository-is-set-up.md), [0060](decisions/0060-a-doctor-run-by-an-agent-notifies-new-health-findings.md)).
 
 **Running the swarm without a long-lived coordinator:** the daemon's per-repository supervisor (also
 `swairm conduct --until-idle` in the foreground) is a plain loop (no model,
