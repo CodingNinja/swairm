@@ -81,3 +81,4 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0059 A daily health check reports how a repository is set up](0059-a-daily-health-check-reports-how-a-repository-is-set-up.md), doctor-run rule superseded by 0060
 - [0060 A doctor run by an agent notifies new health findings](0060-a-doctor-run-by-an-agent-notifies-new-health-findings.md)
 - [0061 A builder is not told to hurry in its first ten minutes](0061-a-builder-is-not-hurried-in-its-first-ten-minutes.md)
+- [0062 Ignored and generated files are never locked](0062-ignored-and-generated-files-are-never-locked.md)

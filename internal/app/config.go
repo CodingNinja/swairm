@@ -56,7 +56,7 @@ notify_tags    the notifications you get: a profile, quiet (only what is for you
                needs a look) or verbose (everything), or the boxes you tick. One is sent when its kind is ticked
                and, for a ticket's, the ticket's priority too. On the command line, a profile or the boxes' names:
                notify_tags=quiet, notify_tags=question,landed,job-failed,p1
-shared         globs never locked (lockfiles, generated files)
+shared         globs never locked, such as lockfiles; git-ignored and generated files never are anyway
 dir_lock_at    a ticket that changes this many files in one directory locks the directory (default 6)
 agent          the agent command (default claude)
 lanes          builders at once (default 3)
@@ -111,7 +111,7 @@ type Config struct {
 	Stuck         StuckCfg             `json:"stuck"`          // the watcher's limits (see stuck.go)
 	Notify        string               `json:"notify"`         // command run for a question, message or alert for the human, instead of Herald; $TITLE $MESSAGE $URL set
 	NotifyTags    []string             `json:"notify_tags"`    // the notifications sent: kinds and priorities ticked (see notify.go, sends)
-	Shared        []string             `json:"shared"`         // globs never locked (lockfiles, generated files)
+	Shared        []string             `json:"shared"`         // globs never locked (lockfiles); ignored and generated files never are (neverLocked)
 	DirLockAt     int                  `json:"dir_lock_at"`    // this many changed files in one directory lock the directory (default 6)
 
 	// swairm conduct: the zero-token supervisor that runs headless agents.

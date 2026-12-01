@@ -87,7 +87,7 @@ func depCycle(t *Ticket, idx map[string]*Ticket) []string {
 }
 
 // checkTicketScope: a scope glob with a wildcard that matches no tracked file locks nothing and is most likely a
-// typo. A plain path may be a file the ticket creates, so it is not one.
+// typo. A plain path may be a file the ticket creates, and a glob git ignores names the build's output: neither is.
 func checkTicketScope(r *Repo) []Finding {
 	var open []*Ticket
 	for _, t := range r.ticketsIn(Open) {
@@ -102,7 +102,7 @@ func checkTicketScope(r *Repo) []Finding {
 	var out []Finding
 	for _, t := range open {
 		for _, s := range t.Scope {
-			if hasWild(s) && !slices.ContainsFunc(files, func(f string) bool { return match(s, f) }) {
+			if hasWild(s) && !slices.ContainsFunc(files, func(f string) bool { return match(s, f) }) && !r.neverLocked(s) {
 				out = append(out, Finding{ID: t.ID + ":" + s,
 					Message: fmt.Sprintf("ticket %s: scope %q matches no file on %s", t.ID, s, r.Cfg.Base),
 					Fix:     fmt.Sprintf("swairm ticket set %s scope=<the paths it changes>", t.ID)})
@@ -205,7 +205,7 @@ func checkTicketOverlap(r *Repo) []Finding {
 func scopeOverlap(r *Repo, a, b *Ticket) (string, string, bool) {
 	for _, x := range a.Scope {
 		for _, y := range b.Scope {
-			if (!hasWild(x) && r.shared(x)) || (!hasWild(y) && r.shared(y)) {
+			if r.neverLocked(x) || r.neverLocked(y) {
 				continue
 			}
 			if scopesOverlap(x, y) {

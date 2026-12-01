@@ -122,10 +122,8 @@ func (r *Repo) holdersOf(ts []*Ticket) holders {
 }
 
 func (r *Repo) ownerIn(path, except string, h holders) string {
-	for _, g := range r.Cfg.Shared {
-		if match(g, path) {
-			return ""
-		}
+	if r.neverLocked(path) { // shared, ignored or generated
+		return ""
 	}
 	for _, k := range append([]string{path}, ancestors(path)...) { // the file's own lock, then directory locks
 		var l fileLock
@@ -200,7 +198,7 @@ func (r *Repo) claimFilesLocked(id string, paths []string) (busy map[string]stri
 func (r *Repo) takeFile(id, path string) bool {
 	got := false
 	withLock(r.p("files.lock"), func() error {
-		if t, _ := r.load(id); live(t) && !r.shared(path) && r.owner(path, id) == "" {
+		if t, _ := r.load(id); live(t) && !r.neverLocked(path) && r.owner(path, id) == "" {
 			got = writeJSON(r.lockFile(path), fileLock{Path: path, Ticket: id, At: time.Now()}) == nil
 		}
 		return nil
@@ -216,7 +214,7 @@ func (r *Repo) lockTargets(id string, paths []string, h holders) []string {
 	byDir := map[string][]string{}
 	var dirs []string
 	for _, p := range paths {
-		if r.shared(p) {
+		if r.neverLocked(p) {
 			continue
 		}
 		d := filepath.ToSlash(filepath.Dir(p))
@@ -227,7 +225,7 @@ func (r *Repo) lockTargets(id string, paths []string, h holders) []string {
 	}
 	var out []string
 	for _, d := range dirs {
-		if ps := byDir[d]; len(ps) >= r.Cfg.DirLockAt && d != "." && !r.shared(d+"/") && r.ownsInside(d+"/", id, h) == "" {
+		if ps := byDir[d]; len(ps) >= r.Cfg.DirLockAt && d != "." && !r.neverLocked(d+"/") && r.ownsInside(d+"/", id, h) == "" {
 			out = append(out, d+"/")
 		} else {
 			out = append(out, ps...)
@@ -271,24 +269,27 @@ func (r *Repo) locks(liveTs []*Ticket) []fileLock {
 }
 
 // ownsInside returns a live ticket that holds files against id and whose scope or locks overlap entry (a path,
-// directory or glob).
+// directory or glob). An entry or scope that names only files swairm never locks claims nothing (neverLocked).
 func (r *Repo) ownsInside(entry, id string, h holders) string {
-	return ownsIn(entry, id, h, r.locks(h.live))
+	return r.ownsIn(entry, id, h, r.locks(h.live))
 }
 
-func ownsIn(entry, id string, h holders, locks []fileLock) string {
+func (r *Repo) ownsIn(entry, id string, h holders, locks []fileLock) string {
+	if r.neverLocked(entry) {
+		return ""
+	}
 	for _, t := range h.live {
 		if !h.holds(t.ID, id) {
 			continue
 		}
 		for _, s := range t.Scope {
-			if scopesOverlap(entry, s) {
+			if scopesOverlap(entry, s) && !r.neverLocked(s) {
 				return t.ID
 			}
 		}
 	}
 	for _, l := range locks {
-		if h.holds(l.Ticket, id) && scopesOverlap(entry, l.Path) {
+		if h.holds(l.Ticket, id) && scopesOverlap(entry, l.Path) && !r.neverLocked(l.Path) {
 			return l.Ticket
 		}
 	}
@@ -300,10 +301,7 @@ func ownsIn(entry, id string, h holders, locks []fileLock) string {
 // it per ticket made the board take seconds.
 func (r *Repo) filesBusy(t *Ticket, h holders, locks []fileLock) string {
 	for _, s := range t.Scope {
-		if !strings.ContainsAny(s, "*?[") && r.shared(s) {
-			continue
-		}
-		if o := ownsIn(s, t.ID, h, locks); o != "" {
+		if o := r.ownsIn(s, t.ID, h, locks); o != "" {
 			return o
 		}
 	}

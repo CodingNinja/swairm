@@ -68,7 +68,11 @@ its deps start. [work.go](work.go)'s `startOrder` is the one place that ranks wh
 [work.go](work.go) holds `start`, `save`, `done` and `review`.
 
 - **Ownership.** A live ticket owns a file by its scope or by a lock taken at `save`. A ticket that changes six or
-  more files in one directory locks the directory. Files matching `shared` in `swairm.json` are never locked. A
+  more files in one directory locks the directory. [neverlocked.go](neverlocked.go)'s `neverLocked` is the one test
+  of what is never locked, used by save, scope waits and overlap checks alike: files matching `shared` in
+  `swairm.json`, files git ignores (`git check-ignore`) and tracked files that say they are generated
+  (`linguist-generated`, or a marker in the first lines). A scope entry naming only such files claims nothing. Its
+  answers are kept until the main checkout's index, `.gitignore` or `shared` change (decision 0062). A
   ticket's files give way to a ticket it waits on, by deps or a `wait landed:` (`holders`, decision 0046).
 - **Checks.** `done` runs each acceptance command in a cut-down environment: `PATH`, `HOME` and the like, plus the
   repository's `env`. The same checks refused twice sends `STUCK` to the conductor.
@@ -152,8 +156,8 @@ owner's own. The board's state carries the findings
 not ignored and when the checks ran (`health`, `health_ran`); `POST /api/health/ignore` and `/api/health/check` are
 `doctor --ignore` and `doctor` for the owner (board.go).
 
-[health_shared.go](health_shared.go) adds the checks of `shared`: a glob that matches no tracked file, generated files
-(`linguist-generated` or a marker in the first lines) it does not cover, files with 3+ waits or conflicts in a week,
+[health_shared.go](health_shared.go) adds the checks of `shared`: a glob that matches no tracked file (said as not
+needed when git ignores what it names), files with 3+ waits or conflicts in a week,
 and files at least half of the last 20 landed tickets changed that no scope names. The hotspot check reads two
 `events.log` lines: `WAITED <ticket> <file>` (`swairm wait free:` in wait.go) and `CONFLICTED <ticket> <files...>` (a
 landing conflict in work.go).
