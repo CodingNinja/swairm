@@ -479,9 +479,11 @@ a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{col
 .tile{--c:var(--accent);position:relative;isolation:isolate;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px 12px;display:flex;flex-direction:column;gap:11px;min-width:0;cursor:pointer;transition:transform .18s,box-shadow .18s,border-color .18s}
 .tile:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(0,0,0,.10);border-color:color-mix(in srgb,var(--c) 50%,var(--line))}
 .tile.s-review{--c:var(--rev)}.tile.quiet{--c:var(--warn)}.tile.held{--c:var(--wait)}
-.tile.live::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1.5px;pointer-events:none;z-index:-1;
-  background:conic-gradient(from var(--a),transparent 0 64%,color-mix(in srgb,var(--c) 55%,transparent) 82%,var(--c) 90%,transparent 94%);
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+/* A live card's light runs round its edge: the turning gradient fills the card under a cover of the card's own colour
+   that leaves a 1.5px ring. No mask: browsers drop a mask on some layers now and then, and the whole gradient showed. */
+.tile.live::before{content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;z-index:-2;
+  background:conic-gradient(from var(--a),transparent 0 64%,color-mix(in srgb,var(--c) 55%,transparent) 82%,var(--c) 90%,transparent 94%)}
+.tile.live::after{content:"";position:absolute;inset:.5px;border-radius:14.5px;pointer-events:none;z-index:-1;background:var(--panel)}
 .tile.quiet{border-color:color-mix(in srgb,var(--warn) 55%,var(--line))}
 .tile .top{display:flex;align-items:flex-start;gap:10px}.tile .who{flex:1;min-width:0}
 .tile .tid{font:600 12px var(--mono);display:flex;gap:4px 7px;align-items:center;flex-wrap:wrap}.tile .sdot{width:8px;height:8px;border-radius:50%;background:var(--c)}
