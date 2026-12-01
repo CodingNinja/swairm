@@ -157,6 +157,11 @@ and files at least half of the last 20 landed tickets changed that no scope name
 `events.log` lines: `WAITED <ticket> <file>` (`swairm wait free:` in wait.go) and `CONFLICTED <ticket> <files...>` (a
 landing conflict in work.go).
 
+[health_tickets.go](health_tickets.go) adds the ticket checks: deps that cannot land or form a cycle,
+scope globs that match no tracked file, holds of 7+ days and reviews of 1+ day (a plain date in a hold reason defers
+it), open tickets with overlapping unordered scopes, and older tickets whose check runs the gate command. They reuse
+`shown`'s dep rules, `match`/`scopesOverlap` and `refuseGateChecks`.
+
 ### The supervisor
 
 [conduct.go](conduct.go) is the loop the daemon runs for each repository, with no model. It fills the builder

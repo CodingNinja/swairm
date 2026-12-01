@@ -186,7 +186,8 @@ says "red, fix landed, not re-tested yet" until the next run. No ticket checks w
 green base. `doctor [--fix]` returns stale claims to `ready` (worktree kept, so the next builder resumes),
 drops locks of finished tickets, and retires landed worktrees (kept as spares for the next ticket: decision 0052).
 It then runs the health checks (`health.go`, plain Go, no tokens) that report how the repository is set up for
-swairm, each finding one line `HEALTH <id> <message>. fix: <command>`; they never edit the repository's files.
+swairm and its tickets (deps that cannot land, scope globs matching nothing, long holds, unordered overlapping
+scopes, whole-suite checks on older tickets), each finding one line `HEALTH <id> <message>. fix: <command>`; they never edit the repository's files.
 `doctor --ignore <id>` keeps a finding out, `doctor --ignored` lists them. The daemon runs the checks for every
 repository daily and after each gate run, keeps the findings in `health.json` and notifies the owner of new ones
 (tag `health`); a `doctor` run by an agent (`SWAIRM_AGENT` set) notifies too, the owner's own does not
