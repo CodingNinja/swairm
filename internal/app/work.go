@@ -830,6 +830,7 @@ func cmdDone(e *Env, r *Repo, args []string) int {
 	}
 	wt := r.WorktreePath(t.ID)
 	if c, err := rebase(wt, r.Cfg.Base); len(c) > 0 {
+		r.event("CONFLICTED %s %s", t.ID, strings.Join(c, " ")) // the shared-files health check counts these
 		e.say("CONFLICT with %s in: %s%s\nfix: git rebase %s (never git merge), resolve those files, git add, git rebase --continue, then swairm done", r.Cfg.Base, strings.Join(c, " "), r.changedBy(wt, c), r.Cfg.Base)
 		return 1
 	} else if err != nil {
@@ -1189,6 +1190,7 @@ func (r *Repo) landAndSay(e *Env, id string) int {
 	commit, err := r.land(id)
 	var ce conflictErr
 	if errors.As(err, &ce) {
+		r.event("CONFLICTED %s %s", id, strings.Join(ce.files, " ")) // the shared-files health check counts these
 		e.say("CONFLICT with %s in: %s (it moved while landing)%s\nfix: git rebase %s (never git merge), resolve, git add, git rebase --continue, then swairm done", r.Cfg.Base, strings.Join(ce.files, " "), r.changedBy(r.WorktreePath(id), ce.files), r.Cfg.Base)
 		return 1
 	}

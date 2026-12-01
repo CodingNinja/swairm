@@ -61,6 +61,11 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 			rec.Since = old.Since
 		} else if who != "main" {
 			r.announceOn(who, "waiting", "for "+strings.Join(conds, " "), "")
+			for _, c := range conds {
+				if p, ok := strings.CutPrefix(c, "free:"); ok {
+					r.event("WAITED %s %s", who, p) // the shared-files health check counts these
+				}
+			}
 		}
 		writeJSON(wf, rec)
 		callStart := time.Now()

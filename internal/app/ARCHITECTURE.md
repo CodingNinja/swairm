@@ -149,6 +149,12 @@ for every registered repository a day after the last run and after each gate run
 notifies the owner of new ones; so does a `doctor` run by an agent (`SWAIRM_AGENT` set, decision 0060), not the
 owner's own.
 
+[health_shared.go](health_shared.go) adds the checks of `shared`: a glob that matches no tracked file, generated files
+(`linguist-generated` or a marker in the first lines) it does not cover, files with 3+ waits or conflicts in a week,
+and files at least half of the last 20 landed tickets changed that no scope names. The hotspot check reads two
+`events.log` lines: `WAITED <ticket> <file>` (`swairm wait free:` in wait.go) and `CONFLICTED <ticket> <files...>` (a
+landing conflict in work.go).
+
 ### The supervisor
 
 [conduct.go](conduct.go) is the loop the daemon runs for each repository, with no model. It fills the builder
