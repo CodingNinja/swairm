@@ -142,6 +142,12 @@ files a priority-1 fix ticket when it turns red. It also refuses a ticket check 
 runs. `doctor` checks the machine's setup and, inside a repository, what crashed or forgotten agents left behind;
 `doctor --fix` returns stale claims to `ready` and cleans up finished worktrees.
 
+[health.go](health.go) is the health check (decision 0059): a registry of plain Go checks, each `run(r)
+[]Finding`, that report how a repository is set up for swairm and never edit it. A check in another file joins the
+registry from an `init()` there. `doctor` runs them and prints their findings; the daemon's `healthLoop` runs them
+for every registered repository a day after the last run and after each gate run, keeps them in `health.json` and
+notifies the owner of new ones.
+
 ### The supervisor
 
 [conduct.go](conduct.go) is the loop the daemon runs for each repository, with no model. It fills the builder
@@ -236,6 +242,7 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `waits/` | live waits, for deadlock detection |
 | `agents/` | each agent the daemon started: role, ticket, context size, cost, stream log |
 | `gate.json`, `gate.log` | the base's health, a gate mode picked on the board, and the last gate run |
+| `health.json` | the health checks' last run, its findings with when each was first seen, and the ignored ids |
 | `stuck.json` | what the stuck-work watcher has already looked at |
 | `hurried.json` | which building tickets were told to hurry, for which waiter and start |
 | `focus.json` | the owner's focus: the filter terms whose tickets start first, and since when |

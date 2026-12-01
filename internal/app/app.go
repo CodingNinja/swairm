@@ -52,7 +52,7 @@ Run      run [--heavy] [--quiet] [--daemon] [--name N] [--desc "markdown"] [--fo
 See      status · board · role builder|reviewer|conductor|planner · activity [--since 7d] [--all] (CSV of where the time went)
 Agents   conduct on [--lanes N] | off: the machine daemon runs builders, reviewers, answerers and a coordinator (on by itself once tickets exist)
 Machine  install · uninstall · daemon [--status|--stop] · board [--open]
-Upkeep   gate · doctor [--fix] · config [key[=value]...] (settings in effect; set one) · help config (what each means)
+Upkeep   gate · doctor [--fix | --ignore <id> | --ignored] · config [key[=value]...] (settings in effect; set one) · help config (what each means)
 The owner's session needs no --as: it is a front end and never waits. <to> is a ticket, a role, all, or human.`
 
 // Main runs one swairm command and returns its exit code.

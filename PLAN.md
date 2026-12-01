@@ -185,6 +185,11 @@ failed (read from the log by the repository's own `gate_rerun` rules; none match
 says "red, fix landed, not re-tested yet" until the next run. No ticket checks with the gate command: it would run the full suite beside the gate and pass only on a
 green base. `doctor [--fix]` returns stale claims to `ready` (worktree kept, so the next builder resumes),
 drops locks of finished tickets, and retires landed worktrees (kept as spares for the next ticket: decision 0052).
+It then runs the health checks (`health.go`, plain Go, no tokens) that report how the repository is set up for
+swairm, each finding one line `HEALTH <id> <message>. fix: <command>`; they never edit the repository's files.
+`doctor --ignore <id>` keeps a finding out, `doctor --ignored` lists them. The daemon runs the checks for every
+repository daily and after each gate run, keeps the findings in `health.json` and notifies the owner of new ones
+(tag `health`) ([decision 0059](decisions/0059-a-daily-health-check-reports-how-a-repository-is-set-up.md)).
 
 **Running the swarm without a long-lived coordinator:** the daemon's per-repository supervisor (also
 `swairm conduct --until-idle` in the foreground) is a plain loop (no model,

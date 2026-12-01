@@ -74,6 +74,7 @@ var notifyTags = []notifyTag{
 	{"updated", "Tickets: progress", "A ticket, or work it waits for, became urgent or stopped being urgent", false},
 	{"focus", "Tickets: progress", "A ticket joined or left the focus", false},
 	{"checks-failed", "Tickets: progress", "A ticket's acceptance checks failed; the reason is on the ticket", false},
+	{"health", "Repository", "A health check found something new in how the repository is set up (swairm doctor lists them)", true},
 	{"job-failed", "Jobs and waits", "A job failed", true},
 	{"job-started", "Jobs and waits", "A job started: a build, a test run, a check", false},
 	{"job-finished", "Jobs and waits", "A job finished", false},

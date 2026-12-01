@@ -440,9 +440,18 @@ func (r *Repo) isLanded(id string) bool {
 }
 
 // cmdDoctor checks the machine (Claude Code settings, daemon, skill, PATH, old kit) and, inside a repository,
-// what crashed or forgotten agents left behind. --fix repairs what it can. r is nil outside a repository.
+// what crashed or forgotten agents left behind, then runs the health checks (health.go) and prints their findings.
+// --fix repairs what it can; --ignore and --ignored keep findings out. r is nil outside a repository.
 func cmdDoctor(e *Env, r *Repo, args []string) int {
-	fix := len(args) > 0 && args[0] == "--fix"
+	const use = "doctor [--fix] | doctor --ignore <finding-id> | doctor --ignored"
+	fix := len(args) == 1 && args[0] == "--fix"
+	if len(args) > 0 && !fix {
+		if r == nil || !(len(args) == 2 && args[0] == "--ignore" || len(args) == 1 && args[0] == "--ignored") {
+			return e.usage(use)
+		}
+		doctorHealth(e, r, args)
+		return 0
+	}
 	issues := 0
 	report := func(format string, a ...any) {
 		issues++
@@ -514,11 +523,6 @@ func cmdDoctor(e *Env, r *Repo, args []string) int {
 			r.gateUpdate(func(g *GateState) { g.Pid = 0 })
 		}
 	}
-	if mustGit(r.Main, "symbolic-ref", "--quiet", "--short", "HEAD") == r.Cfg.Base {
-		if d := lines(mustGit(r.Main, "status", "--porcelain", "--untracked-files=no")); len(d) > 0 {
-			e.say("WARN the main checkout has %d changed file(s) on %s; landings stop if they touch the same files", len(d), r.Cfg.Base)
-		}
-	}
 	if fix {
 		git(r.Main, "worktree", "prune")
 	}
@@ -527,6 +531,7 @@ func cmdDoctor(e *Env, r *Repo, args []string) int {
 	} else if !fix {
 		e.say("run swairm doctor --fix to repair these")
 	}
+	doctorHealth(e, r, nil)
 	return 0
 }
 

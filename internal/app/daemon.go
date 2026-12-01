@@ -282,6 +282,7 @@ func runDaemon(e *Env, port int, stop chan struct{}) int {
 	go topLoop(stop)
 	go netLoop(stop)
 	go quotaLoop(stop)
+	go healthLoop(stop)
 	sups := map[string]*daemonSup{}
 	stopped := false
 	for {
