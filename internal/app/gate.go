@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -48,6 +49,9 @@ type gatePick struct {
 	Mode GateMode `json:"mode"`
 	Was  GateMode `json:"was"`
 }
+
+// gateWorktree is the worktree the gate runs in, .worktrees/_gate: swairm's own, no ticket's.
+const gateWorktree = "_gate"
 
 // String says when the gate runs by itself, in a few words.
 func (m GateMode) String() string {
@@ -358,7 +362,7 @@ func cmdGate(e *Env, r *Repo, args []string) int {
 		e.say("RUNNING gate already (swairm wait job:gate)")
 		return 0
 	}
-	dir := r.WorktreePath("_gate")
+	dir := r.WorktreePath(gateWorktree)
 	var err error
 	if _, serr := os.Stat(dir); serr != nil {
 		_, err = git(r.Main, "worktree", "add", "--quiet", "--detach", dir, sha)
@@ -480,6 +484,12 @@ func cmdDoctor(e *Env, r *Repo, args []string) int {
 		}
 		if t.State == Landed {
 			if _, err := os.Stat(r.WorktreePath(t.ID)); err == nil {
+				if wt := r.WorktreePath(t.ID); !fileExists(filepath.Join(wt, ".git")) {
+					// Not a worktree: files a process wrote at the old path after the worktree was retired. They may
+					// be someone's data and the writer may still run, so doctor names them and leaves them.
+					e.say("WARN %s landed: %s is no worktree, only files written there after it was retired. Once nothing writes there: rm -rf %s", t.ID, wt, shq(wt))
+					continue
+				}
 				if fix {
 					if _, err := r.retireWorktree(t.ID); err != nil {
 						e.say("WARN %s worktree kept (it has changes): %s", t.ID, r.WorktreePath(t.ID))

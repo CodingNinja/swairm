@@ -304,7 +304,7 @@ func (s *supervisor) removeLandedWorktrees() {
 	}
 	removed := false
 	for _, t := range s.r.all() {
-		if t.State != Landed || t.ID == "_gate" || busy[t.ID] {
+		if t.State != Landed || t.ID == gateWorktree || busy[t.ID] {
 			continue
 		}
 		wt := s.r.WorktreePath(t.ID)

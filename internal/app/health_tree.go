@@ -195,6 +195,7 @@ func checkWorktrees(r *Repo) []Finding {
 	}
 	ents, _ := os.ReadDir(root)
 	var kept []string // spares and landed tickets' worktrees
+	landed := 0
 	for _, e := range ents {
 		if !e.IsDir() {
 			continue
@@ -204,14 +205,17 @@ func checkWorktrees(r *Repo) []Finding {
 			kept = append(kept, filepath.Join(root, id))
 			continue
 		}
+		if id == gateWorktree { // the gate's own worktree
+			continue
+		}
 		t, err := r.load(id)
 		switch {
 		case err != nil:
 			out = append(out, Finding{ID: "orphan:" + id,
 				Message: fmt.Sprintf("the worktree .worktrees/%s has no ticket %s", id, id),
 				Fix:     fmt.Sprintf("if nothing in it is needed: git -C %s worktree remove --force %s", shq(r.Main), shq(filepath.Join(root, id)))})
-		case t.State == Landed:
-			kept = append(kept, filepath.Join(root, id))
+		case t.State == Landed && fileExists(filepath.Join(root, id, ".git")): // a folder of late files is no worktree
+			kept, landed = append(kept, filepath.Join(root, id)), landed+1
 		}
 	}
 	var total int64
@@ -224,9 +228,13 @@ func checkWorktrees(r *Repo) []Finding {
 		}
 	}
 	if over {
+		fix := "remove a spare you do not need: git -C " + shq(r.Main) + " worktree remove --force .worktrees/_spare-<id>"
+		if landed > 0 { // doctor --fix turns them into spares or removes them; with none left it has nothing to do
+			fix = "swairm doctor --fix retires landed worktrees; " + fix
+		}
 		out = append(out, Finding{ID: "disk",
 			Message: fmt.Sprintf("spare and landed worktrees (%d) hold over %d GB together", len(kept), worktreesMaxBytes>>30),
-			Fix:     "swairm doctor --fix retires landed worktrees; remove a spare you do not need: git -C " + shq(r.Main) + " worktree remove --force .worktrees/_spare-<id>"})
+			Fix:     fix})
 	}
 	return out
 }

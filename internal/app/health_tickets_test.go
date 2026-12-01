@@ -88,14 +88,17 @@ func TestHealthTicketScope(t *testing.T) {
 	write(t, filepath.Join(d, "docs", "x.md"), "x\n")
 	git(d, "add", "src", "docs")
 	git(d, "commit", "-q", "-m", "files")
-	putTicket(t, r, Ticket{ID: "good", Scope: List{"src/*.go", "docs/**", "src/new.go", "newdir/"}})
-	putTicket(t, r, Ticket{ID: "typo", Scope: List{"scr/*.go", "src/*.go", "src/new.go"}})
-	putTicket(t, r, Ticket{ID: "wrongext", Scope: List{"src/*.py"}})
+	// New files or a new folder in a folder that exists name what the ticket creates; a missing folder is a typo.
+	putTicket(t, r, Ticket{ID: "good", Scope: List{"src/*.go", "docs/**", "src/new.go", "newdir/", "src/new/**", "docs/aq-01-*", "src/**/x*", "top*/**"}})
+	putTicket(t, r, Ticket{ID: "typo", Scope: List{"scr/x/*.go", "src/*.go", "src/new.go"}})
+	putTicket(t, r, Ticket{ID: "toplevel", Scope: List{"scr/*.go"}}) // a new top-level folder, or a typo: not said
+	putTicket(t, r, Ticket{ID: "deep", Scope: List{"scr/deep/**"}})
+	putTicket(t, r, Ticket{ID: "newext", Scope: List{"src/*.py"}})
 	putTicket(t, r, Ticket{ID: "plain", Scope: List{"nothing/yet.go"}})
 	putTicket(t, r, Ticket{ID: "heldone", Scope: List{"zzz/*"}, Live: Live{State: Hold, HoldReason: "x"}})
 
 	got := ids(found(r, "ticket-scope", checkTicketScope))
-	if got != "ticket-scope:typo:scr/*.go ticket-scope:wrongext:src/*.py" {
+	if got != "ticket-scope:deep:scr/deep/** ticket-scope:typo:scr/x/*.go" {
 		t.Fatalf("findings: %s", got)
 	}
 }

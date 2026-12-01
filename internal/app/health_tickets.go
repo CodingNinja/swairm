@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -86,8 +87,10 @@ func depCycle(t *Ticket, idx map[string]*Ticket) []string {
 	return walk(t, []string{t.ID})
 }
 
-// checkTicketScope: a scope glob with a wildcard that matches no tracked file locks nothing and is most likely a
-// typo. A plain path may be a file the ticket creates, and a glob git ignores names the build's output: neither is.
+// checkTicketScope: a scope glob that matches no file, in a folder (scopeFolder) that has none either, is most likely
+// a typo in the folder's path. A glob for new files or a new folder in a folder that exists (decisions/aq-01-*,
+// screens/dataset/**) names what the ticket creates, a plain path may be a new file, and a glob git ignores names
+// the build's output: none of those is.
 func checkTicketScope(r *Repo) []Finding {
 	var open []*Ticket
 	for _, t := range r.ticketsIn(Open) {
@@ -102,9 +105,10 @@ func checkTicketScope(r *Repo) []Finding {
 	var out []Finding
 	for _, t := range open {
 		for _, s := range t.Scope {
-			if hasWild(s) && !slices.ContainsFunc(files, func(f string) bool { return match(s, f) }) && !r.neverLocked(s) {
+			in := scopeFolder(s)
+			if hasWild(s) && in != "" && !slices.ContainsFunc(files, func(f string) bool { return match(s, f) || strings.HasPrefix(f, in+"/") }) && !r.neverLocked(s) {
 				out = append(out, Finding{ID: t.ID + ":" + s,
-					Message: fmt.Sprintf("ticket %s: scope %q matches no file on %s", t.ID, s, r.Cfg.Base),
+					Message: fmt.Sprintf("ticket %s: scope %q is in %s/, which has no file on %s: a typo in the path?", t.ID, s, in, r.Cfg.Base),
 					Fix:     fmt.Sprintf("swairm ticket set %s scope=<the paths it changes>", t.ID)})
 			}
 		}
@@ -113,6 +117,21 @@ func checkTicketScope(r *Repo) []Finding {
 }
 
 func hasWild(s string) bool { return strings.ContainsAny(s, "*?[") }
+
+// scopeFolder is the folder that must already exist for a scope glob: the one above the folder its files are in,
+// which may itself be new (src for src/new/** and src/new/*.go). "" when that is the repository's root, which always
+// exists: a new top-level folder cannot be told from a typo.
+func scopeFolder(s string) string {
+	pre, _ := cutWild(s)
+	i := strings.LastIndex(pre, "/")
+	if i < 0 {
+		return ""
+	}
+	if d := path.Dir(pre[:i]); d != "." && d != "/" {
+		return d
+	}
+	return ""
+}
 
 const (
 	holdStaleAfter   = 7 * 24 * time.Hour

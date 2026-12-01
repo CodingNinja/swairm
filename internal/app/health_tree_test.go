@@ -160,8 +160,9 @@ func TestHealthTreeWorktrees(t *testing.T) {
 	if fs := checkWorktrees(r); len(fs) != 0 {
 		t.Fatalf("after doctor --fix: %+v", fs)
 	}
-	// A ticket worktree whose ticket does not exist.
+	// A ticket worktree whose ticket does not exist; the gate's own worktree is not one.
 	os.MkdirAll(filepath.Join(d, ".worktrees", "nobody"), 0o755)
+	os.MkdirAll(filepath.Join(d, ".worktrees", gateWorktree), 0o755)
 	fs = checkWorktrees(r)
 	if findingIDs(fs) != "orphan:nobody" || !strings.Contains(fs[0].Fix, "worktree remove --force") {
 		t.Fatalf("orphan: %+v", fs)
@@ -192,7 +193,43 @@ func TestHealthTreeWorktrees(t *testing.T) {
 	if findingIDs(fs) != "disk" || !strings.Contains(fs[0].Fix, "swairm doctor --fix") {
 		t.Fatalf("disk: %+v", fs)
 	}
+	// Spares alone: doctor --fix would change nothing, so the fix does not name it.
+	s2 := treeSpare(t, r, "s2")
+	f, _ = os.Create(filepath.Join(s2, "big.bin"))
+	f.Truncate(2 << 20)
+	f.Close()
+	os.RemoveAll(l)
+	git(d, "worktree", "prune")
+	if fs = checkWorktrees(r); findingIDs(fs) != "disk" || strings.Contains(fs[0].Fix, "doctor --fix") {
+		t.Fatalf("disk with spares only: %+v", fs)
+	}
 	if size, over := treeSize(s, 1<<20); !over || size < 1<<20 {
 		t.Fatalf("treeSize: %d %v", size, over)
+	}
+}
+
+// A landed ticket's old worktree path that holds only files a process wrote after the worktree was retired is no
+// worktree: doctor names it and --fix leaves it, and it is not reported as retired again and again.
+func TestDoctorStrayFolderAtLandedPath(t *testing.T) {
+	d := newRepo(t, `{"conduct": false}`)
+	sw(t, d, "", "ticket", "new", "--id", "x", "--title", "x", "--scope", "x.txt")
+	sw(t, d, "", "start", "x")
+	wt := filepath.Join(d, ".worktrees", "x")
+	write(t, filepath.Join(wt, "x.txt"), "x\n")
+	sw(t, wt, "", "save", "x")
+	out, c := sw(t, wt, "", "done")
+	must(t, "LANDED x", out, c)
+	sw(t, d, "", "doctor", "--fix") // retires the worktree
+	if fileExists(filepath.Join(wt, ".git")) {
+		t.Fatal("the landed worktree was not retired")
+	}
+	write(t, filepath.Join(wt, "data", "cache.db"), "late\n") // a process still writing to the old path
+	out, _ = sw(t, d, "", "doctor", "--fix")
+	must(t, "is no worktree", out, 0)
+	if strings.Contains(out, "FIXED x landed") {
+		t.Fatalf("a stray folder was said retired: %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(wt, "data", "cache.db")); err != nil {
+		t.Fatal("doctor --fix removed files it did not make")
 	}
 }
