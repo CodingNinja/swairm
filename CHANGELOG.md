@@ -6,6 +6,14 @@ What changed in each release of swairm. Newest first.
 
 ### Added
 
+- **Messages to an agent show in its transcript.** Every message sent to it (from you, swairm, the gate, another
+  agent) sits in its timeline at the time it was sent, like its own messages, with *not read yet* until a running
+  agent has read it.
+- **Jobs are cards, by type.** The Jobs menu shows one card per job: what it is, how long it has run, CPU, memory,
+  last output, how many wait on it, and its whole command on the left (two lines, click for all), its notes on the
+  right, its actions along the bottom. Pills pick All, Daemons or One-shot, each with its count; a job is a daemon
+  when its command starts a server (`serve`, `server`, `--port`, ...) or `stuck.servers` names it. Newest first by
+  default, so long-running servers no longer fill the top.
 - **A ticket held back hurries what holds it, in the tone of its priority.** A ticket that has not started, kept
   back two minutes by a building ticket it needs landed or whose files it wants, now tells that ticket's builder,
   as a waiting builder already did. Urgent work gets `HURRY urgent` (wrap up now, file the rest, land what holds or

@@ -418,34 +418,51 @@ table.t th{color:var(--muted);font-weight:500;font-size:11px;text-transform:uppe
 /* Jobs: every running job, how long it has run, its CPU and memory */
 .jsum .big small{font-size:14px;font-weight:500;color:var(--muted);margin-left:3px}.jsum .sub{font-size:12px}
 .jobs{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
-table.jt{min-width:980px}table.jt td,table.jt th{padding:8px 12px;vertical-align:top}table.jt th{padding-top:10px;white-space:nowrap}
-table.jt .num{text-align:right;white-space:nowrap}table.jt tr{background:var(--panel)}table.jt tbody tr:hover{background:color-mix(in srgb,var(--chip) 55%,var(--panel))}
-table.jt th button{background:none;color:inherit;padding:0;border-radius:3px;font:inherit;text-transform:inherit;letter-spacing:inherit}
-table.jt th button:hover,table.jt th[aria-sort] button{color:var(--ink)}table.jt th[aria-sort] button::after{content:" ↓"}
-table.jt tbody tr.jhi{background:color-mix(in srgb,var(--accent) 16%,var(--panel));box-shadow:inset 3px 0 var(--accent)}.jgone{padding:8px 12px;margin-bottom:8px;border-radius:8px;border:1px solid color-mix(in srgb,var(--warn) 40%,var(--line));background:color-mix(in srgb,var(--warn) 9%,transparent);font-size:13px}
-table.jt .jn{font:600 12px var(--mono)}table.jt .jn,table.jt .jp{white-space:nowrap}table.jt .st{min-width:150px}table.jt .st .muted{display:block;font-size:11.5px;margin-top:2px}
-/* The command takes the width the other columns leave and is cut to fit; the actions stay in sight at the right
-   edge when a narrow window makes the table scroll sideways. */
-table.jt .cmd{font:12px var(--mono);color:var(--muted);width:99%;min-width:150px;max-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-table.jt .jact,table.jt thead th:last-child{position:sticky;right:0;background:inherit}
-@media (max-width:1100px){table.jt{min-width:0}table.jt .cmd,table.jt .cmdh{display:none}} /* the command is the job name's tooltip */
 .jm{display:block;width:72px;height:4px;margin:4px 0 0 auto;border-radius:2px;background:var(--chip);overflow:hidden}.jm i{display:block;height:100%;border-radius:2px;background:var(--accent)}
 /* What makes up the share CPU and Mem show: one row per agent or job, the rows adding up to the share. */
 table.ut td,table.ut th{padding:8px 12px;vertical-align:top}table.ut th{padding-top:10px;white-space:nowrap}table.ut tr{background:var(--panel)}
 table.ut .num{text-align:right;white-space:nowrap}table.ut th[aria-sort]{color:var(--ink)}table.ut th[aria-sort]::after{content:" ↓"}
 table.ut .un{font:600 12px var(--mono);white-space:nowrap}table.ut .un .muted{font:400 11.5px -apple-system,BlinkMacSystemFont,sans-serif;margin-left:6px}
 table.ut tfoot td{font-weight:600}table.ut tfoot tr.rest td{font-weight:400;color:var(--muted)}
-table.jt .jact{white-space:nowrap;text-align:right}table.jt .jact button{font-size:12px;padding:2px 9px;margin-left:4px}
-table.jt .jact .stop{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}table.jt .jact .stop:hover{background:color-mix(in srgb,var(--bad) 10%,transparent);border-color:var(--bad)}
-table.jt .jact button[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
-table.jt tr.jdesc td{padding:0 12px 10px;border-top:0}table.jt tbody tr.jdesc:hover{background:var(--panel)}
-table.jt tr.jdesc .md{font-size:12.5px;line-height:1.5;max-width:110ch}table.jt tr.jdesc .md>:first-child{margin-top:0}table.jt tr.jdesc .md>:last-child{margin-bottom:0}
+/* A job is a card the panel's width: what it is and what it uses on the left, its notes on the right, its actions
+   as the card's bottom edge. Pills above pick the type (each with how many run), a segmented control the order. */
+.jbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+.jtypes{display:flex;gap:6px;flex-wrap:wrap}
+.jtypes button{display:inline-flex;align-items:center;gap:7px;background:var(--panel2);border:1px solid var(--line);border-radius:99px;padding:3px 5px 3px 12px;font-size:12.5px;color:var(--muted)}
+.jtypes button:hover{color:var(--ink)}.jtypes button[aria-selected=true]{color:var(--ink);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
+.jtypes .badge{min-width:20px;padding:0 6px;border-radius:99px;background:var(--chip);color:var(--ink);font-size:11px;font-weight:600;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
+.jtypes button[aria-selected=true] .badge{background:var(--accent);color:#fff}
+.jsorts{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.jsorts button{background:var(--panel);border:0;border-right:1px solid var(--line);border-radius:0;padding:3px 11px;font-size:12px;color:var(--muted)}
+.jsorts button:last-child{border-right:0}.jsorts button:hover{color:var(--ink)}.jsorts button[aria-pressed=true]{color:var(--ink);background:var(--chip);font-weight:600}
+.jcards{display:flex;flex-direction:column;gap:10px}
+.jc{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.jc.jhi{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 28%,transparent)}
+.jc-main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(220px,1fr)}
+.jc-l{padding:12px 14px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.jc-r{padding:12px 14px;border-left:1px solid var(--line);background:var(--panel2);min-width:0;font-size:12.5px;line-height:1.5}
+.jc-r .k{color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
+.jc-r .md>:first-child{margin-top:0}.jc-r .md>:last-child{margin-bottom:0}.jc-r .none{color:var(--muted)}
+.jc-t{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}.jc-t .jn{font:600 13.5px var(--mono);color:var(--ink)}
+.jc-type{font-size:11px;padding:0 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted);line-height:18px}
+.jc-type.daemon{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.jc-f{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12.5px;color:var(--muted);align-items:center}.jc-f b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.jc-f .jm{display:inline-block;width:46px;margin:0 0 2px 6px;vertical-align:middle}
+.jc-f .jw{color:var(--warn)}.jc-f .jw b{color:var(--warn)}
+.jc-cmdw{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px 9px}
+.jc-cmd{margin:0;font:12px/1.45 var(--mono);white-space:pre-wrap;word-break:break-all;color:var(--ink);cursor:pointer;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.jc-cmd .ps{color:var(--muted);user-select:none}.jc-cmd.open{display:block;cursor:text}
+.jc-log{padding:0 14px 12px}.jc-log pre{margin:0;max-height:320px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12px/1.45 var(--mono);white-space:pre-wrap;word-break:break-word}
+.jc-log .jlh{display:flex;gap:10px;align-items:baseline;font-size:11.5px;color:var(--muted);margin:0 0 4px}
+.jc-btns{display:flex;border-top:1px solid var(--line)}
+.jc-btns button{flex:1;background:none;border:0;border-right:1px solid var(--line);border-radius:0;padding:8px 10px;font-size:12.5px;color:var(--ink)}
+.jc-btns button:last-child{border-right:0}.jc-btns button:hover{background:var(--panel2)}
+.jc-btns button[aria-expanded=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.jc-btns .now{color:var(--accent);font-weight:600}.jc-btns .stop{color:var(--bad)}.jc-btns .stop:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+@media (max-width:760px){.jc-main{grid-template-columns:1fr}.jc-r{border-left:0;border-top:1px solid var(--line)}}
 .jdf textarea{width:100%;font:12.5px/1.45 var(--mono);padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);resize:vertical}
 .jdf textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
 .jdb{display:flex;gap:8px;align-items:center;margin-top:6px}.jdb .muted{font-size:11.5px}
-table.jt tr.jlog td{padding:0 12px 12px;border-top:0}table.jt tbody tr.jlog:hover{background:var(--panel)}
-table.jt tr.jlog pre{margin:0;max-height:320px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12px/1.45 var(--mono);white-space:pre-wrap;word-break:break-word}
-table.jt tr.jlog .jlh{display:flex;gap:10px;align-items:baseline;font-size:11.5px;color:var(--muted);margin:0 0 4px}
 .jmsg{margin:-6px 0 10px;font-size:12.5px}
 a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{color:var(--accent)}a.hstat:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 /* Plan / Build: the big switch at the top */
@@ -617,6 +634,7 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
 .tx .msg-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
 .tx .msg-who{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
 .tx .msg-text{background:var(--panel);border-left:3px solid var(--done)}.tx .msg-text .msg-who{color:var(--done)}
+.tx .msg-in{border-left:3px solid var(--muted)}.tx .msg-in.you{border-left-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--panel2))}.tx .msg-in.you .msg-who{color:var(--accent)}
 .tx .msg-user{border-left:3px solid var(--partial)}.tx .msg-user .msg-who{color:var(--partial)}
 .tx .msg-prompt{border-left:3px solid var(--partial)}.tx .msg-prompt .msg-who{color:var(--partial)}
 .tx .prompt-card:hover,.tx .msg-final:hover{border-color:var(--running)}
@@ -1606,7 +1624,7 @@ function velChart(landed,now){
 // Jobs is a menu under the header's Jobs button, not a view: that button, the j key, Build's jobs count and a #jobs
 // address open it in Plan and in Build alike. A click beside it, its x or Escape close it, and so does going to
 // another view.
-let jsort=LS.get('swairm.jsort','started'), jopen=new Set(), jmsg='', jobsOn=false, jobsWant=false, jhi='', jscroll=false; // jhi: the job a link opened the menu for, until it closes
+let jsort=LS.get('swairm.jsort','started'), jtype=LS.get('swairm.jtype','all'), jcmdOpen=new Set(), jopen=new Set(), jmsg='', jobsOn=false, jobsWant=false, jhi='', jscroll=false; // jhi: the job a link opened the menu for, until it closes
 // Header menus: a <dialog class="pop"> hangs from the part of a pill (or the button) that owns it. popPlace lays
 // its top border on the pill's bottom border, puts its right edge on the pill's (its left edge on the pill's where
 // that does not fit) and keeps it inside the window, and
@@ -1630,7 +1648,7 @@ const popUp=()=>document.querySelector('dialog.pop[open],dialog.setd[open]');
 window.addEventListener('resize',()=>document.querySelectorAll('dialog.pop[open]').forEach(popPlace));
 function openJobs(){if(jobsOn||popUp())return;if(!st||!st.repo){jobsWant=!st;return}jobsOn=true;renderJobs();popOpen($('#jobsd'),'#jobsb');nav();pullLogs();jhiScroll()}
 function jobsAt(k){jhi=k;jscroll=true;if(jobsOn){renderJobs();jhiScroll()}else openJobs()}
-function jhiScroll(){if(!jscroll)return;const r=document.querySelector('#v-jobs tr.jhi');if(r&&$('#jobsd').open){r.scrollIntoView({block:'center'});jscroll=false}}
+function jhiScroll(){if(!jscroll)return;const r=document.querySelector('#v-jobs .jc.jhi');if(r&&$('#jobsd').open){r.scrollIntoView({block:'center'});jscroll=false}}
 function jobsOff(){if(!jobsOn)return false;jobsOn=false;jhi='';jscroll=false;if($('#jobsd').open)$('#jobsd').close();return true}
 function closeJobs(){if(jobsOff())nav()}
 popInit($('#jobsd'));$('#jobsb').onclick=openJobs;
@@ -1671,8 +1689,8 @@ const fmtMB=m=>m>=1024?(m/1024).toFixed(1)+' GB':m+' MB';
 function renderJobs(){
   const J=[...(st.jobs||[])], mc=st.machine||{}, all=st.repo==='*', cores=mc.cores||1, by=new Map((st.tickets||[]).map(t=>[t.id,t]));
   $('#jobsds').textContent=all?'All projects':st.repo;
-  const key={started:j=>Date.parse(j.started),cpu:j=>-(j.cpu||0),mem:j=>-(j.mem||0)}[jsort]||(j=>Date.parse(j.started));
-  J.sort((a,b)=>key(a)-key(b)||Date.parse(a.started)-Date.parse(b.started));
+  const key={started:j=>-Date.parse(j.started),cpu:j=>-(j.cpu||0),mem:j=>-(j.mem||0)}[jsort]||(j=>-Date.parse(j.started));
+  J.sort((a,b)=>key(a)-key(b)||Date.parse(b.started)-Date.parse(a.started)); // newest first
   const cpu=J.reduce((a,j)=>a+(j.cpu||0),0), mem=J.reduce((a,j)=>a+(j.mem||0),0), maxMem=mc.mem_mb||Math.max(1,...J.map(j=>j.mem||0));
   const meter=(v,of)=>`<span class="jm"><i style="width:${Math.max(v?2:0,Math.min(100,100*v/of)).toFixed(0)}%"></i></span>`;
   const projects=new Set(J.map(j=>j.repo)).size, others=!all&&(st.repos||[]).length>1;
@@ -1685,24 +1703,34 @@ function renderJobs(){
   const gone=jhi&&!J.some(j=>jkey(j)===jhi)?`<div class="jgone">Job <b class="mono">${esc(jsplit(jhi)[1])}</b> is not running now: it has finished or was stopped.</div>`:'';
   const msg=gone+(jmsg?`<div class="jmsg muted" aria-live="polite">${esc(jmsg)}</div>`:'');
   if(!J.length){$('#v-jobs').innerHTML=sum+msg+`<div class="empty">No jobs are running ${all?'on this machine':'in this project'}. Agents start them with <span class="mono">swairm run</span>; a ticket’s checks and the gate run as jobs too.</div>`;return}
-  const th=(k,l,t)=>`<th class="num" ${jsort===k?'aria-sort="descending"':''}><button data-jsort="${k}" title="${t}">${l}</button></th>`;
-  const rows=J.map(j=>{const k=jkey(j);
+  const isD=j=>j.type==='daemon', tc={all:J.length,daemon:J.filter(isD).length,oneshot:J.filter(j=>!isD(j)).length};
+  const shownJ=J.filter(j=>jtype==='all'||(jtype==='daemon')===isD(j));
+  const pill=(k,l,t)=>`<button role="tab" aria-selected="${jtype===k}" data-jtype="${k}" title="${t}">${l}<span class="badge">${tc[k]}</span></button>`;
+  const sortb=(k,l,t)=>`<button data-jsort="${k}" aria-pressed="${jsort===k}" title="${t}">${l}</button>`;
+  const bar=`<div class="jbar"><div class="jtypes" role="tablist" aria-label="Job type">${pill('all','All','Every running job')}${pill('daemon','Daemons','Servers and watchers: they run until stopped')}${pill('oneshot','One-shot','Builds, checks and scripts: they run to an end')}</div>`+
+    `<div class="jsorts" role="group" aria-label="Order">${sortb('started','Newest','Newest first')}${sortb('cpu','CPU','Most CPU first. 100% is one full core: the job’s process and everything under it')}${sortb('mem','Memory','Most memory first: the job’s process and everything under it, in RAM now')}</div></div>`;
+  const cards=shownJ.map(j=>{const k=jkey(j);
     const tid=(j.repo?j.repo+'/':'')+(j.owner||''), t=by.get(tid);
     const who=t?`<a class="link" data-board="${esc(tid)}" title="${esc(plain(t.title))}">${esc(j.owner)}</a>`:esc(j.owner||'—');
     const state=j.slot?`<span class="pill acc" title="It holds one of the machine’s ${mc.slots||''} heavy slots">heavy slot · <span data-since="${esc(j.slot)}"></span></span>`
       :j.now?`<span class="pill acc" title="You started it at once: it runs beside the ${mc.slots||''} heavy slots, holding none">started now · no slot</span>`
-      :j.queued?`<span class="pill warn">waiting for a heavy slot</span><span class="muted">${esc(j.queued)}</span>`:'<span class="muted">running</span>';
-    return `<tr${k===jhi?' class="jhi"':''}><td class="jn" title="${esc(j.cmd)}">${esc(j.name)}</td>${all?`<td class="jp"><a class="link" data-pjgo="${esc(j.repo)}" title="Open this project’s jobs">${esc(j.repo)}</a></td>`:''}<td class="jp">${who}</td>
-      <td class="num" title="Started ${esc(clock(j.started))}"><span data-since="${esc(j.started)}"></span></td><td class="st">${state}</td>
-      <td class="num" title="100% is one full core">${j.mem?`${j.cpu||0}%${meter(j.cpu||0,cores*100)}`:'—'}</td>
-      <td class="num">${j.mem?fmtMB(j.mem)+meter(j.mem,maxMem):'—'}</td>
-      <td class="num" title="When its log last grew">${j.output?`<span data-since="${esc(j.output)}"></span> ago`:'—'}</td>
-      <td class="cmd" title="${esc(j.cmd)}">${esc(j.cmd)}</td>
-      <td class="jact">${j.queued&&!j.slot&&!j.now?`<button data-jnow="${esc(k)}" title="Start it now without waiting for a heavy slot: the machine runs one heavy job more than its slots until it ends">Run now</button>`:''}<button class="ghost" data-jlog="${esc(k)}" aria-expanded="${jopen.has(k)}" title="Show its output as it runs">Log</button><button class="ghost" data-jdesc="${esc(k)}" aria-expanded="${JEDIT?.k===k}" title="Say what it is for: what it serves, its URLs (markdown)">Describe</button><button class="ghost" data-jrestart="${esc(k)}" title="Stop it and start the same command again">Restart</button><button class="ghost stop" data-jstop="${esc(k)}" title="Stop it and everything it started">Stop</button></td></tr>
-      ${JEDIT?.k===k?`<tr class="jdesc"><td colspan="${all?10:9}"><form class="jdf" data-jdf="${esc(k)}"><textarea rows="${Math.min(10,Math.max(3,JEDIT.val.split('\n').length+1))}" aria-label="What ${esc(j.name)} is for" placeholder="What it is for: what it serves, its URLs. Markdown; addresses like localhost:3000 become links">${esc(JEDIT.val)}</textarea><div class="jdb"><button>Save</button><button type="button" class="ghost" data-jdx>Cancel</button><span class="muted">⌘↩ saves · Esc cancels</span></div></form></td></tr>`
-        :j.desc?`<tr class="jdesc${k===jhi?' jhi':''}"><td colspan="${all?10:9}">${md(j.desc)}</td></tr>`:''}
-      ${jopen.has(k)?`<tr class="jlog"><td colspan="${all?10:9}"><div class="jlh"><span>Last output of <b class="mono">${esc(j.name)}</b>, following</span></div><pre data-jlogp="${esc(k)}"></pre></td></tr>`:''}`}).join('');
-  const html=sum+msg+`<div class="jobs"><table class="t jt"><thead><tr><th>Job</th>${all?'<th>Project</th>':''}<th title="The ticket or role that started it">For</th>${th('started','Running','Longest running first')}<th>State</th>${th('cpu','CPU','Most CPU first. 100% is one full core: the job’s process and everything under it')}${th('mem','Memory','Most memory first. Memory in RAM now (resident): the job’s process and everything under it')}<th class="num">Last output</th><th class="cmdh">Command</th><th><span class="muted" style="font-weight:400">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      :j.queued?`<span class="pill warn" title="${esc(j.queued)}">waiting for a heavy slot</span>`:'';
+    const w=j.waiters||[];
+    const facts=[`<span title="Started ${esc(clock(j.started))}">Running <b data-since="${esc(j.started)}"></b></span>`,state,
+      j.mem?`<span title="100% is one full core">CPU <b>${j.cpu||0}%</b>${meter(j.cpu||0,cores*100)}</span><span title="Memory in RAM now (resident)">Memory <b>${fmtMB(j.mem)}</b>${meter(j.mem,maxMem)}</span>`:'',
+      j.output?`<span title="When its log last grew">Output <b><span data-since="${esc(j.output)}"></span> ago</b></span>`:'<span>No output yet</span>',
+      w.length?`<span class="jw" title="Waiting on it now (swairm wait job:${esc(j.name)}): ${esc(w.join(', '))}"><b>${w.length}</b> waiting</span>`:''].filter(Boolean).join('');
+    const notes=JEDIT?.k===k?`<form class="jdf" data-jdf="${esc(k)}"><textarea rows="${Math.min(10,Math.max(4,JEDIT.val.split('\n').length+1))}" aria-label="What ${esc(j.name)} is for" placeholder="What it is for: what it serves, its URLs. Markdown; addresses like localhost:3000 become links">${esc(JEDIT.val)}</textarea><div class="jdb"><button>Save</button><button type="button" class="ghost" data-jdx>Cancel</button><span class="muted">⌘↩ saves · Esc cancels</span></div></form>`
+      :j.desc?md(j.desc):'<p class="none">No notes. Say what it serves and its URLs with Add notes.</p>';
+    return `<article class="jc${k===jhi?' jhi':''}" aria-label="Job ${esc(j.name)}"><div class="jc-main"><div class="jc-l">
+      <div class="jc-t"><span class="jn">${esc(j.name)}</span><span class="jc-type ${isD(j)?'daemon':''}" title="${isD(j)?'A daemon runs until it is stopped (a server, a watcher)':'A one-shot job runs to an end (a build, the checks, a script)'}">${isD(j)?'daemon':'one-shot'}</span>${all?`<a class="link" data-pjgo="${esc(j.repo)}" title="Open this project’s jobs">${esc(j.repo)}</a>`:''}<span title="The ticket or role that started it">for ${who}</span></div>
+      <div class="jc-f">${facts}</div>
+      <div class="jc-cmdw"><pre class="jc-cmd${jcmdOpen.has(k)?' open':''}" data-jcmd="${esc(k)}" title="${jcmdOpen.has(k)?'':'Click to show the whole command'}"><span class="ps">$ </span>${esc(j.cmd)}</pre></div></div>
+      <div class="jc-r"><div class="k">Notes</div>${notes}</div></div>
+      ${jopen.has(k)?`<div class="jc-log"><div class="jlh"><span>Last output of <b class="mono">${esc(j.name)}</b>, following</span></div><pre data-jlogp="${esc(k)}"></pre></div>`:''}
+      <div class="jc-btns">${j.queued&&!j.slot&&!j.now?`<button class="now" data-jnow="${esc(k)}" title="Start it now without waiting for a heavy slot: the machine runs one heavy job more than its slots until it ends">Run now</button>`:''}<button data-jlog="${esc(k)}" aria-expanded="${jopen.has(k)}" title="Show its output as it runs">Log</button><button data-jdesc="${esc(k)}" aria-expanded="${JEDIT?.k===k}" title="Say what it is for: what it serves, its URLs (markdown)">${j.desc?'Edit notes':'Add notes'}</button><button data-jrestart="${esc(k)}" title="Stop it and start the same command again">Restart</button><button class="stop" data-jstop="${esc(k)}" title="Stop it and everything it started">Stop</button></div></article>`}).join('');
+  const none=`<div class="empty">No ${jtype==='daemon'?'daemons':'one-shot jobs'} are running ${all?'on this machine':'in this project'}.</div>`;
+  const html=sum+msg+bar+(shownJ.length?`<div class="jcards">${cards}</div>`:none);
   // Keep each open log's place across the 3-second refresh.
   const pos=new Map([...document.querySelectorAll('pre[data-jlogp]')].map(e=>[e.dataset.jlogp,e.scrollTop+e.clientHeight>=e.scrollHeight-4?-1:e.scrollTop]));
   $('#v-jobs').innerHTML=html;
@@ -2404,6 +2432,13 @@ function Message(it,t0){
   const who=it.kind==='text'?'Agent':it.kind==='prompt'?'Task':'Message to the agent';
   return `<div data-row="${it.i}" data-msg="${it.i}" class="msg msg-${it.kind} linkable ${TX.sel===it.i?'sel':''}"><div class="msg-head"><span class="msg-who">${who}</span><span class="muted small" title="${clock(it.ts)}">${it.ts&&t0?'+'+fmtDur(it.ts-t0):''}</span></div>${md(it.text)}</div>`;
 }
+// A message to the agent, shown as its own messages are: who sent it, when, and whether it has read it yet.
+const msgFrom=f=>['human','main','owner'].includes(f)?'you':f;
+function InMsg(it,t0){
+  const from=msgFrom(it.from);
+  return `<div class="msg msg-in${from==='you'?' you':''}"><div class="msg-head"><span class="msg-who">Message from ${esc(from)}</span><span class="muted small" title="${clock(it.ts)}">${it.unread?'<span class="pill warn" title="It reads it after its next step">not read yet</span> ':''}${it.ts&&t0?it.ts<t0?'before it started · '+clock(it.ts):'+'+fmtDur(it.ts-t0):''}</span></div>${md(it.text)}</div>`;
+}
+const Entry=(e,t0)=>e.kind==='inmsg'?InMsg(e,t0):Message(e,t0);
 function PromptCard(it){
   const first=it.text.split('\n').filter(l=>l.trim()).slice(0,3).join('\n');
   return `<button class="msg msg-prompt prompt-card" data-txtab="task"><div class="msg-head"><span class="msg-who">Task</span><span class="muted small">${plural(nlines(it.text),'line')} · open the Task tab</span></div><div class="prompt-preview">${esc(first)}</div></button>`;
@@ -2489,12 +2524,25 @@ async function txPull(gen){
   if(gen!==TX.gen||(ok&&!wasLive&&!TX.live))return;
   TX.timer=setTimeout(()=>txPull(gen),2000);
 }
+// Messages swairm delivered to the agent (from you, swairm, another agent) have no turn of their own in its session:
+// they go in among its items at the time they were sent, after the task.
+function withMsgs(items,msgs){
+  if(!msgs?.length)return items;
+  const out=[],ms=msgs.map(m=>({kind:'inmsg',i:'m'+m.n,ts:m.ts,from:m.from,text:m.text,unread:m.unread}));let k=0,task=false;
+  for(const it of items){
+    if(task&&it.ts)while(k<ms.length&&ms[k].ts<it.ts)out.push(ms[k++]);
+    if(it.kind==='prompt')task=true;
+    out.push(it)}
+  while(k<ms.length)out.push(ms[k++]);
+  return out;
+}
 function txModel(){
-  if(TX.m&&TX.mN===TX.items.length)return TX.m;
-  const entries=buildEntries(TX.items), steps=entries.flatMap(e=>e.kind==='group'?e.steps.filter(s=>s.kind==='tool'):[]);
+  const mk=TX.items.length+'/'+(TX.data?.msgs||[]).map(m=>m.n+(m.unread?'u':'')).join(',');
+  if(TX.m&&TX.mN===mk)return TX.m;
+  const entries=buildEntries(withMsgs(TX.items,TX.data?.msgs)), steps=entries.flatMap(e=>e.kind==='group'?e.steps.filter(s=>s.kind==='tool'):[]);
   TX.m={entries,steps,prompt:TX.items.find(i=>i.kind==='prompt'),t0:TX.items.find(i=>i.ts)?.ts,errors:steps.filter(s=>s.result?.error).length,
     fileCount:new Set(steps.filter(s=>toolInfo(s.name).cat==='edit').map(s=>s.input?.file_path)).size};
-  TX.mN=TX.items.length;return TX.m;
+  TX.mN=mk;return TX.m;
 }
 // filtered / searched: a flat list instead of groups
 function txFlat(m){
@@ -2542,8 +2590,8 @@ function txRender(){
   else if(TX.tab==='activity'){
     if(TX.limited)h+=`<div class="tx-limited">This transcript is too big to show whole (${(TX.limited.bytes/1048576).toFixed(1)} MB): only the newest ${TX.limited.shown} of ${TX.limited.of} entries are here, so the step and file counts cover only those. The full transcript is at <code>${esc(TX.limited.file)}</code></div>`;
     if(!TX.items.length)h+=`<p class="muted center">${!TX.loaded?'Loading transcript…':running?'Starting…':'Nothing in this transcript.'}</p>`;
-    if(flat)h+=flat.length?flat.map(x=>x.kind==='tool'?Step(x):x.kind==='thinking'?Thinking(x):Message(x,m.t0)).join(''):'<p class="muted center">Nothing matches.</p>';
-    else h+=m.entries.map((e,i)=>e.kind==='prompt'?PromptCard(e):e.kind==='group'?Group(e,running,i===m.entries.length-1):Message(e,m.t0)).join('');
+    if(flat)h+=flat.length?flat.map(x=>x.kind==='tool'?Step(x):x.kind==='thinking'?Thinking(x):Entry(x,m.t0)).join(''):'<p class="muted center">Nothing matches.</p>';
+    else h+=m.entries.map((e,i)=>e.kind==='prompt'?PromptCard(e):e.kind==='group'?Group(e,running,i===m.entries.length-1):Entry(e,m.t0)).join('');
     if(!flat&&d?.result)h+=`<button class="msg msg-final${d.result.error?' bad':''}" data-txtab="result"><div class="msg-head"><span class="msg-who">${d.result.error?'✗ Ended with an error':'✓ Finished'}</span><span class="muted small">open the Result tab</span></div>${d.result.text?`<div class="prompt-preview">${mdInline(d.result.text.split('\n')[0])}</div>`:''}</button>`;
     if(!flat&&running)h+=d.running?.length?d.running.map(Running).join(''):`<div class="working"><i class="spin"></i><span>${d.doing?say(d.tool,d.doing):'working…'}</span></div>`;
   }
@@ -2621,6 +2669,8 @@ document.addEventListener('click',e=>{
   const jx=e.target.closest('[data-jstop]');if(jx){stopJob(jx.dataset.jstop);return}
   const jn=e.target.closest('[data-jnow]');if(jn){runJobNow(jn.dataset.jnow);return}
   const js=e.target.closest('[data-jsort]');if(js){jsort=js.dataset.jsort;LS.set('swairm.jsort',jsort);renderJobs();return}
+  const jt=e.target.closest('[data-jtype]');if(jt){jtype=jt.dataset.jtype;LS.set('swairm.jtype',jtype);renderJobs();return}
+  const jc=e.target.closest('[data-jcmd]');if(jc&&!getSelection()?.toString()){const k=jc.dataset.jcmd;if(!jcmdOpen.has(k)){jcmdOpen.add(k);renderJobs()}return}
   const rp=e.target.closest('[data-pjgo]');if(rp){switchRepo(rp.dataset.pjgo);return}
   if(e.target.closest('#rungate')){runGate();return}
   if(e.target.closest('#gmodeb')){openGateMode();return}

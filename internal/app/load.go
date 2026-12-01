@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -134,16 +135,26 @@ type boardJob struct {
 	Queued  string    `json:"queued,omitempty"` // while it waits for one
 	Now     bool      `json:"now,omitempty"`    // the owner started it at once, without a heavy slot
 	Cmd     string    `json:"cmd"`
-	Desc    string    `json:"desc,omitempty"`  // what it is for, in markdown
-	CPU     int       `json:"cpu,omitempty"`   // percent of one core: the job's process and everything under it
-	Mem     int       `json:"mem,omitempty"`   // their resident memory in MB; 0 where it cannot be read
-	Output  time.Time `json:"output,omitzero"` // when its log last grew
+	Desc    string    `json:"desc,omitempty"`    // what it is for, in markdown
+	CPU     int       `json:"cpu,omitempty"`     // percent of one core: the job's process and everything under it
+	Mem     int       `json:"mem,omitempty"`     // their resident memory in MB; 0 where it cannot be read
+	Output  time.Time `json:"output,omitzero"`   // when its log last grew
+	Type    string    `json:"type"`              // daemon or oneshot (jobType)
+	Waiters []string  `json:"waiters,omitempty"` // who waits on it now (wait job:<name>)
 }
 
 // boardJobs lists this repository's running jobs, oldest first, with their heavy slots, CPU and memory.
 func (r *Repo) boardJobs() []boardJob {
 	var out []boardJob
 	var held []slotInfo
+	waiters := map[string][]string{}
+	for _, w := range r.countingWaits() {
+		for _, c := range w.Conds {
+			if n, ok := strings.CutPrefix(c, "job:"); ok && !slices.Contains(waiters[n], w.Who) {
+				waiters[n] = append(waiters[n], w.Who)
+			}
+		}
+	}
 	for _, f := range listJSON(r.p("jobs")) {
 		var j Job
 		if readJSON(f, &j) != nil || !j.running() {
@@ -156,6 +167,7 @@ func (r *Repo) boardJobs() []boardJob {
 		if len(j.Argv) == 3 && j.Argv[0] == "bash" {
 			b.Cmd = j.Argv[2]
 		}
+		b.Type, b.Waiters = r.jobType(j.Name, b.Cmd), waiters[j.Name]
 		for _, h := range held {
 			if h.Repo == r.Name() && h.Job == j.Name {
 				b.Slot, b.Queued = h.Since, ""

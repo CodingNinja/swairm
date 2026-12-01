@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -58,6 +59,33 @@ func selfPath() string {
 }
 
 var nameRe = strings.NewReplacer("/", "-", " ", "-", ":", "-")
+
+// Job types: a daemon serves until it is stopped (a server, a watcher); a oneshot runs to an end (a build, the
+// checks, a script). A job's type is inferred from its command, and a name stuck.servers matches is a daemon.
+const (
+	jobDaemon  = "daemon"
+	jobOneshot = "oneshot"
+)
+
+var daemonCmd = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)(^|[\s'"])--(port|listen|bind|watch)([\s=]|$)`),
+	regexp.MustCompile(`(?i)(^|[^a-z0-9_])(serve|server|runserver|devserver|dev-server|http\.server|uvicorn|gunicorn|hypercorn)([^a-z0-9_]|$)`),
+	regexp.MustCompile(`(?i)(^|\s)(npm|pnpm|yarn|bun)( run)? (dev|start|preview|serve)(\s|$)`),
+	regexp.MustCompile(`(?i)(^|[\s/])vite( (dev|preview|--\S+))*\s*$`),
+}
+
+// jobType is daemon or oneshot: daemon when stuck.servers names the job or its command starts a server.
+func (r *Repo) jobType(name, cmd string) string {
+	if r.Cfg.Stuck.server(name) {
+		return jobDaemon
+	}
+	for _, re := range daemonCmd {
+		if re.MatchString(cmd) {
+			return jobDaemon
+		}
+	}
+	return jobOneshot
+}
 
 // startJob starts argv detached, or returns the job of that name if it is still running. alone is the job's
 // heavy_alone word ("" for none): such a job is heavy, and waits while another with the same word runs.

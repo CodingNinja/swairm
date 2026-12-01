@@ -209,8 +209,9 @@ the background, and `--heavy` shares a few machine-wide slots between agents, so
 heavy run that has to wait for a slot returns at once with `QUEUED job:N` and its place in line: the job starts by
 itself, and `swairm wait job:N` waits for its result.
 `swairm jobs` lists what is running, for how long and with how much CPU and memory, and who holds the slots;
-`swairm jobs --all` lists every repository's jobs. The board's **Jobs** menu (key `j`) shows the same, with Log, Describe, Restart and Stop on every job, and Run
-now on one that waits for a slot.
+`swairm jobs --all` lists every repository's jobs. The board's **Jobs** menu (key `j`) shows the same as one card per job, newest first, with how many wait on it,
+its whole command and its notes. Pills pick All, Daemons (servers, which run until stopped) or One-shot. Each card
+has Log, Notes, Restart and Stop, and Run now when it waits for a slot.
 
 ### When a builder waits on another ticket
 

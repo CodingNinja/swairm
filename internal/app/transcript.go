@@ -60,6 +60,17 @@ type txRun struct {
 	MB      int    `json:"mb,omitempty"`  // resident memory
 }
 
+// txMsg is a message swairm delivered to the agent (from the owner, the board, swairm, another agent): the
+// agent reads it in a command's output or after a step, so its session file has no turn of its own for it.
+type txMsg struct {
+	N      int    `json:"n"`
+	TS     int64  `json:"ts"`
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Text   string `json:"text"`
+	Unread bool   `json:"unread,omitempty"` // the agent runs and has not read it yet
+}
+
 type txLimited struct {
 	Shown int    `json:"shown"`
 	Of    int    `json:"of"`
@@ -84,6 +95,7 @@ type transcript struct {
 	Usage   txUsage    `json:"usage"`
 	Result  *txResult  `json:"result"`
 	Limited *txLimited `json:"limited"`
+	Msgs    []txMsg    `json:"msgs,omitempty"` // every message sent to it, oldest first
 }
 
 // Each item is clipped already, but an agent with thousands of steps still adds up. Past this many bytes only
@@ -199,7 +211,31 @@ func (r *Repo) transcript(name string, after int, agentCmd string) (transcript, 
 			tr.Items = append(tr.Items, it)
 		}
 	}
+	tr.Msgs = r.agentMsgs(a, tr.Live)
 	return tr, nil
+}
+
+// agentMsgs are the messages sent to the agent's identity while it ran: its ticket for a builder, its role for the
+// others. A builder also gets those sent to its ticket since the ticket's last builder ended, as they wait for it.
+func (r *Repo) agentMsgs(a Agent, live bool) []txMsg {
+	who, from := a.Role, a.Started
+	if a.Role == "builder" && a.Ticket != "" {
+		who, from = a.Ticket, time.Time{}
+		for _, o := range r.allAgents() {
+			if o.Ticket == a.Ticket && o.Role == "builder" && o.Name != a.Name && !o.Ended.IsZero() && !o.Ended.After(a.Started) && o.Ended.After(from) {
+				from = o.Ended
+			}
+		}
+	}
+	seen := r.seen(who)
+	var out []txMsg
+	for _, m := range r.msgsAfter(0) {
+		if !forMe(m, who) || m.At.Before(from) || !a.Ended.IsZero() && m.At.After(a.Ended) {
+			continue
+		}
+		out = append(out, txMsg{N: m.N, TS: m.At.UnixMilli(), From: m.From, To: m.To, Text: clip(m.Text, 20000), Unread: live && m.N > seen})
+	}
+	return out
 }
 
 func stripReminders(t string) string { return strings.TrimSpace(reminders.ReplaceAllString(t, "")) }
