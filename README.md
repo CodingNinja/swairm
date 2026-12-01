@@ -224,7 +224,7 @@ or `free:<path>` for a file another ticket holds). swairm helps the awaited tick
   waits on, from starting and editing those files. Two tickets that wait on each other both keep theirs.
 - **The lane is lent.** When every lane is busy, the awaited ticket starts beside the full lanes in the waiting
   builder's place, and nothing else does. Nothing is lent while tickets are urgent.
-- **The holdup is told to hurry.** After two minutes (`hurry_after`), the awaited ticket's builder gets one `HURRY`
+- **The holdup is told to hurry.** After two minutes (`hurry_after`), and once it has worked on its ticket for ten, the awaited ticket's builder gets one `HURRY`
   message: land what its acceptance lines need now, and file the rest with `swairm ticket new --follow-up`. A
   follow-up waits for its ticket and joins its feature. While someone waits on that ticket it goes into the focus,
   so it starts first once its ticket lands. A ticket that has not started does the same to the building ticket it

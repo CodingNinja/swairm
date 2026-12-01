@@ -130,7 +130,7 @@ machine. A repository's `heavy_alone` words name commands that work on data outs
 checks whose command has the same word are heavy and run one at a time there, the later one waiting for the first.
 A server (a job whose name `stuck.servers` matches) is left out: it runs for hours beside the jobs on the same data.
 A wait asked again after its deadline keeps the time it first began. A ticket being built that has held another up
-for `hurry_after` minutes (default 2) is told once: a builder waited on it, itself or through a ticket that needs
+for `hurry_after` minutes (default 2), and has been building for 10, is told once: a builder waited on it, itself or through a ticket that needs
 it, or a ticket that has not started needs it landed or wants files it holds. The tone follows the most pressing
 ticket held up: `HURRY urgent` (wrap up now; if it takes long, file the rest and land what holds or give the files
 back), `HURRY focused` (any waiting builder too: write the core change, stop extra tests and heavy builds) or

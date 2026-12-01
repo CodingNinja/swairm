@@ -12,8 +12,8 @@ import (
 
 // Hurry: a ticket being built holds up another ticket when that ticket's builder waits on it (decision 0043), or
 // when a ticket that has not started is kept back by it: it needs it landed, through its deps, or it wants files it
-// holds (decision 0050). Once that has lasted hurry_after minutes, the supervisor tells the blocking ticket's
-// builder, in the tone of the most pressing ticket it holds up:
+// holds (decision 0050). Once that has lasted hurry_after minutes, and the blocking ticket has been building for
+// minBuild (decision 0061), the supervisor tells its builder, in the tone of the most pressing ticket it holds up:
 //
 //   - urgent (an urgent ticket, or the builder of one, waits): wrap up now; if finishing takes long, file the rest
 //     as follow-ups and land what holds, or give the files back.
@@ -31,6 +31,10 @@ import (
 // defaultHurryAfter: minutes a ticket is held up before the ticket holding it is told, long enough for a landing
 // that is already under way.
 const defaultHurryAfter = 2
+
+// minBuild: how long a builder works on its ticket before it is told to hurry, whatever the tone (decision 0061).
+// Sooner, it has nothing to land yet, so wrapping up would only file the whole ticket as follow-ups.
+const minBuild = 10 * time.Minute
 
 // Tones, most pressing first.
 const (
@@ -220,7 +224,7 @@ func (s *supervisor) hurry(now time.Time) {
 				waiting[h.Blocker] = append(waiting[h.Blocker], h.Waiter)
 			}
 		}
-		if now.Sub(h.Since) < time.Duration(r.Cfg.HurryAfter)*time.Minute {
+		if now.Sub(h.Since) < time.Duration(r.Cfg.HurryAfter)*time.Minute || now.Sub(idx[h.Blocker].Started) < minBuild {
 			continue
 		}
 		k := hurryKey(h, idx[h.Blocker])

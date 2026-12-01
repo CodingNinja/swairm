@@ -17,7 +17,10 @@ func hurryRepo(t *testing.T, cfg string) (string, *Repo) {
 		if out, c := sw(t, d, "", "ticket", "new", "--id", id, "--title", id); c != 0 {
 			t.Fatal(out)
 		}
-		r.update(id, func(t *Ticket) error { t.State, t.Started, t.Epic = Building, time.Now(), "feat"; return nil })
+		r.update(id, func(t *Ticket) error {
+			t.State, t.Started, t.Epic = Building, time.Now().Add(-time.Hour), "feat"
+			return nil
+		})
 	}
 	sw(t, d, "", "ticket", "new", "--id", "cc-1", "--title", "cc-1", "--deps", "bl-2")
 	return d, r
@@ -68,9 +71,14 @@ func TestHurryTellsTheBlockerOnce(t *testing.T) {
 	if m := msgsTo(r, "bl-1"); len(m) != 1 {
 		t.Fatalf("bl-1 told again: %q", m)
 	}
-	// A fresh builder on the ticket hears it too.
-	r.update("bl-1", func(t *Ticket) error { t.Started = time.Now().Add(time.Minute); return nil })
+	// A fresh builder on the ticket is left to work for minBuild first, then hears it too.
+	start := time.Now().Add(-2 * time.Minute)
+	r.update("bl-1", func(t *Ticket) error { t.Started = start; return nil })
 	s.hurry(time.Now())
+	if m := msgsTo(r, "bl-1"); len(m) != 1 {
+		t.Fatalf("bl-1's builder is 2m in: not told yet: %q", m)
+	}
+	s.hurry(start.Add(minBuild))
 	if m := msgsTo(r, "bl-1"); len(m) != 2 {
 		t.Fatalf("bl-1's new builder should be told: %q", m)
 	}

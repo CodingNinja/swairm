@@ -66,7 +66,7 @@ max_tries      agents that end without landing or submitting a ticket before it 
 stop_blocks    how often a builder that ends before its ticket is done is sent back (default 2, -1 never)
 hurry_after    minutes a ticket being built may hold up a waiting builder or a ticket that has not started before its
                builder is told to wrap up, more firmly the more pressing the ticket held up, and file the rest as
-               follow-ups (default 2, -1 never)
+               follow-ups (default 2, -1 never); never in a builder's first 10 minutes on its ticket
 pause_minutes  launching pauses this long after an agent fails at once, doubling up to an hour (default 5)
 review_every   minutes: a reviewer looks at a queue that has not changed again after this long (default 15)
 review_batch   tickets one reviewer agent reviews at most (default 10)

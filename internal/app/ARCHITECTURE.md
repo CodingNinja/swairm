@@ -103,7 +103,8 @@ file locks, so a dead job frees its slot, and a free slot goes to the waiting re
 [wait.go](wait.go) blocks inside the binary until a condition holds or the deadline passes, then
 prints one line. Live waits are recorded, so a ring of tickets waiting on each other is reported as a deadlock.
 [hurry.go](hurry.go) uses them too: a building ticket that has held up a builder's wait, or an urgent or focused
-ticket that has not started (through its deps or the files it holds), for `hurry_after` minutes is told once, in
+ticket that has not started (through its deps or the files it holds), for `hurry_after` minutes is told once, never
+in its builder's first 10 minutes (`minBuild`), in
 the tone of the most pressing ticket it holds up (urgent, focused, or a plain `BLOCKING` nudge). `ticket new --follow-up` files the rest, focused while someone is held up, and `handOff` shows what it
 left out on the held ticket's card and in `wait landed:`.
 [machine.go](machine.go) sets how long a wait lasts (9 minutes, or 55 for agents the daemon starts)
