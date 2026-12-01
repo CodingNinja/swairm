@@ -172,15 +172,12 @@ func TestHealthConfigHeavy(t *testing.T) {
 	job("j4", "make test", "", false, time.Minute)
 
 	fs := checkHeavy(r)
-	wantIDs(t, fs, "unused-webpack", "slow-gradle", "slow-make")
+	wantIDs(t, fs, "unused-webpack") // a long check or job no word makes heavy is not a finding
 	for _, f := range fs {
 		if f.Severity != "info" {
 			t.Fatalf("%s is %s, want info", f.ID, f.Severity)
 		}
 	}
-	hasMsg(t, fs, "slow-gradle", "check a3 of t2 ran 9m")
-	hasMsg(t, fs, "slow-gradle", "heavy_checks=pytest,webpack,--heavy,gradle")
-	hasMsg(t, fs, "slow-make", "job j1")
 	hasMsg(t, fs, "unused-webpack", `"webpack"`)
 }
 

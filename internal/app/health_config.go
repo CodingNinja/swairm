@@ -31,7 +31,6 @@ func init() {
 const (
 	healthWindow   = 30 * 24 * time.Hour // how far back a check looks at what ran
 	healthStale    = 48 * time.Hour      // a gate not run this long while tickets landed is not being run
-	healthSlow     = 5 * time.Minute     // a check or job this long is a candidate for a heavy slot
 	healthReadMax  = 8 << 20             // a check reads at most this much of the end of a log
 	healthResetRun = 3                   // worktree_reset failing this many runs in a row
 )
@@ -274,12 +273,7 @@ func healthJobs(r *Repo, since time.Time) []Job {
 	return out
 }
 
-// isHeavyRun says whether a command is heavy by the repository's words.
-func isHeavyRun(cfg Config, cmd string) bool {
-	return checksHeavy(cfg, Checks{{Run: cmd}})
-}
-
-// checkHeavy: a heavy_checks word that matches nothing that ran, and a long check or job that no word makes heavy.
+// checkHeavy: a heavy_checks word that matches nothing that ran.
 func checkHeavy(r *Repo) []Finding {
 	since := time.Now().Add(-healthWindow)
 	rows := healthActivity(r, since)
@@ -316,49 +310,6 @@ func checkHeavy(r *Repo) []Finding {
 					Fix:     "remove it: swairm config heavy_checks=<the other words>"})
 			}
 		}
-	}
-	type slow struct {
-		secs float64
-		what string
-	}
-	long := map[string]slow{}
-	note := func(cmd string, secs float64, what string) {
-		if secs < healthSlow.Seconds() || isHeavyRun(r.Cfg, cmd) {
-			return
-		}
-		w := firstWord(cmd)
-		if w == "" || shellBuiltins[w] {
-			return
-		}
-		if s, ok := long[w]; !ok || secs > s.secs {
-			long[w] = slow{secs, what}
-		}
-	}
-	for _, a := range rows {
-		if a.Kind == "check" && a.Note != "" {
-			note(a.Note, a.Secs, fmt.Sprintf("check %s of %s", a.What, a.Ticket))
-		}
-	}
-	for _, j := range jobs {
-		if j.Type == jobDaemon || j.Ended.IsZero() || j.Heavy || j.Name == "gate" {
-			continue
-		}
-		from := j.Ran
-		if from.IsZero() {
-			from = j.Started
-		}
-		note(jobCommand(j), j.Ended.Sub(from).Seconds(), "job "+j.Name)
-	}
-	words := make([]string, 0, len(long))
-	for w := range long {
-		words = append(words, w)
-	}
-	sort.Strings(words)
-	for _, w := range words {
-		s := long[w]
-		out = append(out, Finding{ID: "slow-" + w, Severity: "info",
-			Message: fmt.Sprintf("%s ran %s and matched no heavy_checks word, so it ran beside other heavy work", s.what, ago(time.Duration(s.secs)*time.Second)),
-			Fix:     fmt.Sprintf("swairm config heavy_checks=%s", strings.Join(append(append([]string{}, r.Cfg.HeavyChecks...), w), ","))})
 	}
 	return out
 }
