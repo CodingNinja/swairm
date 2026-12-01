@@ -97,7 +97,25 @@ type transcript struct {
 	Usage   txUsage    `json:"usage"`
 	Result  *txResult  `json:"result"`
 	Limited *txLimited `json:"limited"`
-	Msgs    []txMsg    `json:"msgs,omitempty"` // every message sent to it, oldest first
+	Msgs    []txMsg    `json:"msgs,omitempty"`   // every message sent to it, oldest first
+	Checks  []txCheck  `json:"checks,omitempty"` // its ticket's failed check runs while it ran, oldest first
+}
+
+// txCheck is one failed run of the ticket's checks while the agent ran, shown at its time in the transcript with
+// each failed check's command and the end of its output.
+type txCheck struct {
+	TS     int64         `json:"ts"`
+	Commit string        `json:"commit,omitempty"`
+	Failed []txCheckFail `json:"failed"`
+}
+
+type txCheckFail struct {
+	ID   string  `json:"id"`
+	Text string  `json:"text,omitempty"`
+	Run  string  `json:"run,omitempty"`
+	Exit int     `json:"exit"`
+	Secs float64 `json:"secs"`
+	Tail string  `json:"tail,omitempty"`
 }
 
 // Each item is clipped already, but an agent with thousands of steps still adds up. Past this many bytes only
@@ -214,7 +232,36 @@ func (r *Repo) transcript(name string, after int, agentCmd string) (transcript, 
 		}
 	}
 	tr.Msgs = r.agentMsgs(a, tr.Live)
+	tr.Checks = r.agentChecks(a)
 	return tr, nil
+}
+
+// agentChecks are the failed runs of the agent's ticket's checks from when it started until a minute after it
+// ended (a run it started can finish after it).
+func (r *Repo) agentChecks(a Agent) []txCheck {
+	if a.Ticket == "" {
+		return nil
+	}
+	t, err := r.load(a.Ticket)
+	if err != nil {
+		return nil
+	}
+	acc := map[string]Check{}
+	for _, c := range t.Accept {
+		acc[c.ID] = c
+	}
+	var out []txCheck
+	for _, run := range t.CheckFails {
+		if run.At.Before(a.Started) || !a.Ended.IsZero() && run.At.After(a.Ended.Add(time.Minute)) {
+			continue
+		}
+		c := txCheck{TS: run.At.UnixMilli(), Commit: run.Commit}
+		for _, f := range run.Failed {
+			c.Failed = append(c.Failed, txCheckFail{ID: f.ID, Text: acc[f.ID].Text, Run: acc[f.ID].Run, Exit: f.Exit, Secs: f.Secs, Tail: f.Tail})
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // agentMsgs are the messages sent to the agent's identity while it ran: its ticket for a builder, its role for the

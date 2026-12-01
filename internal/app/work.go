@@ -417,7 +417,7 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 			return errBusy
 		}
 		if t.State == Building && !next { // claimNext dates its own takeovers
-			t.Dates = append(t.Dates, Dated{time.Now().Truncate(time.Second), "resumed", why, r.by()})
+			t.Dates = append(t.Dates, Dated{At: time.Now().Truncate(time.Second), What: "resumed", Note: why, By: r.by()})
 		}
 		if t.Bounce != "" {
 			mode = "BOUNCED"
@@ -526,7 +526,7 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 		why := resumeWhy(r, best)
 		_, err := r.update(id, func(t *Ticket) error {
 			if t.State == Building { // its builder went quiet or its start was cut off: a new one takes over
-				t.Dates = append(t.Dates, Dated{time.Now().Truncate(time.Second), "resumed", why, r.by()})
+				t.Dates = append(t.Dates, Dated{At: time.Now().Truncate(time.Second), What: "resumed", Note: why, By: r.by()})
 			}
 			t.State = Building
 			r.touch(id)
@@ -975,6 +975,23 @@ func printResults(e *Env, t *Ticket) (failed int) {
 	return failed
 }
 
+// A failed run of the checks keeps the end of each failed check's log on the ticket (CheckFails): the log is run
+// over by the next run, and the board shows why each run failed from the ticket alone.
+const checkTailLines, checkTailBytes = 30, 2500
+
+// tailOf is s's last n lines, at most max bytes of them, cut at a character.
+func tailOf(s string, n, max int) string {
+	s = lastLines(s, n)
+	if len(s) > max {
+		cut := len(s) - max
+		for cut < len(s) && s[cut]&0xC0 == 0x80 {
+			cut++
+		}
+		s = "…" + s[cut:]
+	}
+	return s
+}
+
 func readFile(p string) string {
 	b, _ := os.ReadFile(p)
 	return string(b)
@@ -992,7 +1009,7 @@ func cmdChecks(e *Env, r *Repo, args []string) int {
 	wt := r.WorktreePath(t.ID)
 	dir := r.p("runs", t.ID)
 	os.MkdirAll(dir, 0o755)
-	var results []Result
+	var results, failed []Result
 	for _, c := range t.Accept {
 		if c.Run == "" {
 			continue
@@ -1000,11 +1017,20 @@ func cmdChecks(e *Env, r *Repo, args []string) int {
 		log := filepath.Join(dir, c.ID+".log")
 		start := time.Now()
 		code := runShell(c.Run, wt, log, append(r.cfgEnv(), checkEnv(t)...))
-		results = append(results, Result{ID: c.ID, Pass: code == 0, Exit: code, Secs: time.Since(start).Seconds(), Log: log})
+		res := Result{ID: c.ID, Pass: code == 0, Exit: code, Secs: time.Since(start).Seconds(), Log: log}
+		results = append(results, res)
+		if code != 0 {
+			res.Tail = tailOf(readFile(log), checkTailLines, checkTailBytes)
+			failed = append(failed, res)
+		}
 		e.say("%s exit %d", c.ID, code)
 	}
 	_, err = r.update(t.ID, func(t *Ticket) error {
 		t.Results, t.ResultsFor = results, args[1]
+		if len(failed) > 0 {
+			t.CheckFails = append(t.CheckFails, CheckRun{At: time.Now(), Commit: args[1], Failed: failed})
+			t.CheckFails = t.CheckFails[max(0, len(t.CheckFails)-checkRunsKept):]
+		}
 		return nil
 	})
 	if err != nil {

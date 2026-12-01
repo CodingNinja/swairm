@@ -71,6 +71,8 @@ its deps start. [work.go](work.go)'s `startOrder` is the one place that ranks wh
   ticket's files give way to a ticket it waits on, by deps or a `wait landed:` (`holders`, decision 0046).
 - **Checks.** `done` runs each acceptance command in a cut-down environment: `PATH`, `HOME` and the like, plus the
   repository's `env`. The same checks refused twice sends `STUCK` to the conductor.
+  Each run that fails is kept on the ticket (`CheckFails`, the newest 12) with the end of each failed check's
+  output, as a `checks failed` date linked to the run (`DateLink`), and in the builder's transcript (decision 0056).
 - **Landing.** Under one lock the ticket is rebased and lands as `merge_strategy` says: squashed into one commit
   titled `<id>: <title>` with an `Agent-Task` trailer (default), its own commits, or a merge commit over them; the
   base is fast-forwarded. A conflict goes back to the builder with the files and the tickets that changed them on

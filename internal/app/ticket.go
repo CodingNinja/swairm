@@ -97,7 +97,19 @@ type Result struct {
 	Exit int     `json:"exit"`
 	Secs float64 `json:"secs"`
 	Log  string  `json:"log"`
+	Tail string  `json:"tail,omitempty"` // a failed check's last lines, in CheckFails only: why it failed
 }
+
+// CheckRun is one run of a ticket's checks that failed: when, at which commit, and each check that failed with the
+// end of its output. The check logs are run over by the next run, so this is the record.
+type CheckRun struct {
+	At     time.Time `json:"at"`
+	Commit string    `json:"commit,omitempty"`
+	Failed []Result  `json:"failed"`
+}
+
+// checkRunsKept is how many failed runs a ticket keeps, the newest.
+const checkRunsKept = 12
 
 type Note struct {
 	At   time.Time `json:"at"`
@@ -130,27 +142,28 @@ type Ticket struct {
 // Live is what has happened to a ticket, apart from its definition. An import that replaces the definition keeps
 // all of it, so a field added here is kept without being named anywhere else.
 type Live struct {
-	Urgent     Flag      `json:"urgent,omitempty"`       // the owner's: no other work starts until it lands (see urgentSet)
-	Watch      Flag      `json:"watch,omitempty"`        // the owner's: every event about it is sent to them, whatever they ticked (sends)
-	FollowUpOf string    `json:"follow_up_of,omitempty"` // the ticket whose builder filed it (ticket new --follow-up, hurry.go)
-	State      string    `json:"state"`
-	Created    time.Time `json:"created"`
-	Started    time.Time `json:"started,omitzero"`
-	Updated    time.Time `json:"updated,omitzero"`
-	LandedAt   time.Time `json:"landed_at,omitzero"`
-	Commit     string    `json:"commit,omitempty"`
-	Bounces    int       `json:"bounces,omitempty"`
-	Bounce     string    `json:"bounce,omitempty"`
-	HoldReason string    `json:"hold_reason,omitempty"` // why it is on hold: required to put one there, shown on the board
-	ResultsFor string    `json:"results_for,omitempty"` // the commit the results were run on
-	Results    []Result  `json:"results,omitempty"`
-	Log        []Note    `json:"log,omitempty"`
-	Refused    int       `json:"refused,omitempty"`    // swairm done refused in a row on the same failing checks
-	RefusedOn  string    `json:"refused_on,omitempty"` // those checks
-	Attempts   int       `json:"attempts,omitempty"`   // agent runs that ended without landing or submitting
-	NotBefore  time.Time `json:"not_before,omitzero"`  // conduct backs off a ticket whose agents keep stopping
-	Cost       float64   `json:"cost_usd,omitempty"`   // what its agents cost, as headless runs report it
-	Dates      []Dated   `json:"dates,omitempty"`      // what happened to it and when, oldest first (see datesAfter)
+	Urgent     Flag       `json:"urgent,omitempty"`       // the owner's: no other work starts until it lands (see urgentSet)
+	Watch      Flag       `json:"watch,omitempty"`        // the owner's: every event about it is sent to them, whatever they ticked (sends)
+	CheckFails []CheckRun `json:"check_fails,omitempty"`  // each failed run of its checks, oldest first: the last checkRunsKept
+	FollowUpOf string     `json:"follow_up_of,omitempty"` // the ticket whose builder filed it (ticket new --follow-up, hurry.go)
+	State      string     `json:"state"`
+	Created    time.Time  `json:"created"`
+	Started    time.Time  `json:"started,omitzero"`
+	Updated    time.Time  `json:"updated,omitzero"`
+	LandedAt   time.Time  `json:"landed_at,omitzero"`
+	Commit     string     `json:"commit,omitempty"`
+	Bounces    int        `json:"bounces,omitempty"`
+	Bounce     string     `json:"bounce,omitempty"`
+	HoldReason string     `json:"hold_reason,omitempty"` // why it is on hold: required to put one there, shown on the board
+	ResultsFor string     `json:"results_for,omitempty"` // the commit the results were run on
+	Results    []Result   `json:"results,omitempty"`
+	Log        []Note     `json:"log,omitempty"`
+	Refused    int        `json:"refused,omitempty"`    // swairm done refused in a row on the same failing checks
+	RefusedOn  string     `json:"refused_on,omitempty"` // those checks
+	Attempts   int        `json:"attempts,omitempty"`   // agent runs that ended without landing or submitting
+	NotBefore  time.Time  `json:"not_before,omitzero"`  // conduct backs off a ticket whose agents keep stopping
+	Cost       float64    `json:"cost_usd,omitempty"`   // what its agents cost, as headless runs report it
+	Dates      []Dated    `json:"dates,omitempty"`      // what happened to it and when, oldest first (see datesAfter)
 
 	dateWhy string // set by whoever changes its state: the note its date gets in place of the usual one
 	quiet   bool   // the owner was told of this change directly (noteTold): saving it notifies nothing more
@@ -164,7 +177,16 @@ type Dated struct {
 	At   time.Time `json:"at"`
 	What string    `json:"what"`
 	Note string    `json:"note,omitempty"`
-	By   string    `json:"by,omitempty"` // an agent's name, "owner", or "swairm"
+	By   string    `json:"by,omitempty"`   // an agent's name, "owner", or "swairm"
+	Link *DateLink `json:"link,omitempty"` // what the event is about, for the board to open from the card's timeline
+}
+
+// DateLink is an object a date is about: its kind and, for that kind, which one. The board opens the kinds it
+// knows from the card's timeline and shows the rest as plain dates. Kinds: "check", a failed run of the ticket's
+// checks (Ref: the run's time in unix milliseconds, CheckRun.At).
+type DateLink struct {
+	Kind string `json:"kind"`
+	Ref  string `json:"ref"`
 }
 
 // actorName is who a command's changes are dated as: the agent running it, else the owner's session or the board
@@ -187,7 +209,7 @@ func (r *Repo) note(id, what, note string) { r.noteBy(id, what, note, r.by()) }
 
 func (r *Repo) noteBy(id, what, note, by string) {
 	r.update(id, func(t *Ticket) error {
-		t.Dates = append(t.Dates, Dated{time.Now().Truncate(time.Second), what, oneLine(note, 300), by})
+		t.Dates = append(t.Dates, Dated{At: time.Now().Truncate(time.Second), What: what, Note: oneLine(note, 300), By: by})
 		return nil
 	})
 }
@@ -196,7 +218,7 @@ func (r *Repo) noteBy(id, what, note, by string) {
 // thread: when Herald told them (told), its date is not told a second time.
 func (r *Repo) noteTold(id, what, note, by string, told bool) {
 	r.update(id, func(t *Ticket) error {
-		t.Dates = append(t.Dates, Dated{time.Now().Truncate(time.Second), what, oneLine(note, 300), by})
+		t.Dates = append(t.Dates, Dated{At: time.Now().Truncate(time.Second), What: what, Note: oneLine(note, 300), By: by})
 		t.quiet = told
 		return nil
 	})
@@ -223,10 +245,10 @@ func datesAfter(prev, t *Ticket, now time.Time, by string) []Dated {
 	if prev != nil && len(prev.Dates) == 0 { // written before dates began: what its times give comes first
 		d = append(seedDates(prev), d...)
 	}
-	add := func(what, note string) { d = append(d, Dated{now, what, oneLine(note, 300), by}) }
+	add := func(what, note string) { d = append(d, Dated{At: now, What: what, Note: oneLine(note, 300), By: by}) }
 	if prev == nil {
 		if len(d) == 0 {
-			d = append(d, Dated{cmp.Or(t.Created, now).Truncate(time.Second), "created", "", by})
+			d = append(d, Dated{At: cmp.Or(t.Created, now).Truncate(time.Second), What: "created", Note: "", By: by})
 		}
 		return d
 	}
@@ -263,7 +285,29 @@ func datesAfter(prev, t *Ticket, now time.Time, by string) []Dated {
 			}
 		}
 	}
+	if n, m := len(t.CheckFails), len(prev.CheckFails); n > 0 && (m == 0 || !t.CheckFails[n-1].At.Equal(prev.CheckFails[m-1].At)) {
+		run := t.CheckFails[n-1]
+		add("checks failed", failedWhy(run.Failed))
+		d[len(d)-1].Link = &DateLink{Kind: "check", Ref: strconv.FormatInt(run.At.UnixMilli(), 10)}
+	}
 	return d
+}
+
+// failedWhy is each failed check in one line: its id, its exit and the last line it printed.
+func failedWhy(rs []Result) string {
+	var bad []string
+	for _, x := range rs {
+		if !x.Pass {
+			last := ""
+			for _, l := range strings.Split(x.Tail, "\n") {
+				if strings.TrimSpace(l) != "" {
+					last = strings.TrimSpace(l)
+				}
+			}
+			bad = append(bad, strings.TrimSuffix(fmt.Sprintf("%s exit %d: %s", x.ID, x.Exit, oneLine(last, 160)), ": "))
+		}
+	}
+	return strings.Join(bad, "; ")
 }
 
 // changedKeys are the definition's keys (its own keys too) that differ between two versions of a ticket.
@@ -276,7 +320,7 @@ func changedKeys(a, b *Ticket) []string {
 		json.Unmarshal(raw, &m)
 		out := map[string]string{}
 		for k, v := range m {
-			if !liveKeys[k] && k != "watch" { // watching is told as its own event
+			if !liveKeys[k] {
 				out[k] = string(v)
 			}
 		}

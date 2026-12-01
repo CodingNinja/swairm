@@ -241,6 +241,10 @@ main{padding:14px 18px;transition:opacity .12s}
 .tk-dl{display:grid;grid-template-columns:104px minmax(0,1fr);gap:7px 12px;margin:0}.tk-dl dt{color:var(--muted)}.tk-dl dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .tk-acc,.tk-log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.tk-log li{font-size:13px}
 .tk-acc li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px}.tk-acc code{display:block;margin-top:2px;font:12px/1.45 var(--mono);color:var(--muted);overflow-wrap:anywhere}.tk-acc code.rv{font-family:inherit;font-style:italic}
+.tk-run{border:1px solid var(--line);border-radius:8px;padding:7px 10px}.tk-run+.tk-run{margin-top:8px}.tk-runh{all:unset;box-sizing:border-box;display:flex;gap:7px;align-items:center;width:100%;cursor:pointer;font-size:13px}.tk-runh:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}.tk-runh .chev{margin-left:auto;color:var(--muted)}.tk-run.open .tk-runh{margin-bottom:8px}
+.tx .msg-in.msg-cf{border-left-color:var(--bad)}.tx .msg-cf .msg-who{color:var(--bad)}.cf-sum{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:13px}.cf-sum button{margin-left:auto}.msg-cf .tk-fail{margin-top:10px;font-size:13px}
+.tk-fail+.tk-fail{margin-top:10px}.tk-fail code{font:12px var(--mono)}.tk-fail pre{margin:6px 0 0;max-height:260px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:12px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.pill[data-tkfails]{cursor:pointer}.pill[data-tkfails]:hover{text-decoration:underline}
 .tk-r{color:var(--wait);font-weight:700;text-align:center}.tk-r.ok{color:var(--ok)}.tk-r.bad{color:var(--bad)}
 .tk-note{padding:9px 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--warn) 40%,var(--line));background:color-mix(in srgb,var(--warn) 9%,transparent);font-size:13px;line-height:1.45}
 .tk-note.bad{border-color:color-mix(in srgb,var(--bad) 40%,var(--line));background:color-mix(in srgb,var(--bad) 8%,transparent)}.tk-note>p:last-child{margin-bottom:0}
@@ -297,10 +301,10 @@ main{padding:14px 18px;transition:opacity .12s}
    days. Hovering a dot shows its time and note in #tlt. */
 .cards{padding-top:5px}.ctl,#tlt{--c:var(--wait)}.ctl{position:absolute;left:16px;right:16px;top:-1px;height:1px;pointer-events:none}
 .ctl i{position:absolute;top:0;width:8px;height:8px;margin:-3.5px 0 0 -4px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--ctlbg,var(--bg));pointer-events:auto;cursor:default;transition:transform .12s}
-.ctl i::before{content:"";position:absolute;inset:-5px}.ctl i:hover,.ctl i.on{transform:scale(1.35)}
+.ctl i::before{content:"";position:absolute;inset:-5px}.ctl i.lk{cursor:pointer}#tlt .lk{margin-top:6px;color:var(--accent);font-weight:600}.ctl i:hover,.ctl i.on{transform:scale(1.35)}
 .ctl i.ring{background:var(--ctlbg,var(--bg));box-shadow:inset 0 0 0 2px var(--c),0 0 0 2px var(--ctlbg,var(--bg))}
 .tile .ctl{--ctlbg:var(--panel);left:24px;right:24px} /* a Build tile: its own background, rounder corners */
-.k-started{--c:var(--accent)}.k-review{--c:var(--rev)}.k-landed{--c:var(--ok)}.k-hold{--c:var(--bad)}.k-bounced,.k-reopened,.k-updated{--c:var(--warn)}.k-cancelled{--c:var(--muted)}.k-messaged,.k-asked,.k-answered,.k-focus,.k-resumed{--c:var(--accent)}.k-stopped{--c:var(--bad)}.k-stuck,.k-investigated{--c:var(--warn)}
+.k-started{--c:var(--accent)}.k-review{--c:var(--rev)}.k-landed{--c:var(--ok)}.k-hold{--c:var(--bad)}.k-bounced,.k-reopened,.k-updated{--c:var(--warn)}.k-cancelled{--c:var(--muted)}.k-messaged,.k-asked,.k-answered,.k-focus,.k-resumed{--c:var(--accent)}.k-stopped,.k-checks-failed{--c:var(--bad)}.k-stuck,.k-investigated{--c:var(--warn)}
 #tlt{position:fixed;z-index:60;left:0;top:0;width:max-content;max-width:290px;padding:9px 12px 10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.07);font-size:12px;line-height:1.4;pointer-events:none;opacity:0;transition:opacity .12s}
 #tlt.on{opacity:1}#tlt .h{display:flex;align-items:center;gap:7px;font-weight:650;color:var(--ink)}#tlt .h i{width:8px;height:8px;border-radius:50%;background:var(--c,var(--wait))}#tlt .h i.ring{background:none;box-shadow:inset 0 0 0 2px var(--c)}
 #tlt .h small{margin-left:auto;padding-left:14px;color:var(--muted);font-weight:500}#tlt .w{color:var(--muted);font-variant-numeric:tabular-nums}
@@ -1243,7 +1247,7 @@ const STARTED=s=>s==='building'||s==='review'||s==='landed'||s==='cancelled';
 const SNAME={waiting:'Backlog',hold:'On hold',ready:'Ready',open:'Ready',building:'Building',review:'In review',landed:'Landed',cancelled:'Cancelled'};
 const tkWhen=v=>new Date(v).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 function tkTicket(){return st&&(st.tickets||[]).find(t=>t.id===TK.id)}
-function openTicket(id){if(!id)return;if(TX.name)closeAgent();Object.assign(TK,{id,edit:false,base:null,err:'',ok:''});ACT=null;$('#tk').hidden=false;$('#tkBody')._h=null;nav();renderTicket();$('#tkBody').scrollTop=0}
+function openTicket(id){if(!id)return;if(TX.name)closeAgent();Object.assign(TK,{id,edit:false,base:null,err:'',ok:'',fo:new Set(),fc:new Set(),goFails:null});ACT=null;$('#tk').hidden=false;$('#tkBody')._h=null;nav();renderTicket();$('#tkBody').scrollTop=0}
 function closeTicket(){if(!TK.id)return;TK.id=null;TK.edit=false;ACT=null;$('#tk').hidden=true;nav();tkMark()}
 function tkMark(){document.querySelectorAll('.card').forEach(c=>c.classList.toggle('on',c.dataset.id===TK.id))}
 function reAct(){if(TK.id)renderTicket();else if(st&&mode==='plan'&&view==='board')renderBoard()}
@@ -1258,6 +1262,19 @@ function wireActs(root){
     if(!f._w){f._w=1;inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}
     f.onsubmit=ev=>{ev.preventDefault();const v=inp.value.trim();if(!v)return;f.querySelector('button').disabled=true;act(f.dataset.id,f.dataset.actf,v)}});
 }
+// A ticket's failed check runs (each run of its check step that failed), newest first, from its detail (x, null
+// while it loads). The newest is open; TK.fo and TK.fc are the runs opened and closed by hand. failBlock is one
+// failed check: its id and line, its command and the end of its output. The transcript shows the same block.
+const failBlock=(f,a={})=>`<div class="tk-fail"><div><span class="mono">${esc(f.id)}</span> ${mdInline(a.text||f.text||'')} <span class="muted">· exit ${f.exit} after ${Math.round(f.secs||0)}s</span></div>${a.run||f.run?`<code>$ ${esc(a.run||f.run)}</code>`:''}${f.tail?`<pre>${esc(f.tail)}</pre>`:'<div class="muted">It printed nothing.</div>'}</div>`;
+const runKey=run=>String(Date.parse(run.at));
+function failRuns(t,x){
+  if(!x)return '<div class="muted">Loading…</div>';
+  const F=x.fails||[], acc=new Map((t.accept||[]).map(a=>[a.id,a]));if(!F.length)return '';
+  return F.map((run,i)=>{const k=runKey(run), open=TK.fo.has(k)||i===0&&!TK.fc.has(k);
+    return `<div class="tk-run${open?' open':''}" data-run="${k}"><button type="button" class="tk-runh" data-tkfo="${k}" aria-expanded="${open}"><span class="tk-r bad">✗</span>${esc(tkWhen(run.at))}<span class="muted">· ${run.failed.length>1?run.failed.length+' checks':esc(run.failed[0]?.id||'')} failed${run.commit?' at '+esc(run.commit.slice(0,8)):''}</span><span class="chev">${open?'▾':'▸'}</span></button>${open?run.failed.map(f=>failBlock(f,acc.get(f.id))).join(''):''}</div>`}).join('');
+}
+// openFails opens a ticket at its failed check runs, at run ref (a run's key) when given.
+function openFails(id,ref){openTicket(id);TK.goFails=ref||'top';if(ref)TK.fo.add(ref);renderTicket()}
 function renderTicket(){
   if(!TK.id)return;tkMark();
   const t0=tkTicket(), x=t0?detail(t0):null, t={...(t0||{}),...(x||{})};
@@ -1279,6 +1296,7 @@ function renderTicket(){
   const body=(TK.ok?`<div class="tk-ok">✓ ${esc(TK.ok)}</div>`:'')+actions(t)+
     (t.state==='hold'?`<div class="tk-note"><b>On hold:</b> ${mdInline(t.hold_reason||'no reason given')}</div>`:'')+
     (t.bounce?`<div class="tk-note bad"><b>Bounced${t.bounces>1?` ${t.bounces} times`:''}:</b> ${md(t.bounce)}</div>`:'')+
+    (t.fail_runs?`<div id="tkFails">${sec(t.fail_runs>1?t.fail_runs+' failed checks':'Failed check',failRuns(t,x))}</div>`:'')+
     (x?'':'<div class="muted">Loading the rest…</div>')+
     sec('Brief',t.brief?`<div class="md">${md(t.brief)}</div>`:'')+
     sec('Acceptance',(t.accept||[]).length?`<ul class="tk-acc">${t.accept.map(a=>{const r=res[a.id];return `<li><span class="tk-r ${r?(r.pass?'ok':'bad'):''}" title="${r?(r.pass?'Passed':'Failed'):'Not run yet'}">${r?(r.pass?'✓':'✗'):'○'}</span><div><span class="mono muted">${esc(a.id)}</span> ${mdInline(a.text)}${a.run?`<code>${esc(a.run)}</code>`:'<code class="rv">a reviewer checks it</code>'}</div></li>`}).join('')}</ul>`:'')+
@@ -1289,6 +1307,7 @@ function renderTicket(){
     sec('Also on the ticket',t.more&&Object.keys(t.more).length?`<dl class="tk-dl">${Object.keys(t.more).sort().map(k=>dd(esc(k),esc(typeof t.more[k]==='string'?t.more[k]:JSON.stringify(t.more[k])))).join('')}</dl>`:'')+
     (OPEN_ST(t.state)?`<a class="link" data-trace="${esc(t.id)}">Trace on the map →</a>`:'');
   setH($('#tkBody'),body);wireActs($('#tkBody'));
+  if(TK.goFails&&x){const el=$('#tkBody').querySelector(TK.goFails==='top'?'#tkFails':`[data-run="${TK.goFails}"]`)||$('#tkFails');TK.goFails=null;el?.scrollIntoView({block:'start'})}
 }
 function tkForm(t){
   const lock=STARTED(t.state), dis=lock?' disabled':'', T=st.tickets||[], E=st.epics||[];
@@ -1421,19 +1440,24 @@ async function act(id,kind,text=''){
 }
 // A card's timeline (its dates as dots on its top border) and the popover a dot shows. Dates come as
 // [unix seconds, what, note]; the last 16 are drawn.
-const TLW={created:'Created',modified:'Modified',started:'Started',review:'Sent for review',bounced:'Bounced',landed:'Landed',hold:'Put on hold',released:'Released',reopened:'Reopened',cancelled:'Cancelled',updated:'Updated',messaged:'Message',asked:'Asked',answered:'Answered',stopped:'Agent stopped',resumed:'Taken over',stuck:'Looked stuck',investigated:'Investigated',focus:'Focus'};
+const TLW={'checks failed':'Checks failed',created:'Created',modified:'Modified',started:'Started',review:'Sent for review',bounced:'Bounced',landed:'Landed',hold:'Put on hold',released:'Released',reopened:'Reopened',cancelled:'Cancelled',updated:'Updated',messaged:'Message',asked:'Asked',answered:'Answered',stopped:'Agent stopped',resumed:'Taken over',stuck:'Looked stuck',investigated:'Investigated',focus:'Focus'};
 // Who did it, as a date names them: the owner, swairm itself, or an agent by name.
 const tlBy=b=>b==='owner'?'by you':b?'by '+b:'';
 const tlRing=w=>['messaged','modified','created','asked','answered','focus'].includes(w);
 const tlWhen=at=>new Date(at*1000).toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
-const tlGap=s=>s<60?s+' s':s<3600?Math.round(s/60)+' min':s<86400?(s/3600).toFixed(s<36000?1:0)+' h':(s/86400).toFixed(1)+' days';
+const tlGap=s=>s<60?Math.round(s)+' s':s<3600?Math.round(s/60)+' min':s<86400?(s/3600).toFixed(s<36000?1:0)+' h':(s/86400).toFixed(1)+' days';
 function timeline(t){
   const all=t.dates||[], D=all.slice(-16), n=D.length;if(!n)return '';
   const gap=11, w=D.slice(1).map((x,i)=>Math.log1p(Math.max(0,x[0]-D[i][0])/60)), tot=w.reduce((a,b)=>a+b,0);
   let cum=0;
-  return `<div class="ctl">${D.map(([at,k,note,by],i)=>{if(i)cum+=w[i-1];const f=n===1?0:tot?cum/tot:i/(n-1);
-    return `<i class="k-${esc(k)}${tlRing(k)?' ring':''}" style="left:calc(${i*gap}px + (100% - ${(n-1)*gap}px) * ${f.toFixed(4)})" data-tl="${at}" data-tw="${esc(k)}" data-tn="${esc(note||'')}" data-tb="${esc(by||'')}" data-tp="${i?D[i-1][0]:''}" data-ti="${all.length-n+i+1}/${all.length}"></i>`}).join('')}</div>`;
+  return `<div class="ctl">${D.map(([at,k,note,by,ln],i)=>{if(i)cum+=w[i-1];const f=n===1?0:tot?cum/tot:i/(n-1),lk=ln&&TLOPEN[ln.kind]?`${ln.kind}:${ln.ref}`:'';
+    return `<i class="${tlCls(k)}${tlRing(k)?' ring':''}${lk?' lk':''}"${lk?` data-tlk="${esc(lk)}" data-tid="${esc(t.id)}"`:''} style="left:calc(${i*gap}px + (100% - ${(n-1)*gap}px) * ${f.toFixed(4)})" data-tl="${at}" data-tw="${esc(k)}" data-tn="${esc(note||'')}" data-tb="${esc(by||'')}" data-tp="${i?D[i-1][0]:''}" data-ti="${all.length-n+i+1}/${all.length}"></i>`}).join('')}</div>`;
 }
+// A date can link to what it is about ([..., by, {kind, ref}]); the kinds the board can open are in TLOPEN, and a
+// click on such a dot opens it: a failed check run opens the ticket at that run.
+const TLOPEN={check:{say:'Click the dot to see its output',open:(id,ref)=>openFails(id,ref)}};
+const tlCls=k=>'k-'+String(k).replace(/[^\w-]/g,'-');
+function tlLinkOpen(i){const [kind,ref]=i.dataset.tlk.split(/:(.*)/);TLT.classList.remove('on');TLOPEN[kind]?.open(i.dataset.tid,ref)}
 const TLT=document.createElement('div');TLT.id='tlt';TLT.setAttribute('role','tooltip');document.body.appendChild(TLT);
 let tlOn=null;
 document.addEventListener('pointerover',e=>{
@@ -1441,7 +1465,7 @@ document.addEventListener('pointerover',e=>{
   tlOn?.classList.remove('on');tlOn=i;if(!i){TLT.classList.remove('on');return}
   i.classList.add('on');
   const at=+i.dataset.tl, k=i.dataset.tw, p=+i.dataset.tp, now=Date.now()/1000;
-  TLT.innerHTML=`<div class="h"><i class="k-${esc(k)}${tlRing(k)?' ring':''}"></i>${esc(TLW[k]||k)}<small>${esc(i.dataset.ti)}</small></div><div class="w">${esc(tlWhen(at))} · ${tlGap(Math.max(0,now-at))} ago${i.dataset.tb?' · '+esc(tlBy(i.dataset.tb)):''}</div>${i.dataset.tn?`<div class="n">${mdInline(i.dataset.tn)}</div>`:''}${p?`<div class="g">${tlGap(at-p)} after the one before</div>`:''}`;
+  TLT.innerHTML=`<div class="h"><i class="${tlCls(k)}${tlRing(k)?' ring':''}"></i>${esc(TLW[k]||k)}<small>${esc(i.dataset.ti)}</small></div><div class="w">${esc(tlWhen(at))} · ${tlGap(Math.max(0,now-at))} ago${i.dataset.tb?' · '+esc(tlBy(i.dataset.tb)):''}</div>${i.dataset.tn?`<div class="n">${mdInline(i.dataset.tn)}</div>`:''}${p?`<div class="g">${tlGap(at-p)} after the one before</div>`:''}${i.dataset.tlk?`<div class="lk">${esc(TLOPEN[i.dataset.tlk.split(':')[0]]?.say||'')}</div>`:''}`;
   const r=i.getBoundingClientRect(), b=TLT.getBoundingClientRect(), vw=document.documentElement.clientWidth;
   const x=Math.max(8,Math.min(vw-b.width-8,r.left+r.width/2-b.width/2)), up=r.top-b.height-10, y=up>8?up:r.bottom+10;
   TLT.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px)`;TLT.classList.add('on');
@@ -2006,7 +2030,7 @@ function swTile(t,m){
   return {html:`<div class="now"><span class="tn">swairm ${esc(v.verb)}</span><span class="nt lk" title="${esc(cmd)}">${items.map(btn).join('')}</span>${age}</div>`};
 }
 function tileInner(t,m,rev,quiet){
-  const p=phaseOf(t), failed=(t.results||[]).some(r=>!r.pass);
+  const p=phaseOf(t), failed=(t.results||[]).filter(r=>!r.pass).length;
   const started=t.started?Date.parse(t.started):0, el=started?(Date.now()-started)/60000:0, est=m.est(t), over=est?el/est:0;
   const R=19,C=2*Math.PI*R, frac=Math.round(Math.min(1,over)*50)/50, rc=over>1.5?'var(--bad)':over>1?'var(--warn)':'var(--c)';
   const ring=`<div class="ring" title="${started?`${dur(el)} so far, about ${dur(est)} expected at this pace`:'not started'}"><svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><circle cx="24" cy="24" r="${R}" class="rt"/><circle cx="24" cy="24" r="${R}" class="ra" style="stroke:${rc};stroke-dasharray:${(C*frac).toFixed(1)} ${C.toFixed(1)}"/></svg><span ${started?`data-since="${esc(t.started)}" data-fmt="ring"`:''}></span></div>`;
@@ -2027,7 +2051,7 @@ function tileInner(t,m,rev,quiet){
   const stat=(name,v,viz,title,cls)=>`<div class="stat ${cls||''}" title="${title}"><span class="k">${name}</span><span class="v">${v}</span><span class="viz">${viz}</span></div>`;
   const gauge=(pct,mark)=>`<span class="gauge"><i style="width:${Math.max(2,Math.min(100,pct)).toFixed(0)}%"></i><b style="left:${mark.toFixed(1)}%"></b></span>`;
   const stats=(t.agent||t.tokens?tokCtx(t,L,gauge):'')+(t.agent?usage(t,stat):'');
-  const pills=`${t.attempts>1?` <span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?` <span class="pill warn">bounced ${t.bounces}</span>`:''}${failed?' <span class="pill bad">a check failed</span>':''}`;
+  const pills=`${t.attempts>1?` <span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?` <span class="pill warn">bounced ${t.bounces}</span>`:''}${t.fail_runs?` <span class="pill${failed?' bad':''}" role="button" tabindex="0" data-tkfails="${esc(t.id)}" title="Each run of its checks that failed, and why${failed?': its latest checks fail':': its latest checks pass'}">✗ ${plural(t.fail_runs,'failed check')} ›</span>`:''}`;
   const foot=`<div class="tfoot">${sv&&sv.wait?now:''}${stats?`<div class="tstats">${stats}</div>`:''}<div class="tbar">${urgentBtn(t,el)}${watchBtn(t)}<span class="fb go">${t.agent||rev?'Watch the agent':'Open the ticket'}<i aria-hidden="true">›</i></span></div></div>`;
   return `${timeline(t)}<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${urgentTag(t)?' '+urgentTag(t):focusTag(t)?' '+focusTag(t):''}${watchTag(t)?' '+watchTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${sv&&sv.wait?'':ph+now}${relay(t)}${flag}${foot}`;
 }
@@ -2480,7 +2504,12 @@ function InMsg(it,t0){
   const from=msgFrom(it.from);
   return `<div class="msg msg-in${from==='you'?' you':''}"><div class="msg-head"><span class="msg-who">Message from ${esc(from)}</span><span class="muted small" title="${clock(it.ts)}">${it.unread?'<span class="pill warn" title="It reads it after its next step">not read yet</span> ':''}${it.ts&&t0?it.ts<t0?'before it started · '+clock(it.ts):'+'+fmtDur(it.ts-t0):''}</span></div>${md(it.text)}</div>`;
 }
-const Entry=(e,t0)=>e.kind==='inmsg'?InMsg(e,t0):Message(e,t0);
+// CheckFail: a failed run of the ticket's checks, at its time in the transcript; Show output opens it in place.
+function CheckFail(it,t0){
+  const open=TX.cfo.has(it.ts), n=it.failed.length;
+  return `<div class="msg msg-in msg-cf"><div class="msg-head"><span class="msg-who">✗ ${n>1?n+' checks failed':'A check failed'}</span><span class="muted small" title="${clock(it.ts)}">${it.ts&&t0?'+'+fmtDur(Math.max(0,it.ts-t0)):''}</span></div><div class="cf-sum"><span>${it.failed.map(f=>`<span class="mono">${esc(f.id)}</span> exit ${f.exit}`).join(' · ')}${it.commit?` <span class="muted">at ${esc(it.commit.slice(0,8))}</span>`:''}</span><button type="button" class="ghost" data-cfo="${it.ts}" aria-expanded="${open}">${open?'Hide output':'Show output'}</button></div>${open?it.failed.map(f=>failBlock(f)).join(''):''}</div>`;
+}
+const Entry=(e,t0)=>e.kind==='inmsg'?InMsg(e,t0):e.kind==='checkfail'?CheckFail(e,t0):Message(e,t0);
 function PromptCard(it){
   const first=it.text.split('\n').filter(l=>l.trim()).slice(0,3).join('\n');
   return `<button class="msg msg-prompt prompt-card" data-txtab="task"><div class="msg-head"><span class="msg-who">Task</span><span class="muted small">${plural(nlines(it.text),'line')} · open the Task tab</span></div><div class="prompt-preview">${esc(first)}</div></button>`;
@@ -2524,7 +2553,7 @@ function Files(steps){
 }
 
 const FILTERS=[['all','Everything'],['messages','Messages'],['edit','Edits'],['command','Commands'],['errors','Errors']];
-const TX={name:null,gen:0,full:false};
+const TX={name:null,gen:0,full:false,cfo:new Set()};
 function txReset(name,row){
   Object.assign(TX,{name,row,items:[],data:null,missing:false,tab:'activity',filter:'all',q:'',atBottom:row==null,sel:row,scrollSel:row!=null,next:0,live:true,limited:null,loaded:false,
     open:new Set(row!=null?[String(row)]:[]),closed:new Set(),gopen:new Map(),outAll:new Set(),fileOpen:null,m:null,mN:-1,f:null,fKey:''});
@@ -2568,9 +2597,10 @@ async function txPull(gen){
 }
 // Messages swairm delivered to the agent (from you, swairm, another agent) have no turn of their own in its session:
 // they go in among its items at the time they were sent, after the task.
-function withMsgs(items,msgs){
-  if(!msgs?.length)return items;
-  const out=[],ms=msgs.map(m=>({kind:'inmsg',i:'m'+m.n,ts:m.ts,from:m.from,text:m.text,unread:m.unread}));let k=0,task=false;
+function withMsgs(items,msgs,checks){
+  if(!msgs?.length&&!checks?.length)return items;
+  const out=[],ms=[...(msgs||[]).map(m=>({kind:'inmsg',i:'m'+m.n,ts:m.ts,from:m.from,text:m.text,unread:m.unread})),
+    ...(checks||[]).map(c=>({kind:'checkfail',i:'c'+c.ts,ts:c.ts,commit:c.commit,failed:c.failed||[]}))].sort((a,b)=>a.ts-b.ts);let k=0,task=false;
   for(const it of items){
     if(task&&it.ts)while(k<ms.length&&ms[k].ts<it.ts)out.push(ms[k++]);
     if(it.kind==='prompt')task=true;
@@ -2579,9 +2609,9 @@ function withMsgs(items,msgs){
   return out;
 }
 function txModel(){
-  const mk=TX.items.length+'/'+(TX.data?.msgs||[]).map(m=>m.n+(m.unread?'u':'')).join(',');
+  const mk=TX.items.length+'/'+(TX.data?.msgs||[]).map(m=>m.n+(m.unread?'u':'')).join(',')+'/'+(TX.data?.checks||[]).length;
   if(TX.m&&TX.mN===mk)return TX.m;
-  const entries=buildEntries(withMsgs(TX.items,TX.data?.msgs)), steps=entries.flatMap(e=>e.kind==='group'?e.steps.filter(s=>s.kind==='tool'):[]);
+  const entries=buildEntries(withMsgs(TX.items,TX.data?.msgs,TX.data?.checks)), steps=entries.flatMap(e=>e.kind==='group'?e.steps.filter(s=>s.kind==='tool'):[]);
   TX.m={entries,steps,prompt:TX.items.find(i=>i.kind==='prompt'),t0:TX.items.find(i=>i.ts)?.ts,errors:steps.filter(s=>s.result?.error).length,
     fileCount:new Set(steps.filter(s=>toolInfo(s.name).cat==='edit').map(s=>s.input?.file_path)).size};
   TX.mN=mk;return TX.m;
@@ -2612,7 +2642,7 @@ function txRender(){
     `<button class="icon-btn" data-txfull title="${TX.full?'Back to the sidebar':'Full screen'}">${TX.full?'⤡':'⤢'}</button><button class="icon-btn" data-txclose title="Close (Esc)">✕</button>`);
   setHTML('#txStats',[a.ticket?`<span><a class="link" data-board="${esc(a.ticket)}" title="Open the ticket on the board"><b>${esc(a.ticket)}</b></a> ${mdInline(tk?.title||'')}</span>`:`<span><b>${esc(a.role||'agent')}</b></span>`,
     start&&end?`<span>⏱ ${fmtDur(end-start)}</span>`:'',`<span>${plural(m.steps.length,'step')}</span>`,m.fileCount?`<span>${plural(m.fileCount,'file')} changed</span>`:'',
-    m.errors?`<span class="t-del">${plural(m.errors,'error')}</span>`:'',d?.model?`<span>${esc(d.model)}</span>`:'',
+    m.errors?`<span class="t-del">${plural(m.errors,'error')}</span>`:'',tk?.fail_runs?`<span><a class="link t-del" data-tkfails="${esc(tk.id)}" title="Open the ticket at each run of its checks that failed, and why">✗ ${plural(tk.fail_runs,'failed check')}</a></span>`:'',d?.model?`<span>${esc(d.model)}</span>`:'',
     d?.usage&&d.usage.output?`<span title="input ${d.usage.input} · output ${d.usage.output} · cache read ${d.usage.cacheRead} · cache write ${d.usage.cacheWrite}">${fmtTok(d.usage.output)} out · ${fmtTok(d.usage.cacheRead)} cached</span>`:'',
     a.context?`<span>${Math.round(a.context/1000)}k context</span>`:'',(d?.result?.cost||a.cost_usd)?`<span>$${(d?.result?.cost||a.cost_usd).toFixed(2)}</span>`:''].join(''));
   let why='';if(d?.resume){if(running)why='It is still running: resume it after it ends, or two sessions would work in one worktree.';else if(d.cwd_gone)why='Its worktree was removed after it landed, so the session cannot be resumed there. This transcript is the record.'}
@@ -2657,6 +2687,7 @@ $('#tx').addEventListener('click',e=>{
   if(x=t.closest('[data-txf]')){TX.filter=x.dataset.txf;return txRender()}
   if(x=t.closest('[data-copy]')){navigator.clipboard.writeText(x.dataset.copy).then(()=>txFlash('Copied.'),()=>txFlash('Could not copy: '+x.dataset.copy));return}
   if(x=t.closest('[data-outall]')){toggle(TX.outAll,x.dataset.outall);return txRender()}
+  if(x=t.closest('[data-cfo]')){toggle(TX.cfo,+x.dataset.cfo);return txRender()}
   if(x=t.closest('[data-group]')){TX.gopen.set(+x.dataset.group,!x.parentElement.classList.contains('open'));return txRender()}
   if(x=t.closest('[data-step]')){const k=x.dataset.step,open=x.parentElement.classList.contains('open');
     if(!open)txPick(+x.dataset.pick);toggle(x.dataset.def?TX.closed:TX.open,k);return txRender()}
@@ -2683,6 +2714,10 @@ let mode='plan';
 function setView(v){jobsOff();if(Q)setQ('');view=v;mode='plan';LS.set('swairm.mode','plan');LS.set('swairm.view',v);nav();renderToolbar();render()}
 function setMode(m){jobsOff();mode=m;LS.set('swairm.mode',m);nav();renderToolbar();render()}
 document.addEventListener('click',e=>{
+  const tlk=e.target.closest('.ctl i[data-tlk]');if(tlk){e.preventDefault();e.stopPropagation();tlLinkOpen(tlk);return}
+  const tkf=e.target.closest('[data-tkfails]');if(tkf){e.preventDefault();openFails(tkf.dataset.tkfails);return}
+  const tfo=e.target.closest('[data-tkfo]');if(tfo){const k=tfo.dataset.tkfo,open=tfo.getAttribute('aria-expanded')==='true';
+    if(open){TK.fo.delete(k);TK.fc.add(k)}else{TK.fc.delete(k);TK.fo.add(k)}renderTicket();return}
   const tko=e.target.closest('[data-tk]');if(tko){e.preventDefault();openTicket(tko.dataset.tk);return}
   if(e.target.closest('[data-tkx]')){closeTicket();return}
   if(e.target.closest('[data-tkedit]')){tkEdit(true);return}

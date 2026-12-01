@@ -55,8 +55,9 @@ type ticketDetail struct {
 	Read     []string                   `json:"read,omitempty"`
 	Review   bool                       `json:"review,omitempty"` // a reviewer must pass it
 	Attempts int                        `json:"attempts,omitempty"`
-	Log      []Note                     `json:"log,omitempty"`  // the last 100
-	More     map[string]json.RawMessage `json:"more,omitempty"` // the ticket's own keys
+	Log      []Note                     `json:"log,omitempty"`   // the last 100
+	Fails    []CheckRun                 `json:"fails,omitempty"` // each failed run of its checks, newest first (checkFails)
+	More     map[string]json.RawMessage `json:"more,omitempty"`  // the ticket's own keys
 }
 
 type boardTicket struct {
@@ -77,8 +78,9 @@ type boardTicket struct {
 	Updated   time.Time  `json:"updated,omitzero"`
 	Bounces   int        `json:"bounces,omitempty"`
 	Bounce    string     `json:"bounce,omitempty"`
-	Urgent    bool       `json:"urgent,omitempty"` // marked urgent by the owner
-	Watch     bool       `json:"watch,omitempty"`  // watched by the owner: every event about it is a notification
+	Urgent    bool       `json:"urgent,omitempty"`    // marked urgent by the owner
+	Watch     bool       `json:"watch,omitempty"`     // watched by the owner: every event about it is a notification
+	FailRuns  int        `json:"fail_runs,omitempty"` // failed runs of its checks on record (checkFails)
 	HoldWhy   string     `json:"hold_reason,omitempty"`
 	Results   []Result   `json:"results,omitempty"`
 	Model     string     `json:"model,omitempty"`
@@ -105,7 +107,7 @@ type boardTicket struct {
 	Net       []int      `json:"net,omitempty"`        // and network samples (KB so far, macOS)
 	CtxS      []int      `json:"ctx_s,omitempty"`      // and its context at each sample
 	TokS      []int      `json:"tok_s,omitempty"`      // and its own tokens at each sample
-	Dates     [][4]any   `json:"dates,omitempty"`      // its dates, kept small for the poll: unix seconds, what, note (cut), by
+	Dates     [][]any    `json:"dates,omitempty"`      // its dates, kept small for the poll: unix seconds, what, note (cut), by, and its link where it has one
 }
 
 // agentRun is one agent's turn on a ticket, so the board can show a ticket handed from agent to agent.
@@ -313,6 +315,14 @@ func boardHandler() http.Handler {
 			Attempts: t.Attempts, More: t.Extra}
 		if n := len(t.Log); n > 0 {
 			d.Log = t.Log[max(0, n-100):]
+		}
+		d.Fails = checkFails(t)
+		for i := range d.Fails { // runs from before tails were kept: what the logs still hold
+			for j, f := range d.Fails[i].Failed {
+				if len(t.CheckFails) == 0 && f.Log != "" {
+					d.Fails[i].Failed[j].Tail = tailOf(readFile(f.Log), checkTailLines, checkTailBytes)
+				}
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(d)
@@ -825,7 +835,7 @@ func (r *Repo) boardState() boardState {
 	for _, t := range ts {
 		bt := boardTicket{ID: t.ID, Title: t.Title, Milestone: t.Milestone, Epic: t.Epic, Labels: t.Labels, Areas: areasOf(t, areas), Type: t.Type, State: shown(t, idx),
 			Priority: prio(t), Deps: t.Deps, Cost: t.Cost, LandedAt: t.LandedAt, Updated: t.Updated, Bounces: t.Bounces,
-			Bounce: t.Bounce, Urgent: bool(t.Urgent), Watch: bool(t.Watch), HoldWhy: t.HoldReason, Results: t.Results, Model: t.Model, Attempts: t.Attempts}
+			Bounce: t.Bounce, Urgent: bool(t.Urgent), Watch: bool(t.Watch), HoldWhy: t.HoldReason, Results: t.Results, FailRuns: len(checkFails(t)), Model: t.Model, Attempts: t.Attempts}
 		if bt.State == Building {
 			h := r.heard(t.ID)
 			bt.Heard, bt.Stale, bt.Cut = ago(h), h >= r.stale(), r.startCut(t.ID)
@@ -997,14 +1007,37 @@ func (r *Repo) boardAct(id, act, text string) (string, int) {
 
 // boardDates are a ticket's dates for its card's timeline; a ticket not saved since dates began shows those its
 // times give. Notes are cut: the full ones are in the ticket's file.
-func boardDates(t *Ticket) [][4]any {
+func boardDates(t *Ticket) [][]any {
 	d := t.Dates
 	if len(d) == 0 {
 		d = seedDates(t)
 	}
-	out := make([][4]any, 0, len(d))
+	out := make([][]any, 0, len(d))
 	for _, x := range d {
-		out = append(out, [4]any{x.At.Unix(), x.What, oneLine(x.Note, 140), x.By})
+		e := []any{x.At.Unix(), x.What, oneLine(x.Note, 140), x.By}
+		if x.Link != nil {
+			e = append(e, x.Link)
+		}
+		out = append(out, e)
 	}
+	return out
+}
+
+// checkFails are the ticket's failed check runs, newest first. A ticket whose checks failed before runs were kept
+// has its latest results as one run, with what its logs still hold.
+func checkFails(t *Ticket) []CheckRun {
+	out := slices.Clone(t.CheckFails)
+	if len(out) == 0 {
+		var failed []Result
+		for _, x := range t.Results {
+			if !x.Pass {
+				failed = append(failed, Result{ID: x.ID, Exit: x.Exit, Secs: x.Secs, Log: x.Log})
+			}
+		}
+		if len(failed) > 0 {
+			out = []CheckRun{{At: t.Updated, Commit: t.ResultsFor, Failed: failed}}
+		}
+	}
+	slices.Reverse(out)
 	return out
 }

@@ -73,6 +73,7 @@ var notifyTags = []notifyTag{
 	{"modified", "Tickets: progress", "A ticket's title, brief or other fields changed", false},
 	{"updated", "Tickets: progress", "A ticket, or work it waits for, became urgent or stopped being urgent", false},
 	{"focus", "Tickets: progress", "A ticket joined or left the focus", false},
+	{"checks-failed", "Tickets: progress", "A ticket's acceptance checks failed; the reason is on the ticket", false},
 	{"job-failed", "Jobs and waits", "A job failed", true},
 	{"job-started", "Jobs and waits", "A job started: a build, a test run, a check", false},
 	{"job-finished", "Jobs and waits", "A job finished", false},
@@ -232,7 +233,7 @@ var dateNotes = map[string]struct {
 	"reopened": {"Reopened", .45, "passive"}, "investigated": {"Investigated", .55, "passive"}, "asked": {"Asked", .6, "passive"},
 	"resumed": {"Taken over", .55, "active"}, "stopped": {"Agent stopped", .6, "active"}, "cancelled": {"Cancelled", .6, "active"},
 	"landed": {"Landed", .7, "active"}, "bounced": {"Bounced", .75, "active"}, "hold": {"Put on hold", .8, "active"},
-	"stuck":   {"Looks stuck", .85, "active"},
+	"stuck": {"Looks stuck", .85, "active"}, "checks failed": {"Checks failed", .5, "passive"},
 	"waiting": {"Waiting", .35, "passive"}, "job started": {"Job started", .3, "passive"},
 	"job finished": {"Job finished", .4, "passive"}, "job failed": {"Job failed", .7, "active"},
 }
