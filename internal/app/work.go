@@ -443,13 +443,7 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 			mode = "RESUMING"
 		}
 	} else {
-		var gerr error
-		if rev(r.Main, "refs/heads/"+r.Branch(id)) != "" {
-			_, gerr = git(r.Main, "worktree", "add", "--quiet", wt, r.Branch(id))
-		} else {
-			_, gerr = git(r.Main, "worktree", "add", "--quiet", "-b", r.Branch(id), wt, r.Cfg.Base)
-		}
-		if gerr != nil {
+		if gerr := r.addWorktree(id); gerr != nil {
 			r.update(id, func(t *Ticket) error { t.State = Open; return nil })
 			r.unmarkStart(id)
 			return e.fail(gerr)
@@ -1092,7 +1086,7 @@ func (r *Repo) land(id string) (string, error) {
 	}
 	wt := r.WorktreePath(id)
 	if _, err := os.Stat(wt); err != nil {
-		if _, err := git(r.Main, "worktree", "add", "--quiet", wt, r.Branch(id)); err != nil {
+		if err := r.addWorktree(id); err != nil {
 			return "", err
 		}
 	}

@@ -235,7 +235,8 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `land.lock`, `seq/` | the one-at-a-time landing lock; counters for ids |
 
 Each ticket's worktree is `<repo>/.worktrees/<id>` on the branch `swarm/<id>`. It is kept when a builder stops,
-so the next one resumes. The machine's part is in `~/.swarm/`: the registry of repositories, the heavy-slot
+so the next one resumes. Once the ticket lands, a clean worktree becomes a spare, `.worktrees/_spare-<id>`, up to
+one per lane, and the next ticket takes it (`spare.go`, decision 0052). The machine's part is in `~/.swarm/`: the registry of repositories, the heavy-slot
 locks, and the daemon's record and log.
 
 ## Tests

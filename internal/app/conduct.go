@@ -277,9 +277,10 @@ func (s *supervisor) reportDeadlocks() {
 	}
 }
 
-// removeLandedWorktrees gives back the disk a landed ticket's worktree holds (its own build outputs) as soon as
-// nothing runs in it: no agent on the ticket, no job that has not ended. git refuses a worktree with changes, so
-// those are kept. Open, hold, building and review tickets keep theirs: the next builder resumes it.
+// removeLandedWorktrees retires a landed ticket's worktree as soon as nothing runs in it (no agent on the ticket,
+// no job that has not ended): kept as a spare for the next ticket while there is room, else removed (spare.go).
+// One with changes is kept where it is. Open, hold, building and review tickets keep theirs: the next builder
+// resumes it.
 func (s *supervisor) removeLandedWorktrees() {
 	if s.kept == nil {
 		s.kept = map[string]bool{}
@@ -315,7 +316,8 @@ func (s *supervisor) removeLandedWorktrees() {
 		if inUse {
 			continue
 		}
-		if _, err := git(s.r.Main, "worktree", "remove", wt); err != nil {
+		spared, err := s.r.retireWorktree(t.ID)
+		if err != nil {
 			if !s.kept[t.ID] {
 				s.kept[t.ID] = true
 				s.e.say("KEPT %s worktree has changes: %s", t.ID, wt)
@@ -323,6 +325,11 @@ func (s *supervisor) removeLandedWorktrees() {
 			continue
 		}
 		removed = true
+		if spared {
+			s.r.event("WORKTREE %s kept as a spare (landed)", t.ID)
+			s.e.say("SPARE %s worktree kept for the next ticket (landed)", t.ID)
+			continue
+		}
 		s.r.event("WORKTREE %s removed (landed)", t.ID)
 		s.e.say("REMOVED %s worktree (landed)", t.ID)
 	}
@@ -420,6 +427,9 @@ fill:
 		id := strings.TrimSuffix(f[1], ":")
 		task := "Your ticket is claimed and its worktree is ready: work only there. " +
 			"Do not run swairm start again. This is its card:\n\n" + out
+		if reset := s.r.resetWorktree(id); reset != "" {
+			task = reset + "\n\n" + task
+		}
 		s.launch("builder", id, s.r.WorktreePath(id), roleText("builder"), task, "")
 		if lent {
 			s.r.event("LANE %s starts beside the %d full lanes: a builder waiting on it lends its lane", id, s.lanes)

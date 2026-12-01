@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -560,12 +561,18 @@ const droppedNote = `NOTE %s not passed to %s: only "env" in swairm.json and the
 
 // runShell runs a check or the gate: the caller's environment is cut down to passEnv, then env is added.
 func runShell(cmd, dir, log string, env []string) int {
+	return runShellCtx(context.Background(), cmd, dir, log, env)
+}
+
+// runShellCtx is runShell stopped when ctx ends (a deadline that catches a hang).
+func runShellCtx(ctx context.Context, cmd, dir, log string, env []string) int {
 	f, err := os.Create(log)
 	if err != nil {
 		return 127
 	}
 	defer f.Close()
-	c := exec.Command("bash", "-c", cmd)
+	c := exec.CommandContext(ctx, "bash", "-c", cmd)
+	c.WaitDelay = 5 * time.Second
 	c.Dir = dir
 	base, _ := verifyEnv()
 	c.Env = append(append(base, env...), "SWAIRM_CHECK=1") // a `swairm run` inside waits for its result (queuedNow)

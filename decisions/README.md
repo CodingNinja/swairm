@@ -71,3 +71,4 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0044 The owner can run a waiting job now, past the heavy slots](0044-the-owner-can-run-a-waiting-job-now.md)
 - [0045 A run that must queue for a heavy slot returns at once](0045-a-run-that-must-queue-returns-at-once.md)
 - [0020 Stuck work: plain rules first, then a short investigator](0020-stuck-work-plain-rules-then-a-short-investigator.md)
+- [0052 A landed ticket's worktree is kept as a spare for the next ticket](0052-a-landed-tickets-worktree-is-kept-as-a-spare.md)

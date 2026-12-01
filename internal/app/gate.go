@@ -470,12 +470,12 @@ func cmdDoctor(e *Env, r *Repo, args []string) int {
 		if t.State == Landed {
 			if _, err := os.Stat(r.WorktreePath(t.ID)); err == nil {
 				if fix {
-					if _, err := git(r.Main, "worktree", "remove", r.WorktreePath(t.ID)); err != nil {
+					if _, err := r.retireWorktree(t.ID); err != nil {
 						e.say("WARN %s worktree kept (it has changes): %s", t.ID, r.WorktreePath(t.ID))
 						continue
 					}
 				}
-				report("%s landed: worktree removed", t.ID)
+				report("%s landed: worktree retired (kept as a spare or removed)", t.ID)
 			}
 		}
 	}

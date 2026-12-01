@@ -39,6 +39,9 @@ heavy_alone    words: jobs and checks whose command has the same one are heavy a
                command that works on data outside its worktree, so two copies would share it); never a server
                (a job whose name stuck.servers matches)
 stale_minutes  a builder not heard from this long can be taken over (default 20)
+worktree_reset shell command the daemon runs in a ticket's worktree just before its builder starts (a worktree
+               can be a landed ticket's, moved: redo what its tools made there, such as an environment); the
+               builder is told its result and the end of its log. None: nothing runs
 stuck          when the daemon takes a building ticket for stuck, in minutes (-1: never):
                {"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "^(preview|dev-.*)$",
                "investigators": 3, "investigator_minutes": 15}
@@ -100,15 +103,16 @@ type Config struct {
 	GateEvery int    `json:"gate_every"` // every: landings between runs (default 5)
 	// GateRerun reruns only the tests a red gate failed: rules by a name the repository picks. A red base's fix
 	// ticket checks with the rules' commands instead of the whole gate.
-	GateRerun    map[string]RerunRule `json:"gate_rerun"`
-	HeavyChecks  []string             `json:"heavy_checks"`  // words that make a ticket's check heavy (it waits for a heavy slot); the repo's own, none built in
-	HeavyAlone   []string             `json:"heavy_alone"`   // words: jobs whose command has the same one are heavy and never run together in this repository
-	StaleMinutes int                  `json:"stale_minutes"` // a builder not heard from for this long can be taken over (default 20)
-	Stuck        StuckCfg             `json:"stuck"`         // the watcher's limits (see stuck.go)
-	Notify       string               `json:"notify"`        // command run for a question, message or alert for the human, instead of Herald; $TITLE $MESSAGE $URL set
-	NotifyTags   []string             `json:"notify_tags"`   // the notifications sent: kinds and priorities ticked (see notify.go, sends)
-	Shared       []string             `json:"shared"`        // globs never locked (lockfiles, generated files)
-	DirLockAt    int                  `json:"dir_lock_at"`   // this many changed files in one directory lock the directory (default 6)
+	GateRerun     map[string]RerunRule `json:"gate_rerun"`
+	HeavyChecks   []string             `json:"heavy_checks"`   // words that make a ticket's check heavy (it waits for a heavy slot); the repo's own, none built in
+	HeavyAlone    []string             `json:"heavy_alone"`    // words: jobs whose command has the same one are heavy and never run together in this repository
+	StaleMinutes  int                  `json:"stale_minutes"`  // a builder not heard from for this long can be taken over (default 20)
+	WorktreeReset string               `json:"worktree_reset"` // run in a ticket's worktree just before the daemon starts its builder (spare.go)
+	Stuck         StuckCfg             `json:"stuck"`          // the watcher's limits (see stuck.go)
+	Notify        string               `json:"notify"`         // command run for a question, message or alert for the human, instead of Herald; $TITLE $MESSAGE $URL set
+	NotifyTags    []string             `json:"notify_tags"`    // the notifications sent: kinds and priorities ticked (see notify.go, sends)
+	Shared        []string             `json:"shared"`         // globs never locked (lockfiles, generated files)
+	DirLockAt     int                  `json:"dir_lock_at"`    // this many changed files in one directory lock the directory (default 6)
 
 	// swairm conduct: the zero-token supervisor that runs headless agents.
 	Agent         string            `json:"agent"`          // the agent command (default "claude")
