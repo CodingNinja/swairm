@@ -2712,7 +2712,8 @@ function txRender(){
     if(flat)h+=flat.length?flat.map(x=>x.kind==='tool'?Step(x):x.kind==='thinking'?Thinking(x):Entry(x,m.t0)).join(''):'<p class="muted center">Nothing matches.</p>';
     else h+=m.entries.map((e,i)=>e.kind==='prompt'?PromptCard(e):e.kind==='group'?Group(e,running,i===m.entries.length-1):Entry(e,m.t0)).join('');
     if(!flat&&d?.result)h+=`<button class="msg msg-final${d.result.error?' bad':''}" data-txtab="result"><div class="msg-head"><span class="msg-who">${d.result.error?'✗ Ended with an error':'✓ Finished'}</span><span class="muted small">open the Result tab</span></div>${d.result.text?`<div class="prompt-preview">${mdInline(d.result.text.split('\n')[0])}</div>`:''}</button>`;
-    if(!flat&&running)h+=d.running?.length?d.running.map(Running).join(''):`<div class="working"><i class="spin"></i><span>${d.doing?say(d.tool,d.doing):'working…'}</span></div>`;
+    // No call pending: the agent is thinking or writing. Its last step (d.doing) has finished and is in the list above.
+    if(!flat&&running)h+=d.running?.length?d.running.map(Running).join(''):`<div class="working"><i class="spin"></i><span>Thinking…</span></div>`;
   }
   else if(TX.tab==='result')h=AgentResult(d?.result);
   else if(TX.tab==='files')h=Files(m.steps);
