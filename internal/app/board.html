@@ -75,11 +75,11 @@ button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visibl
    Mem show two numbers, the whole machine's on top and this project's under it in the accent colour (under All
    projects, everything swairm runs); their menu charts the last ten minutes on a fixed 0-100% scale, grey for the
    machine and the accent area inside it for the project, under its summary. They appear once the daemon has a
-   sample. */
+   sample. Jobs shows two lines too: the daemons running, then the one-shot jobs. */
 .mach{display:inline-flex;align-items:stretch;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--panel);white-space:nowrap;overflow:hidden}
 .mach .mm{display:flex;align-items:center;gap:7px;padding:0 10px 0 11px;background:none;color:var(--ink);border-radius:0;font-weight:500;transition:background .15s}
 .mach .mm:not([hidden])~.mm{border-left:1px solid var(--line)}.mach .mm:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}.mach .mm:focus-visible{outline-offset:-2px}
-#jobsb{padding:0 12px;color:var(--muted);font-variant-numeric:tabular-nums}#jobsb b{color:var(--ink);font-weight:600;margin-right:2px}
+#jobsb{padding:0 12px}#jobsb .mv{text-align:left}#jobsb .mv span{white-space:nowrap}
 .mach .k{color:var(--muted);font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
 .spk .sa{fill:color-mix(in srgb,var(--wait) 26%,transparent)}.spk .sl{fill:none;stroke:var(--wait);stroke-width:1.4;vector-effect:non-scaling-stroke}
 .spk .pa{fill:color-mix(in srgb,var(--accent) 30%,transparent)}.spk .pl{fill:none;stroke:var(--accent);stroke-width:1.6;vector-effect:non-scaling-stroke}
@@ -1022,7 +1022,7 @@ function renderHead(){
   const T=st.tickets||[], c={};for(const [k] of FS)c[k]=T.filter(t=>t.state===k).length;
   const n=FS.reduce((a,[k])=>a+c[k],0), ct=(k,v,l)=>`<span class="ct"><i class="s-${k}"></i><span><b>${v}</b> ${l}</span></span>`;
   $('#moden').textContent=c.building+c.review||'';
-  const nj=(st.jobs||[]).length;setH($('#jobsb'),`<b>${nj}</b> job${nj===1?'':'s'}`);
+  const J=st.jobs||[], nd=J.filter(j=>j.type==='daemon').length, no=J.length-nd;setH($('#jobsb'),`<span class="mv"><span><b>${nd}</b> ${nd===1?'daemon':'daemons'}</span><span><b>${no}</b> ${no===1?'job':'jobs'}</span></span>`);
   setH($('#stats'),`<span class="prog">${n?segBar(c,n,false,`${c.landed} of ${T.length} tickets landed`):''}<span><b>${c.landed}</b>/${T.length} landed</span></span>${ct('review',c.review,'review')}${ct('building',c.building,'building')}${ct('ready',c.ready,'ready')}${ct('waiting',c.waiting+c.hold,'backlog')}<span class="spend"><b>$${(st.cost||0).toFixed(2)}</b> spent</span>${staleSt()?`<span class="pill warn" title="The daemon is rebuilding this project's state; this is what it was then">as of ${ago(st.now)} ago · refreshing…</span>`:''}`);
   renderHealth();
   const gh=gateHTML();$('#gate').hidden=!gh;setH($('#gate'),gh);if(MU.repo===repo)renderMach();
