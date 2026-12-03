@@ -2,6 +2,23 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.16.0 (2026-12-03)
+
+### Added
+
+- **A JSON schema for ticket files.** `tickets.schema.json` describes what `swairm ticket import` reads: one
+  ticket, a list, or a plan with `tasks`. `swairm install` and `doctor --fix` write it beside the skill, and the
+  skill names it.
+
+### Fixed
+
+- **The main checkout is never detached by the worktree sweep.** A folder written at a retired worktree's path is no
+  repository to swairm's git commands, which used to walk up and act on the main checkout. Such a folder is left
+  alone, as `doctor` already reports it.
+- **One builder per ticket.** Releasing a ticket from hold while its paused builder still runs keeps it building
+  under that builder, instead of starting another in the same worktree. A builder that ends while another builder
+  of the ticket still runs no longer reopens it, and no new builder starts on a ticket that has a live one.
+
 ## 0.15.0 (2026-12-03)
 
 ### Fixed
