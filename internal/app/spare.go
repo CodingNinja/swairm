@@ -33,7 +33,11 @@ func (r *Repo) spareCap() int {
 	return n
 }
 
-var errChanged = errors.New("it has changes")
+var errChanged = errors.New("has changes")
+
+// errNotWorktree: the ticket's path is a plain folder, files written there after its worktree was retired. Git is
+// never run in it: doctor names it for the owner to remove.
+var errNotWorktree = errors.New("is a plain folder, no worktree")
 
 // worktreeInUse is retireWorktree's refusal while something still works in the worktree.
 type worktreeInUse struct{ by string }
@@ -63,13 +67,16 @@ func (r *Repo) worktreeUser(id string) string {
 }
 
 // retireWorktree gives up a landed ticket's worktree: kept as a spare when it is clean and there is room, else
-// removed. A worktree with changes is neither (errChanged), as git refuses to remove one, and nor is one a job or
-// an agent still works in (worktreeInUse): every caller, the supervisor's sweep and doctor --fix alike, waits for it.
+// removed. A worktree with changes is neither (errChanged), as git refuses to remove one, nor is a plain folder at
+// its path (errNotWorktree), and nor is one a job or an agent still works in (worktreeInUse): every caller, the supervisor's sweep and doctor --fix alike, waits for it.
 func (r *Repo) retireWorktree(id string) (spared bool, err error) {
 	if by := r.worktreeUser(id); by != "" {
 		return false, worktreeInUse{by}
 	}
 	wt := r.WorktreePath(id)
+	if !fileExists(filepath.Join(wt, ".git")) {
+		return false, errNotWorktree
+	}
 	if st, err := git(wt, "status", "--porcelain"); err == nil && st != "" {
 		return false, errChanged
 	}

@@ -93,3 +93,32 @@ func TestWorktreeResetIsToldToTheBuilder(t *testing.T) {
 		t.Fatalf("no worktree_reset, yet: %q", got)
 	}
 }
+
+// A plain folder at a landed ticket's path (a job wrote there after its worktree was retired) is no repository to
+// git: retiring it refuses, and no git command run in it reaches the main checkout, whose HEAD stays on its branch.
+func TestPlainFolderAtWorktreePathLeavesMainAlone(t *testing.T) {
+	d := newRepo(t, "")
+	r, err := openRepoQuiet(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	branch := mustGit(d, "symbolic-ref", "--short", "HEAD")
+	plain := r.WorktreePath("gone")
+	write(t, filepath.Join(plain, "data", "out.db"), "written after retiring\n")
+
+	if _, err := r.retireWorktree("gone"); err != errNotWorktree {
+		t.Fatalf("retiring a plain folder: %v, want errNotWorktree", err)
+	}
+	if _, err := git(plain, "checkout", "--quiet", "--detach"); err == nil {
+		t.Fatal("git ran in a plain folder under .worktrees")
+	}
+	if _, err := git(filepath.Join(plain, "data"), "rev-parse", "--show-toplevel"); err == nil {
+		t.Fatal("git found a repository above a plain folder under .worktrees")
+	}
+	if got := mustGit(d, "symbolic-ref", "--short", "HEAD"); got != branch {
+		t.Fatalf("main checkout left %s: HEAD is %q", branch, got)
+	}
+	if !fileExists(filepath.Join(plain, "data", "out.db")) {
+		t.Fatal("the plain folder's files were touched")
+	}
+}

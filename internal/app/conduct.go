@@ -312,7 +312,7 @@ func (s *supervisor) removeLandedWorktrees() {
 		if err != nil {
 			if !s.kept[t.ID] {
 				s.kept[t.ID] = true
-				s.e.say("KEPT %s worktree has changes: %s", t.ID, wt)
+				s.e.say("KEPT %s worktree %v: %s", t.ID, err, wt)
 			}
 			continue
 		}

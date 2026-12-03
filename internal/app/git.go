@@ -5,14 +5,24 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
-// git runs one git command in dir and returns trimmed stdout.
+// git runs one git command in dir and returns trimmed stdout. In a folder under .worktrees, git looks for the
+// repository no higher than .worktrees: a ticket's folder that is no worktree (files a job wrote at a retired
+// worktree's path) is then no repository, where git would otherwise walk up and act on the main checkout.
 func git(dir string, args ...string) (string, error) {
 	c := exec.Command("git", args...)
 	c.Dir = dir
 	c.Env = append(os.Environ(), "GIT_EDITOR=true", "GIT_TERMINAL_PROMPT=0", "GIT_MERGE_AUTOEDIT=no")
+	if top := worktreesDir(dir); top != "" {
+		ceil := top
+		if prev := os.Getenv("GIT_CEILING_DIRECTORIES"); prev != "" {
+			ceil = prev + string(os.PathListSeparator) + top
+		}
+		c.Env = append(c.Env, "GIT_CEILING_DIRECTORIES="+ceil)
+	}
 	var out, errb bytes.Buffer
 	c.Stdout, c.Stderr = &out, &errb
 	err := c.Run()
@@ -25,6 +35,16 @@ func git(dir string, args ...string) (string, error) {
 		return s, fmt.Errorf("git %s: %s", args[0], firstLines(msg, 6))
 	}
 	return s, nil
+}
+
+// worktreesDir is the .worktrees folder dir is inside, "" when it is in none.
+func worktreesDir(dir string) string {
+	sep := string(filepath.Separator)
+	d := filepath.Clean(dir)
+	if i := strings.LastIndex(d, sep+".worktrees"+sep); i >= 0 {
+		return d[:i+len(sep+".worktrees")]
+	}
+	return ""
 }
 
 func lines(s string) []string {
