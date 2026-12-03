@@ -23,7 +23,7 @@ func TestBoardName(t *testing.T) {
 }
 
 func TestBerthArgs(t *testing.T) {
-	want := []string{"/b/berth", "proxy", "swairm", "8770", "--desc", "swairm board"}
+	want := []string{"/b/berth", "proxy", "swairm", "8770", "--desc", boardDescription, "--icon", boardIcon}
 	if got := berthArgs("/b/berth", "swairm", 8770); !slices.Equal(got, want) {
 		t.Errorf("got %v", got)
 	}

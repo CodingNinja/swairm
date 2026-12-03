@@ -18,6 +18,9 @@ const (
 	defaultBoardName    = "swairm"
 	defaultDevBoardName = "swairm-dev" // the development binary's own, so the two daemons never fight over one name
 	berthTimeout        = 10 * time.Second
+	// What berth shows beside the name, on its home page and in its menu.
+	boardDescription = "swairm board: the tickets, agents and jobs of every repository on this machine"
+	boardIcon        = "🐝"
 )
 
 // boardName is the name the daemon registers the board under, "" for none. setting is board_name as read: nil when
@@ -45,7 +48,7 @@ func berthArgs(bin, name string, port int) []string {
 	if bin == "" || name == "" || port <= 0 {
 		return nil
 	}
-	return []string{bin, "proxy", name, strconv.Itoa(port), "--desc", "swairm board"}
+	return []string{bin, "proxy", name, strconv.Itoa(port), "--desc", boardDescription, "--icon", boardIcon}
 }
 
 // findBerth is the berth command on PATH or in the usual places (a LaunchAgent's PATH is short), "" when absent.

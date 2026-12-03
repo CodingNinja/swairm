@@ -14,7 +14,7 @@ What changed in each release of swairm. Newest first.
   runs, each with its tokens. `--runs` keeps one row per run, `--all` covers every project, and runs that ended
   before the upgrade are filled in from the agents' records.
 - **The board gets a berth address.** When the daemon has bound the board, and `berth` is installed (on PATH, or in
-  `/usr/local/bin` or `/opt/homebrew/bin`), it runs `berth proxy <name> <board port> --desc "swairm board"`, so
+  `/usr/local/bin` or `/opt/homebrew/bin`), it runs `berth proxy <name> <board port>` with a description and an icon, so
   `https://swairm.<your berth domain>` reaches the board. The new machine setting `board_name` is the name (default
   `swairm`; `swairm-dev` for the development binary, which adds `-dev` to a name you set; `board_name=""` or `off`
   turns it off; read at the daemon's next restart). No berth: nothing happens. A refusal or timeout is one log line
