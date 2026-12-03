@@ -229,11 +229,15 @@ share in the latest sample (one row per agent, job or program, each process coun
 jobs in its row); the last ten minutes
 are kept in memory only.
 [quota.go](quota.go) reads how much of the Claude plan's weekly limit is used every 10 minutes, with Claude Code's
-own login (never refreshed here), for the same pill (decision 0034).
+own login (never refreshed here), for the same pill (decision 0034), and has the token log written after each
+reading.
 [status.go](status.go) is the same picture as one screen in the terminal.
 [activity.go](activity.go) is the activity log: a row in `activity.csv` for each agent run, job, slot wait, wait,
 check, ticket state, question, gate run, reset and event, written where each ends, and `swairm activity`, which
 prints it for one repository or all (decision 0057).
+[tokenlog.go](tokenlog.go) is the token log: at each reading of the plan's usage a row in `tokens.csv` for each
+running agent, with the plan's numbers, the tickets building, the run so far and its ticket, a last row as a run
+ends (the supervisor's `reap`), and `swairm tokens`, which prints it for one repository or all (decision 0064).
 
 ### Settings
 
@@ -268,7 +272,7 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `starting/<id>` | the pid of the process starting a ticket, from claim until its builder runs |
 | `jobs/`, `runs/<id>/` | detached jobs with their logs and exit codes; each check's output |
 | `waits/` | live waits, for deadlock detection |
-| `agents/` | each agent the daemon started: role, ticket, context size, cost, stream log |
+| `agents/` | each agent the daemon started: role, model, ticket, context size, tokens, turns, cost, stream log |
 | `gate.json`, `gate.log` | the base's health, a gate mode picked on the board, and the last gate run |
 | `health.json` | the health checks' last run, its findings with when each was first seen, and the ignored ids |
 | `stuck.json` | what the stuck-work watcher has already looked at |
@@ -276,6 +280,7 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `focus.json` | the owner's focus: the filter terms whose tickets start first, and since when |
 | `events.log` | one line per event; the board shows it |
 | `activity.csv` | one row per thing that took time, with its start, end and length (`swairm activity`) |
+| `tokens.csv` | one row per running agent at each reading of the plan's usage, and one as a run ends (`swairm tokens`) |
 | `conduct.on`, `conduct.off` | whether the daemon runs agents for this repository |
 | `land.lock`, `seq/` | the one-at-a-time landing lock; counters for ids |
 

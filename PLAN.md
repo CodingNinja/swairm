@@ -160,7 +160,13 @@ repository or every one on the machine) · `activity [--since 7d] [--all]` (the 
 thing that took time, written as it ends: agent runs with their tokens and cost, jobs and their wait for a heavy
 slot, waits, each check, each ticket's time in each state, questions to their answer, gate runs, worktree resets and
 the events log, to hand to a model to find where time went;
-[decision 0057](decisions/0057-an-activity-log-records-where-the-time-went.md)).
+[decision 0057](decisions/0057-an-activity-log-records-where-the-time-went.md)) · `tokens [--since 7d] [--all]
+[--runs]` (the owner's: a CSV per repository of what each agent run used, to find which work is expensive: at every
+reading of the Claude plan's usage a row for each running agent, with the plan's weekly and five-hour percent, how
+many agents run, the tickets building, which run of its ticket it is, its model, minutes, tokens, turns and context
+so far, and its ticket's title, feature, type, labels, effort and weight; a last row as a run ends says how it
+ended; `--runs` keeps one row per run;
+[decision 0064](decisions/0064-a-token-log-records-what-each-agent-run-used.md)).
 
 **Keeping the base healthy:** `gate` runs the full test command on the base on request (`swairm gate`, the board's
 button) and by itself in the repository's `gate_mode`, which the supervisor checks on its loop; in every mode only

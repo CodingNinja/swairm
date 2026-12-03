@@ -115,35 +115,57 @@ func (r *Repo) stateSpan(prev, t *Ticket, now time.Time) {
 // cmdActivity prints the activity log as CSV, with each row's repository first: this repository's, or with --all
 // every repository on the machine. --since 30m|12h|7d keeps the rows that ended in that time.
 func cmdActivity(e *Env, args []string) int {
-	const use = "activity [--since 12h|7d] [--all]   (CSV: one row per agent run, job, wait, check, ticket state, question)"
-	all, since := false, time.Time{}
+	all, since, _, ok := logFlags(args, "")
+	if !ok {
+		return e.usage("activity [--since 12h|7d] [--all]   (CSV: one row per agent run, job, wait, check, ticket state, question)")
+	}
+	rows, err := logRows(e, "activity.csv", 1, all, since)
+	if err != nil {
+		return e.fail(err)
+	}
+	printLog(e, activityHeader, rows)
+	return 0
+}
+
+// logFlags reads what a command that prints a log takes: --since 30m|12h|7d, --all, and own, a switch of its own
+// ("" for none). ok is false for anything else.
+func logFlags(args []string, own string) (all bool, since time.Time, on, ok bool) {
 	for i := 0; i < len(args); i++ {
 		switch {
 		case args[i] == "--all":
 			all = true
+		case own != "" && args[i] == own:
+			on = true
 		case args[i] == "--since" && i+1 < len(args):
 			d, err := parseSince(args[i+1])
 			if err != nil {
-				return e.usage(use)
+				return
 			}
 			since = time.Now().Add(-d)
 			i++
 		default:
-			return e.usage(use)
+			return
 		}
 	}
+	return all, since, on, true
+}
+
+// logRows reads the CSV log named file in the state directory of this repository, or with all of every repository
+// on the machine: the rows whose time, in column at, is since or later, oldest first, each with its repository's
+// name before its own columns.
+func logRows(e *Env, file string, at int, all bool, since time.Time) ([][]string, error) {
 	repos := map[string]string{}
 	if all {
 		repos = registeredRepos()
 	} else {
 		r, err := openRepo(e.Cwd)
 		if err != nil {
-			return e.fail(err)
+			return nil, err
 		}
 		repos[r.Main] = r.Name()
 	}
 	type row struct {
-		end  string
+		at   string
 		cols []string
 	}
 	var rows []row
@@ -152,7 +174,7 @@ func cmdActivity(e *Env, args []string) int {
 		if err != nil {
 			continue
 		}
-		f, err := os.Open(r.p("activity.csv"))
+		f, err := os.Open(r.p(file))
 		if err != nil {
 			continue
 		}
@@ -161,24 +183,29 @@ func cmdActivity(e *Env, args []string) int {
 		recs, _ := cr.ReadAll()
 		f.Close()
 		for i, rec := range recs {
-			if i == 0 || len(rec) < 2 { // the header
+			if i == 0 || len(rec) <= at { // the header
 				continue
 			}
-			end, err := time.Parse(time.RFC3339, rec[1])
-			if err != nil || (!since.IsZero() && end.Before(since)) {
+			t, err := time.Parse(time.RFC3339, rec[at])
+			if err != nil || (!since.IsZero() && t.Before(since)) {
 				continue
 			}
-			rows = append(rows, row{end.UTC().Format(time.RFC3339), append([]string{name}, rec...)})
+			rows = append(rows, row{t.UTC().Format(time.RFC3339), append([]string{name}, rec...)})
 		}
 	}
-	sort.SliceStable(rows, func(i, j int) bool { return rows[i].end < rows[j].end })
-	w := csv.NewWriter(e.Out)
-	w.Write(append([]string{"repo"}, activityHeader...))
-	for _, x := range rows {
-		w.Write(x.cols)
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].at < rows[j].at })
+	out := make([][]string, len(rows))
+	for i, x := range rows {
+		out[i] = x.cols
 	}
-	w.Flush()
-	return 0
+	return out, nil
+}
+
+// printLog prints rows as CSV under header, the repository first.
+func printLog(e *Env, header []string, rows [][]string) {
+	w := csv.NewWriter(e.Out)
+	w.Write(append([]string{"repo"}, header...))
+	w.WriteAll(rows)
 }
 
 // parseSince reads 30m, 12h or 7d.

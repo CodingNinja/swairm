@@ -25,6 +25,7 @@ import (
 type Agent struct {
 	Name    string    `json:"name"`
 	Role    string    `json:"role"`
+	Model   string    `json:"model,omitempty"` // the model it runs on: what it was started with, then what its stream says
 	Ticket  string    `json:"ticket,omitempty"`
 	About   string    `json:"about,omitempty"` // an investigator's: the ticket it looks at (never its own to build)
 	Pid     int       `json:"pid"`
@@ -33,6 +34,7 @@ type Agent struct {
 	Context int       `json:"context"`
 	Tokens  int       `json:"tokens,omitempty"` // its turns' tokens (subagents too) priced as input: output ×5, cache writes ×1.25, cache reads ×0.1
 	Priced  bool      `json:"priced,omitempty"` // Tokens are priced; an older record is recounted from its log once
+	Turns   int       `json:"turns,omitempty"`  // the model's replies those tokens were counted from
 	Cost    float64   `json:"cost_usd"`
 	Exit    int       `json:"exit"`
 	Log     string    `json:"log"`
@@ -566,6 +568,7 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 		}
 		prompt, extra = task, append(extra, "--append-system-prompt", sys)
 	}
+	a.Model = model
 	args := append([]string{"-p", prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", "auto"}, extra...)
 	if model != "" {
 		args = append(args, "--model", model)
@@ -614,7 +617,8 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 	return a
 }
 
-// readLog takes the agent's new stream-json lines: context size from assistant turns, cost and result at the end.
+// readLog takes the agent's new stream-json lines: its model from the first, context size, tokens and turns from
+// assistant turns, cost and result at the end.
 func (x *running) readLog() {
 	a := x.a
 	f, err := os.Open(a.Log)
@@ -634,6 +638,8 @@ func (x *running) readLog() {
 	for _, line := range bytes.Split(b[:end], []byte("\n")) {
 		var ev struct {
 			Type    string  `json:"type"`
+			Subtype string  `json:"subtype"`
+			Model   string  `json:"model"`
 			Cost    float64 `json:"total_cost_usd"`
 			Result  string  `json:"result"`
 			Message struct {
@@ -650,6 +656,10 @@ func (x *running) readLog() {
 			continue
 		}
 		switch ev.Type {
+		case "system":
+			if ev.Subtype == "init" && ev.Model != "" {
+				a.Model = ev.Model
+			}
 		case "assistant":
 			u := ev.Message.Usage
 			if ctx := u.In + u.Read + u.Create; ctx > 0 {
@@ -664,6 +674,7 @@ func (x *running) readLog() {
 			if ev.Message.ID != "" {
 				x.msgTok[ev.Message.ID] = tok
 			}
+			a.Turns = len(x.msgTok)
 		case "result":
 			a.Cost, a.Result = ev.Cost, lastLines(ev.Result, 1)
 		}
@@ -894,6 +905,7 @@ func (s *supervisor) reap() {
 		}
 		s.r.activity(span{Start: a.Started, End: a.Ended, Kind: "agent", Ticket: cmp.Or(a.Ticket, a.About), Who: name, What: a.Role,
 			Result: res, Tokens: a.Tokens, Cost: a.Cost, Note: fmt.Sprintf("%dk context; %s", a.Context/1000, a.Result)})
+		s.r.tokenEnded(a)
 		s.e.say("ENDED %s exit %d %dk $%.2f %s", name, a.Exit, a.Context/1000, a.Cost, a.Result)
 		offline := offlineResult(a.Result)
 		quick := a.Ended.Sub(a.Started) < time.Minute && a.Exit != 0

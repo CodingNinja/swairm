@@ -6,6 +6,13 @@ What changed in each release of swairm. Newest first.
 
 ### Added
 
+- **Token log:** `swairm tokens` writes a CSV of what each agent run used, to find which work is expensive. Every
+  10 minutes, when the daemon reads the Claude plan's usage, each project's `tokens.csv` gets a row for each
+  running agent: the plan's weekly and five-hour percent, how many agents run, which tickets are building, and the
+  run's model, minutes, tokens, turns and context so far, with its ticket's title, feature, type, labels, effort
+  and weight. A run's last row says how it ended, so a ticket whose builder was restarted five times shows as five
+  runs, each with its tokens. `--runs` keeps one row per run, `--all` covers every project, and runs that ended
+  before the upgrade are filled in from the agents' records.
 - **The board gets a berth address.** When the daemon has bound the board, and `berth` is installed (on PATH, or in
   `/usr/local/bin` or `/opt/homebrew/bin`), it runs `berth proxy <name> <board port> --desc "swairm board"`, so
   `https://swairm.<your berth domain>` reaches the board. The new machine setting `board_name` is the name (default

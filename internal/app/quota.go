@@ -70,10 +70,13 @@ var claudeLogin = func() (string, time.Time) {
 	return c.OAuth.Token, time.UnixMilli(c.OAuth.ExpiresAt)
 }
 
-// quotaLoop reads the plan's limits until stop is closed.
+// quotaLoop reads the plan's limits until stop is closed, and after each reading writes every repository's rows
+// of the token log (tokenlog.go).
 func quotaLoop(stop chan struct{}) {
 	for {
-		readQuota(time.Now())
+		now := time.Now()
+		readQuota(now)
+		logTokens(now)
 		select {
 		case <-stop:
 			return

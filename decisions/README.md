@@ -77,6 +77,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0055 A card's network is a running total](0055-a-cards-network-is-a-running-total.md)
 - [0056 A failed check run is kept, and linked from its date](0056-a-failed-check-run-is-kept-and-linked-from-its-date.md)
 - [0057 An activity log records where the time went](0057-an-activity-log-records-where-the-time-went.md)
+- [0064 A token log records what each agent run used](0064-a-token-log-records-what-each-agent-run-used.md)
 - [0058 A ticket carries a guess at its effort and weight](0058-a-ticket-carries-a-guess-at-its-effort-and-weight.md)
 - [0059 A daily health check reports how a repository is set up](0059-a-daily-health-check-reports-how-a-repository-is-set-up.md), doctor-run rule superseded by 0060
 - [0060 A doctor run by an agent notifies new health findings](0060-a-doctor-run-by-an-agent-notifies-new-health-findings.md)
