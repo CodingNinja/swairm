@@ -155,6 +155,20 @@ func (r *Repo) allAgents() []Agent {
 
 func (a Agent) live() bool { return a.Ended.IsZero() && a.Pid > 0 && alive(a.Pid) }
 
+// liveBuilder is a builder other than except whose process still runs on ticket id, "" when none does. A ticket
+// with one is never reopened under it nor given a second builder (a hold's release while its paused builder still
+// ran once put two, then three, builders in one worktree).
+func (r *Repo) liveBuilder(id, except string) string {
+	fs, _ := filepath.Glob(r.p("agents", "builder-"+id+"-*.json"))
+	for _, f := range fs {
+		var a Agent
+		if readJSON(f, &a) == nil && a.Role == "builder" && a.Ticket == id && a.Name != except && a.live() {
+			return a.Name
+		}
+	}
+	return ""
+}
+
 // sessionFile is where Claude Code keeps the session started in cwd: ~/.claude/projects/<cwd with every
 // character but letters and digits made "-">/<session>.jsonl.
 func sessionFile(cwd, session string) string {

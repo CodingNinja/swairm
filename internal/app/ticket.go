@@ -1131,11 +1131,23 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 		r.event("ACCEPT %s changed by %s", c, who)
 	}
 	if (wasState == Hold || wasState == Cancelled) && after.State == Open {
-		ms, _ := r.unread(id)
-		for _, m := range ms {
-			if strings.HasPrefix(m.Text, "STOP "+id+" ") {
-				r.send(who, id, fmt.Sprintf("RESUMED %s was released by %s: the STOP above no longer holds. Build it.", id, who))
-				break
+		if b := r.liveBuilder(id, ""); b != "" {
+			// its builder was told to stop but still runs: it builds on, and no second builder starts beside it
+			if u, err := r.update(id, func(t *Ticket) error {
+				t.State = Building
+				t.dateWhy = b + " still runs: it builds on"
+				return nil
+			}); err == nil {
+				after = u
+			}
+			r.send(who, id, fmt.Sprintf("RESUMED %s was released by %s: the STOP no longer holds. Build it on from where you saved.", id, who))
+		} else {
+			ms, _ := r.unread(id)
+			for _, m := range ms {
+				if strings.HasPrefix(m.Text, "STOP "+id+" ") {
+					r.send(who, id, fmt.Sprintf("RESUMED %s was released by %s: the STOP above no longer holds. Build it.", id, who))
+					break
+				}
 			}
 		}
 	}

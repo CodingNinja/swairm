@@ -916,9 +916,15 @@ func (s *supervisor) reap() {
 		if a.Ticket == "" {
 			continue
 		}
+		other := ""
+		if a.Role == "builder" {
+			other = s.r.liveBuilder(a.Ticket, a.Name)
+		}
 		s.r.update(a.Ticket, func(t *Ticket) error {
 			t.Cost += a.Cost
-			if t.State == Building && offline {
+			if t.State == Building && other != "" {
+				// another builder still works on it: it stays building under that one, and no try is counted
+			} else if t.State == Building && offline {
 				t.State = Open // the network failed, not the ticket
 				t.dateWhy = a.Name + " lost the network; no try is counted"
 			} else if t.State == Building {
@@ -937,6 +943,9 @@ func (s *supervisor) reap() {
 		})
 		if t, _ := s.r.load(a.Ticket); t != nil && t.State == Hold && t.Attempts >= s.r.Cfg.MaxTries {
 			s.r.send("swairm", "conductor", fmt.Sprintf("HOLD %s: %d agents stopped without finishing it. Split or rewrite it. Last: %s", t.ID, t.Attempts, a.Result))
+		}
+		if other != "" {
+			s.r.event("AGENT %s ended; %s still builds %s, which stays building", a.Name, other, a.Ticket)
 		}
 		if t, _ := s.r.load(a.Ticket); t != nil && t.State == Open {
 			s.r.releaseLocks(a.Ticket)

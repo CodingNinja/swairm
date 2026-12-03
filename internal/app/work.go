@@ -494,6 +494,10 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 			}
 			switch shown(t, idx) {
 			case "ready":
+				if r.liveBuilder(t.ID, "") != "" { // a builder still runs on it (released from hold): never a second
+					building++
+					continue
+				}
 				if r.filesBusy(t, h, locks) != "" {
 					onFiles++
 					continue
