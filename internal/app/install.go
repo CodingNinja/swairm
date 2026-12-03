@@ -12,6 +12,16 @@ import (
 //go:embed skill.md
 var skillMD []byte
 
+//go:embed tickets.schema.json
+var ticketsSchema []byte
+
+// skillFiles are what the skill folder holds: the skill and the JSON schema of a ticket import file, which the
+// skill names by its place beside it.
+var skillFiles = []struct {
+	name string
+	body []byte
+}{{"SKILL.md", skillMD}, {"tickets.schema.json", ticketsSchema}}
+
 func defaultSkillDir() string {
 	h, _ := os.UserHomeDir()
 	return filepath.Join(h, ".claude", "skills", "swairm")
@@ -34,8 +44,10 @@ func cmdInstall(e *Env, args []string) int {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return e.fail(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), skillMD, 0o644); err != nil {
-		return e.fail(err)
+	for _, f := range skillFiles {
+		if err := os.WriteFile(filepath.Join(dir, f.name), f.body, 0o644); err != nil {
+			return e.fail(err)
+		}
 	}
 	e.say("SKILL %s", filepath.Join(dir, "SKILL.md"))
 	startDaemon(true)
@@ -49,7 +61,9 @@ func cmdUninstall(e *Env, args []string) int {
 		os.Remove(filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", launchLabel()+".plist"))
 	}
 	dir := defaultSkillDir()
-	os.Remove(filepath.Join(dir, "SKILL.md"))
+	for _, f := range skillFiles {
+		os.Remove(filepath.Join(dir, f.name))
+	}
 	os.Remove(dir)
 	e.say("UNINSTALLED the daemon and the skill. Repositories keep their state in .git/swarm; the binary: %s", selfPath())
 	if runtime.GOOS == "darwin" {

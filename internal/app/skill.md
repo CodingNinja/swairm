@@ -14,6 +14,7 @@ builders' questions yourself: the daemon's short coordinator shifts keep the swa
 owner can decide reaches them as a notification and on the board.
 
 - **Plan:** run `swairm role planner` and follow it. Write the tickets as JSON and `swairm ticket import <file>`.
+  The file's JSON schema is `tickets.schema.json` in this skill's folder.
   Building starts by itself: the daemon keeps builder agents busy on every ticket whose deps have landed,
   starts reviewers and a short-lived coordinator when needed, and gives each agent a fresh context.
 - **Add work any time** the same way; nobody needs to be told or reorder anything.

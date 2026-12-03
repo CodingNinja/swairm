@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/CodingNinja/swairm/tickets.schema.json",
+  "title": "swairm ticket import",
+  "description": "A file for `swairm ticket import <file>`: one ticket, a list of tickets, or a plan {\"milestone\": ..., \"tasks\": [...]}. Keys swairm does not read are the ticket's own: kept as written.",
+  "anyOf": [
+    { "$ref": "#/$defs/plan" },
+    { "type": "array", "items": { "$ref": "#/$defs/ticket" } },
+    { "$ref": "#/$defs/ticket" }
+  ],
+  "$defs": {
+    "plan": {
+      "type": "object",
+      "description": "Tickets under one milestone: a task without its own milestone gets the plan's.",
+      "required": ["tasks"],
+      "properties": {
+        "milestone": { "type": "string" },
+        "tasks": { "type": "array", "items": { "$ref": "#/$defs/ticket" } }
+      }
+    },
+    "ticket": {
+      "type": "object",
+      "required": ["title"],
+      "not": { "required": ["tasks"] },
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "description": "Unique in the repository. Left out: swairm assigns t-<n>. An existing id is refused unless imported with --replace."
+        },
+        "title": { "type": "string", "minLength": 1 },
+        "milestone": { "type": "string" },
+        "epic": {
+          "type": "string",
+          "description": "The feature it belongs to. It must exist (swairm epic list); make a new one first: swairm epic new \"Name\" --brief \"...\"."
+        },
+        "type": {
+          "type": "string",
+          "description": "feature, bug, fix, test, docs or chore. Written as a slug (\"Web App\" -> \"web-app\")."
+        },
+        "labels": { "$ref": "#/$defs/list", "description": "One to three cross-cutting tags (backend, ui, tests). Reuse those in use." },
+        "priority": { "type": "integer", "description": "1 starts first; 0 or left out is 2." },
+        "deps": { "$ref": "#/$defs/list", "description": "Ticket ids that must land before this one starts." },
+        "scope": { "$ref": "#/$defs/list", "description": "Globs of the files it owns. Parallel tickets must not share files." },
+        "read": { "$ref": "#/$defs/list", "description": "Exactly what the builder must read (paths, path#section)." },
+        "brief": { "type": "string", "description": "What the builder must know: input, output, an example." },
+        "accept": { "$ref": "#/$defs/checks" },
+        "review": { "$ref": "#/$defs/flag", "description": "Send it to a reviewer even when every check has a command." },
+        "model": { "type": "string", "description": "The model the agent command takes, such as sonnet. Default: the repository's." },
+        "effort": {
+          "type": ["string", "number"],
+          "pattern": "^\\s*([0-9]+(\\.[0-9]+)?|([0-9]+(\\.[0-9]+)?(h|m|s|ms))+)\\s*$",
+          "description": "A guess at how long it takes to build: \"20m\", \"1h30m\", or a number of minutes."
+        },
+        "weight": { "enum": ["light", "medium", "heavy"], "description": "A guess at how much CPU, memory or network it uses." },
+        "state": {
+          "enum": ["open", "building", "review", "landed", "hold", "cancelled"],
+          "description": "Left out or unknown: open. Normally only set by swairm (an export carries it)."
+        },
+        "hold_reason": { "type": "string", "description": "Why it is on hold, with state hold." },
+        "watch": { "$ref": "#/$defs/flag", "description": "The owner's own setting: dropped when an agent imports it." }
+      }
+    },
+    "list": {
+      "description": "A list of strings, or one comma-separated string (\"a,b\").",
+      "oneOf": [
+        { "type": "array", "items": { "type": "string" } },
+        { "type": "string" }
+      ]
+    },
+    "check": {
+      "description": "\"what must be true :: command that proves it\", or the text alone for a reviewer to judge.",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "required": ["text"],
+          "properties": {
+            "id": { "type": "string", "description": "Left out: a1, a2, ... by position." },
+            "text": { "type": "string" },
+            "run": { "type": "string", "description": "A command that tests only this ticket's changes; one the gate runs (the whole suite) is refused." }
+          }
+        }
+      ]
+    },
+    "checks": {
+      "description": "The acceptance checks: one check or a list. A check with a command lands without a reviewer.",
+      "oneOf": [
+        { "type": "array", "items": { "$ref": "#/$defs/check" } },
+        { "$ref": "#/$defs/check" }
+      ]
+    },
+    "flag": {
+      "description": "true, a non-empty string other than \"false\"/\"no\", or a non-empty list.",
+      "type": ["boolean", "string", "array"]
+    }
+  }
+}

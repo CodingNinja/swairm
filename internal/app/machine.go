@@ -93,13 +93,15 @@ func machineChecks(e *Env, fix bool, report func(string, ...any)) {
 			}
 		}
 	}
-	// The skill Claude Code loads.
-	skill := filepath.Join(defaultSkillDir(), "SKILL.md")
-	if cur, _ := os.ReadFile(skill); !bytes.Equal(cur, skillMD) {
-		report("the swairm skill is missing or out of date: %s rewritten", skill)
-		if fix {
-			os.MkdirAll(defaultSkillDir(), 0o755)
-			os.WriteFile(skill, skillMD, 0o644)
+	// The skill Claude Code loads, and the files beside it.
+	for _, f := range skillFiles {
+		p := filepath.Join(defaultSkillDir(), f.name)
+		if cur, _ := os.ReadFile(p); !bytes.Equal(cur, f.body) {
+			report("the swairm skill is missing or out of date: %s rewritten", p)
+			if fix {
+				os.MkdirAll(defaultSkillDir(), 0o755)
+				os.WriteFile(p, f.body, 0o644)
+			}
 		}
 	}
 	// What "swairm" means on the PATH.

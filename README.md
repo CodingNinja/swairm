@@ -316,6 +316,7 @@ is used. The tests drive real git repositories in temporary directories. Release
 | [CHANGELOG.md](CHANGELOG.md) | what changed in each release |
 | [CLAUDE.md](CLAUDE.md) | the standing instructions for an agent working on swairm itself |
 | [skill.md](internal/app/skill.md) | the Claude Code skill that `swairm install` writes |
+| [tickets.schema.json](internal/app/tickets.schema.json) | the JSON schema of a `swairm ticket import` file, written beside the skill |
 
 ## License
 
