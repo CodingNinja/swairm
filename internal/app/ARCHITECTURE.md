@@ -198,7 +198,7 @@ seconds, and a short investigator agent only for a ticket that trips one.
 [daemon.go](daemon.go) is the machine daemon: a launchd agent on macOS, a detached process on Linux.
 Any swairm command starts it, and restarts it when the binary is newer. Whoever's command that is, often an
 agent's, the daemon keeps no agent's identity and no directory inside a registered repository on its PATH
-(`daemonEnv`), and an agent's command restarts launchd's job as it is, never rewriting it. [install.go](install.go) is
+(berth.go) registers the board with berth once it is bound (the `board_name` setting; a pure `boardName` and `berthArgs` decide whether and what, `registerBoard` runs it on its own goroutine with a timeout). [install.go](install.go) is
 `swairm install`: it writes the Claude Code skill from [skill.md](skill.md), with the JSON schema of a ticket import file
 ([tickets.schema.json](tickets.schema.json)) beside it, and registers the daemon.
 The macOS package runs it for the logged-in user ([postinstall](../../packaging/scripts/postinstall)).
@@ -238,7 +238,7 @@ prints it for one repository or all (decision 0057).
 ### Settings
 
 [config.go](config.go) reads a repository's optional `swairm.json` and the machine's `config.json` (in the machine
-home: `heavy_slots`, `board_port`), holds `swairm help config`, which explains every key, and `swairm config`,
+home: `heavy_slots`, `board_port`, `board_name`), holds `swairm help config`, which explains every key, and `swairm config`,
 which lists the values in effect and writes `key=value` to the right file after checking its type. Its keys are
 listed in `configHelp`'s order and found by reflection over `Config` and `MachineConfig`, so a new field needs
 only its help line (a test checks). The daemon rereads `swairm.json` when it changes (`freshConfig`).

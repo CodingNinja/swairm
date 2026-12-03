@@ -289,7 +289,7 @@ The limits the daemon acts on are settings too: `stop_context`, `max_tries`, `st
 `stuck.investigators`.
 
 At most three heavy jobs (builds, test suites) run on the machine at once, across every repository. That number
-(`heavy_slots`) and the board's port (`board_port`) are machine settings, kept in `~/.swarm/config.json`:
+(`heavy_slots`), the board's port (`board_port`) and its berth name (`board_name`: the daemon registers the board with berth when it starts; `""` turns it off) are machine settings, kept in `~/.swarm/config.json`:
 `swairm config heavy_slots=4` works from any folder. A job you want now without waiting for a slot: Run now on the
 board's Jobs, or `swairm run --now <name>` from your own session. It starts at once and holds no slot, so the
 machine runs one heavy job more until it ends. Agents cannot do this.

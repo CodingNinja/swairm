@@ -274,6 +274,7 @@ func runDaemon(e *Env, port int, stop chan struct{}) int {
 		go srv.Serve(ln)
 		defer srv.Close()
 		port = ln.Addr().(*net.TCPAddr).Port
+		go registerBoard(e, port)
 	}
 	writeJSON(daemonFile(), daemonInfo{Pid: os.Getpid(), Version: Version, Exe: selfPath(), Port: port, Started: time.Now()})
 	e.say("%s DAEMON %s pid %d board http://127.0.0.1:%d/", time.Now().Format(time.RFC3339), Version, os.Getpid(), port)

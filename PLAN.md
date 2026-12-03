@@ -228,7 +228,7 @@ landing hit them, by rebasing (never merging the base in); the `CONFLICT` names 
 sets one part), checks its type and says when a value cannot be used. The board's cog opens the same settings in
 one window, each with its help and an editor for its type; saving runs `swairm config` with what changed. A limit swairm acts on is a setting, not a
 constant ([decision 0024](decisions/0024-every-limit-is-a-setting.md)). Machine settings, in `~/.swarm/config.json`,
-shared by every repository: `heavy_slots` (3) and `board_port` (8770). Repository settings (`swairm.json`, all
+shared by every repository: `heavy_slots` (3), `board_port` (8770) and `board_name` (`swairm`: the daemon registers the board with berth under it, "" or `off` for none). Repository settings (`swairm.json`, all
 optional): `base`, `merge_strategy` (`squash`, `rebase` or `merge`), `gate` (command), `gate_mode`, `gate_at`, `gate_load`, `gate_every`, `gate_rerun`
 (rules by a name you pick: `{"unit": {"match": "^FAILED (\\S+)", "run": "runtests {tests}"}}`; on the gate log, colours stripped,
 each line `match` fits is one failed test, its one group's text, once each in order; the fix ticket's check is `run`

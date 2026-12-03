@@ -2,6 +2,17 @@
 
 What changed in each release of swairm. Newest first.
 
+## Unreleased
+
+### Added
+
+- **The board gets a berth address.** When the daemon has bound the board, and `berth` is installed (on PATH, or in
+  `/usr/local/bin` or `/opt/homebrew/bin`), it runs `berth proxy <name> <board port> --desc "swairm board"`, so
+  `https://swairm.<your berth domain>` reaches the board. The new machine setting `board_name` is the name (default
+  `swairm`; `swairm-dev` for the development binary, which adds `-dev` to a name you set; `board_name=""` or `off`
+  turns it off; read at the daemon's next restart). No berth: nothing happens. A refusal or timeout is one log line
+  and the board is not delayed. The board checks no Host or Origin, so it works behind the proxy.
+
 ## 0.16.0 (2026-12-03)
 
 ### Added

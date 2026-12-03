@@ -88,7 +88,10 @@ areas          {"ui": ["web/**"], ...}: tags tickets on the board by where their
 
 Machine settings, in ~/.swarm/config.json, shared by every repository on the machine:
 heavy_slots    heavy jobs (builds, test suites) that run on the machine at once (default 3)
-board_port     the board's port (default 8770); the daemon moves to it when it next restarts`
+board_port     the board's port (default 8770); the daemon moves to it when it next restarts
+board_name     the name the daemon gives the board with berth when it starts, if berth is installed: https://<name>.<the
+               machine's berth domain> (default swairm; the development binary swairm-dev and adds -dev to a name you
+               set; "" or off: do not register; applies at the daemon's next restart)`
 
 // Config is swairm.json in the main checkout. Every key is optional; unknown keys are ignored.
 type Config struct {
@@ -149,6 +152,8 @@ type Config struct {
 type MachineConfig struct {
 	HeavySlots int `json:"heavy_slots"` // heavy jobs on the machine at once (default 3)
 	BoardPort  int `json:"board_port"`  // the board's port (default 8770)
+	// BoardName is the berth name of the board: nil is the default, "" or "off" registers nothing.
+	BoardName *string `json:"board_name"`
 }
 
 // RerunRule says how to find a repository's failed tests in the gate log and how to run them again.
