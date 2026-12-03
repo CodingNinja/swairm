@@ -44,7 +44,7 @@ Each area has a page on the website with all its features, commands, settings an
 | [Questions & notifications](https://codingninja.github.io/swairm/features/talk.html) | message a running agent, questions that don't block, answers from a Herald notification, Quiet, Standard or Verbose |
 | [The gate](https://codingninja.github.io/swairm/features/gate.html) | your full suite on the base on a schedule, when idle, every N landings or on request; a fix ticket when it turns red |
 | [Stuck work](https://codingninja.github.io/swairm/features/stuck.html) | three plain rules every 30 seconds, then a short investigator agent; you hear what it could not fix |
-| [Focus & urgent](https://codingninja.github.io/swairm/features/focus.html) | build a feature, label or any filter first; push one ticket through every lane |
+| [Focus](https://codingninja.github.io/swairm/features/focus.html) | build a feature, label, filter or single ticket first |
 | [The board](https://codingninja.github.io/swairm/features/board.html) | Build, Board, Features, Map, Timeline, Insights and Jobs for every repository; live agent transcripts; All projects |
 | [Settings](https://codingninja.github.io/swairm/features/settings.html) | every limit is a setting: `swairm config`, `swairm.json`, or one window on the board |
 
@@ -89,7 +89,7 @@ swairm status          # one screen: what's building, open questions, whether th
 swairm board --open    # the live board for every repository on this machine (http://127.0.0.1:8770)
 swairm conduct off     # pause the agents for this repository (conduct on --lanes 4 resumes them)
 swairm focus epic:web-app             # build a feature first (or label:, area:, type:, milestone:); adds to the focus; focus off ends it
-swairm ticket set m1-03 urgent=true   # push one ticket through: only it and its deps start until it lands
+swairm focus id:m1-03                # build this ticket and its deps first; other work fills free lanes
 swairm ticket set m1-03 watch=true    # every event about it comes to you as a notification, in its own thread
 ```
 
@@ -118,7 +118,7 @@ progress and questions.
 <p align="center"><img src="site/img/projects.png" alt="All projects: the project menu with each project's lanes, work in progress and questions, over one Build view of every project's tickets" width="100%"></p>
 
 **Board** groups tickets by feature or milestone, from backlog to done. Open a card for its brief, checks, log and
-every agent that worked on it, and to put it on hold, focus on it, mark it urgent, message its builder or cancel it.
+every agent that worked on it, and to put it on hold, focus on it, message its builder or cancel it.
 Focus on a feature from its card in Features, or on whatever the filters show with Focus on these.
 
 | Board | An opened ticket |
@@ -213,7 +213,9 @@ itself, and `swairm wait job:N` waits for its result.
 `swairm jobs` lists what is running, for how long and with how much CPU and memory, and who holds the slots;
 `swairm jobs --all` lists every repository's jobs. The board's **Jobs** menu (key `j`) shows the same as one card per job, newest first, with how many wait on it,
 its whole command and its notes. Pills pick One-shot (the default), Daemons (started with `swairm run --daemon`: they run until stopped) or All. Each card
-has Log, Notes, Restart and Stop, and Run now when it waits for a slot.
+has Log, Notes, Restart and Stop, and Run now when it waits for a slot. `swairm run --stop <name>` and the board's
+Stop terminate the job's children too, including separate process groups. Restart waits for that cleanup before
+starting the replacement.
 
 ### When a builder waits on another ticket
 
@@ -223,12 +225,12 @@ or `free:<path>` for a file another ticket holds). swairm helps the awaited tick
 - **Files give way.** A building ticket's scope and file locks don't stop one of its deps, or a ticket its builder
   waits on, from starting and editing those files. Two tickets that wait on each other both keep theirs.
 - **The lane is lent.** When every lane is busy, the awaited ticket starts beside the full lanes in the waiting
-  builder's place, and nothing else does. Nothing is lent while tickets are urgent.
+  builder's place, and nothing else does.
 - **The holdup is told to hurry.** After two minutes (`hurry_after`), and once it has worked on its ticket for ten, the awaited ticket's builder gets one `HURRY`
   message: land what its acceptance lines need now, and file the rest with `swairm ticket new --follow-up`. A
   follow-up waits for its ticket and joins its feature. While someone waits on that ticket it goes into the focus,
   so it starts first once its ticket lands. A ticket that has not started does the same to the building ticket it
-  needs landed, or whose files it wants: firmly when it is urgent or focused, as a gentle `BLOCKING` nudge when it
+  needs landed, or whose files it wants: firmly when it is focused, as a gentle `BLOCKING` nudge when it
   is plain. The builder who starts next sees what was left out (`HANDOFF`).
 
 ### Stuck work

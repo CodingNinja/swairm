@@ -16,7 +16,7 @@ func TestTicketDates(t *testing.T) {
 	d := newRepo(t, "")
 	sw(t, d, "", "ticket", "new", "--id", "r", "--title", "needs eyes", "--accept", "the docs read well")
 	sw(t, d, "main", "ticket", "set", "r", "title=needs more eyes", "priority=1")
-	sw(t, d, "main", "ticket", "set", "r", "urgent=true")
+	sw(t, d, "main", "ticket", "set", "r", "watch=true")
 	sw(t, d, "human", "msg", "r", "use the short name")
 	sw(t, d, "", "start", "r")
 	wt := filepath.Join(d, ".worktrees", "r")
@@ -31,7 +31,7 @@ func TestTicketDates(t *testing.T) {
 	for _, x := range tk.Dates {
 		got = append(got, x.What+":"+x.Note)
 	}
-	want := []string{"created:", "modified:priority, title", "updated:marked urgent", "messaged:from human: use the short name",
+	want := []string{"created:", "modified:priority, title", "updated:watched: every event about it is sent to you", "messaged:from human: use the short name",
 		"started:", "review:", "bounced:say more than hi", "hold:waiting on the owner", "released:"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("dates:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -76,7 +76,7 @@ func mustLoad(t *testing.T, r *Repo, id string) *Ticket {
 
 // What swairm and the agents do to a ticket is dated with who did it, also when it does not change the ticket's
 // file: a builder stopped for its context and the ticket going back, a stale ticket taken over, the conductor's
-// change and answer, swairm's word to a builder, a focus set and ended, the deps an urgent ticket makes urgent.
+// change and answer, swairm's word to a builder, a focus set and ended, the dependencies a focus includes.
 func TestDatesSayWhoDidIt(t *testing.T) {
 	fake := filepath.Join(t.TempDir(), "fake-claude")
 	write(t, fake, "#!/bin/bash\nsleep 30\n")
@@ -150,7 +150,7 @@ func TestDatesSayWhoDidIt(t *testing.T) {
 	has("c", "asked|")
 	has("c", "answered|conductor-7|Q1 by conductor: blue")
 
-	// a focus, from the board, and the deps an urgent ticket makes urgent
+	// a focus, from the board, and the dependencies a focus includes
 	if out, c := r.boardAct("b", "focus", ""); c != 0 {
 		t.Fatalf("focus on b: %s", out)
 	}
@@ -158,8 +158,6 @@ func TestDatesSayWhoDidIt(t *testing.T) {
 	has("c", "focus|owner|in the focus id:b") // b waits for c
 	sw(t, d, "", "focus", "off")
 	has("b", "focus|owner|focus id:b ended")
-	sw(t, d, "", "ticket", "set", "b", "urgent=true")
-	has("c", "updated|owner|needed by urgent b")
 	if bd := boardDates(mustLoad(t, r, "c")); bd[len(bd)-1][3] != "owner" {
 		t.Fatalf("the board's dates leave out who: %v", bd[len(bd)-1])
 	}

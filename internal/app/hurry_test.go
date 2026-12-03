@@ -119,7 +119,7 @@ func TestFollowUp(t *testing.T) {
 	must(t, "REFUSED --follow-up is for a builder", out, c)
 }
 
-// An urgent or focused ticket that has not started, kept back by a building ticket through its deps or the files
+// A focused ticket that has not started, kept back by a building ticket through its deps or the files
 // it holds, hurries that ticket once it has been held hurry_after minutes. A plain ticket and a follow-up do not.
 func TestHurryHeldTicket(t *testing.T) {
 	d, r := hurryRepo(t, "")
@@ -127,15 +127,12 @@ func TestHurryHeldTicket(t *testing.T) {
 	sw(t, d, "", "ticket", "new", "--id", "ur-2", "--title", "ur-2", "--deps", "cc-1")
 	sw(t, d, "", "ticket", "new", "--id", "fo-1", "--title", "fo-1", "--scope", "a.go")
 	sw(t, d, "", "ticket", "new", "--id", "pl-1", "--title", "pl-1", "--deps", "bl-4")
-	for _, id := range []string{"ur-1", "ur-2"} {
-		r.update(id, func(t *Ticket) error { t.Urgent = true; return nil })
-	}
 	r.update("bl-3", func(t *Ticket) error { t.Scope = List{"a.go"}; return nil })
-	r.writeFocus([][]string{{"id:fo-1"}})
+	r.writeFocus([][]string{{"id:fo-1"}, {"id:ur-1"}, {"id:ur-2"}})
 	if out, c := sw(t, d, "bl-4", "ticket", "new", "--follow-up", "--id", "fu-4", "--title", "rest of bl-4"); c != 0 {
 		t.Fatal(out)
 	}
-	r.writeFocus([][]string{{"id:fo-1"}, {"id:fu-4"}})
+	r.writeFocus([][]string{{"id:fo-1"}, {"id:fu-4"}, {"id:ur-1"}, {"id:ur-2"}})
 
 	s := &supervisor{r: r, e: &Env{Out: &bytes.Buffer{}}}
 	now := time.Now()
@@ -146,13 +143,13 @@ func TestHurryHeldTicket(t *testing.T) {
 		}
 	}
 	s.hurry(now.Add(3 * time.Minute))
-	if m := msgsTo(r, "bl-1"); len(m) != 1 || !strings.HasPrefix(m[0], "HURRY urgent: ur-1 (urgent) has waited 3m to start: it needs you landed") ||
-		!strings.Contains(m[0], "Wrap up now") || !strings.Contains(m[0], "what you left out") || strings.Contains(m[0], "gives them back") {
-		t.Fatalf("bl-1 holds up urgent ur-1: %q", m)
+	if m := msgsTo(r, "bl-1"); len(m) != 1 || !strings.HasPrefix(m[0], "HURRY focused: ur-1 (focused) has waited 3m to start: it needs you landed") ||
+		!strings.Contains(m[0], "Wrap up soon") || !strings.Contains(m[0], "what you left out") || strings.Contains(m[0], "gives them back") {
+		t.Fatalf("bl-1 holds up focused ur-1: %q", m)
 	}
-	if m := msgsTo(r, "bl-2"); len(m) != 1 || !strings.Contains(m[0], "ur-2 (urgent) has waited 3m to start: it needs cc-1, which needs you landed") ||
-		!strings.Contains(m[0], "cc-1 (urgent) has waited 3m to start: it needs you landed") {
-		t.Fatalf("bl-2 holds up ur-2 through cc-1, itself urgent: %q", m)
+	if m := msgsTo(r, "bl-2"); len(m) != 1 || !strings.Contains(m[0], "ur-2 (focused) has waited 3m to start: it needs cc-1, which needs you landed") ||
+		!strings.Contains(m[0], "cc-1 (focused) has waited 3m to start: it needs you landed") {
+		t.Fatalf("bl-2 holds up ur-2 through cc-1, itself focused: %q", m)
 	}
 	if m := msgsTo(r, "bl-3"); len(m) != 1 || !strings.HasPrefix(m[0], "HURRY focused: fo-1 (focused) has waited 3m to start: you hold files it changes") ||
 		!strings.Contains(m[0], "stop writing more tests") {
@@ -161,7 +158,7 @@ func TestHurryHeldTicket(t *testing.T) {
 	if m := msgsTo(r, "bl-4"); len(m) != 1 || !strings.HasPrefix(m[0], "BLOCKING 1 ticket cannot start until you land: pl-1. Work fast.") {
 		t.Fatalf("a plain ticket softly tells bl-4, its follow-up nothing: %q", m)
 	}
-	// Told once per tone: another plain ticket adds nothing, one that turns urgent is told.
+	// Told once per tone: another plain ticket adds nothing, one that turns focused is told.
 	sw(t, d, "", "ticket", "new", "--id", "pl-2", "--title", "pl-2", "--deps", "bl-4")
 	s.hurry(now.Add(10 * time.Minute))
 	if m := msgsTo(r, "bl-1"); len(m) != 1 {
@@ -171,11 +168,11 @@ func TestHurryHeldTicket(t *testing.T) {
 	if m := msgsTo(r, "bl-4"); len(m) != 1 {
 		t.Fatalf("bl-4 is told BLOCKING once per start: %q", m)
 	}
-	r.update("pl-1", func(t *Ticket) error { t.Urgent = true; return nil })
+	sw(t, d, "", "focus", "id:pl-1")
 	s.hurry(now.Add(16 * time.Minute))
 	s.hurry(now.Add(20 * time.Minute))
-	if m := msgsTo(r, "bl-4"); len(m) != 2 || !strings.HasPrefix(m[1], "HURRY urgent: pl-1 (urgent)") {
-		t.Fatalf("pl-1 turned urgent: bl-4 is told again: %q", m)
+	if m := msgsTo(r, "bl-4"); len(m) != 2 || !strings.HasPrefix(m[1], "HURRY focused: pl-1 (focused)") {
+		t.Fatalf("pl-1 turned focused: bl-4 is told again: %q", m)
 	}
 
 	// The hand-off: what bl-1 left out reaches ur-1's card, and a builder's wait on it.

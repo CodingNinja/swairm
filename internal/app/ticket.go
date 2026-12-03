@@ -101,7 +101,7 @@ type Result struct {
 }
 
 // CheckRun is one run of a ticket's checks that failed: when, at which commit, and each check that failed with the
-// end of its output. The check logs are run over by the next run, so this is the record.
+// end of its output. This compact record also covers older runs whose logs were overwritten on retry.
 type CheckRun struct {
 	At     time.Time `json:"at"`
 	Commit string    `json:"commit,omitempty"`
@@ -144,7 +144,6 @@ type Ticket struct {
 // Live is what has happened to a ticket, apart from its definition. An import that replaces the definition keeps
 // all of it, so a field added here is kept without being named anywhere else.
 type Live struct {
-	Urgent     Flag       `json:"urgent,omitempty"`       // the owner's: no other work starts until it lands (see urgentSet)
 	Watch      Flag       `json:"watch,omitempty"`        // the owner's: every event about it is sent to them, whatever they ticked (sends)
 	CheckFails []CheckRun `json:"check_fails,omitempty"`  // each failed run of its checks, oldest first: the last checkRunsKept
 	FollowUpOf string     `json:"follow_up_of,omitempty"` // the ticket whose builder filed it (ticket new --follow-up, hurry.go)
@@ -257,9 +256,6 @@ func datesAfter(prev, t *Ticket, now time.Time, by string) []Dated {
 	why := func(note string) string { return cmp.Or(t.dateWhy, note) }
 	if k := changedKeys(prev, t); len(k) > 0 {
 		add("modified", strings.Join(k, ", "))
-	}
-	if bool(prev.Urgent) != bool(t.Urgent) {
-		add("updated", map[bool]string{true: "marked urgent", false: "no longer urgent"}[bool(t.Urgent)])
 	}
 	if bool(prev.Watch) != bool(t.Watch) {
 		add("updated", map[bool]string{true: "watched: every event about it is sent to you", false: "no longer watched"}[bool(t.Watch)])
@@ -417,7 +413,7 @@ func setOwn(own *map[string]json.RawMessage, k, v string) {
 	}
 }
 
-// ownerSession: the owner's own session or the board, never an agent. Urgent is theirs alone.
+// ownerSession: the owner's own session or the board, never an agent. Focus and watch settings are theirs alone.
 func ownerSession(who string) bool {
 	return (who == "main" || who == "human") && os.Getenv("SWAIRM_AGENT") == ""
 }
@@ -846,10 +842,6 @@ func importReader(e *Env, r *Repo, rd interface{ Read([]byte) (int, error) }, na
 	v := before.clone()
 	owner := ownerSession(e.identity(r))
 	for _, t := range ts {
-		if bool(t.Urgent) && !owner {
-			t.Urgent = false
-			e.say("NOTE %s: urgent is the owner's to set, left off", t.ID)
-		}
 		if bool(t.Watch) && !owner {
 			t.Watch = false
 			e.say("NOTE %s: watch is the owner's to set, left off", t.ID)
@@ -981,14 +973,14 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 	}
 	args = append([]string{id}, kvs...)
 	var changed, own []string
-	wasState, wasUrgent := "", false
+	wasState := ""
 	hs := r.holders()
 	who := e.identity(r)
 	before := r.vocab(r.all())
 	voc := before.clone()
 	after, err := r.update(id, func(t *Ticket) error {
 		reason, setHold := "", false
-		wasState, wasUrgent = t.State, bool(t.Urgent)
+		wasState = t.State
 		for _, kv := range args[1:] {
 			k, v, ok := strings.Cut(kv, "=")
 			if !ok {
@@ -1048,12 +1040,6 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 				t.Brief = v
 			case "review":
 				t.Review = Flag(v == "true" || v == "yes" || v == "1")
-			case "urgent":
-				// The owner's lever: it pauses every other ticket. Agents (builders, the conductor) cannot pull it.
-				if !ownerSession(who) {
-					return errors.New("REFUSED urgent is the owner's to set, from the board or their own session")
-				}
-				t.Urgent = Flag(v == "true" || v == "yes" || v == "1")
 			case "watch":
 				// The owner's notifications: every event about the ticket is sent to them, whatever they ticked.
 				if !ownerSession(who) {
@@ -1143,14 +1129,6 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 	}
 	for _, c := range changed {
 		r.event("ACCEPT %s changed by %s", c, who)
-	}
-	if wasUrgent != bool(after.Urgent) { // the work it waits for is urgent too, or no longer
-		on := map[bool]string{true: "needed by urgent ", false: "no longer needed by urgent "}[bool(after.Urgent)]
-		for _, d := range sortedKeys(closure(r.all(), func(t *Ticket) bool { return t.ID == id })) {
-			if d != id {
-				r.note(d, "updated", on+id)
-			}
-		}
 	}
 	if (wasState == Hold || wasState == Cancelled) && after.State == Open {
 		ms, _ := r.unread(id)

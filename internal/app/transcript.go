@@ -81,30 +81,32 @@ type txLimited struct {
 }
 
 type transcript struct {
-	Agent   Agent      `json:"agent"`
-	Live    bool       `json:"live"`
-	Tool    string     `json:"tool,omitempty"` // what it is doing now, while it runs
-	Doing   string     `json:"doing,omitempty"`
-	Running []txRun    `json:"running,omitempty"` // the tool calls it waits on now, while it runs
-	Session string     `json:"session,omitempty"`
-	Cwd     string     `json:"cwd,omitempty"`
-	Model   string     `json:"model,omitempty"`
-	Resume  string     `json:"resume,omitempty"` // the command that continues this session in a terminal
-	Gone    bool       `json:"cwd_gone,omitempty"`
-	File    string     `json:"file,omitempty"` // the file the items come from
-	Items   []txItem   `json:"items"`
-	Total   int        `json:"total"` // read on with after=total
-	Usage   txUsage    `json:"usage"`
-	Result  *txResult  `json:"result"`
-	Limited *txLimited `json:"limited"`
-	Msgs    []txMsg    `json:"msgs,omitempty"`   // every message sent to it, oldest first
-	Checks  []txCheck  `json:"checks,omitempty"` // its ticket's failed check runs while it ran, oldest first
+	Agent     Agent         `json:"agent"`
+	Live      bool          `json:"live"`
+	Tool      string        `json:"tool,omitempty"` // what it is doing now, while it runs
+	Doing     string        `json:"doing,omitempty"`
+	Running   []txRun       `json:"running,omitempty"` // the tool calls it waits on now, while it runs
+	Session   string        `json:"session,omitempty"`
+	Cwd       string        `json:"cwd,omitempty"`
+	Model     string        `json:"model,omitempty"`
+	Resume    string        `json:"resume,omitempty"` // the command that continues this session in a terminal
+	Gone      bool          `json:"cwd_gone,omitempty"`
+	File      string        `json:"file,omitempty"` // the file the items come from
+	Items     []txItem      `json:"items"`
+	Total     int           `json:"total"` // read on with after=total
+	Usage     txUsage       `json:"usage"`
+	Result    *txResult     `json:"result"`
+	Limited   *txLimited    `json:"limited"`
+	Msgs      []txMsg       `json:"msgs,omitempty"`       // every message sent to it, oldest first
+	Checks    []txCheck     `json:"checks,omitempty"`     // its ticket's failed check runs while it ran, oldest first
+	CheckLogs []checkLogRun `json:"check_logs,omitempty"` // every acceptance check, including live output
 }
 
 // txCheck is one failed run of the ticket's checks while the agent ran, shown at its time in the transcript with
 // each failed check's command and the end of its output.
 type txCheck struct {
 	TS     int64         `json:"ts"`
+	LogRun string        `json:"log_run,omitempty"`
 	Commit string        `json:"commit,omitempty"`
 	Failed []txCheckFail `json:"failed"`
 }
@@ -235,6 +237,7 @@ func (r *Repo) transcript(name string, after int, agentCmd string) (transcript, 
 	}
 	tr.Msgs = r.agentMsgs(a, tr.Live)
 	tr.Checks = r.agentChecks(a)
+	tr.CheckLogs = r.agentCheckLogs(a)
 	return tr, nil
 }
 
@@ -258,6 +261,9 @@ func (r *Repo) agentChecks(a Agent) []txCheck {
 			continue
 		}
 		c := txCheck{TS: run.At.UnixMilli(), Commit: run.Commit}
+		if len(run.Failed) > 0 {
+			c.LogRun = filepath.Base(filepath.Dir(run.Failed[0].Log))
+		}
 		for _, f := range run.Failed {
 			c.Failed = append(c.Failed, txCheckFail{ID: f.ID, Text: acc[f.ID].Text, Run: acc[f.ID].Run, Exit: f.Exit, Secs: f.Secs, Tail: f.Tail})
 		}

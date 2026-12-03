@@ -2,6 +2,37 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.15.0 (2026-12-03)
+
+### Fixed
+
+- **Stopping a job stops its children too.** `swairm run --stop`, Stop on the board, and Restart now clean up
+  descendants even when they create separate process groups or sessions. On macOS and Linux, processes get
+  two seconds to stop before survivors are killed. Stop reports success only after cleanup, records the job as
+  ended, and Restart waits before launching the replacement. Windows uses process-tree termination.
+- **Worktree cleanup respects running work.** A landed worktree stays while a job or agent still runs there,
+  including during `doctor --fix`.
+- **Fewer false health findings.** New files under existing folders, the gate's worktree, and long jobs without
+  a heavy-command classification no longer produce misleading findings. Generated and ignored files are never
+  locked.
+- **More accurate board activity.** A build tile times its current builder, a new command appears immediately,
+  and an agent between tool calls shows Thinking.
+- **Local rebuilds restart the daemon.** An uncommitted build's version includes its build time.
+
+### Added
+
+- **Repository health checks.** Daily checks find configuration, ticket, file-ownership and worktree problems.
+  Findings appear in `doctor` and on the board, including All projects, with fixes to copy, Ignore and Check now.
+- **Checks appear live in the transcript.** While a builder runs `swairm done`, each acceptance check shows in its
+  transcript as it starts and ends, passed ones too, with a link to its full log. Earlier attempts are kept.
+
+### Changed
+
+- **Focus is the only scheduling mode.** Focused tickets and their dependencies go first while other ready work
+  fills free lanes. Focus also puts their heavy jobs first in the repository’s queue.
+- **Builders get time to start.** A builder is not told to hurry during its first ten minutes on a ticket.
+- **The header's Jobs button shows two lines,** like CPU, Mem and Net: the daemons running, then the one-shot jobs.
+
 ## 0.14.0 (2026-12-01)
 
 ### Added
@@ -82,8 +113,7 @@ What changed in each release of swairm. Newest first.
   default, so long-running servers no longer fill the top.
 - **A ticket held back hurries what holds it, in the tone of its priority.** A ticket that has not started, kept
   back two minutes by a building ticket it needs landed or whose files it wants, now tells that ticket's builder,
-  as a waiting builder already did. Urgent work gets `HURRY urgent` (wrap up now, file the rest, land what holds or
-  give the files back). Focused work and waiting builders get `HURRY focused` (core change, no extra tests or
+  as a waiting builder already did. Focused work and waiting builders get `HURRY focused` (core change, no extra tests or
   heavy builds). Plain work gets one `BLOCKING` nudge per start. What the builder left out reaches the next builder
   as `HANDOFF`, on its start card and in `wait landed:`.
 
@@ -159,8 +189,7 @@ What changed in each release of swairm. Newest first.
 
 - **A waiting builder lends its lane.** When every lane is busy, a builder waiting on a ticket that has not landed
   (`swairm wait landed:<id>`, `ticket:`, `free:`) lends its lane: the ticket it waits on starts beside the full
-  lanes, and no other work does. A full board no longer stalls on a ticket everyone waits for. Nothing is lent
-  while tickets are urgent.
+  lanes, and no other work does. A full board no longer stalls on a ticket everyone waits for.
 - **A ticket's files give way to the ticket it waits on.** A building ticket's scope and locks no longer keep one
   of its deps, or a ticket its builder waits for, from starting and editing those files. Two tickets that wait on
   each other still both hold.
@@ -242,7 +271,7 @@ The 0.8.2 tag has no release: its build failed on a test that ended while a job 
 
 ### Changed
 
-- **Start order.** Urgent work fills every lane, then a red base's fix, a ticket someone waits on, the focus, then
+- **Start order.** A red base's fix, a ticket someone waits on, the focus, then
   the rest. A ticket anyone waits on starts first, with what it depends on.
 - **CPU and memory are measured as Activity Monitor measures them.**
 
@@ -269,10 +298,9 @@ The 0.8.2 tag has no release: its build failed on a test that ended while a job 
   (`label:backend area:ui`, `id:m1-03`). Each focus adds to what is already focused, so several features can go
   first together. Each one ends by itself once its tickets have landed; `swairm focus off epic:web-app` ends one
   sooner, `swairm focus off` ends them all, and `swairm focus` shows them. On the board, a feature's card in Features
-  has a Focus button, the filter row has Focus on these, and a ticket has Focus beside Mark urgent: each adds to the
+  has a Focus button, the filter row has Focus on these, and a ticket has Focus: each adds to the
   focus. A strip under the header lists what is focused, each with its own ×, and Stop focusing; its tickets carry
-  a focus pill. Only the owner sets it. Urgent is the same thing for single tickets,
-  with every other start paused.
+  a focus pill. Only the owner sets it.
 
 - **A ticket's dates.** Each ticket's file has `dates`: one entry per thing that happened to it, oldest first, with
   its time, what happened (created, modified, started, review, bounced, landed, hold, released, reopened,
@@ -283,7 +311,7 @@ The 0.8.2 tag has no release: its build failed on a test that ended while a job 
   swairm does to a ticket without changing its file is dated as well: a builder stopped for its context and the
   ticket going back with what it last said, a new builder taking over a quiet ticket and why, swairm's warnings to
   a builder, a question it asked and the answer, the stuck-work watcher's look and what it found, a focus set or
-  ended, and the deps an urgent ticket makes urgent.
+  ended, including the dependencies it brings into focus.
 - **A timeline on each card.** On the board and in Build, a card's dates are dots on its top border, oldest on the
   left, spaced by the log of the time between them with a minimum gap, so a burst of changes stays readable beside
   a gap of days. Hovering a dot shows what happened, when, its note and how long after the one before; an opened
@@ -388,7 +416,6 @@ The 0.8.2 tag has no release: its build failed on a test that ended while a job 
     stepper for the lanes, and Stop. The gate control shows in Build too, and no longer in Build's summary.
   - Second row (Plan only): the views as tabs, and how far the project is: a bar of every ticket by state, with
     the counts beside it.
-  - An urgent ticket gets a strip of its own under the header: which tickets start, and that other work is paused.
   - In a narrow window the counts take rows of their own, and under 1560px the gate moves to a card at the end of
     the page. The page has a tab icon.
   - What Run gate now answered shows beside the gate for ten seconds; it used to stay until the page was reloaded.
@@ -401,11 +428,8 @@ The 0.8.2 tag has no release: its build failed on a test that ended while a job 
   ticket whose mark names a process that is gone, or that is building with no worktree, is started again in the
   next free lane, and the board says its start was cut off. On SIGTERM the daemon finishes what it is doing
   before it exits, so a deploy no longer cuts a start off.
-- **Undo on an urgent ticket works.** Taking urgent off, on the board or with `urgent=false`, answered as done
-  while the ticket stayed urgent, so every other start stayed paused. A count of refused `done`s also stayed
-  after the checks passed.
-- `swairm ticket import --replace` keeps what a ticket's agents cost and the owner's urgent mark; it used to drop
-  both. An agent's import can no longer mark a ticket urgent.
+- **Cleared runtime fields stay cleared.** A count of refused `done`s no longer stays after the checks pass.
+- `swairm ticket import --replace` keeps what a ticket's agents cost.
 - **The board on a phone.** The header scrolls away instead of covering a third of the screen, each filter group
   is one row that scrolls sideways, and the board's columns keep a readable width and scroll sideways. The
   Board, Map and Build views no longer run off the right edge.
@@ -430,8 +454,6 @@ The 0.8.2 tag has no release: its build failed on a test that ended while a job 
   - The `stuck` setting changes the limits and names jobs that are meant to run for hours (`servers`).
 - **`heavy_alone`**: words in `swairm.json`. Jobs and checks whose command has the same word are heavy and run
   one at a time in the repository, for a command that works on data outside its worktree.
-- **Urgent tickets.** Mark a ticket urgent on the board or with `swairm ticket set <id> urgent=true`: only it and
-  its deps start, one at a time, until it lands. In Build, urgent cards come first.
 - **All projects.** The board has a project menu (each project's lanes, building, review, questions, gate,
   landed) and an All projects board with every project's tickets and agents.
 - **More on each card.** Every agent that worked on a ticket, with how each turn ended; CPU and memory charts

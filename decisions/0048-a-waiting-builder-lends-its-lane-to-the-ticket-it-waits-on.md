@@ -24,7 +24,6 @@ When every lane is busy, each builder waiting on another ticket that has not lan
 - The supervisor may start up to one builder more than the lanes for each builder that waits this way.
 - A builder started in a lent lane builds only a ticket a waiting builder waits on, or an unlanded dep of one. No
   other work starts beside the full lanes.
-- While tickets are urgent, nothing is lent: urgent work keeps its own rule (one at once beside full lanes).
 - The events log says when it happens: `LANE <id> starts beside the <n> full lanes`.
 - `swairm start --next` run by hand is not limited.
 

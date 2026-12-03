@@ -24,7 +24,7 @@ Every notification carries tags ([notify.go](../internal/app/notify.go), `noteTa
 - `look` when it needs a look (it has a sound) or `routine` when it does not;
 - its event, for an event, job or wait: `created`, `started`, `review`, `landed`, `bounced`, `hold`, `stuck`,
   `stopped`, `waiting`, `job-started`, `job-failed` and the rest;
-- for a ticket: `ticket`, its priority `p1`, `p2` or `p3`, and `urgent` when it is; for a role: `role`.
+- for a ticket: `ticket`, its priority `p1`, `p2` or `p3`; for a role: `role`.
 
 `notify_tags` in swairm.json is a list of rules. A notification is sent when a rule matches it and no `-` rule
 does:
@@ -49,5 +49,5 @@ command too.
 
 - **One on/off setting per kind of notification.** Rejected: it cannot say "everything for p1 tickets", and each
   new kind needs a new setting.
-- **A level threshold (routine, look, urgent).** Rejected: too coarse; the owner asked to pick by priority and kind.
+- **A level threshold (routine, look, critical).** Rejected: too coarse; the owner asked to pick by priority and kind.
 - **Tags by label and epic too.** Deferred until a project needs it.

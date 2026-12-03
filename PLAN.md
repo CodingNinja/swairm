@@ -66,23 +66,21 @@ as written, shown by `ticket show` and on the opened card, named on the builder'
 epic (a feature, `epics/<id>.json`) keeps its own keys the same way; it is made with `epic new` and a description
 before a ticket can name it ([decision 0028](decisions/0028-a-feature-is-made-with-a-description.md)); one with
 none gets it from the on-device model ([decision 0029](decisions/0029-a-feature-without-a-description-gets-one-from-the-on-device-model.md)). `import --replace` replaces a ticket's definition and keeps everything that has
-happened to it (state, results, cost, the owner's urgent mark). Each ticket keeps its `dates`: what happened to it
+happened to it (state, results, cost, the owner's watch setting). Each ticket keeps its `dates`: what happened to it
 and when (created, modified, started, review, bounced, landed, hold, released, reopened, cancelled, updated,
 messaged, asked, answered, stopped, resumed, stuck, investigated, focus), with a note where there is one and who did
 it (an agent by name, the owner, or swairm). What swairm does without changing the ticket's file is dated too: an
 agent stopped for its context, a takeover of a quiet ticket, the stuck-work watcher, a focus. The board shows them
 as a timeline of dots on each card and Build tile.
 
-**Focus and urgent** (the owner's, from their own session or the board). `focus epic:<e> label:<l> type:<t> area:<a>
+**Focus** (the owner's, from their own session or the board). `focus epic:<e> label:<l> type:<t> area:<a>
 milestone:<m> id:<ticket>` picks tickets the way the board's filters do. The tickets it matches, and the unlanded
 tickets they wait for, start before any other ready ticket. Other work fills a lane only when none of them is ready.
 Each `focus` adds a group to what is focused, and a ticket any group picks goes first; each group ends by itself once
 its tickets have landed, `focus off <terms>` ends one sooner and `focus off` ends them all
-([decision 0030](decisions/0030-focus-adds-a-group.md)). Urgent (`ticket set <id> urgent=true`) tickets get first pick
-of every lane and pause every other start until they land. Tickets start in this order, each with the deps it waits
-for: urgent work, a red base's fix, a ticket someone waits on, the focus, the rest. When every lane is busy, a
-builder waiting on a ticket that has not landed lends its lane, and the ticket it waits on starts beside the full
-lanes ([decision 0048](decisions/0048-a-waiting-builder-lends-its-lane-to-the-ticket-it-waits-on.md)). Urgent, awaited and focused work
+([decision 0030](decisions/0030-focus-adds-a-group.md)). Tickets start in this order: a red base's fix, a ticket someone waits
+on and its deps, the focus and its deps, the rest. When every lane is busy, a builder waiting on a ticket that has not landed lends its lane, and the ticket it waits on starts beside the full
+lanes ([decision 0048](decisions/0048-a-waiting-builder-lends-its-lane-to-the-ticket-it-waits-on.md)). Fixes, awaited and focused work
 goes head of the longest chain first, the rest by priority
 ([decision 0033](decisions/0033-the-order-tickets-start-in.md)).
 
@@ -123,7 +121,7 @@ questions, messages, alerts and what needs a look
 `landed:<id>`, `ticket:<id>`, `answer:<n>`, `msg`, `question:<role>`, `job:<name>`, `ready` happens, or the deadline
 (default 9 minutes, under the tool timeout) passes, then prints one line. A ticket anyone waits on (`landed:`,
 `ticket:`, a `free:` file's holder, a `job:`'s ticket), the owner's own session included, starts first with the deps
-it waits for (only urgent work and a red base's fix go before it), its checks go first for a heavy slot, and the
+it waits for (only a red base's fix goes before it), its checks go first for a heavy slot, and the
 board marks it focused. `run [--heavy] [--name N] -- cmd` runs a command with its output to a log, prints the tail and exit code; past the deadline it leaves the command
 running and says `RUNNING job:N`. `--heavy` takes one of a few machine-wide slots so ten builds do not thrash the
 machine. A repository's `heavy_alone` words name commands that work on data outside their worktree: jobs and
@@ -132,11 +130,10 @@ A server (a job whose name `stuck.servers` matches) is left out: it runs for hou
 A wait asked again after its deadline keeps the time it first began. A ticket being built that has held another up
 for `hurry_after` minutes (default 2), and has been building for 10, is told once: a builder waited on it, itself or through a ticket that needs
 it, or a ticket that has not started needs it landed or wants files it holds. The tone follows the most pressing
-ticket held up: `HURRY urgent` (wrap up now; if it takes long, file the rest and land what holds or give the files
-back), `HURRY focused` (any waiting builder too: write the core change, stop extra tests and heavy builds) or
+ticket held up: `HURRY focused` (any waiting builder too: write the core change, stop extra tests and heavy builds) or
 `BLOCKING` (only plain tickets wait: work fast, file non-critical parts), once per start. Each asks for what was left
 out in the done summary and the rest filed with `ticket new --follow-up`. The follow-up waits for it, joins its
-feature and, while it holds up urgent or focused work or a waiting builder, goes into the focus as `id:<new>`. The held ticket's start card and a waiting builder's `wait
+feature and, while it holds up focused work or a waiting builder, goes into the focus as `id:<new>`. The held ticket's start card and a waiting builder's `wait
 landed:` show that summary and the follow-ups as `HANDOFF`
 ([decisions 0043](decisions/0043-a-ticket-that-holds-up-a-builder-is-told-to-land-what-it-has.md),
 [0050](decisions/0050-a-ticket-held-back-hurries-what-holds-it.md)).
@@ -145,7 +142,8 @@ landed:` show that summary and the follow-ups as `HANDOFF`
 questions, base red or green, stale claims) · `board` (one web page for every repo on the machine, milestone
 swimlanes, landed work hidden after 3 h, the owner answers questions there; a Plan/Build switch, Build showing only
 the work in progress, live; every agent links to its transcript, read from Claude Code's session file, with the
-command that resumes it; a Jobs view of every running job with how long it has run, its CPU, memory, network, heavy slot and
+command that resumes it; acceptance checks appear live with their commands, stdout and stderr, elapsed time and
+status, with full logs retained for each attempt; a Jobs view of every running job with how long it has run, its CPU, memory, network, heavy slot and
 when it last wrote output, sortable, for one repository or all; one machine pill in the header with CPU, memory,
 network, jobs, builders and the week: CPU, memory and network (macOS, decision 0053) over ten minutes, the machine's against the project's (or every
 project's), measured as Activity Monitor measures them

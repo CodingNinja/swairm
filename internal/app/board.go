@@ -78,7 +78,6 @@ type boardTicket struct {
 	Updated   time.Time  `json:"updated,omitzero"`
 	Bounces   int        `json:"bounces,omitempty"`
 	Bounce    string     `json:"bounce,omitempty"`
-	Urgent    bool       `json:"urgent,omitempty"`    // marked urgent by the owner
 	Watch     bool       `json:"watch,omitempty"`     // watched by the owner: every event about it is a notification
 	FailRuns  int        `json:"fail_runs,omitempty"` // failed runs of its checks on record (checkFails)
 	HoldWhy   string     `json:"hold_reason,omitempty"`
@@ -174,7 +173,6 @@ type boardState struct {
 	MaxCtx    int           `json:"max_context"`
 	TokWarn   int           `json:"token_warn"`
 	Agents    []boardAgent  `json:"agents"`
-	Urgent    []string      `json:"urgent,omitempty"`    // the only tickets that start now: the owner's urgent ones and their deps
 	Focus     []boardFocus  `json:"focus,omitempty"`     // the owner's focus; under All, each project's
 	ForFocus  []string      `json:"for_focus,omitempty"` // the tickets a focus starts first: those it matches and their deps
 	NextUp    []string      `json:"next_up,omitempty"`   // the ready tickets in the order they start (work.go's startOrder)
@@ -479,6 +477,29 @@ func boardHandler() http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		http.ServeFile(w, req, r.p("agents", name+".log"))
+	})
+	// Full check output, scoped to an attempt belonging to this agent. No caller-supplied filesystem paths.
+	mux.HandleFunc("GET /api/agent/check-log", func(w http.ResponseWriter, req *http.Request) {
+		q := req.URL.Query()
+		r, name, err := boardTarget(q.Get("repo"), q.Get("name"))
+		if err == nil {
+			var a Agent
+			a, err = r.loadAgent(name)
+			if err == nil {
+				index, parseErr := strconv.Atoi(q.Get("check"))
+				for _, run := range r.agentCheckLogs(a) {
+					if run.ID != q.Get("run") || parseErr != nil || index < 0 || index >= len(run.Checks) {
+						continue
+					}
+					if log := run.Checks[index].Log; log != "" {
+						w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+						http.ServeFile(w, req, r.p("runs", a.Ticket, run.ID, log))
+						return
+					}
+				}
+			}
+		}
+		http.Error(w, "no such check log", http.StatusNotFound)
 	})
 	// Lanes: how many builders the daemon keeps running. Fewer lets the extra ones finish their ticket and stop.
 	mux.HandleFunc("POST /api/lanes", func(w http.ResponseWriter, req *http.Request) {
@@ -872,7 +893,6 @@ func (r *Repo) boardState() boardState {
 	sort.Slice(ended, func(i, j int) bool { return ended[i].Ended.After(ended[j].Ended) })
 	st.Recent = ended[:min(8, len(ended))]
 	ts := r.all()
-	st.Urgent = sortedKeys(urgentSet(ts))
 	if gs, first := r.focus(ts); len(gs) > 0 {
 		for _, g := range gs {
 			st.Focus = append(st.Focus, boardFocus{Terms: g.Terms, N: len(g.First)})
@@ -901,7 +921,7 @@ func (r *Repo) boardState() boardState {
 	for _, t := range ts {
 		bt := boardTicket{ID: t.ID, Title: t.Title, Milestone: t.Milestone, Epic: t.Epic, Labels: t.Labels, Areas: areasOf(t, areas), Type: t.Type, State: shown(t, idx),
 			Priority: prio(t), Deps: t.Deps, Cost: t.Cost, LandedAt: t.LandedAt, Updated: t.Updated, Bounces: t.Bounces,
-			Bounce: t.Bounce, Urgent: bool(t.Urgent), Watch: bool(t.Watch), HoldWhy: t.HoldReason, Results: t.Results, FailRuns: len(checkFails(t)), Model: t.Model, Attempts: t.Attempts}
+			Bounce: t.Bounce, Watch: bool(t.Watch), HoldWhy: t.HoldReason, Results: t.Results, FailRuns: len(checkFails(t)), Model: t.Model, Attempts: t.Attempts}
 		if bt.State == Building {
 			h := r.heard(t.ID)
 			bt.Heard, bt.Stale, bt.Cut = ago(h), h >= r.stale(), r.startCut(t.ID)
@@ -963,7 +983,7 @@ func pace(ts []*Ticket) (float64, int) {
 	return ds[len(ds)/2], len(ds)
 }
 
-// boardAct is one button on the board: hold "why", release, cancel, reopen, urgent, watch, focus, priority N, accept,
+// boardAct is one button on the board: hold "why", release, cancel, reopen, watch, focus, priority N, accept,
 // bounce "why", or msg "text" to whoever builds the ticket.
 // The board edits a ticket with ticket set, as the owner, and one rule on top (decision 0035). How a ticket is filed
 // takes effect at once in any state. What its builder works from is fixed once it has started: a running builder
@@ -1026,15 +1046,9 @@ func (r *Repo) boardAct(id, act, text string) (string, int) {
 		code = ticketSet(e, r, []string{id, "state=open"})
 	case "cancel":
 		code = ticketSet(e, r, []string{id, "state=cancelled"})
-	case "urgent", "unurgent":
-		on := act == "urgent"
-		code = ticketSet(e, r, []string{id, "urgent=" + strconv.FormatBool(on)})
-		if code == 0 {
-			r.event("URGENT %s %s (set on the board)", id, map[bool]string{true: "on", false: "off"}[on])
-		}
 	case "watch", "unwatch":
 		code = ticketSet(e, r, []string{id, "watch=" + strconv.FormatBool(act == "watch")})
-	case "focus": // a focus on this one ticket; urgent is the same with every other start paused
+	case "focus": // a focus on this one ticket
 		code = cmdFocus(e, r, "human", []string{"id:" + id})
 	case "unfocus":
 		code = cmdFocus(e, r, "human", []string{"off", "id:" + id})

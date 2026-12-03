@@ -379,8 +379,7 @@ func (s *supervisor) pending() bool {
 }
 
 // fill starts what is missing: builders up to the lane count, a reviewer, an answerer for each question to the
-// conductor, a coordinator. While tickets are urgent
-// it starts only them (start --next hands out nothing else), and one at once beside full lanes when none is building.
+// conductor, a coordinator.
 // Beside full lanes, a builder waiting on a ticket that has not landed lends its lane: the ticket it waits on, or
 // a dep of it, starts in its place (decision 0048; wait.go's lentTo).
 func (s *supervisor) fill() bool {
@@ -390,15 +389,11 @@ fill:
 		lent := false
 		if n := s.count("builder"); n >= s.lanes {
 			ts := s.r.all()
-			urg := urgentSet(ts)
 			_, lenders := s.r.lentTo(ts)
-			switch {
-			case len(urg) > 0 && s.r.buildingUrgent(ts, urg) == "":
-			case len(urg) == 0 && n < s.lanes+lenders:
-				lent = true
-			default:
+			if n >= s.lanes+lenders {
 				break fill
 			}
+			lent = true
 		}
 		var b bytes.Buffer
 		if quitting.Load() {

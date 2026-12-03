@@ -14,7 +14,7 @@ tickets at once.
 
 ## Decision
 
-A ticket has a `watch` flag, the owner's alone to set, like `urgent`: the ticket sheet's Watch button, or
+A ticket has a `watch` flag, the owner's alone to set, like focus: the ticket sheet's Watch button, or
 `swairm ticket set <id> watch=true` from the owner's session. While it is set, every notification about the ticket
 is sent whatever `notify_tags` ticks: its events, its jobs and waits, its messages, questions and alerts. All of them
 are in the ticket's own thread, and each one is shown: a routine event that would arrive silently in Notification

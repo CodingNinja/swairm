@@ -60,8 +60,8 @@ ranked by how rare each word is and where it was found; the board's search box a
 [epic.go](epic.go) groups tickets by feature, type and label. [sizing.go](sizing.go) checks a ticket's `effort`
 and `weight`, the planner's guesses at its length and load (decision 0058).
 [focus.go](focus.go) is the owner's focus: the tickets some filter terms match, and their deps, start first.
-[urgent.go](urgent.go) pushes tickets through: the same set, ranked first, and while a ticket is urgent, only it and
-its deps start. [work.go](work.go)'s `startOrder` is the one place that ranks what starts next.
+[ticketset.go](ticketset.go) finds unfinished tickets and their dependencies. Other ready work fills free lanes.
+[work.go](work.go)'s `startOrder` is the one place that ranks what starts next.
 
 ### File ownership, checks and landing
 
@@ -77,7 +77,11 @@ its deps start. [work.go](work.go)'s `startOrder` is the one place that ranks wh
 - **Checks.** `done` runs each acceptance command in a cut-down environment: `PATH`, `HOME` and the like, plus the
   repository's `env`. The same checks refused twice sends `STUCK` to the conductor.
   Each run that fails is kept on the ticket (`CheckFails`, the newest 12) with the end of each failed check's
-  output, as a `checks failed` date linked to the run (`DateLink`), and in the builder's transcript (decision 0056).
+  output, as a `checks failed` date linked to the run (`DateLink`) (decision 0056).
+  [checklog.go](checklog.go) records every attempt under `runs/<id>/attempt-*/`: a manifest updated before and
+  after each command and separate stdout/stderr logs. The transcript follows these while checks run, showing
+  pending, running, passed, failed, interrupted and manual checks. Polls carry the latest 64 KB per check;
+  `GET /api/agent/check-log` serves its full log. Earlier attempts survive retries (decision 0063).
 - **Landing.** Under one lock the ticket is rebased and lands as `merge_strategy` says: squashed into one commit
   titled `<id>: <title>` with an `Agent-Task` trailer (default), its own commits, or a merge commit over them; the
   base is fast-forwarded. A conflict goes back to the builder with the files and the tickets that changed them on
@@ -89,6 +93,10 @@ its deps start. [work.go](work.go)'s `startOrder` is the one place that ranks wh
 `--heavy` takes one of the machine-wide slots (three unless the machine's `heavy_slots` says otherwise). Slots are
 file locks, so a dead job frees its slot, and a free slot goes to the waiting repository that holds the fewest.
 
+- **Stopping.** `run --stop`, the board's Stop and Restart use `stopJobProcess` in `jobstop_*.go`. Unix captures
+  descendants and their process groups before signalling, tracks process identities through reparenting, and
+  kills survivors after two seconds. Windows uses `taskkill /T /F`. The job is marked ended after cleanup;
+  Restart waits before starting a replacement. Daemon restarts keep their separate `stopPid` behavior.
 - **Queueing.** A `run` that must queue for a slot returns at once with `QUEUED job:N` instead of blocking
   (decision 0045). One inside a check, the gate (both run through `runShell`, which sets `SWAIRM_CHECK`) or another
   job (`SWAIRM_JOB`) still waits for its result.
@@ -106,10 +114,10 @@ file locks, so a dead job frees its slot, and a free slot goes to the waiting re
 
 [wait.go](wait.go) blocks inside the binary until a condition holds or the deadline passes, then
 prints one line. Live waits are recorded, so a ring of tickets waiting on each other is reported as a deadlock.
-[hurry.go](hurry.go) uses them too: a building ticket that has held up a builder's wait, or an urgent or focused
+[hurry.go](hurry.go) uses them too: a building ticket that has held up a builder's wait, or a focused
 ticket that has not started (through its deps or the files it holds), for `hurry_after` minutes is told once, never
 in its builder's first 10 minutes (`minBuild`), in
-the tone of the most pressing ticket it holds up (urgent, focused, or a plain `BLOCKING` nudge). `ticket new --follow-up` files the rest, focused while someone is held up, and `handOff` shows what it
+the tone of the most pressing ticket it holds up (focused, or a plain `BLOCKING` nudge). `ticket new --follow-up` files the rest, focused while someone is held up, and `handOff` shows what it
 left out on the held ticket's card and in `wait landed:`.
 [machine.go](machine.go) sets how long a wait lasts (9 minutes, or 55 for agents the daemon starts)
 and keeps Claude Code's command timeouts long enough for it.

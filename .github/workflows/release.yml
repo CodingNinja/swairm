@@ -24,5 +24,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes \
+          awk -v version="${GITHUB_REF_NAME#v}" '
+            index($0, "## " version " (") == 1 { found=1; next }
+            /^## / && found { exit }
+            found { print }
+          ' CHANGELOG.md > dist/RELEASE_NOTES.md
+          test -s dist/RELEASE_NOTES.md
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file dist/RELEASE_NOTES.md \
             dist/swairm-macos.pkg dist/swairm-*.tar.gz dist/swairm-windows-amd64.zip dist/SHA256SUMS

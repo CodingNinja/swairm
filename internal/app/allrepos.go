@@ -140,7 +140,6 @@ func mergeInto(st *boardState, s boardState, n string, events *[]string, paceSum
 		a.Name, a.Ticket = p(a.Name), p(a.Ticket)
 		st.Recent = append(st.Recent, a)
 	}
-	st.Urgent = append(st.Urgent, ps(s.Urgent)...)
 	for _, f := range s.Focus {
 		f.Repo = n
 		st.Focus = append(st.Focus, f)

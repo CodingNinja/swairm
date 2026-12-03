@@ -25,7 +25,7 @@ type Job struct {
 	Desc    string    `json:"desc,omitempty"`   // what it is for, in markdown (what it serves, its URLs): shown under it on the board
 	Type    string    `json:"type,omitempty"`   // daemon (run --daemon: runs until stopped) or oneshot, the default
 	Queued  string    `json:"queued,omitempty"` // while it waits for a heavy slot: its place in line
-	Urgent  bool      `json:"urgent,omitempty"` // a red base's fix or gate run: first in its repository's line
+	First   bool      `json:"first,omitempty"`  // a fix, focused or awaited ticket, or red gate run: first in its repository's line
 	Alone   string    `json:"alone,omitempty"`  // its heavy_alone word: no other job of its repository with that word runs beside it
 	Log     string    `json:"log"`
 	Pid     int       `json:"pid,omitempty"`
@@ -85,7 +85,7 @@ func (r *Repo) startJob(name string, argv []string, dir string, heavy bool, alon
 		return j, nil
 	}
 	j := Job{Name: name, Argv: argv, Dir: dir, Env: env, Heavy: heavy || alone != "", Alone: alone, Owner: owner, Repo: r.Name(), Desc: desc, Type: typ,
-		Log: r.p("jobs", name+".log"), Started: time.Now(), Exit: -1, Urgent: r.urgentOwner(owner)}
+		Log: r.p("jobs", name+".log"), Started: time.Now(), Exit: -1, First: r.jobFirst(owner)}
 	if r.daemon(j) {
 		j.Alone, j.Heavy = "", heavy
 	}
@@ -157,13 +157,34 @@ func (r *Repo) logTail(j Job, n int64) string {
 	return s
 }
 
+// stopJob waits for the process tree to stop before recording its end or allowing a restart under the same name.
+func (r *Repo) stopJob(j Job) error {
+	if err := stopJobProcess(j.Pid); err != nil {
+		return err
+	}
+	f := r.jobFile(j.Name)
+	return withLock(f+".lock", func() error {
+		var cur Job
+		if err := readJSON(f, &cur); err != nil {
+			return err
+		}
+		if cur.Pid != j.Pid || !cur.Started.Equal(j.Started) {
+			return nil // another run has already replaced it
+		}
+		cur.Ended, cur.Exit, cur.Queued = time.Now(), -2, ""
+		return writeJSON(f, cur)
+	})
+}
+
 // stopJobByOwner stops a job for the owner (the board's Stop): the event log records it and the ticket that started
 // it is told, so its builder does not take the stop for a crash. It says what happened in one line.
 func (r *Repo) stopJobByOwner(j Job) string {
 	if !j.running() {
 		return "ENDED job:" + j.Name + " already"
 	}
-	stopPid(j.Pid)
+	if err := r.stopJob(j); err != nil {
+		return "FAILED job:" + j.Name + ": " + err.Error()
+	}
 	r.event("STOPPED job:%s by the owner (on the board), after %s", j.Name, ago(time.Since(j.Started)))
 	if idRe.MatchString(j.Owner) {
 		if _, err := os.Stat(r.ticketFile(j.Owner)); err == nil {
@@ -178,12 +199,8 @@ func (r *Repo) stopJobByOwner(j Job) string {
 // the ticket that started it is told.
 func (r *Repo) restartJobByOwner(j Job) (string, error) {
 	if j.running() {
-		stopPid(j.Pid)
-		for i := 0; i < 100 && alive(j.Pid); i++ {
-			time.Sleep(50 * time.Millisecond)
-		}
-		if alive(j.Pid) {
-			return "", fmt.Errorf("job:%s is still stopping (pid %d); try again in a moment", j.Name, j.Pid)
+		if err := r.stopJob(j); err != nil {
+			return "", err
 		}
 	}
 	nj, err := r.startJob(j.Name, j.Argv, j.Dir, j.Heavy, j.Alone, j.Owner, j.Desc, j.Type, j.Env...)
@@ -216,13 +233,9 @@ func (r *Repo) runJobNow(j Job, by string) string {
 	nj.Pid, nj.Queued, nj.Now, nj.Ran, nj.Ended, nj.Exit = 0, "", true, time.Time{}, time.Time{}, -1
 	// Recorded with no process first, so a builder's wait does not take the waiting process's end for the job's.
 	saveJob(r.jobFile(j.Name), &nj)
-	stopPid(j.Pid)
-	for i := 0; i < 100 && alive(j.Pid); i++ {
-		time.Sleep(50 * time.Millisecond)
-	}
-	if alive(j.Pid) {
+	if err := stopJobProcess(j.Pid); err != nil {
 		saveJob(r.jobFile(j.Name), &j)
-		return fmt.Sprintf("BUSY job:%s is still stopping its wait (pid %d); try again in a moment", j.Name, j.Pid)
+		return fmt.Sprintf("BUSY job:%s could not stop its wait: %v", j.Name, err)
 	}
 	nj, err := r.launch(nj)
 	if err != nil {
@@ -328,7 +341,7 @@ func cmdJobChild(args []string) int {
 	if j.Now {
 		fmt.Println("swairm: started now by the owner, without a heavy slot")
 	} else if j.Heavy {
-		slot := takeSlot(machineConfig().HeavySlots, j.Repo, j.Name, j.Alone, j.Urgent, func(q string) {
+		slot := takeSlot(machineConfig().HeavySlots, j.Repo, j.Name, j.Alone, j.First, func(q string) {
 			j.Queued = q
 			saveJob(f, &j)
 			if q != "" {
@@ -374,24 +387,24 @@ func cmdJobChild(args []string) int {
 }
 
 // Heavy slots are machine-wide and shared fairly between repositories: a free slot goes to the waiting repository
-// that holds the fewest, then to a red base's fix, then to whoever has waited longest. No slot is kept for a
+// that holds the fewest, then to fixes, focused or awaited work, then to whoever has waited longest. No slot is kept for a
 // repository that is not waiting: with three slots that left one idle while another repository's jobs queued.
 //
 // A slot is a file lock, so a job that dies frees its slot.
 type slotInfo struct {
-	Repo   string    `json:"repo"`
-	Job    string    `json:"job"`
-	Pid    int       `json:"pid"`
-	Since  time.Time `json:"since"`
-	Urgent bool      `json:"urgent,omitempty"`
-	Alone  string    `json:"alone,omitempty"` // its repository's heavy_alone word, if its command has one
+	Repo  string    `json:"repo"`
+	Job   string    `json:"job"`
+	Pid   int       `json:"pid"`
+	Since time.Time `json:"since"`
+	First bool      `json:"first,omitempty"`
+	Alone string    `json:"alone,omitempty"` // its repository's heavy_alone word, if its command has one
 }
 
 // takeSlot blocks until this job may have one of n slots; note is called when its place in line changes.
-func takeSlot(n int, repo, job, alone string, urgent bool, note func(string)) *os.File {
+func takeSlot(n int, repo, job, alone string, first bool, note func(string)) *os.File {
 	dir := filepath.Join(machineHome(), "slots")
 	os.MkdirAll(filepath.Join(dir, "queue"), 0o755)
-	me := slotInfo{Repo: repo, Job: job, Pid: os.Getpid(), Since: time.Now(), Urgent: urgent, Alone: alone}
+	me := slotInfo{Repo: repo, Job: job, Pid: os.Getpid(), Since: time.Now(), First: first, Alone: alone}
 	ticket := filepath.Join(dir, "queue", fmt.Sprintf("%020d-%d.json", me.Since.UnixNano(), me.Pid))
 	writeJSON(ticket, me)
 	defer os.Remove(ticket)
@@ -460,7 +473,7 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 		if hi, hj := held[line[i].Repo], held[line[j].Repo]; hi != hj {
 			return hi < hj
 		}
-		return line[i].Urgent && !line[j].Urgent
+		return line[i].First && !line[j].First
 	})
 	// A job whose heavy_alone word a running job of its repository has stands aside until that one ends: the same
 	// command on the same data never runs twice at once (two copies of one large build once filled the machine's
@@ -505,9 +518,9 @@ func slotTurn(dir string, n int, me slotInfo, ticket string) (*os.File, string) 
 	return nil, fmt.Sprintf("place %d in line; %s", pos+1, use)
 }
 
-// urgentOwner: a job of a red base's fix ticket, an urgent ticket or one someone waits on, or the gate run while
+// jobFirst: a job of a red base's fix ticket, a focused ticket or one someone waits on, or the gate run while
 // the base is red, goes first in its line.
-func (r *Repo) urgentOwner(owner string) bool {
+func (r *Repo) jobFirst(owner string) bool {
 	if owner == "gate" {
 		return r.gateState().State == "red"
 	}
@@ -519,7 +532,8 @@ func (r *Repo) urgentOwner(owner string) bool {
 		return true
 	}
 	ts := r.all()
-	return urgentSet(ts)[owner] || r.awaitedSet(ts)[owner]
+	_, focused := r.focus(ts)
+	return focused[owner] || r.awaitedSet(ts)[owner]
 }
 
 // runShell runs a shell command in dir with output to log; it returns the exit code.
@@ -645,7 +659,9 @@ func cmdRun(e *Env, r *Repo, who string, args []string) int {
 			return e.fail(fmt.Errorf("no job %s", stop))
 		}
 		if j.running() {
-			stopPid(j.Pid)
+			if err := r.stopJob(j); err != nil {
+				return e.fail(err)
+			}
 		}
 		e.say("STOPPED job:%s", stop)
 		return 0

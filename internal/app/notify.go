@@ -71,7 +71,7 @@ var notifyTags = []notifyTag{
 	{"messaged", "Tickets: progress", "A ticket's agent was sent a message", false},
 	{"investigated", "Tickets: progress", "An investigator looked into a stuck ticket", false},
 	{"modified", "Tickets: progress", "A ticket's title, brief or other fields changed", false},
-	{"updated", "Tickets: progress", "A ticket, or work it waits for, became urgent or stopped being urgent", false},
+	{"updated", "Tickets: progress", "A ticket’s progress or watch setting changed", false},
 	{"focus", "Tickets: progress", "A ticket joined or left the focus", false},
 	{"checks-failed", "Tickets: progress", "A ticket's acceptance checks failed; the reason is on the ticket", false},
 	{"health", "Repository", "A health check found something new in how the repository is set up (swairm doctor lists them)", true},

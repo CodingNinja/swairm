@@ -27,7 +27,6 @@ terms reads as one group.
 - Focusing on many things at once makes the focus mean less: ready work in any group goes before everything else,
   in the usual order among themselves.
 - To swap one focus for another, end the first (its × on the board) and add the other.
-- Urgent is unchanged: still single tickets, with every other start paused.
 
 ## Options considered
 

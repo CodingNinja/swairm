@@ -55,9 +55,6 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 		}
 	}
 	e.say("%s · %s", r.Name(), base)
-	if urg := urgentSet(ts); len(urg) > 0 {
-		e.say("URGENT %s: only these start until they land (swairm ticket set <id> urgent=false)", strings.Join(sortedKeys(urg), ", "))
-	}
 	if aw := r.awaitedSet(ts); len(aw) > 0 {
 		e.say("AWAITED %s: someone waits on them, they start first", strings.Join(sortedKeys(aw), " "))
 	}

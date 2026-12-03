@@ -246,7 +246,7 @@ deliberately few.</p>
 <div class="steps">
   <div class="card">
     <span class="cmd">swairm start --next</span>
-    <p>Claims the most urgent ready ticket atomically (refused while another live builder holds it), creates or resumes its
+    <p>Claims the first ready ticket atomically (refused while another live builder holds it), creates or resumes its
     worktree and branch, and prints a short card: the brief, scope, checks, its own block of ten ports, and the log of
     earlier attempts.</p>
     <div class="out">STARTED t-12: … / RESUMING t-12</div>
@@ -297,7 +297,9 @@ deliberately few.</p>
     cut-down environment: <code>PATH</code>, <code>HOME</code> and the like, plus the repo's <code>env</code>. A
     <code>GOFLAGS=…</code> in the caller's shell once changed what verified a ticket, with no trace. A check tests only
     its ticket's own changes: one that runs a command the gate runs is refused <span class="tag">gate.go</span>. The same
-    failure twice sends <code>STUCK</code> to the conductor and tells the builder to ask, not retry.</p>
+    failure twice sends <code>STUCK</code> to the conductor and tells the builder to ask, not retry.
+    <span class="tag">checklog.go</span> keeps each attempt’s commands, status and output under
+    <code>runs/&lt;id&gt;/attempt-*/</code>. The transcript follows live output with a link to each full log; retries keep earlier logs.</p>
   </div>
   <div class="card">
     <h3>The gate <span class="tag">gate.go</span></h3>
@@ -327,7 +329,7 @@ deliberately few.</p>
     <code>free:&lt;path&gt;</code>. Then it prints one line. It lasts 9 minutes by default (under Claude Code's 10-minute
     limit) and 55 for daemon agents. Live waits are recorded, so a ring of tickets waiting on each other is reported as a deadlock.
     A building ticket a builder has waited on for <code>hurry_after</code> minutes, or that keeps a ticket from starting,
-    is told once, in the tone of the most pressing ticket held up (urgent, focused or a plain <code>BLOCKING</code>), with <code>HURRY</code> <span class="tag">hurry.go</span>, to land what it has and
+    is told once, in the tone of the most pressing ticket held up (focused or a plain <code>BLOCKING</code>), with <code>HURRY</code> <span class="tag">hurry.go</span>, to land what it has and
     file the rest with <code>ticket new --follow-up</code>; the next builder is shown what it left out (<code>HANDOFF</code>).</p>
   </div>
   <div class="card">
@@ -378,8 +380,7 @@ deliberately few.</p>
     Go loop inside the daemon, one per repository. Creating tickets turns it on; <code>conduct off</code> turns it off. Each pass it:</p>
     <ul>
       <li><b>fills lanes</b>: claims the next ready ticket and starts a builder with the card already in its prompt (default 3
-      lanes); the owner's focus <span class="tag">focus.go</span> goes first, and while a ticket is marked urgent
-      <span class="tag">urgent.go</span>, only it and its deps start;</li>
+      lanes); the owner's focus <span class="tag">focus.go</span> goes first, and other ready work fills free lanes;</li>
       <li><b>lends a lane</b>: when every lane is busy, a builder waiting on a ticket that has not landed lends its lane,
       and that ticket starts beside the full lanes; nothing else does;</li>
       <li><b>starts a reviewer</b> when the review queue changed, or every 15 minutes while it has work;</li>
@@ -387,7 +388,7 @@ deliberately few.</p>
       <li><b>starts a coordinator shift</b> only when there are unread messages or other questions for the conductor, and never while the
       owner's own conductor session is active (two answers to the same question once disagreed);</li>
       <li><b>reports deadlocks</b>, once per ring, to the conductor and to each ticket in it;</li>
-      <li><b>hurries a blocker</b> <span class="tag">hurry.go</span>: a building ticket that has held up another builder's wait, or a ticket that has not started, for two minutes is told once to wrap up, firmly for urgent or focused work;</li>
+      <li><b>hurries a blocker</b> <span class="tag">hurry.go</span>: a building ticket that has held up another builder's wait, or a ticket that has not started, for two minutes is told once to wrap up, firmly for focused work;</li>
       <li><b>watches for stuck work</b> <span class="tag">stuck.go</span>: three plain rules on building tickets (a job running 30 minutes, a wait of
       30 minutes, nothing saved for 60). Only for a ticket that trips one does it start a short investigator agent, which may
       stop a job or message the builder and ends with <code>fixed:</code> or <code>not fixed:</code>; the owner is notified of the latter.</li>
@@ -513,7 +514,7 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
   <tr><td><code>hook.go</code></td><td class="n">197</td><td>the hook that adds an agent's unread messages to its context after every tool call</td></tr>
   <tr><td><code>status.go</code></td><td class="n">176</td><td>the status screen</td></tr>
   <tr><td><code>hurry.go</code></td><td class="n">370</td><td><code>HURRY</code> and <code>BLOCKING</code> for a ticket that holds up another, follow-ups and the hand-off</td></tr>
-  <tr><td><code>machine.go</code>, <code>git.go</code>, <code>install.go</code>, <code>urgent.go</code>, <code>roles.go</code>, <code>lock_*.go</code></td><td class="n">431</td><td>Claude Code timeout settings, git helpers, skill install, urgent tickets, role cards, file locks</td></tr>
+  <tr><td><code>machine.go</code>, <code>git.go</code>, <code>install.go</code>, <code>ticketset.go</code>, <code>roles.go</code>, <code>lock_*.go</code></td><td class="n">431</td><td>Claude Code timeout settings, git helpers, skill install, ticket sets, role cards, file locks</td></tr>
   <tr><td>42 <code>*_test.go</code> files</td><td class="n"></td><td>139 tests, most of them driving real git repositories in temp dirs</td></tr>
 </table>
 </div>

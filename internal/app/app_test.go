@@ -28,6 +28,12 @@ func TestMain(m *testing.M) {
 	os.Setenv("SWAIRM_HOME", filepath.Join(dir, "home"))
 	os.Setenv("HOME", filepath.Join(dir, "userhome")) // never touch the real ~/.claude (doctor --fix edits settings)
 	os.Setenv("SWAIRM_NO_NOTIFY", "1")
+	// A test that clears SWAIRM_NO_NOTIFY to check its notify command must still never reach the owner's real
+	// Herald, in this process or in the detached swairm processes it starts: a silent herald comes first on PATH.
+	fake := filepath.Join(dir, "fakebin")
+	os.MkdirAll(fake, 0o755)
+	os.WriteFile(filepath.Join(fake, "herald"), []byte("#!/bin/sh\ncase \"$1\" in list) echo '[]';; esac\n"), 0o755)
+	os.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
 	os.Setenv("SWAIRM_NO_DAEMON", "1")
 	os.Setenv("SWAIRM_NO_SUMMARY", "1")    // never compile or run the on-device model helper
 	os.Setenv("SWAIRM_AGENT_CMD", "false") // tests never start a real agent
@@ -1233,13 +1239,13 @@ func TestTaskDescriptions(t *testing.T) {
 
 // A red base's fix goes first in its repository's line for a heavy slot. A fix's make check once queued behind four
 // builders' full suites, 17 minutes each.
-func TestUrgentJobsGoFirstInTheirLine(t *testing.T) {
+func TestPriorityJobsGoFirstInTheirLine(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "queue"), 0o755)
 	seq := 0
-	ask := func(repo string, urgent bool) (slotInfo, string) {
+	ask := func(repo string, first bool) (slotInfo, string) {
 		seq++
-		w := slotInfo{Repo: repo, Job: fmt.Sprint("j", seq), Pid: os.Getpid(), Since: time.Unix(int64(seq), 0), Urgent: urgent}
+		w := slotInfo{Repo: repo, Job: fmt.Sprint("j", seq), Pid: os.Getpid(), Since: time.Unix(int64(seq), 0), First: first}
 		f := filepath.Join(dir, "queue", fmt.Sprintf("%020d.json", seq))
 		writeJSON(f, w)
 		return w, f
@@ -1274,17 +1280,27 @@ func TestUrgentJobsGoFirstInTheirLine(t *testing.T) {
 	}
 }
 
-// Jobs of a red base's fix ticket, and the gate while the base is red, are urgent; other jobs are not.
-func TestUrgentOwner(t *testing.T) {
+// Jobs of fixes, focused tickets and their dependencies, and the gate while the base is red, go first.
+func TestJobFirst(t *testing.T) {
 	d := newRepo(t, "")
 	sw(t, d, "", "ticket", "new", "--id", "fix-7", "--title", "base red", "--milestone", "fix")
 	sw(t, d, "", "ticket", "new", "--id", "u1", "--title", "plain")
 	r, _ := openRepo(d)
-	if !r.urgentOwner("fix-7") || r.urgentOwner("u1") || r.urgentOwner("main") || r.urgentOwner("gate") {
-		t.Fatal("only the fix ticket should be urgent while the base is green")
+	if !r.jobFirst("fix-7") || r.jobFirst("u1") || r.jobFirst("main") || r.jobFirst("gate") {
+		t.Fatal("only the fix ticket should go first while the base is green")
+	}
+	sw(t, d, "", "ticket", "new", "--id", "dep", "--title", "dependency")
+	sw(t, d, "", "ticket", "set", "u1", "deps=dep")
+	sw(t, d, "", "focus", "id:u1")
+	if !r.jobFirst("u1") || !r.jobFirst("dep") {
+		t.Fatal("focused work and its dependencies should go first in the heavy queue")
+	}
+	sw(t, d, "", "focus", "off")
+	if r.jobFirst("u1") || r.jobFirst("dep") {
+		t.Fatal("ending focus should restore the usual queue order")
 	}
 	r.gateUpdate(func(g *GateState) { g.State = "red" })
-	if !r.urgentOwner("gate") {
-		t.Fatal("the gate run is urgent while the base is red")
+	if !r.jobFirst("gate") {
+		t.Fatal("the gate run goes first while the base is red")
 	}
 }

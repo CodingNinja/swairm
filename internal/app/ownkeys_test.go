@@ -75,13 +75,13 @@ func TestTicketOwnKeys(t *testing.T) {
 }
 
 // An import that replaces a ticket's definition keeps everything that has happened to it (what it cost, the
-// owner's urgent mark) and starts the back-off afresh; deps, scope and read may be written "a,b" like labels; the
-// new document's own keys are kept; an agent's import cannot mark a ticket urgent.
+// owner's watch setting) and starts the back-off afresh; deps, scope and read may be written "a,b" like labels; the
+// new document's own keys are kept; an agent's import cannot watch a ticket.
 func TestImportReplaceKeepsLiveState(t *testing.T) {
 	d := newRepo(t, "")
 	sw(t, d, "", "ticket", "new", "--id", "dep", "--title", "dep")
 	sw(t, d, "", "ticket", "new", "--id", "a", "--title", "A")
-	sw(t, d, "", "ticket", "set", "a", "urgent=true")
+	sw(t, d, "", "ticket", "set", "a", "watch=true")
 	r, _ := openRepo(d)
 	r.update("a", func(t *Ticket) error { t.Cost, t.Attempts = 1.5, 3; return nil })
 	f := filepath.Join(t.TempDir(), "a.json")
@@ -89,8 +89,8 @@ func TestImportReplaceKeepsLiveState(t *testing.T) {
 	out, c := sw(t, d, "", "ticket", "import", "--replace", f)
 	must(t, "IMPORTED 1", out, c)
 	a, _ := r.load("a")
-	if a.Title != "A2" || a.Cost != 1.5 || !a.Urgent || a.Attempts != 0 {
-		t.Fatalf("after --replace: title %q cost %v urgent %v attempts %d", a.Title, a.Cost, a.Urgent, a.Attempts)
+	if a.Title != "A2" || a.Cost != 1.5 || !a.Watch || a.Attempts != 0 {
+		t.Fatalf("after --replace: title %q cost %v watch %v attempts %d", a.Title, a.Cost, a.Watch, a.Attempts)
 	}
 	if strings.Join(a.Deps, "|") != "dep" || strings.Join(a.Scope, "|") != "x/**|y.txt" || strings.Join(a.Read, "|") != "docs/a.md" {
 		t.Fatalf("lists written a,b: deps %v scope %v read %v", a.Deps, a.Scope, a.Read)
@@ -100,12 +100,12 @@ func TestImportReplaceKeepsLiveState(t *testing.T) {
 	}
 
 	g := filepath.Join(t.TempDir(), "b.json")
-	write(t, g, `{"id":"b","title":"B","urgent":true}`)
+	write(t, g, `{"id":"b","title":"B","watch":true}`)
 	t.Setenv("SWAIRM_AGENT", "1")
 	out, _ = sw(t, d, "", "ticket", "import", g)
-	must(t, "NOTE b: urgent is the owner's to set", out, 0)
-	if b, _ := r.load("b"); b.Urgent {
-		t.Fatal("an agent's import marked a ticket urgent")
+	must(t, "NOTE b: watch is the owner's to set", out, 0)
+	if b, _ := r.load("b"); b.Watch {
+		t.Fatal("an agent's import watched a ticket")
 	}
 }
 
@@ -128,5 +128,29 @@ func TestEpicOwnKeys(t *testing.T) {
 	}
 	if out, c := sw(t, d, "", "epic", "set", "search", "created=x"); c == 0 || !strings.Contains(out, "kept by swairm") {
 		t.Fatalf("a key swairm keeps must be refused, got %d %q", c, out)
+	}
+}
+
+// Clearing stored runtime fields must not restore them from unknown-key data.
+func TestClearedRuntimeFieldsStayCleared(t *testing.T) {
+	d := newRepo(t, "")
+	sw(t, d, "", "ticket", "new", "--id", "u", "--title", "example")
+	r, _ := openRepo(d)
+	r.update("u", func(t *Ticket) error {
+		t.Refused, t.RefusedOn, t.Extra["size"] = 2, "a1", json.RawMessage(`"L"`)
+		return nil
+	})
+	r.update("u", func(t *Ticket) error { t.Refused, t.RefusedOn = 0, ""; return nil })
+	u, _ := r.load("u")
+	if u.Refused != 0 || u.RefusedOn != "" {
+		t.Fatalf("a cleared refused count came back: %d %q", u.Refused, u.RefusedOn)
+	}
+	if string(u.Extra["size"]) != `"L"` {
+		t.Fatalf("an unknown key was lost on rewrite: %q", u.Extra["size"])
+	}
+	for k := range knownFields {
+		if _, ok := u.Extra[k]; ok {
+			t.Fatalf("the ticket's own key %s is kept as an unknown one", k)
+		}
 	}
 }

@@ -23,12 +23,12 @@ every tone and to a fresh builder on the same ticket.
 
 - A new builder gets ten minutes of plain work before any hurry message. A wait that began earlier is still named
   with its full length when the message goes.
-- An urgent ticket held by a builder that has just started waits up to ten minutes longer for its message. That
+- A focused ticket held by a builder that has just started waits up to ten minutes longer for its message. That
   builder could not have landed anything sooner anyway.
 
 ## Options considered
 
 - **Half the ticket's effort guess (ADR-0058).** Rejected for now: few tickets carry one, and a long ticket would
-  put off an urgent hold by an hour.
+  put off a focused hold by an hour.
 - **A setting beside `hurry_after`.** Rejected: no project has asked to tune it; a constant is enough until one
   does.

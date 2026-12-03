@@ -49,4 +49,3 @@ lands. The builder does not set the focus itself; swairm does, only in this case
   skips those.
 - **Let the builder move an acceptance line to the follow-up.** Not done: acceptance lines are never narrowed by
   their own builder, and the waiter may need exactly that line.
-- **Mark follow-ups urgent.** Rejected: urgent pauses every other start, and it is the owner's lever.

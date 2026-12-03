@@ -14,12 +14,11 @@ import (
 // start --next starts the unfinished tickets it matches, and the unlanded tickets they wait for, before any other
 // ready ticket. Other work
 // fills a lane only when none of them is ready, so no lane sits idle. A red base's fix and a ticket someone waits on
-// (wait.go's awaitedSet) still go first, and urgent tickets still go before everything. Terms of one kind widen for epic, type and
+// (wait.go's awaitedSet) still go first. Terms of one kind widen for epic, type and
 // milestone (either one) and narrow for areas and labels (all of them); kinds narrow each other, as on the board.
 // A focus is a list of groups, each a set of terms like one filter selection; a ticket is in it when any group picks
 // it. Setting a focus adds a group (the board's Focus buttons add to what is focused), and each group ends by
-// itself once every ticket it matches has landed or been cancelled. It is the owner's. Urgent (urgent.go) is a focus
-// on single tickets that also pauses all other work until they land.
+// itself once every ticket it matches has landed or been cancelled. It is the owner's.
 
 type focusRec struct {
 	Groups [][]string `json:"groups"`

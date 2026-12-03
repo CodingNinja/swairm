@@ -352,7 +352,7 @@ func (r *Repo) waitTarget(who, c string) string {
 
 // awaitedSet is the tickets someone waits on, from an agent or the owner's own session (wait landed:<id>,
 // ticket:<id>, free:<path> for the ticket that holds the file, job:<name> for the ticket that started it), and the
-// unlanded deps they wait for: they start after urgent work and a red base's fix, before the owner's focus, and
+// unlanded deps they wait for: they start after a red base's fix, before the owner's focus, and
 // their checks go first for a heavy slot. A wait that just ended at its deadline still counts while it bridges
 // to the same wait asked again, so the ticket keeps its place between two waits.
 func (r *Repo) awaitedSet(ts []*Ticket) map[string]bool {

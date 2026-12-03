@@ -4,7 +4,7 @@ date: 2026-11-30
 
 # A ticket someone waits on goes first
 
-Status: Accepted; its ranking superseded by ADR-0033 (urgent work first; free: and job: waits count). Widens the "ticket a live builder waits on" rank of
+Status: Accepted; its ranking superseded by ADR-0033 (free: and job: waits count). Widens the "ticket a live builder waits on" rank of
 [ADR-0027](0027-a-focus-goes-first-and-other-work-fills-free-lanes.md).
 
 ## Context
@@ -26,8 +26,7 @@ one waits any more, the ticket goes back to its usual place; nothing is written 
 
 ## Consequences
 
-- Waiting on a ticket is enough to push it: no separate focus or urgent step.
-- Urgent still pauses other work; an awaited ticket outside the urgent set waits for it like any other.
+- Waiting on a ticket is enough to push it: no separate focus step.
 - Several waits at once share the top rank and keep the usual order among themselves.
 
 ## Options considered

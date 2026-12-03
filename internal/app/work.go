@@ -469,7 +469,7 @@ func resumeWhy(r *Repo, t *Ticket) string {
 	}
 }
 
-// claimNext picks the most urgent ready ticket and marks it building, atomically. lent: only a ticket a waiting
+// claimNext picks the first ready ticket and marks it building, atomically. lent: only a ticket a waiting
 // builder lends its lane to (lentTo).
 func (r *Repo) claimNext(lent bool) (string, error) {
 	var id string
@@ -481,14 +481,13 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 		h := r.holdersOf(ts)
 		locks := r.locks(h.live)
 		o := r.startOrder(ts)
-		urg := o.urgent
 		var to map[string]bool
 		if lent {
 			to, _ = r.lentTo(ts)
 		}
 		for _, t := range ts {
-			if time.Now().Before(t.NotBefore) || len(urg) > 0 && !urg[t.ID] {
-				continue // while tickets are urgent, nothing else starts
+			if time.Now().Before(t.NotBefore) {
+				continue
 			}
 			if lent && !to[t.ID] {
 				continue
@@ -514,9 +513,6 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 		if best == nil && lent {
 			return fmt.Errorf("NONE ready that a waiting builder lends its lane to")
 		}
-		if best == nil && len(urg) > 0 {
-			return fmt.Errorf("NONE: only urgent tickets start now, and none is ready (%s)", strings.Join(sortedKeys(urg), ", "))
-		}
 		if best == nil {
 			return fmt.Errorf("NONE ready (%d waiting on deps, %d on files a building ticket owns, %d building)", waiting, onFiles, building)
 		}
@@ -536,34 +532,32 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 	return id, err
 }
 
-// startOrder is the order tickets start in (decision 0033). By rank: urgent tickets and the deps they wait for,
-// a fix for a red base (milestone "fix", filed by the gate), a ticket someone waits on (wait.go's awaitedSet) and its
-// deps, the owner's focus (focus.go) and its deps, then the rest. Within a rank a ticket whose builder went quiet is
-// taken over before new work starts. The first four ranks are work to get through as fast as possible, so the
+// startOrder is the order tickets start in (decision 0033). By rank: a fix for a red base (milestone "fix", filed by
+// the gate), a ticket someone waits on (wait.go's awaitedSet) and its deps, the owner's focus (focus.go) and its deps,
+// then the rest. Within a rank a ticket whose builder went quiet is
+// taken over before new work starts. The first three ranks are work to get through as fast as possible, so the
 // ticket at the head of the longest chain of unfinished tickets waiting on it goes first, then priority; the rest go
 // by priority, then by that chain. Last, id. Once both a gate's fix and a ticket a builder held a lane waiting for
 // sat behind 44 other priority-1 tickets that sort first by id.
 type startOrder struct {
-	urgent, awaited, focused map[string]bool
-	depth                    map[string]int
+	awaited, focused map[string]bool
+	depth            map[string]int
 }
 
 func (r *Repo) startOrder(ts []*Ticket) startOrder {
-	return startOrder{urgentSet(ts), r.awaitedSet(ts), r.endFocusIfDone(ts), chainDepth(ts)}
+	return startOrder{r.awaitedSet(ts), r.endFocusIfDone(ts), chainDepth(ts)}
 }
 
-const restRank = 4
+const restRank = 3
 
 func (o startOrder) rank(t *Ticket) int {
 	switch {
-	case o.urgent[t.ID]:
-		return 0
 	case t.Milestone == "fix":
-		return 1
+		return 0
 	case o.awaited[t.ID]:
-		return 2
+		return 1
 	case o.focused[t.ID]:
-		return 3
+		return 2
 	}
 	return restRank
 }
@@ -628,11 +622,11 @@ func chainDepth(ts []*Ticket) map[string]int {
 
 // nextUp is the ready tickets in the order they start, as the board shows them.
 func (r *Repo) nextUp(ts []*Ticket) []string {
-	o := startOrder{urgentSet(ts), r.awaitedSet(ts), func() map[string]bool { _, f := r.focus(ts); return f }(), chainDepth(ts)}
+	o := startOrder{r.awaitedSet(ts), func() map[string]bool { _, f := r.focus(ts); return f }(), chainDepth(ts)}
 	idx := byID(ts)
 	var ready []*Ticket
 	for _, t := range ts {
-		if shown(t, idx) == "ready" && (len(o.urgent) == 0 || o.urgent[t.ID]) {
+		if shown(t, idx) == "ready" {
 			ready = append(ready, t)
 		}
 	}
@@ -974,8 +968,8 @@ func printResults(e *Env, t *Ticket) (failed int) {
 	return failed
 }
 
-// A failed run of the checks keeps the end of each failed check's log on the ticket (CheckFails): the log is run
-// over by the next run, and the board shows why each run failed from the ticket alone.
+// A failed run keeps the end of each failed check's log on the ticket (CheckFails), so the board can show
+// why it failed from the ticket alone. The complete output stays in the attempt's own directory.
 const checkTailLines, checkTailBytes = 30, 2500
 
 // tailOf is s's last n lines, at most max bytes of them, cut at a character.
@@ -1007,15 +1001,38 @@ func cmdChecks(e *Env, r *Repo, args []string) int {
 	}
 	wt := r.WorktreePath(t.ID)
 	dir := r.p("runs", t.ID)
-	os.MkdirAll(dir, 0o755)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return e.fail(err)
+	}
+	dir, err = os.MkdirTemp(dir, "attempt-")
+	if err != nil {
+		return e.fail(err)
+	}
+	run := newCheckLogRun(t, args[1], dir)
+	record := filepath.Join(dir, "run.json")
+	if err := writeJSON(record, run); err != nil {
+		return e.fail(err)
+	}
 	var results, failed []Result
-	for _, c := range t.Accept {
+	for i, c := range t.Accept {
 		if c.Run == "" {
 			continue
 		}
-		log := filepath.Join(dir, c.ID+".log")
+		log := filepath.Join(dir, run.Checks[i].Log)
 		start := time.Now()
+		run.Checks[i].State, run.Checks[i].Started = "running", start.UnixMilli()
+		if err := writeJSON(record, run); err != nil {
+			return e.fail(err)
+		}
+		e.say("CHECK %s %s\n$ %s", c.ID, c.Text, c.Run)
 		code := runShell(c.Run, wt, log, append(r.cfgEnv(), checkEnv(t)...))
+		run.Checks[i].State, run.Checks[i].Ended, run.Checks[i].Exit = "passed", time.Now().UnixMilli(), code
+		if code != 0 {
+			run.Checks[i].State = "failed"
+		}
+		if err := writeJSON(record, run); err != nil {
+			return e.fail(err)
+		}
 		res := Result{ID: c.ID, Pass: code == 0, Exit: code, Secs: time.Since(start).Seconds(), Log: log}
 		how := "pass"
 		if code != 0 {

@@ -22,8 +22,7 @@ finishes; the daemon keeps it through `start --next` and drops it just before it
 ([conduct.go](../internal/app/conduct.go)). A building ticket's start counts as cut off when its mark names a
 process that is gone, or when it has no mark and no worktree, since every builder has one. A cut-off start counts
 as never heard from, so every rule that already looks at a stale ticket takes it at once: `start --next` resumes
-it ahead of new work, `start <id>` no longer answers BUSY, an urgent ticket no longer holds back other starts, and
-the board says the start was cut off.
+it ahead of new work, `start <id>` no longer answers BUSY, and the board says the start was cut off.
 
 On SIGTERM, which is how a deploy restarts it, the daemon finishes its current tick, starts nothing more and exits
 ([daemon.go](../internal/app/daemon.go)). Its agents run on and the next daemon adopts them.
