@@ -40,6 +40,14 @@ What changed in each release of swairm. Newest first.
 
 ### Fixed
 
+- **A job's CPU counts the runs it detached.** A test started its project's pipeline, whose chained runs each
+  start in a session of their own and outlive their starter. The job's own processes waited at 0% CPU while those
+  runs did the work, so the stuck watcher called a 35-minute heavy job hung and its investigator tried to stop it.
+  A job's command now runs with `SWAIRM_JOB_PID`, and a process whose parent has ended and whose environment
+  carries it counts with that job: in the watcher, `swairm jobs`, the board's cards and the machine pill. The
+  watcher names those processes to the investigator, which is told that a log written in the last few minutes is
+  progress whatever the CPU. Not covered: a run started outside the job (through `launchd` or `open`), and on
+  Linux one whose parent became a subreaper rather than pid 1.
 - **An answer reaches the builder that takes over.** A builder asked a question as it wrapped up at its context
   limit and ended before the answer came; the fresh builder never saw the answer and waited 30 minutes. A starting
   builder's card now carries what was sent to its ticket since the last save: every unread message, and up to five

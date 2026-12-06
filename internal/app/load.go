@@ -289,6 +289,9 @@ type procTable struct {
 	netB    map[int]int64   // network in and out, bytes since each process's first socket (netTotal); nil where unknown
 	foot    bool            // kb is each process's footprint, as Activity Monitor counts it, not its resident memory
 	at      time.Time
+
+	marksOnce sync.Once
+	marks     map[int][]int // job pid -> the orphans that carry its mark (detach.go), read on first use
 }
 
 // psCols are the columns a snapshot reads; a command line, where one is wanted, comes after them.
@@ -418,10 +421,10 @@ func psSecs(s string) (float64, bool) {
 }
 
 // usage is the CPU (percent of one core), memory (MB) and network (KB per second) of the roots and everything
-// under them, each
-// process once: every root's process group and all their descendants. A process group alone is not enough: an
-// agent's shell commands each run in a group of their own, and a swairm job is detached into its own session, so
-// an agent's group held only the agent (a builder's card showed a few hundred MB beside its 3 GB build).
+// under them, each process once: every root's process group, all their descendants, and the runs a job detached
+// from itself (detach.go). A process group alone is not enough: an agent's shell commands each run in a group of
+// their own, and a swairm job is detached into its own session, so an agent's group held only the agent (a
+// builder's card showed a few hundred MB beside its 3 GB build).
 // ok is false when none of the roots is running.
 func (p *procTable) usage(roots ...int) (cpu, mb, kbs int, ok bool) {
 	if p == nil {
@@ -436,7 +439,8 @@ func (p *procTable) usage(roots ...int) (cpu, mb, kbs int, ok bool) {
 	return int(c + .5), int(r/1024 + .5), int(n + .5), ok
 }
 
-// tree adds up one root as usage does: its process group and every descendant, skipping what seen already holds
+// tree adds up one root as usage does: its process group, every descendant and the runs it detached, each with
+// everything under it, skipping what seen already holds
 // and adding what it counts, so roots walked in turn with one seen count each process once. n is the processes
 // counted; ok is false when none of them is running.
 func (p *procTable) tree(seen map[int]bool, root int) (cpu, kb, net float64, n int, ok bool) {
@@ -459,6 +463,9 @@ func (p *procTable) tree(seen map[int]bool, root int) (cpu, kb, net float64, n i
 	}
 	walk(root)
 	for _, m := range p.group[root] {
+		walk(m)
+	}
+	for _, m := range p.detached(root) {
 		walk(m)
 	}
 	return

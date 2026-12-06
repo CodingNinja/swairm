@@ -5,6 +5,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -119,8 +120,12 @@ func (r *Repo) suspects(now time.Time) []suspect {
 		if st, err := os.Stat(j.Log); err == nil {
 			why += ", log last written " + ago(now.Sub(st.ModTime())) + " ago"
 		}
+		pids := strconv.Itoa(j.Pid)
+		for _, d := range procs.detached(j.Pid) {
+			pids += "," + strconv.Itoa(d)
+		}
 		out = append(out, suspect{Key: "job:" + j.Name, Ticket: j.Owner, Why: why, Heavy: j.Heavy,
-			More: fmt.Sprintf(" (pid %d, log %s)", j.Pid, j.Log)})
+			More: fmt.Sprintf(" (pids %s, log %s)", pids, j.Log)})
 	}
 	waits := map[string][]waitEdge{}
 	for _, w := range r.waiting() {
@@ -240,11 +245,13 @@ Nobody reads your replies as you work; the supervisor acts on your last line. Wh
 ask or report to a person, do not. Spend few tokens: short commands, never whole files, no docs, no board.
 
 Find out why the ticket is stuck, and unstick it only if that is safe. Look with: swairm jobs, swairm status,
-swairm ticket show <id> | tail -30 (its results and log), ps -o pid,pcpu,rss,etime,command -p <pid>, tail -5 <log>.
+swairm ticket show <id> | tail -30 (its results and log), ps -o pid,pcpu,rss,etime,command -p <pids>, tail -5 <log>.
+A job's pids are its own and the runs it detached; its CPU counts all of them and everything under them.
 Usual causes: (a) the same heavy command running twice at once on the same data, so the machine swaps and
 everything crawls; (b) a job whose result is already useless: the ticket's own log, a message or another ticket's
 brief says it runs without a fix it needs; (c) a hung job: no CPU for minutes and a log that stopped growing;
 (d) a wait on a ticket, file or message that will never come.
+A log written in the last few minutes is progress, whatever the CPU: such a job is not hung.
 
 You may do two things only: swairm run --stop <job> for a useless, duplicate or hung job, and
 swairm msg <ticket> "one line: what you did and the exact next step" to tell its builder. A job that is slow but

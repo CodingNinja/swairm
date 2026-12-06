@@ -232,7 +232,9 @@ earlier snapshot, and on macOS each process's footprint and the machine's CPU fr
 daemon's life (decision 0036). [netsample.go](netsample.go) adds each process's network rate on macOS from two
 `nettop` reports in a row (decision 0053), and its count so far, which `netTotal` keeps in a tally per card
 (an agent, a job, a running command) so the cards show a total (decision 0055). Every view shares one snapshot
-(`machineProcs`). A share is
+(`machineProcs`). [detach.go](detach.go) adds to a job the runs it detached from itself (setsid, then its
+starter exits): a job's command runs with `SWAIRM_JOB_PID`, and an orphan whose environment carries it counts with
+that job wherever a job is added up; each orphan's environment is read once while it runs. A share is
 the repository's live agents, what they started and its running jobs, then every other process whose working
 directory is inside the repository's folder, with what that started (read with one `lsof` call on macOS, from
 `/proc` on Linux): a process whose parent has ended is under no agent or job. It also keeps what makes up each

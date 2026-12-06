@@ -354,7 +354,7 @@ func cmdJobChild(args []string) int {
 	saveJob(f, &j)
 	c := exec.Command(j.Argv[0], j.Argv[1:]...)
 	c.Dir = j.Dir
-	c.Env = append(os.Environ(), j.Env...)
+	c.Env = append(append(os.Environ(), j.Env...), jobPidVar+"="+fmt.Sprint(j.Pid)) // its detached runs are still its own (detach.go)
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
 	err := c.Run()
 	j.Exit = 0
