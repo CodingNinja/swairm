@@ -50,7 +50,8 @@ four commands:
 ### Commands and identity
 
 [app.go](app.go) holds the command table, the caller's identity and the help text. Every command
-first prints up to five unread messages for whoever runs it.
+first prints up to five unread messages for whoever runs it, unless that is a daemon agent with the hook, whose
+messages come through it (decision 0065).
 
 ### Tickets
 
@@ -145,7 +146,9 @@ through the repository's own `notify` command when it sets one; with neither, no
   ready to answer (decision 0042).
 
 [hook.go](hook.go) is the hook the daemon gives its agents: after every tool call an agent's unread messages are
-added to its context.
+added to its context. A starting builder's card ([work.go](work.go)'s `card`) carries what [talk.go](talk.go)'s
+`handover` finds: the messages sent to its ticket since the last save, and its questions still without an answer
+(decision 0065).
 
 ### The gate and doctor
 

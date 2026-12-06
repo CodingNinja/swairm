@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,17 +56,84 @@ func (r *Repo) msgsAfter(n int) []Msg {
 		if k <= n {
 			continue
 		}
-		if m, ok := msgCache.Load(f); ok {
-			out = append(out, m.(Msg))
-			continue
-		}
-		var m Msg
-		if readJSON(f, &m) == nil {
-			msgCache.Store(f, m)
+		if m, ok := readMsg(f); ok {
 			out = append(out, m)
 		}
 	}
 	return out
+}
+
+func readMsg(f string) (Msg, bool) {
+	if m, ok := msgCache.Load(f); ok {
+		return m.(Msg), true
+	}
+	var m Msg
+	if readJSON(f, &m) != nil {
+		return m, false
+	}
+	msgCache.Store(f, m)
+	return m, true
+}
+
+// msgsSince returns the messages sent after t, oldest first. It reads back from the newest and stops at the first
+// older one, never the whole history.
+func (r *Repo) msgsSince(t time.Time) []Msg {
+	fs := listJSON(r.p("msgs"))
+	var out []Msg
+	for i := len(fs) - 1; i >= 0; i-- {
+		m, ok := readMsg(fs[i])
+		if !ok {
+			continue
+		}
+		if !m.At.After(t) {
+			break
+		}
+		out = append(out, m)
+	}
+	slices.Reverse(out)
+	return out
+}
+
+// handedOn: how many messages the builder before read after its last save that the next builder's card repeats.
+const handedOn = 5
+
+// forAgent: a message to the agent that was running, not to its ticket. The next builder must not obey it.
+func forAgent(m Msg) bool { return m.From == "swairm" && strings.HasPrefix(m.Text, "WRAP UP") }
+
+// handover is what was sent to a ticket that its next builder cannot know from the save note, and the ticket's
+// questions still without an answer. The messages are every unread one and the last handedOn that its builder read
+// after its last save, since it ended without recording them; an answer is a message too. They go on the card and
+// are marked read: the card is the builder's prompt, which no pipe cuts short.
+// One builder asked a question as it wrapped up at its context limit and ended; the answer came a minute later.
+// The fresh builder's first command printed it above a `| tail`, and it then waited 30 minutes for an answer.
+func (r *Repo) handover(t *Ticket) (ms []Msg, open []Question) {
+	since := t.Started
+	if n := len(t.Log); n > 0 {
+		since = t.Log[n-1].At
+	}
+	seen := r.seen(t.ID)
+	if !since.IsZero() {
+		for _, m := range r.msgsSince(since) {
+			if m.N <= seen && m.To == t.ID && m.From != t.ID && !forAgent(m) {
+				ms = append(ms, m)
+			}
+		}
+		ms = ms[max(0, len(ms)-handedOn):]
+	}
+	last := seen
+	for _, m := range r.msgsAfter(seen) {
+		last = m.N
+		if forMe(m, t.ID) && !forAgent(m) {
+			ms = append(ms, m)
+		}
+	}
+	r.markSeen(t.ID, last)
+	for _, q := range r.questions() {
+		if q.From == t.ID && q.Answer == "" {
+			open = append(open, q)
+		}
+	}
+	return ms, open
 }
 
 func forMe(m Msg, who string) bool {
@@ -116,18 +184,25 @@ func fmtMsg(m Msg) string {
 	return fmt.Sprintf("MSG %s>%s %s: %s", m.From, m.To, m.At.Format("15:04"), m.Text)
 }
 
-// banner prints up to five unread messages and open questions for who at the top of a command's output.
+// hooked: the caller is a daemon agent with the message hook (hook.go). Its messages reach it after the tool call,
+// as context it cannot cut short; printed at the top of a command they were lost to `swairm ... | tail`.
+func hooked() bool { return os.Getenv("SWAIRM_HOOK") != "" }
+
+// banner prints up to five unread messages and open questions for who at the top of a command's output. A hooked
+// agent's messages are left to its hook.
 func (r *Repo) banner(e *Env, who string) {
-	ms, last := r.unread(who)
-	for i, m := range ms {
-		if i == 5 {
-			e.say("... %d more: swairm inbox", len(ms)-5)
-			last = ms[4].N
-			break
+	if !hooked() {
+		ms, last := r.unread(who)
+		for i, m := range ms {
+			if i == 5 {
+				e.say("... %d more: swairm inbox", len(ms)-5)
+				last = ms[4].N
+				break
+			}
+			e.say("%s", fmtMsg(m))
 		}
-		e.say("%s", fmtMsg(m))
+		r.markSeen(who, last)
 	}
-	r.markSeen(who, last)
 	if qs := r.openQuestions(who); len(qs) > 0 {
 		e.say("QUESTIONS for you: %d (swairm inbox)", len(qs))
 	}

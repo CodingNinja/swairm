@@ -163,7 +163,8 @@ being alive.</p>
   <div class="row r21">
     <div class="box core"><b>swairm CLI (internal/app)</b><span>tickets · start/save/done/review · file ownership · landing ·
     msg/ask/answer/inbox · wait · run (jobs, heavy slots) · gate · status · doctor. Every command first prints up to
-    five unread messages for whoever is running it.</span></div>
+    five unread messages for whoever is running it; a daemon agent's come through its hook, and a starting builder's
+    card carries what was sent to its ticket since the last save.</span></div>
     <div class="box zero"><b>Machine daemon (launchd <code>com.swairm.daemon</code>)</b><span>serves the board on :8770 for every
     registered repo, and runs one zero-token supervisor per repo with agents on. Any swairm command starts it, and restarts it
     when the binary is newer.</span></div>

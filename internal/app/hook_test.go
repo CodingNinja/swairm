@@ -72,6 +72,7 @@ func TestLaunchInstallsHook(t *testing.T) {
 	fake := filepath.Join(dir, "claude") // named claude: the hook is Claude Code's
 	write(t, fake, `#!/bin/bash
 printf '%s\0' "$@" > `+argsFile+`
+printf '%s' "$SWAIRM_HOOK" > "$0.hook"
 echo '{"type":"result","total_cost_usd":0,"result":"BLOCKED h2: test"}'
 `)
 	os.Chmod(fake, 0o755)
@@ -101,6 +102,12 @@ echo '{"type":"result","total_cost_usd":0,"result":"BLOCKED h2: test"}'
 	must(t, "Brevity is for your messages, never the work", system, 0)
 	must(t, "# Builder: build one ticket and land it", system, 0)
 	must(t, "This is its card", prompt, 0)
+	// A message sent before it started is on its card, and its commands leave later ones to the hook.
+	must(t, "MSG conductor>h2", prompt, 0)
+	if got := string(mustRead(t, fake+".hook")); got != "1" {
+		t.Fatalf("a hooked agent's environment must say so, got SWAIRM_HOOK=%q", got)
+	}
+	sw(t, d, "conductor", "msg", "h2", "sent while it builds")
 	if strings.Contains(prompt, "# Builder") || strings.Contains(prompt, "Brevity is for") {
 		t.Fatalf("role text still in the user message:\n%s", prompt)
 	}
@@ -128,6 +135,10 @@ echo '{"type":"result","total_cost_usd":0,"result":"BLOCKED h2: test"}'
 		t.Fatalf("hook command failed: %v\n%s", err, out.String())
 	}
 	must(t, "SWAIRM MSG conductor>h2", hookText(t, out.String()), 0)
+	must(t, "sent while it builds", hookText(t, out.String()), 0)
+	if strings.Contains(out.String(), "WRAP UP: test") {
+		t.Fatalf("the hook repeats a message the card already carried:\n%s", out.String())
+	}
 	if len(s.Hooks.Stop) != 1 || len(s.Hooks.Stop[0].Hooks) != 1 {
 		t.Fatalf("a builder must get the Stop hook: %q", settings)
 	}
@@ -157,6 +168,9 @@ echo '{"type":"result","total_cost_usd":0,"result":"BLOCKED h2: test"}'
 	}
 	if !strings.Contains(string(b), "# Builder: build one ticket") || !strings.Contains(string(b), "This is its card") {
 		t.Fatalf("a non-Claude agent must get role and task as its prompt: %q", b)
+	}
+	if got := string(mustRead(t, fake2+".hook")); got != "" {
+		t.Fatalf("an agent without the hook must keep its messages at the top of its commands, got SWAIRM_HOOK=%q", got)
 	}
 }
 

@@ -20,6 +20,23 @@ What changed in each release of swairm. Newest first.
   turns it off; read at the daemon's next restart). No berth: nothing happens. A refusal or timeout is one log line
   and the board is not delayed. The board checks no Host or Origin, so it works behind the proxy.
 
+### Fixed
+
+- **An answer reaches the builder that takes over.** A builder asked a question as it wrapped up at its context
+  limit and ended before the answer came; the fresh builder never saw the answer and waited 30 minutes. A starting
+  builder's card now carries what was sent to its ticket since the last save: every unread message, and up to five
+  that its builder read without saving a note afterwards. It also names the ticket's questions still without an
+  answer, with the wait for each. A `WRAP UP` meant for the builder before is never passed on
+  ([decision 0065](decisions/0065-the-next-builder-is-handed-what-was-sent-since-the-last-save.md)).
+- **`swairm wait answer` waits on a real question.** With no number it is the caller's latest question. A number
+  with no such question is refused, and the refusal names the questions the caller did ask. It used to wait on
+  question 0, which never exists, until its deadline, again and again.
+- **A pipe cannot cut off an agent's messages.** A daemon agent with the message hook now gets its messages
+  through the hook only. At the top of a command's output they were lost to `swairm ... | tail` and still marked
+  read. A session without the hook gets them at the top of its commands as before.
+- **An answer does not hide other messages.** When `swairm wait answer:<n>` ended on its answer it marked every
+  unread message read; it now prints the others with the answer.
+
 ## 0.16.0 (2026-12-03)
 
 ### Added

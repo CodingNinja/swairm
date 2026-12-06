@@ -103,7 +103,10 @@ around the word.
 
 **Talking:** `msg <to> "text"` (to = ticket, role, `all`, `human`) · `ask <to> "q" [--default "x"]` ·
 `answer <n> "text"` · `confirm <n>` · `followup <n> "text"` · `inbox`. Every command prints up to five unread lines for whoever is running it at the top
-of its output. A question to `human` notifies the owner through Herald, who can answer it from the notification
+of its output; a daemon agent gets its messages through its hook after each tool call instead, where no pipe cuts
+them off. A starting builder's card carries what was sent to its ticket since the last save, and its questions
+still without an answer
+([decision 0065](decisions/0065-the-next-builder-is-handed-what-was-sent-since-the-last-save.md)). A question to `human` notifies the owner through Herald, who can answer it from the notification
 (a reply, Yes or No, or the asker's default), and, with a default, never blocks. Every ticket event, job start and
 end and new wait is a notification in its ticket's thread, routine ones silent
 ([decision 0037](decisions/0037-notifications-go-through-herald-and-a-question-is-answered-from-one.md)). A
@@ -118,7 +121,8 @@ questions, messages, alerts and what needs a look
 ([decision 0041](decisions/0041-notifications-are-picked-with-boxes-to-tick.md)).
 
 **Waiting and long commands:** `wait [--for MIN] <cond>...` blocks inside the binary (no tokens) until one of
-`landed:<id>`, `ticket:<id>`, `answer:<n>`, `msg`, `question:<role>`, `job:<name>`, `ready` happens, or the deadline
+`landed:<id>`, `ticket:<id>`, `answer:<n>` (`answer` alone: the caller's latest question; a question that does
+not exist is refused), `msg`, `question:<role>`, `job:<name>`, `ready` happens, or the deadline
 (default 9 minutes, under the tool timeout) passes, then prints one line. A ticket anyone waits on (`landed:`,
 `ticket:`, a `free:` file's holder, a `job:`'s ticket), the owner's own session included, starts first with the deps
 it waits for (only a red base's fix goes before it), its checks go first for a heavy slot, and the

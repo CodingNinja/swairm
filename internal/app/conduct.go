@@ -539,7 +539,7 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 	if who == "" {
 		who = ticket
 	}
-	prompt, extra := system+"\n\n"+task, []string(nil)
+	prompt, extra, hook := system+"\n\n"+task, []string(nil), ""
 	tools, look := s.r.Cfg.AgentTools, role == "investigator"
 	if role == "answerer" {
 		tools = []string{"Bash", "Read"} // it looks and answers; it edits nothing
@@ -557,7 +557,7 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 		}
 		if who != "" && !look {
 			sys += "\n\n" + hookRule
-			extra = []string{"--settings", hookSettings(dir, who, name, role == "builder" && ticket != "")}
+			extra, hook = []string{"--settings", hookSettings(dir, who, name, role == "builder" && ticket != "")}, "1"
 		} else {
 			b, _ := json.Marshal(map[string]any{"env": agentShellEnv})
 			extra = []string{"--settings", string(b)}
@@ -576,6 +576,7 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 	c := exec.Command(s.r.Cfg.Agent, args...)
 	c.Dir = dir
 	c.Env = append(append(os.Environ(), agentTimeoutEnv()...), "SWAIRM_AS="+as, "SWAIRM_AGENT="+name,
+		"SWAIRM_HOOK="+hook,               // with the hook, its messages come through it, not at the top of a command (talk.go's hooked)
 		"BASH_DEFAULT_TIMEOUT_MS=3600000", // one long wait instead of a turn every 9 minutes (waitMin)
 		"PATH="+s.r.p("bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
 	// The agent writes its stream to its log file, never to a pipe: it outlives a daemon restart (a deploy),

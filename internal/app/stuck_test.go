@@ -255,8 +255,9 @@ func TestWaitAskedAgainKeepsItsStart(t *testing.T) {
 	}
 	<-done
 	// Another wait starts its own clock.
+	sw(t, w, "", "ask", "conductor", "which port?") // a wait on an answer names a question that exists
 	fresh := time.Now()
-	go func() { sw(t, w, "", "wait", "--for", "0.02", "answer:99", "ticket:w1"); done <- true }()
+	go func() { sw(t, w, "", "wait", "--for", "0.02", "answer:1", "ticket:w1"); done <- true }()
 	time.Sleep(300 * time.Millisecond)
 	if ws := r.waiting(); len(ws) != 2 || ws[0].Since.Before(fresh) {
 		t.Fatalf("a different wait should start now: %+v", ws)

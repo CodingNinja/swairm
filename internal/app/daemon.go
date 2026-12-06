@@ -82,7 +82,7 @@ func startDaemon(restart bool) {
 // agentVars make a process one agent's (conduct.go sets them on each agent it starts). The daemon serves the
 // owner's board for every repository, so it keeps none of them, whoever's swairm command started it: a deploy
 // restarts it from the next command, often an agent's, and the board then refused every owner action.
-var agentVars = append([]string{"SWAIRM_AGENT", "SWAIRM_AS"}, slices.Sorted(maps.Keys(bashTimeouts))...)
+var agentVars = append([]string{"SWAIRM_AGENT", "SWAIRM_AS", "SWAIRM_HOOK"}, slices.Sorted(maps.Keys(bashTimeouts))...)
 
 // machinePath is path without the directories inside a registered repository (a project's .venv/bin, the agents'
 // swairm link in its .git/swarm/bin): the daemon runs every repository's agents, gates and jobs, and one

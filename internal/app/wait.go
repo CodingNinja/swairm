@@ -23,7 +23,7 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 		conds = append(conds, args[i])
 	}
 	if len(conds) == 0 && who == "main" {
-		return e.usage("wait [--for MIN] <landed:ID|ticket:ID|answer:N|settled:N|msg|question:ROLE|job:NAME|ready|free:PATH>...")
+		return e.usage("wait [--for MIN] <landed:ID|ticket:ID|answer[:N]|settled:N|msg|question:ROLE|job:NAME|ready|free:PATH>...")
 	}
 	if len(conds) == 0 {
 		conds = []string{"msg", "question:" + who}
@@ -33,14 +33,22 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 		switch k {
 		case "landed", "ticket", "answer", "settled", "msg", "question", "job", "ready", "free":
 		default:
-			return e.usage("wait [--for MIN] <landed:ID|ticket:ID|answer:N|settled:N|msg|question:ROLE|job:NAME|ready|free:PATH>...")
+			return e.usage("wait [--for MIN] <landed:ID|ticket:ID|answer[:N]|settled:N|msg|question:ROLE|job:NAME|ready|free:PATH>...")
 		}
 	}
-	for _, c := range conds {
+	for i, c := range conds {
 		k, v, _ := strings.Cut(c, ":")
 		if (k == "landed" || k == "ticket") && !r.ticketExists(v) {
 			e.say("ERROR no ticket %s", v)
 			return 1
+		}
+		if k == "answer" {
+			n, err := r.asked(who, v)
+			if err != nil {
+				e.say("ERROR %v", err)
+				return 1
+			}
+			conds[i] = "answer:" + strconv.Itoa(n)
 		}
 	}
 	// Recorded while it waits, so status, the board and the daemon (deadlocks, what starts first) can see who waits
@@ -133,6 +141,35 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 	}
 }
 
+// asked is the question a wait answer[:<n>] is for. A wait on a question that does not exist never ends: a fresh
+// builder that knew only "the builder before me asked" ran `swairm wait answer` and sat 30 minutes. With no number
+// it is the latest question who asked (a ticket's, whichever of its builders asked it); no such question is an
+// error that names the ones who has.
+func (r *Repo) asked(who, v string) (int, error) {
+	var own []string
+	latest := 0
+	n, err := qNum(v)
+	for _, q := range r.questions() {
+		if v != "" && err == nil && q.N == n {
+			return n, nil
+		}
+		if q.From == who {
+			own = append(own, qKey(q.N))
+			latest = max(latest, q.N)
+		}
+	}
+	name := "Q" + strings.TrimPrefix(strings.ToUpper(v), "Q")
+	switch {
+	case v == "" && latest > 0:
+		return latest, nil
+	case v == "":
+		return 0, fmt.Errorf("%s has asked no question: swairm ask conductor \"...\"", who)
+	case len(own) == 0:
+		return 0, fmt.Errorf("no question %s", name)
+	}
+	return 0, fmt.Errorf("no question %s. %s asked %s: swairm wait answer:%d", name, who, strings.Join(own[max(0, len(own)-3):], ", "), latest)
+}
+
 func (r *Repo) ticketExists(id string) bool {
 	_, err := r.load(id)
 	return err == nil
@@ -163,9 +200,14 @@ func (r *Repo) check(e *Env, who, c string, initial map[string]string) (int, boo
 				if q.To == "conductor" && r.answererOn(n) != "" {
 					e.say("%s", confirmHint(n))
 				}
-				// The answer was also sent as a message; it is read now.
+				// The answer was also sent as a message; it is read now. Any other unread message is shown
+				// with it, never marked read unseen.
 				ms, last := r.unread(who)
-				_ = ms
+				for _, m := range ms {
+					if !strings.HasPrefix(m.Text, fmt.Sprintf("ANSWER Q%d:", n)) && !strings.HasPrefix(m.Text, fmt.Sprintf("ANSWER Q%d ", n)) {
+						e.say("%s", fmtMsg(m))
+					}
+				}
 				r.markSeen(who, last)
 				return 0, true
 			}

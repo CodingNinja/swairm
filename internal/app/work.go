@@ -710,6 +710,20 @@ func (r *Repo) card(e *Env, t *Ticket, mode string, idx map[string]*Ticket) {
 			e.say("commits:\n%s", firstLines(c, 8))
 		}
 	}
+	ms, open := r.handover(t)
+	if len(ms) > 0 {
+		e.say("sent to %s and not yet acted on (yours now: act on these first):", t.ID)
+		for _, m := range ms {
+			e.say("  %s", fmtMsg(m))
+		}
+	}
+	for _, q := range open {
+		if q.Default != "" {
+			e.say("asked, no answer yet: Q%d to %s: %s. Go on with its default (%s); the answer comes as a message.", q.N, q.To, oneLine(q.Text, 200), oneLine(q.Default, 120))
+		} else {
+			e.say("asked, no answer yet: Q%d to %s: %s -> swairm wait answer:%d", q.N, q.To, oneLine(q.Text, 200), q.N)
+		}
+	}
 	e.say("next: cd %s · build · swairm save \"what I did\" · swairm done", wt)
 }
 
