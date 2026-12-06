@@ -148,7 +148,8 @@ them all.
 <p align="center"><img src="site/img/dates.png" alt="A ticket's dates: everything that happened to it, when, and who did it" width="100%"></p>
 
 **Agent transcripts.** Click any agent to follow its session live: messages, edits, commands and their results, the
-command running now in full with its time, CPU, memory and network, and a box to message it.
+screenshots it took (click one to enlarge it), the command running now in full with its time, CPU, memory and network,
+and a box to message it.
 
 <p align="center"><img src="site/img/agent.png" alt="An agent transcript panel showing grouped steps, edits, test runs and the running command" width="100%"></p>
 

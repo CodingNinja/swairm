@@ -6,6 +6,10 @@ What changed in each release of swairm. Newest first.
 
 ### Added
 
+- **Images in a transcript.** The images in a tool result (a screenshot an agent took or read) show small in the
+  step; the transcript used to say only how many there were. A click shows one over the page, scaled to fit the
+  window; a click on one that was scaled down shows it at its real size, and a click beside it, its × or Esc
+  closes it.
 - **Token log:** `swairm tokens` writes a CSV of what each agent run used, to find which work is expensive. Every
   10 minutes, when the daemon reads the Claude plan's usage, each project's `tokens.csv` gets a row for each
   running agent: the plan's weekly and five-hour percent, how many agents run, which tickets are building, and the

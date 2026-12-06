@@ -478,6 +478,23 @@ func boardHandler() http.Handler {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		http.ServeFile(w, req, r.p("agents", name+".log"))
 	})
+	// An image in one of the agent's tool results (a screenshot it took or read), by the call's id and the image's
+	// place in the result. A call's result never changes, so the browser keeps it.
+	mux.HandleFunc("GET /api/agent/image", func(w http.ResponseWriter, req *http.Request) {
+		q := req.URL.Query()
+		r, name, err := boardTarget(q.Get("repo"), q.Get("name"))
+		if n, nerr := strconv.Atoi(q.Get("n")); err == nil && nerr == nil {
+			if typ, img, ok := r.agentImage(name, q.Get("id"), n); ok {
+				w.Header().Set("Content-Type", typ)
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+				w.Header().Set("Cache-Control", "private, max-age=604800, immutable")
+				w.Header().Set("Content-Length", strconv.Itoa(len(img)))
+				w.Write(img)
+				return
+			}
+		}
+		http.Error(w, "no such image", http.StatusNotFound)
+	})
 	// Full check output, scoped to an attempt belonging to this agent. No caller-supplied filesystem paths.
 	mux.HandleFunc("GET /api/agent/check-log", func(w http.ResponseWriter, req *http.Request) {
 		q := req.URL.Query()

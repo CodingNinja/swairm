@@ -219,7 +219,8 @@ The macOS package runs it for the logged-in user ([postinstall](../../packaging/
 registered repository, on port 8770 by default. [allrepos.go](allrepos.go) is its All projects view. A card opens
 its ticket in a side sheet; its editor posts to `POST /api/ticket/edit`, where `boardEdit` runs `ticket set` as the
 owner and refuses what a started ticket's builder works from (decision 0035).
-[transcript.go](transcript.go) reads an agent's transcript from Claude Code's session file.
+[transcript.go](transcript.go) reads an agent's transcript from Claude Code's session file; `GET /api/agent/image`
+serves an image of a tool result from it, by the call's id, and only as PNG, JPEG, GIF or WebP.
 [summary.go](summary.go) writes a one-line description of each ticket in the Build view with the
 Mac's on-device model, through a small helper ([summarize.swift](summarize.swift)). It also describes each feature
 with no description of its own, from its name and its tickets' titles, into the epic's record (`brief_by: "ai"`),

@@ -125,7 +125,7 @@ dialog.pop::before{content:"";position:absolute;z-index:1;top:-1px;left:var(--tx
 dialog.pop::backdrop{background:transparent}
 /* The page behind does not scroll, and keeps the room its scrollbar took: without that a permanent scrollbar
    vanishing would widen the page and everything would jump sideways. */
-html:has(dialog.pop[open]){overflow:hidden;scrollbar-gutter:stable}
+html:has(dialog.pop[open],dialog.lbx[open]){overflow:hidden;scrollbar-gutter:stable}
 .pop-in{display:flex;flex-direction:column;min-height:0;border-radius:calc(var(--rtl,14px) - 1px) calc(var(--rtr,14px) - 1px) 13px 13px;overflow:hidden}
 .pop-head{flex:none;display:flex;align-items:baseline;gap:8px;padding:11px 10px 10px 16px;border-bottom:1px solid var(--line)}
 .pop-head h3{margin:0;font-size:14px;font-weight:650;letter-spacing:-.01em}
@@ -691,6 +691,26 @@ a.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:6p
 .tx .term{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:8px 12px}.tx .term .ps{color:var(--done);user-select:none}
 .tx .out{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:8px 12px;max-height:520px;overflow:auto}.tx .out.err{border-color:var(--del)}.tx .out.err pre{color:var(--del)}
 .tx .link{color:var(--running)}.tx .out .link{padding:6px 0 0}.tx .out-empty{padding:2px 0}
+/* The images in a tool result (a screenshot the agent took or read): a small one each in the step, never scaled
+   up, in a box of a fixed height so the transcript does not jump as they load. A click shows one over the dimmed
+   page (dialog.lbx), as a browser shows an image: whole, scaled down to fit the window; a click on one that was
+   scaled down (.can) shows it at its real size (.zoom), scrolling, and another click fits it again. A click
+   beside it, its x or Escape closes it. Squares show behind what is see-through, as an image viewer does. */
+.tx .shots{display:flex;flex-wrap:wrap;gap:8px}
+.tx .shot{display:flex;align-items:center;justify-content:center;height:132px;min-width:56px;max-width:100%;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--code);overflow:hidden;cursor:zoom-in;transition:border-color .15s,box-shadow .15s}
+.tx .shot:hover,.tx .shot:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.tx .shot img{display:block;max-width:100%;max-height:100%;object-fit:contain}
+.shot img,dialog.lbx img{background:repeating-conic-gradient(#e6e8ec 0 25%,#fff 0 50%) 0 0/16px 16px}
+dialog.lbx{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:28px;border:0;background:rgba(10,13,20,.84);color:#fff;cursor:zoom-out;overflow:hidden}
+dialog.lbx[open]{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center}
+dialog.lbx::backdrop{background:transparent}
+dialog.lbx img{display:block;max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;box-shadow:0 24px 70px rgba(0,0,0,.55)}
+dialog.lbx.can img{cursor:zoom-in}
+dialog.lbx.zoom[open]{display:flex;overflow:auto;overscroll-behavior:contain}
+dialog.lbx.zoom img{flex:none;max-width:none;max-height:none;margin:auto;cursor:zoom-out}
+.lbx-x{position:fixed;top:12px;right:14px;width:34px;height:34px;padding:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:14px;line-height:1}.lbx-x:hover{background:rgba(255,255,255,.26)}
+@media (max-width:560px){dialog.lbx{padding:12px}}
+@media (prefers-reduced-motion:no-preference){dialog.lbx[open]{animation:lbxin .16s ease-out}}@keyframes lbxin{from{opacity:0}}
 .tx .diff{background:var(--code);border:1px solid var(--line);border-radius:6px;overflow:auto;max-height:560px}
 .tx .diff pre>div{padding:0 12px 0 6px}.tx .diff .sign{display:inline-block;width:16px;user-select:none;color:var(--muted)}
 .tx .diff .add{background:color-mix(in srgb,var(--add) 16%,transparent)}.tx .diff .add .sign{color:var(--add)}
@@ -797,6 +817,7 @@ header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;pa
   <div class="pop-head"><h3 id="healthdt">Health</h3><span class="muted" id="healths"></span><button type="button" class="pop-x" aria-label="Close" title="Close (Esc)">✕</button></div>
   <div class="pop-body pop-menu" id="healthl"></div>
 </div></dialog>
+<dialog class="lbx" id="lbx" aria-label="Image at full size"><button type="button" class="lbx-x" aria-label="Close" title="Close (Esc)">✕</button><img alt=""></dialog>
 <dialog class="setd" id="setd" aria-labelledby="setdt"><form class="pop-in" id="setf" style="flex:1;min-height:0;border-radius:0" novalidate>
   <div class="pop-head"><h3 id="setdt">Settings</h3><span class="muted" id="setds"></span><button type="button" class="pop-x" data-setx aria-label="Close" title="Close (Esc)">✕</button></div>
   <div class="set-main"><nav class="set-nav" id="setn" aria-label="Settings sections"></nav><div class="set-body" id="setv"><div class="set-load">Loading…</div></div></div>
@@ -1689,7 +1710,7 @@ function popInit(d){let down=false;d.addEventListener('mousedown',e=>{down=e.tar
   d.addEventListener('click',e=>{if(e.target.closest('.pop-x')){d.close();return}if(!down||e.target!==d)return;
     d.close();const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('header [aria-haspopup=dialog]');if(b&&b!==$(d._sel))b.click()});
   d.addEventListener('close',()=>{if(!d.open)$(d._sel)?.setAttribute('aria-expanded','false')})} // a close event comes after the switch may have reopened it
-const popUp=()=>document.querySelector('dialog.pop[open],dialog.setd[open]');
+const popUp=()=>document.querySelector('dialog.pop[open],dialog.setd[open],dialog.lbx[open]');
 window.addEventListener('resize',()=>document.querySelectorAll('dialog.pop[open]').forEach(popPlace));
 function openJobs(){if(jobsOn||popUp())return;if(!st||!st.repo){jobsWant=!st;return}jobsOn=true;renderJobs();popOpen($('#jobsd'),'#jobsb');nav();pullLogs();jhiScroll()}
 function jobsAt(k){jhi=k;jscroll=true;if(jobsOn){renderJobs();jhiScroll()}else openJobs()}
@@ -2412,7 +2433,16 @@ function Out(text,key,max=40,cls=''){
   return `<div class="out ${cls}"><pre>${esc(cut?ls.slice(0,max).join('\n'):text)}</pre>${ls.length>max?`<button class="link" data-outall="${esc(key)}">${all?'show less':`show all ${ls.length} lines`}</button>`:''}</div>`;
 }
 const KeyVals=obj=>`<table class="kv"><tbody>${Object.entries(obj||{}).map(([k,v])=>`<tr><th>${esc(k)}</th><td><pre>${esc(typeof v==='string'?v:JSON.stringify(v,null,2))}</pre></td></tr>`).join('')}</tbody></table>`;
-const Images=s=>s.result?.images?`<div class="muted small">${plural(s.result.images,'image')} in the result, not shown here.</div>`:'';
+// The images in a tool result: a small one each, and a click shows it at full size (openImage). The daemon serves
+// each from the agent's session file by the call's id; one it can no longer serve says so instead.
+const imgURL=(s,n)=>'/api/agent/image?'+new URLSearchParams({repo:st?.repo||repo,name:TX.name,id:s.id,n});
+const Images=s=>{const c=s.result?.images||0;if(!c)return '';
+  return `<div class="shots">${Array.from({length:c},(_,n)=>{const u=imgURL(s,n),of=c>1?`Image ${n+1} of ${c}`:'The image';
+    return TX.noImg.has(u)?`<span class="muted small">${of} in the result could not be shown.</span>`
+      :`<button type="button" class="shot" data-img="${esc(u)}" title="Show it at full size"><img src="${esc(u)}" loading="lazy" alt="${of} in the result"></button>`}).join('')}</div>`};
+const lbxScaled=i=>i.naturalWidth>i.clientWidth+1; // shown smaller than it is
+function openImage(u){const d=$('#lbx'),i=d.querySelector('img');d.classList.remove('zoom','can');i.src=u;if(!d.open)d.showModal();
+  i.decode().then(()=>{if(i.src.endsWith(u))d.classList.toggle('can',lbxScaled(i))},()=>{})}
 
 function stepTitle(s){
   const inp=s.input||{};
@@ -2596,7 +2626,7 @@ const FILTERS=[['all','Everything'],['messages','Messages'],['edit','Edits'],['c
 const TX={name:null,gen:0,full:false,cfo:new Set()};
 function txReset(name,row){
   Object.assign(TX,{name,row,items:[],data:null,missing:false,tab:'activity',filter:'all',q:'',atBottom:row==null,sel:row,scrollSel:row!=null,next:0,live:true,limited:null,loaded:false,
-    open:new Set(row!=null?[String(row)]:[]),closed:new Set(),checkClosed:new Set(),gopen:new Map(),outAll:new Set(),fileOpen:null,m:null,mN:-1,f:null,fKey:''});
+    open:new Set(row!=null?[String(row)]:[]),closed:new Set(),checkClosed:new Set(),gopen:new Map(),outAll:new Set(),noImg:new Set(),fileOpen:null,m:null,mN:-1,f:null,fKey:''});
   TX.gen++;
 }
 function pageURL(){const p=new URLSearchParams();if(repo)p.set('repo',repo);if(F.size)p.set('f',[...F].join(','));if(groupBy!=='milestone')p.set('group',groupBy);if(Q.trim())p.set('q',Q.trim());if(TK.id)p.set('ticket',TK.id);if(sel&&view==='map'&&mode==='plan')p.set('t',sel);if(TX.name){p.set('agent',TX.name);if(TX.sel!=null)p.set('row',TX.sel)}return '?'+p+'#'+(jobsOn?'jobs':mode==='build'?'build':view)}
@@ -2732,6 +2762,7 @@ $('#tx').addEventListener('click',e=>{
   if(x=t.closest('[data-txf]')){TX.filter=x.dataset.txf;return txRender()}
   if(x=t.closest('[data-copy]')){navigator.clipboard.writeText(x.dataset.copy).then(()=>txFlash('Copied.'),()=>txFlash('Could not copy: '+x.dataset.copy));return}
   if(x=t.closest('[data-outall]')){toggle(TX.outAll,x.dataset.outall);return txRender()}
+  if(x=t.closest('[data-img]'))return openImage(x.dataset.img);
   if(x=t.closest('[data-cfo]')){toggle(TX.cfo,+x.dataset.cfo);return txRender()}
   if(x=t.closest('[data-check-toggle]')){toggle(TX.checkClosed,x.dataset.checkToggle);return txRender()}
   if(x=t.closest('[data-group]')){TX.gopen.set(+x.dataset.group,!x.parentElement.classList.contains('open'));return txRender()}
@@ -2741,6 +2772,9 @@ $('#tx').addEventListener('click',e=>{
   // a click that ends a text selection is not a pick
   if(x=t.closest('[data-msg]')){if(!getSelection()?.toString()&&!t.closest('a')){txPick(+x.dataset.msg);txRender()}}
 });
+$('#lbx').addEventListener('click',e=>{const d=$('#lbx'),i=d.querySelector('img');
+  if(e.target===i&&(d.classList.contains('zoom')||lbxScaled(i)))d.classList.toggle('zoom');else d.close()});
+$('#txBody').addEventListener('error',e=>{const b=e.target.closest?.('.shot');if(b&&TX.noImg){TX.noImg.add(b.dataset.img);txRender()}},true); // an image the daemon could not serve
 $('#txSendIn').onfocus=()=>typing=true;$('#txSendIn').onblur=()=>typing=false;
 $('#txSend').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,inp=$('#txSendIn'),v=inp.value.trim(),b=f.querySelector('button');if(!v)return;b.disabled=true;
   try{const r=await post('/api/ticket/act',{repo:st.repo,id:f.dataset.id,act:'msg',text:v});inp.value='';txFlash(r.out||'Sent')}catch(e){txFlash(e.message)}finally{b.disabled=false}};

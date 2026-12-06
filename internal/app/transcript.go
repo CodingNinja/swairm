@@ -2,8 +2,10 @@ package app
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -194,25 +196,19 @@ func (r *Repo) transcript(name string, after int, agentCmd string) (transcript, 
 		tr.Tool, tr.Doing, _, _, _ = doing(a.Log)
 	}
 	stream, _ := os.ReadFile(a.Log)
+	tr.Session, tr.Cwd, tr.Model = streamInit(stream)
 	for _, line := range bytes.Split(stream, []byte("\n")) {
-		if !bytes.Contains(line, []byte(`"type":"system"`)) && !bytes.Contains(line, []byte(`"type":"result"`)) {
+		if !bytes.Contains(line, []byte(`"type":"result"`)) {
 			continue
 		}
 		var ev struct {
-			Type, Subtype, Cwd, Model, Result string
-			Session                           string  `json:"session_id"`
-			Cost                              float64 `json:"total_cost_usd"`
-			Turns                             int     `json:"num_turns"`
-			MS                                int     `json:"duration_ms"`
-			IsError                           bool    `json:"is_error"`
+			Type, Result string
+			Cost         float64 `json:"total_cost_usd"`
+			Turns        int     `json:"num_turns"`
+			MS           int     `json:"duration_ms"`
+			IsError      bool    `json:"is_error"`
 		}
-		if json.Unmarshal(line, &ev) != nil {
-			continue
-		}
-		if ev.Type == "system" && ev.Subtype == "init" && tr.Session == "" {
-			tr.Session, tr.Cwd, tr.Model = ev.Session, ev.Cwd, ev.Model
-		}
-		if ev.Type == "result" {
+		if json.Unmarshal(line, &ev) == nil && ev.Type == "result" {
 			tr.Result = &txResult{Text: clip(strings.TrimSpace(ev.Result), 60000), Error: ev.IsError, Cost: ev.Cost, Turns: ev.Turns, MS: ev.MS}
 		}
 	}
@@ -253,6 +249,111 @@ func (r *Repo) transcript(name string, after int, agentCmd string) (transcript, 
 	tr.Checks = r.agentChecks(a)
 	tr.CheckLogs = r.agentCheckLogs(a)
 	return tr, nil
+}
+
+// streamInit is the session, its working directory and its model, from the first init line of an agent's stream
+// log: where Claude Code keeps the session's own file.
+func streamInit(stream []byte) (session, cwd, model string) {
+	for len(stream) > 0 {
+		line := stream
+		if i := bytes.IndexByte(stream, '\n'); i >= 0 {
+			line, stream = stream[:i], stream[i+1:]
+		} else {
+			stream = nil
+		}
+		if !bytes.Contains(line, []byte(`"type":"system"`)) {
+			continue
+		}
+		var ev struct {
+			Type, Subtype, Cwd, Model string
+			Session                   string `json:"session_id"`
+		}
+		if json.Unmarshal(line, &ev) == nil && ev.Type == "system" && ev.Subtype == "init" {
+			return ev.Session, ev.Cwd, ev.Model
+		}
+	}
+	return "", "", ""
+}
+
+// agentImage is image n (from 0) in the result of the agent's tool call id: its bytes and their type. The page
+// names it by the call, not by a block number, as the call's id is the same in the session file and in the stream
+// log, so both are looked in. Only PNG, JPEG, GIF and WebP are served, told from the bytes and not from what the
+// file claims: anything a browser could run as a page must never come from the board's own address.
+func (r *Repo) agentImage(name, id string, n int) (string, []byte, bool) {
+	a, err := r.loadAgent(name)
+	if err != nil || id == "" || n < 0 {
+		return "", nil, false
+	}
+	stream, _ := os.ReadFile(a.Log)
+	texts := [][]byte{stream}
+	if session, cwd, _ := streamInit(stream); session != "" && cwd != "" {
+		if f := sessionFile(cwd, session); f != "" {
+			if b, err := os.ReadFile(f); err == nil {
+				texts = [][]byte{b, stream}
+			}
+		}
+	}
+	for _, text := range texts {
+		img := resultImage(text, id, n)
+		if img == nil {
+			continue
+		}
+		switch typ := http.DetectContentType(img); typ {
+		case "image/png", "image/jpeg", "image/gif", "image/webp":
+			return typ, img, true
+		}
+		return "", nil, false
+	}
+	return "", nil, false
+}
+
+// resultImage is image n (from 0) in the tool result for call id in a session file or stream log, counted as
+// resultText counts them; nil when the result is not there or has no such image.
+func resultImage(text []byte, id string, n int) []byte {
+	for _, line := range bytes.Split(text, []byte("\n")) {
+		if !bytes.Contains(line, []byte(id)) || !bytes.Contains(line, []byte(`"image"`)) {
+			continue
+		}
+		var j struct {
+			Message struct {
+				Content []struct {
+					Type    string          `json:"type"`
+					UseID   string          `json:"tool_use_id"`
+					Content json.RawMessage `json:"content"`
+				} `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(line, &j) != nil {
+			continue
+		}
+		for _, b := range j.Message.Content {
+			if b.Type != "tool_result" || b.UseID != id {
+				continue
+			}
+			var parts []struct {
+				Type   string `json:"type"`
+				Source struct {
+					Type string `json:"type"`
+					Data string `json:"data"`
+				} `json:"source"`
+			}
+			json.Unmarshal(b.Content, &parts)
+			k := 0
+			for _, p := range parts {
+				if p.Type != "image" {
+					continue
+				}
+				if k == n {
+					if img, err := base64.StdEncoding.DecodeString(p.Source.Data); err == nil && p.Source.Type == "base64" && len(img) > 0 {
+						return img
+					}
+					return nil
+				}
+				k++
+			}
+		}
+	}
+	return nil
 }
 
 // agentChecks are the failed runs of the agent's ticket's checks from when it started until a minute after it
@@ -606,7 +707,8 @@ func toolSummary(name string, in json.RawMessage) string {
 	return oneLine(t, 300)
 }
 
-// resultText: a tool result is a string or a list of blocks; text is kept, images are counted.
+// resultText: a tool result is a string or a list of blocks; text is kept, images are counted (the page asks for
+// each by its place, see agentImage).
 func resultText(c json.RawMessage) (string, int) {
 	var s string
 	if json.Unmarshal(c, &s) == nil {
