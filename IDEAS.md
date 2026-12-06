@@ -114,4 +114,4 @@ evidence each. Build one only when it shows up again.
     an Edit call one at about 735, and a read through `sed -n` returns less than a whole-file Read.
   - What is worse through Bash is how often it fails: `sed -i` 9% of calls, a heredoc write 5%, a script edit
     2.7%, Edit 0.7%.
-  - The card is at its size limit. Drop the line, or replace it with one about `sed -i`.
+  - Drop the line (63 bytes of a card that is 2,008 of its 2,100), or replace it with one about `sed -i`.
