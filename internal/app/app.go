@@ -193,6 +193,8 @@ func Run(e *Env, args []string) int {
 		return cmdNotifyReply(e, r, args)
 	case "inbox":
 		return cmdInbox(e, r, who, args)
+	case "task":
+		return cmdTask(e, r)
 	case "wait":
 		return cmdWait(e, r, who, args)
 	case "run":

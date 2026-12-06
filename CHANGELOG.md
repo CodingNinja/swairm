@@ -19,6 +19,20 @@ What changed in each release of swairm. Newest first.
   `swairm`; `swairm-dev` for the development binary, which adds `-dev` to a name you set; `board_name=""` or `off`
   turns it off; read at the daemon's next restart). No berth: nothing happens. A refusal or timeout is one log line
   and the board is not delayed. The board checks no Host or Origin, so it works behind the proxy.
+- **Health: long instruction files.** The files every agent loads at its start (`CLAUDE.md`, `.claude/CLAUDE.md`
+  and `CLAUDE.local.md` for Claude Code, `AGENTS.md` for another agent command) are a finding once they are over
+  16 KB together: the size, about how many tokens that is, and what to do. Every agent stores them when it starts
+  and reads them again on every call; in one repository a 33 KB file was half of what each agent started with.
+  `swairm doctor --ignore instructions` keeps it out
+  ([decision 0067](decisions/0067-long-instruction-files-are-a-health-finding.md)).
+
+### Changed
+
+- **Answerers and investigators start from the cache.** Each stored its whole start again (about 14k tokens of
+  instructions and role, at twice the price of input), because its task, different every time, was its first
+  message. They now get one fixed first message and fetch the task with `swairm task`, so one that starts within
+  an hour of another reads its start from the cache and stores only the task. It costs each one short call
+  ([decision 0066](decisions/0066-an-answerer-and-an-investigator-fetch-their-task.md)).
 
 ### Fixed
 

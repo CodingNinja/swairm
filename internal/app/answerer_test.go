@@ -10,13 +10,15 @@ import (
 
 // A builder's question to the conductor gets its own answerer agent, not a coordinator shift (decision 0049). The
 // answerer answers, answers again on a follow-up, and ends once the asker confirms. It runs the answerer model
-// (opus unless agent_models says otherwise) and only looks: Bash and Read.
+// (opus unless agent_models says otherwise) and only looks: Bash and Read. Its first message is the fixed one and
+// its task comes from swairm task (decision 0066).
 func TestAnswererAnswersUntilTheAskerConfirms(t *testing.T) {
 	dir := t.TempDir()
 	fake := filepath.Join(dir, "claude")
 	write(t, fake, `#!/bin/bash
 printf '%s\n' "$@" > `+dir+`/args
-case "$*" in
+swairm task > `+dir+`/task
+case "$(cat `+dir+`/task)" in
 *"Q1 from b1"*)
   swairm answer 1 "use x.txt" >/dev/null
   out=$(swairm wait settled:1); echo "$out" > `+dir+`/settled
@@ -78,6 +80,15 @@ esac
 	args := readFile(filepath.Join(dir, "args"))
 	if !strings.Contains(args, "\n--model\nopus\n") || !strings.Contains(args, "\n--tools\nBash,Read\n") {
 		t.Fatalf("answerer args:\n%s", args)
+	}
+	if !strings.HasPrefix(args, "-p\n"+taskPrompt+"\n") || strings.Contains(args, "which file?") {
+		t.Fatalf("the first message is not the fixed one, or the question is in the arguments:\n%s", args)
+	}
+	task := readFile(filepath.Join(dir, "task"))
+	for _, want := range []string{"Q1 from b1: which file?", "worktree " + w, "swairm answer 1"} {
+		if !strings.Contains(task, want) {
+			t.Fatalf("swairm task printed:\n%s\nwant %q", task, want)
+		}
 	}
 	if s.coordNeeded() {
 		t.Fatal("a coordinator shift is wanted for a question the answerer settled")

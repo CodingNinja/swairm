@@ -56,17 +56,14 @@ evidence each. Build one only when it shows up again.
 - Hand over earlier than 150k context: 7 builder runs reached WRAP UP (pf-08, pf-10, pf-10b, pf-11, fp-40c, bg-04,
   e10-25) and read about 43M tokens, 9% of all builder tokens. Unmeasured: what a lower max_context costs in
   handovers.
-- Cut what an agent starts with: the system prompt, CLAUDE.md files, skills list and SessionStart hooks. PLAN.md's
-  8k was measured before the role card moved into the system prompt. Measured 2026-11-30 from 291 agent logs: a
-  first call is 15k to 34k tokens, all of it stored with the one-hour cache life, which costs twice plain input.
-  Within a run 95% of the input is read from cache, so the start is where the cost is. In one repository
-  coordinators and reviewers read 13k from cache at their start and store 2k new, but its builders read 5.5k and
-  store 11k: each builder's folder is named early in the system prompt, and nothing after it is shared between
-  builders, the role card included. In two other repositories every agent stores 17k to 20k new at its start, in
-  the same folder too. To try in a scratch repository: `--exclude-dynamic-system-prompt-sections` again (it shared
-  only 1.7k more when the card was still in the task), and compare two starts in one folder to find what differs
-  (a SessionStart hook that prints something new each time is the first suspect). Earlier findings:
-  `--disable-slash-commands` made the start bigger (43k), `--bare` drops the login.
+- Share a builder's start: answerers and investigators now read theirs from the cache (decision 0066), and a long
+  instruction file is a health finding (decision 0067). Builders are left: measured 2026-12-06, each of 817 stored
+  about 16k tokens new at its start and read only the 5.6k of the tools and the fixed system prompt, at twice the
+  price of input, about a tenth of what a builder costs. Two starts are shared only when they are the same up to
+  the end of the first message, and a builder's differ early: the instruction file is named by its path in the
+  ticket's own worktree. To try in a scratch repository: worktrees with a few reused names instead of one per
+  ticket, with the card fetched by a command as in 0066, and `--exclude-dynamic-system-prompt-sections` again.
+  Earlier findings: `--disable-slash-commands` made the start bigger (43k), `--bare` drops the login.
 - Warn before the disk fills: when free space is under some GB, tell the owner and pause launching. 21 agent runs
   hit ENOSPC on 2026-11-30 05:17-05:33. stall-02 removes landed worktrees; nothing warns.
 - The board's lanes control logs every click: 71 LANES events in one repository, 13 in one minute
@@ -107,11 +104,14 @@ evidence each. Build one only when it shows up again.
   - An agent gets its card at every start (the daemon puts it in a Claude agent's system prompt; a session reads
     it with `swairm role`), so each byte is paid once per start. Builders start most, so cut that card first.
   - Then decide the limit again, and add a test that warns when a card is over it.
-- Prompt rewrite, measure again: do the reworded prompts change what agents do? Measured on 2026-11-30 before the
-  rewrite, from agents' stream logs and records over 20 hours. Count the same things after a day of builds.
-  - 74 of 396 builder runs ended with a paragraph after their ticket had landed, not with the one end line.
-  - 65 of 251 builder runs gave `swairm wait`, `run` or `done` a Bash timeout under an hour, nearly always 600000,
-    so the command was cut off and started again, a turn each time.
-  - 13 of 77 reviewer runs ran `swairm wait` after their queue, because the old card's first step said to.
-  - None of 311 builder runs ran `swairm start` again: the card in the prompt is enough.
-  - 92 of 99 questions went to the conductor, and 111 coordinator shifts ran.
+- The builder card's line on Edit and Read: keep it? Measured again on 2026-12-06 from 1,049 builder runs before
+  2026-12-01 and 817 after. The rewrite of 2026-11-30 worked where a rule carries its reason: text after the end
+  line fell from 278 runs to 8, a timeout under an hour on `swairm wait`, `run` or `done` from 219 of 977 runs to
+  21 of 759, reviewers waiting after their queue from 13 of 126 to 1 of 135. The line "Edit with Edit/Write, read
+  with Read" (2026-12-01) changed nothing: builders made 93.0% of their tool calls through Bash before and 95.1%
+  after, and 85% of their file changes are still a script.
+  - It costs less than it looked: a script edit holds 3 replacements (the median) at about 564 characters each,
+    an Edit call one at about 735, and a read through `sed -n` returns less than a whole-file Read.
+  - What is worse through Bash is how often it fails: `sed -i` 9% of calls, a heredoc write 5%, a script edit
+    2.7%, Edit 0.7%.
+  - The card is at its size limit. Drop the line, or replace it with one about `sed -i`.

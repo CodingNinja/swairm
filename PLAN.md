@@ -196,7 +196,8 @@ drops locks of finished tickets, and retires landed worktrees (kept as spares fo
 once no job or agent runs in them.
 It then runs the health checks (`health.go`, plain Go, no tokens) that report how the repository is set up for
 swairm and its tickets (deps that cannot land, scope globs in a folder that does not exist, long holds, unordered overlapping
-scopes, whole-suite checks on older tickets), each finding one line `HEALTH <id> <message>. fix: <command>`; they never edit the repository's files.
+scopes, whole-suite checks on older tickets, instruction files over 16 KB that every agent loads at its start:
+[decision 0067](decisions/0067-long-instruction-files-are-a-health-finding.md)), each finding one line `HEALTH <id> <message>. fix: <command>`; they never edit the repository's files.
 `doctor --ignore <id>` keeps a finding out, `doctor --ignored` lists them. The daemon runs the checks for every
 repository daily and after each gate run, keeps the findings in `health.json` and notifies the owner of new ones
 (tag `health`); a `doctor` run by an agent (`SWAIRM_AGENT` set) notifies too, the owner's own does not
@@ -228,6 +229,9 @@ wait for an answer at once (no agent). What was looked at is left alone for two 
 `SUSPECT`. At most three investigators run at once, each stopped after 15 minutes. A fresh claude agent loads only the tools it uses (`agent_tools`, default Bash, Read, Edit, Write) and no MCP
 servers (`agent_mcp`), and has the git status snapshot and auto memory off: about 38k tokens at the first call
 became about 8k. Left (about 9k): the system prompt, CLAUDE.md files, the skills list and SessionStart hooks.
+An answerer and an investigator get one fixed first message and fetch their task with `swairm task` (it prints the
+task of the agent that runs it), so each one after the first of an hour reads its whole start from the prompt cache
+and stores only its task ([decision 0066](decisions/0066-an-answerer-and-an-investigator-fetch-their-task.md)).
 
 **Roles:** four short cards (`role builder | reviewer | conductor | planner`), each about 2 KB or less. The architect,
 PM, senior, git and QA roles fold into the conductor and reviewer; conflicts are resolved by the builder whose

@@ -41,7 +41,8 @@ func TestBuilderBlockedOnALongJobIsInvestigated(t *testing.T) {
 	fake := filepath.Join(dir, "claude")
 	write(t, fake, `#!/bin/bash
 printf '%s\0' "$@" > `+dir+`/args.$$
-case "$*" in
+swairm task > `+dir+`/task.$$
+case "$(cat `+dir+`/task.$$)" in
 *"Ticket s1 "*) swairm run --stop long >/dev/null
   echo '{"type":"result","total_cost_usd":0.01,"result":"looked at it\nfixed: s1 stopped job long, a duplicate"}' ;;
 *) echo '{"type":"result","total_cost_usd":0.01,"result":"not fixed: s2 job hang waits for input; look at its log"}' ;;
@@ -135,10 +136,12 @@ esac
 	}
 	// An investigator has one tool, a small model unless the repository names one, no hook, and its ticket is not
 	// its own: nothing it does counts as a try of the ticket.
+	// Its first message is the fixed one, so its start is read from cache; what was found comes from swairm task.
 	var args []string
-	for _, f := range mustGlob(t, filepath.Join(dir, "args.*")) {
-		if a := strings.Split(readFile(f), "\x00"); strings.Contains(strings.Join(a, " "), "Ticket s2 ") {
-			args = a
+	var task string
+	for _, f := range mustGlob(t, filepath.Join(dir, "task.*")) {
+		if x := readFile(f); strings.Contains(x, "Ticket s2 ") {
+			args, task = strings.Split(readFile(filepath.Join(dir, "args"+filepath.Ext(f))), "\x00"), x
 		}
 	}
 	if v, _ := argAfter(args, "--tools"); v != "Bash" {
@@ -150,8 +153,11 @@ esac
 	if v, _ := argAfter(args, "--settings"); strings.Contains(v, "_hook") {
 		t.Fatalf("an investigator got the message hook: %s", v)
 	}
-	if v, _ := argAfter(args, "-p"); !strings.Contains(v, "SUSPECT job hang running 31m") || !strings.Contains(v, "MACHINE ") {
-		t.Fatalf("its task lacks what was found: %q", v)
+	if v, _ := argAfter(args, "-p"); v != taskPrompt {
+		t.Fatalf("its first message = %q, want the fixed one", v)
+	}
+	if !strings.Contains(task, "SUSPECT job hang running 31m") || !strings.Contains(task, "MACHINE ") {
+		t.Fatalf("its task lacks what was found: %q", task)
 	}
 	for _, id := range []string{"s1", "s2"} {
 		if tk, _ := r.load(id); tk.State != Building || tk.Attempts != 0 {

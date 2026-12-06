@@ -523,7 +523,8 @@ func roleText(role string) string {
 // launch starts an agent. role is its standing instructions, task what to do now. A Claude agent gets role (with
 // agentRule and the hook rule) as an addition to its system prompt: there it outranks loose instructions from the
 // machine, and it survives a compaction that summarises the first user message. Another agent command gets both
-// as its prompt. An investigator gets one tool and no hook: it reads no messages and edits nothing. nil: not started.
+// as its prompt. An investigator gets one tool and no hook: it reads no messages and edits nothing. An answerer and
+// an investigator get one fixed first message and fetch the task (task.go). nil: not started.
 func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 	n, _ := s.r.next("agent")
 	name := fmt.Sprintf("%s-%d", role, n)
@@ -567,6 +568,9 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 			extra = append(extra, "--strict-mcp-config")
 		}
 		prompt, extra = task, append(extra, "--append-system-prompt", sys)
+		if fetchesTask(role) && os.WriteFile(s.r.taskFile(name), []byte(task), 0o644) == nil {
+			prompt = taskPrompt // the same for every agent of the role, so its start is read from cache
+		}
 	}
 	a.Model = model
 	args := append([]string{"-p", prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", "auto"}, extra...)

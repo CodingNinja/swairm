@@ -28,6 +28,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0010 Agents hand over at 150k context](0010-agents-hand-over-at-150k-context.md)
 - [0019 Agents load only the tools they use](0019-agents-load-only-the-tools-they-use.md)
 - [0034 The Week meter reads Claude Code's own login](0034-the-week-meter-reads-claude-codes-login.md)
+- [0066 An answerer and an investigator fetch their task](0066-an-answerer-and-an-investigator-fetch-their-task.md)
 - [0036 CPU and memory are measured as Activity Monitor measures them](0036-cpu-and-memory-are-measured-as-activity-monitor-measures-them.md)
 
 ## Building and landing a ticket
@@ -82,6 +83,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0058 A ticket carries a guess at its effort and weight](0058-a-ticket-carries-a-guess-at-its-effort-and-weight.md)
 - [0059 A daily health check reports how a repository is set up](0059-a-daily-health-check-reports-how-a-repository-is-set-up.md), doctor-run rule superseded by 0060
 - [0060 A doctor run by an agent notifies new health findings](0060-a-doctor-run-by-an-agent-notifies-new-health-findings.md)
+- [0067 Long instruction files are a health finding](0067-long-instruction-files-are-a-health-finding.md)
 - [0061 A builder is not told to hurry in its first ten minutes](0061-a-builder-is-not-hurried-in-its-first-ten-minutes.md)
 - [0062 Ignored and generated files are never locked](0062-ignored-and-generated-files-are-never-locked.md)
 

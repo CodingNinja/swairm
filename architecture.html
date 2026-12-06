@@ -385,7 +385,9 @@ deliberately few.</p>
       <li><b>lends a lane</b>: when every lane is busy, a builder waiting on a ticket that has not landed lends its lane,
       and that ticket starts beside the full lanes; nothing else does;</li>
       <li><b>starts a reviewer</b> when the review queue changed, or every 15 minutes while it has work;</li>
-      <li><b>starts an answerer</b> for each question to the conductor (Opus unless <code>agent_models.answerer</code> says otherwise);</li>
+      <li><b>starts an answerer</b> for each question to the conductor (Opus unless <code>agent_models.answerer</code> says otherwise);
+      it and an investigator get one fixed first message and fetch their task with <code>swairm task</code> <span class="tag">task.go</span>,
+      so their start is read from the prompt cache;</li>
       <li><b>starts a coordinator shift</b> only when there are unread messages or other questions for the conductor, and never while the
       owner's own conductor session is active (two answers to the same question once disagreed);</li>
       <li><b>reports deadlocks</b>, once per ring, to the conductor and to each ticket in it;</li>
@@ -513,6 +515,7 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
   <tr><td><code>store.go</code></td><td class="n">246</td><td>finding the repo and state dir, atomic JSON, sequences, heartbeats, the machine registry</td></tr>
   <tr><td><code>allrepos.go</code></td><td class="n">220</td><td>the board's All projects view: one board over every registered repository</td></tr>
   <tr><td><code>app.go</code></td><td class="n">218</td><td>the command table, identity, the help text</td></tr>
+  <tr><td><code>task.go</code></td><td class="n">43</td><td>the fixed first message of an answerer and an investigator, and <code>swairm task</code></td></tr>
   <tr><td><code>hook.go</code></td><td class="n">197</td><td>the hook that adds an agent's unread messages to its context after every tool call</td></tr>
   <tr><td><code>status.go</code></td><td class="n">176</td><td>the status screen</td></tr>
   <tr><td><code>hurry.go</code></td><td class="n">370</td><td><code>HURRY</code> and <code>BLOCKING</code> for a ticket that holds up another, follow-ups and the hand-off</td></tr>

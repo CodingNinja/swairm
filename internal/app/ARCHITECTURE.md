@@ -178,6 +178,9 @@ scope globs that match no tracked file, holds of 7+ days and reviews of 1+ day (
 it), open tickets with overlapping unordered scopes, and older tickets whose check runs the gate command. They reuse
 `shown`'s dep rules, `match`/`scopesOverlap` and `refuseGateChecks`.
 
+[health_instructions.go](health_instructions.go) adds the check of the instruction files the agent command loads at
+every start: over 16 KB together they are one finding, with about how many tokens every agent pays for them.
+
 ### The supervisor
 
 [conduct.go](conduct.go) is the loop the daemon runs for each repository, with no model. It fills the builder
@@ -195,6 +198,10 @@ work goes back with a back-off, and on hold after `max_tries` (four).
 
 [stuck.go](stuck.go) is the watcher for stuck work: three plain rules on building tickets every 30
 seconds, and a short investigator agent only for a ticket that trips one.
+
+[task.go](task.go) holds the fixed first message of an answerer and an investigator, and `swairm task`, which prints
+the task the daemon wrote to `agents/<name>.task` when it started the agent: their start is the same every time, so
+it is read from the prompt cache.
 
 ### The daemon and the install
 
