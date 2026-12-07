@@ -138,6 +138,7 @@ func (r *Repo) limitNote(t *Ticket) string {
 	if asked <= r.Cfg.MaxContext {
 		return ""
 	}
+	r.seedWindows()
 	wins := r.windows()
 	if len(wins) == 0 {
 		return fmt.Sprintf("NOTE max_context %dk holds once a run has ended here and reported its model's context window; until then %dk stays", asked/1000, r.Cfg.MaxContext/1000)
@@ -190,8 +191,7 @@ func (r *Repo) limitsFor(t *Ticket, model string) ctxLimits {
 	return c.limits(t, r.windows()[model])
 }
 
-// learnWindows keeps the context windows a run just reported, one for each model it used. The supervisor is their
-// only writer.
+// learnWindows keeps the context windows a run just reported, one for each model it used.
 func (r *Repo) learnWindows(seen map[string]int) {
 	m, changed := r.windows(), false
 	for model, n := range seen {
@@ -227,12 +227,13 @@ const seedLogs = 40
 
 // seedWindows reads the models' windows from the ended runs already on disk, newest first, when a repository has
 // none recorded, so a limit set today holds on a model that ran yesterday. A run's closing usage names its models,
-// so a record written before agents' models were kept serves as well.
-func (s *supervisor) seedWindows() {
-	if len(s.r.windows()) > 0 {
+// so a record written before agents' models were kept serves as well. The supervisor does it as it starts, and so
+// does the command that sets a limit, which may run before any supervisor has.
+func (r *Repo) seedWindows() {
+	if len(r.windows()) > 0 {
 		return
 	}
-	as := s.r.allAgents()
+	as := r.allAgents()
 	sort.SliceStable(as, func(i, j int) bool { return as[i].Started.After(as[j].Started) })
 	found, read := map[string]int{}, 0
 	for _, a := range as {
@@ -248,7 +249,7 @@ func (s *supervisor) seedWindows() {
 			}
 		}
 	}
-	s.r.learnWindows(found)
+	r.learnWindows(found)
 }
 
 // logWindows are the context windows an ended run's log reports: its last lines hold the usage.

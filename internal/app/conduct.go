@@ -229,7 +229,7 @@ func newSupervisor(r *Repo, e *Env, lanes int) (*supervisor, error) {
 		answerFails: map[int]int{}, handedOver: map[int]time.Time{}}
 	s.adopt()
 	s.recount()
-	s.seedWindows()
+	r.seedWindows()
 	return s, nil
 }
 

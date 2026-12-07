@@ -268,6 +268,12 @@ echo '{"type":"result","total_cost_usd":0.1,"result":"done","modelUsage":{"m-hel
 		`{"type":"result","result":"done","modelUsage":{"m-old":{"contextWindow":400000}}}`+"\n")
 	writeJSON(r.p("agents", "builder-old-1.json"), Agent{Name: "builder-old-1", Role: "builder", Log: old, // a record from before models were kept
 		Started: time.Now().Add(-time.Hour), Ended: time.Now().Add(-time.Hour)})
+	// The command that sets a limit reads them too: no supervisor may have started yet.
+	sw(t, d, "", "ticket", "new", "--id", "w2", "--title", "two")
+	if out, _ := sw(t, d, "", "ticket", "set", "w2", "max_context=600k"); strings.Contains(out, "NOTE") {
+		t.Fatalf("600k fits the 1000k window a run on disk reported, yet:\n%s", out)
+	}
+	os.Remove(r.windowsFile())
 	if _, err := newSupervisor(r, &Env{Out: &bytes.Buffer{}}, 1); err != nil {
 		t.Fatal(err)
 	}
