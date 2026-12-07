@@ -2,7 +2,7 @@
 
 What changed in each release of swairm. Newest first.
 
-## Unreleased
+## 0.17.0 (2026-12-07)
 
 ### Added
 
