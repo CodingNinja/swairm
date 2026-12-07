@@ -23,6 +23,10 @@ What changed in each release of swairm. Newest first.
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000`, which Claude Code cuts to the model's window, so it never shortens
   an agent's conversation by itself before swairm's wrap-up and stop act (left alone it does so at about 367k on
   a 1M model).
+- **A limit that cannot hold in full says so as it is set.** `ticket set <id> max_context=900k`, `ticket new
+  --max-context` and `ticket import` print a `NOTE` when the limit is above three quarters of the context window
+  of the ticket's model (or of the largest model seen in the repository, when its model is an alias), or when no
+  model has reported its window there yet.
 - **Images in a transcript.** The images in a tool result (a screenshot an agent took or read) show small in the
   step; the transcript used to say only how many there were. A click shows one over the page, scaled to fit the
   window; a click on one that was scaled down shows it at its real size, and a click beside it, its × or Esc
@@ -49,6 +53,10 @@ What changed in each release of swairm. Newest first.
 
 ### Changed
 
+- **A ticket's history says what a key was and what it became.** A change used to be dated as the key's name
+  alone (`modified: max_context`), so three changes in a row read the same. A short plain value now shows both
+  sides: `max_context 300000 -> 900000`, `priority none -> 1`. A list or a long text is still named only, and a
+  brief never shows.
 - **The ticket format is one command away.** Agents about to write a ticket ran `swairm ticket new --help`, got
   the general list of ticket commands with no key in it, and then read existing tickets to copy their format:
   the JSON schema was a file in the skill's folder that only the skill mentioned, and the agents the daemon
@@ -63,6 +71,10 @@ What changed in each release of swairm. Newest first.
 
 ### Fixed
 
+- **No `HURRY` on top of a `WRAP UP`.** A builder already told to wrap up for its context was also told to hurry
+  (or that it blocks other tickets) two minutes into its hand-over. It could act on neither, and the message
+  cost it a turn with a full context. A builder that is wrapping up is now told neither; the builder that takes
+  over is ([decision 0069](decisions/0069-a-builder-told-to-wrap-up-is-not-hurried.md)).
 - **A job's CPU counts the runs it detached.** A test started its project's pipeline, whose chained runs each
   start in a session of their own and outlive their starter. The job's own processes waited at 0% CPU while those
   runs did the work, so the stuck watcher called a 35-minute heavy job hung and its investigator tried to stop it.

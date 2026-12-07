@@ -138,7 +138,9 @@ A wait asked again after its deadline keeps the time it first began. A ticket be
 for `hurry_after` minutes (default 2), and has been building for 10, is told once: a builder waited on it, itself or through a ticket that needs
 it, or a ticket that has not started needs it landed or wants files it holds. The tone follows the most pressing
 ticket held up: `HURRY focused` (any waiting builder too: write the core change, stop extra tests and heavy builds) or
-`BLOCKING` (only plain tickets wait: work fast, file non-critical parts), once per start. Each asks for what was left
+`BLOCKING` (only plain tickets wait: work fast, file non-critical parts), once per start. A builder already told to
+`WRAP UP` is told neither; the builder that takes over is
+([decision 0069](decisions/0069-a-builder-told-to-wrap-up-is-not-hurried.md)). Each asks for what was left
 out in the done summary and the rest filed with `ticket new --follow-up`. The follow-up waits for it, joins its
 feature and, while it holds up focused work or a waiting builder, goes into the focus as `id:<new>`. The held ticket's start card and a waiting builder's `wait
 landed:` show that summary and the follow-ups as `HANDOFF`

@@ -204,3 +204,31 @@ func TestHurryHeldTicket(t *testing.T) {
 		t.Fatalf("a builder's wait hands off too:\n%s", out.String())
 	}
 }
+
+// A builder already told to wrap up for its context is not told to hurry or that it blocks: it ends now. The
+// builder that takes over is told.
+func TestHurrySparesABuilderWrappingUp(t *testing.T) {
+	d, r := hurryRepo(t, "")
+	waitFor(t, r, "wt-1", "wt-1", 5*time.Minute, "landed:bl-1")
+	sw(t, d, "", "ticket", "new", "--id", "pl-1", "--title", "pl-1", "--deps", "bl-4")
+	a1, a4 := &Agent{Name: "builder-bl-1-1", Role: "builder", Ticket: "bl-1", Warned: true}, &Agent{Name: "builder-bl-4-2", Role: "builder", Ticket: "bl-4", Warned: true}
+	s := &supervisor{r: r, e: &Env{Out: &bytes.Buffer{}}, agents: map[string]*running{a1.Name: {a: a1}, a4.Name: {a: a4}}}
+	now := time.Now()
+	s.hurry(now)
+	s.hurry(now.Add(3 * time.Minute))
+	for _, id := range []string{"bl-1", "bl-4"} {
+		if m := msgsTo(r, id); len(m) > 0 {
+			t.Fatalf("%s is wrapping up and was told: %q", id, m)
+		}
+	}
+	// Its builder ended and a fresh one took over: that one hears it.
+	delete(s.agents, a1.Name)
+	a4.Warned = false
+	s.hurry(now.Add(4 * time.Minute))
+	if m := msgsTo(r, "bl-1"); len(m) != 1 || !strings.HasPrefix(m[0], "HURRY focused: wt-1 has waited") {
+		t.Fatalf("bl-1's next builder should be told to hurry: %q", m)
+	}
+	if m := msgsTo(r, "bl-4"); len(m) != 1 || !strings.HasPrefix(m[0], "BLOCKING 1 ticket cannot start until you land: pl-1") {
+		t.Fatalf("bl-4's next builder should be told it blocks: %q", m)
+	}
+}

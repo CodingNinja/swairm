@@ -257,7 +257,7 @@ func datesAfter(prev, t *Ticket, now time.Time, by string) []Dated {
 		return d
 	}
 	why := func(note string) string { return cmp.Or(t.dateWhy, note) }
-	if k := changedKeys(prev, t); len(k) > 0 {
+	if k := changedNotes(prev, t); len(k) > 0 {
 		add("modified", strings.Join(k, ", "))
 	}
 	if bool(prev.Watch) != bool(t.Watch) {
@@ -311,8 +311,10 @@ func failedWhy(rs []Result) string {
 	return strings.Join(bad, "; ")
 }
 
-// changedKeys are the definition's keys (its own keys too) that differ between two versions of a ticket.
-func changedKeys(a, b *Ticket) []string {
+// changedNotes are the definition's keys (its own keys too) that differ between two versions of a ticket. A short
+// plain value is shown as it was and as it is (`priority 2 -> 1`, `max_context none -> 300000`), so several changes
+// of one key in a row can be told apart; a long text or a list is named only.
+func changedNotes(a, b *Ticket) []string {
 	def := func(t *Ticket) map[string]string {
 		c := *t
 		c.Live = Live{}
@@ -340,6 +342,25 @@ func changedKeys(a, b *Ticket) []string {
 		}
 	}
 	sort.Strings(ks)
+	short := func(v string) (string, bool) { // a value worth showing: none, a number, true or false, a short text
+		switch {
+		case v == "":
+			return "none", true
+		case len(v) > 60 || strings.HasPrefix(v, "[") || strings.HasPrefix(v, "{") || strings.Contains(v, `\n`):
+			return "", false
+		}
+		return v, true
+	}
+	for i, k := range ks {
+		if k == "brief" { // the board's every poll carries the dates, never a brief
+			continue
+		}
+		if was, ok := short(x[k]); ok {
+			if is, ok := short(y[k]); ok {
+				ks[i] = k + " " + was + " -> " + is
+			}
+		}
+	}
 	return ks
 }
 
@@ -743,6 +764,9 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 			e.say("NEW %s follow-up of %s: it starts once %s lands%s", t.ID, parent.ID, parent.ID, ownNote(own))
 		}
 	}
+	if n := r.limitNote(t); n != "" {
+		e.say("%s", n)
+	}
 	e.vocabNotes(r, before, []*Ticket{t})
 	noRunNote(e, t)
 	e.autoConduct(r)
@@ -888,6 +912,11 @@ func importReader(e *Env, r *Repo, rd interface{ Read([]byte) (int, error) }, na
 		ok = append(ok, t)
 	}
 	e.say("IMPORTED %d from %s%s", added, filepath.Base(name), map[bool]string{true: fmt.Sprintf(" (%d skipped)", bad)}[bad > 0])
+	for _, t := range ok {
+		if n := r.limitNote(t); n != "" {
+			e.say("%s (%s)", n, t.ID)
+		}
+	}
 	e.vocabNotes(r, before, ok)
 	noRunNote(e, ok...)
 	if added > 0 {
@@ -1194,6 +1223,9 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 		}
 	}
 	e.say("SET %s %s%s", id, strings.Join(args[1:], " "), ownNote(own))
+	if n := r.limitNote(after); n != "" && slices.ContainsFunc(args[1:], func(kv string) bool { return strings.HasPrefix(kv, "max_context=") }) {
+		e.say("%s", n)
+	}
 	return 0
 }
 

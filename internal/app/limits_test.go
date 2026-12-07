@@ -25,6 +25,7 @@ func TestTicketContextLimit(t *testing.T) {
 	}
 	out, _ = sw(t, d, "", "ticket", "show", "big")
 	must(t, `"max_context": 400000`, out, 0)
+	must(t, "max_context none -> 100000", mustLoad(t, mustRepo(t, d), "low").Dates[1].Note, 0) // the history says what it was and is
 
 	for _, bad := range []string{"300", "abc", "-5k"} {
 		if out, c = sw(t, d, "", "ticket", "set", "plain", "max_context="+bad); c == 0 || !strings.Contains(out, "REFUSED max_context") {
@@ -61,6 +62,26 @@ func TestTicketContextLimit(t *testing.T) {
 	if l := r.Cfg.limits(nil, 1000000); l.Max != 150000 || l.Stop != 210000 {
 		t.Errorf("an agent with no ticket: %+v", l)
 	}
+
+	// Setting a limit says at once how much of it holds: nothing while no model has reported its window, then up to
+	// three quarters of the window of the ticket's model, or of the largest seen when its model is not listed.
+	out, _ = sw(t, d, "", "ticket", "set", "plain", "max_context=900k")
+	must(t, "NOTE max_context 900k holds once a run has ended here", out, 0)
+	r.learnWindows(map[string]int{"m-big": 1000000, "m-small": 200000})
+	out, _ = sw(t, d, "", "ticket", "set", "plain", "max_context=900k")
+	must(t, "NOTE max_context 900k holds up to 750k: three quarters of the 1000k context window of the largest model seen here", out, 0)
+	out, _ = sw(t, d, "", "ticket", "set", "plain", "model=m-small")
+	if strings.Contains(out, "NOTE max_context") {
+		t.Fatalf("a note about the limit though it was not set:\n%s", out)
+	}
+	out, _ = sw(t, d, "", "ticket", "set", "plain", "max_context=300k")
+	must(t, "NOTE max_context 300k holds up to 150k: three quarters of the 200k context window of m-small", out, 0)
+	if out, _ = sw(t, d, "", "ticket", "set", "rv", "max_context=700k"); strings.Contains(out, "NOTE") {
+		t.Fatalf("700k fits a 1000k window, yet:\n%s", out)
+	}
+	out, _ = sw(t, d, "", "ticket", "new", "--id", "huge", "--title", "huge", "--max-context", "2m")
+	must(t, "NOTE max_context 2000k holds up to 750k", out, 0)
+	os.Remove(r.windowsFile())
 
 	// Removed again with an empty value.
 	sw(t, d, "", "ticket", "set", "big", "max_context=")
@@ -123,7 +144,7 @@ func TestSupervisorActsOnTheTicketLimit(t *testing.T) {
 	d := newRepo(t, `{"agent": "`+sleeper(t)+`", "lanes": 1}`)
 	sw(t, d, "", "ticket", "new", "--id", "a", "--title", "a")
 	r := mustRepo(t, d)
-	r.learnWindow("m-big", 1000000)
+	r.learnWindows(map[string]int{"m-big": 1000000})
 	s, x := builderOn(t, r, "a")
 	step := func(ctx, tokens int) {
 		t.Helper()
@@ -233,7 +254,7 @@ echo '{"type":"result","total_cost_usd":0.1,"result":"done","modelUsage":{"m-hel
 	out, c := sw(t, d, "", "conduct", "--here", "--until-idle", "--for", "1")
 	must(t, "STOPPED", out, c)
 	r := mustRepo(t, d)
-	if w := r.windows(); w["m-small"] != 200000 || len(w) != 1 {
+	if w := r.windows(); w["m-small"] != 200000 || w["m-helper"] != 1000000 {
 		t.Fatalf("windows after the run: %v", w)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "window.out")); strings.TrimSpace(string(b)) != "1000000" {
@@ -245,12 +266,12 @@ echo '{"type":"result","total_cost_usd":0.1,"result":"done","modelUsage":{"m-hel
 	old := r.p("agents", "builder-old-1.log")
 	write(t, old, strings.Repeat(`{"type":"assistant","message":{"id":"x","usage":{"input_tokens":1}}}`+"\n", 3)+
 		`{"type":"result","result":"done","modelUsage":{"m-old":{"contextWindow":400000}}}`+"\n")
-	writeJSON(r.p("agents", "builder-old-1.json"), Agent{Name: "builder-old-1", Role: "builder", Model: "m-old", Log: old,
+	writeJSON(r.p("agents", "builder-old-1.json"), Agent{Name: "builder-old-1", Role: "builder", Log: old, // a record from before models were kept
 		Started: time.Now().Add(-time.Hour), Ended: time.Now().Add(-time.Hour)})
 	if _, err := newSupervisor(r, &Env{Out: &bytes.Buffer{}}, 1); err != nil {
 		t.Fatal(err)
 	}
-	if w := r.windows(); w["m-old"] != 400000 || w["m-small"] != 200000 {
+	if w := r.windows(); w["m-old"] != 400000 || w["m-small"] != 200000 || w["m-helper"] != 1000000 {
 		t.Fatalf("windows read from the runs on disk: %v", w)
 	}
 }

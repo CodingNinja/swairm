@@ -21,6 +21,8 @@ import (
 //     follow-ups. Once per start, and only when it was told nothing yet.
 //
 // Focused work is told once per held ticket and start, so a ticket that becomes focused is told again.
+// A builder already told to wrap up for its context is told neither: it ends now, and the builder that takes
+// over hears it.
 // The done summary says what was left out, and the held ticket's builder is shown it (handOff). Follow-ups of a
 // ticket holding up focused work go into the focus. The owner's session waiting on a ticket is watching
 // it, and such a ticket already starts first (awaitedSet). A follow-up holds nothing up: it waits for its parent
@@ -186,6 +188,14 @@ func (s *supervisor) hurry(now time.Time) {
 			changed = true
 		}
 	}
+	// A builder told to wrap up saves and ends now: a word to hurry as well only costs it a turn. Its ticket is not
+	// marked as told, so the builder that takes over hears it.
+	wrapping := map[string]bool{}
+	for _, x := range s.agents {
+		if x.a.Warned && x.a.Ticket != "" {
+			wrapping[x.a.Ticket] = true
+		}
+	}
 	toldBefore := func(b *Ticket) bool { // told anything this start, before this pass
 		p := fmt.Sprintf("%s@%d!", b.ID, b.Started.Unix())
 		for k, at := range told {
@@ -208,7 +218,7 @@ func (s *supervisor) hurry(now time.Time) {
 				waiting[h.Blocker] = append(waiting[h.Blocker], h.Waiter)
 			}
 		}
-		if now.Sub(h.Since) < time.Duration(r.Cfg.HurryAfter)*time.Minute || now.Sub(idx[h.Blocker].Started) < minBuild {
+		if now.Sub(h.Since) < time.Duration(r.Cfg.HurryAfter)*time.Minute || now.Sub(idx[h.Blocker].Started) < minBuild || wrapping[h.Blocker] {
 			continue
 		}
 		k := hurryKey(h, idx[h.Blocker])

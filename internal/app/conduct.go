@@ -68,6 +68,7 @@ type running struct {
 	priorN  int            // how many other agents worked on its ticket
 	prior   int            // tokens its ticket's other agents used; -1 until read
 	lim     ctxLimits      // its limits, as last read
+	wins    map[string]int // the context window of each model it used, from its closing usage
 	limAt   time.Time
 	done    chan struct{}
 }
@@ -694,6 +695,12 @@ func (x *running) readLog() {
 			if w := windowOf(ev.Usage, a.Model); w > 0 {
 				a.Window = w
 			}
+			for m, u := range ev.Usage {
+				if x.wins == nil {
+					x.wins = map[string]int{}
+				}
+				x.wins[m] = u.ContextWindow
+			}
 		}
 	}
 }
@@ -918,7 +925,8 @@ func (s *supervisor) reap() {
 		a := x.a
 		a.Ended = time.Now()
 		s.save(a)
-		s.r.learnWindow(a.Model, a.Window)
+		s.r.learnWindows(x.wins)
+		s.r.learnWindows(map[string]int{a.Model: a.Window}) // under the name its stream gave, should the usage name it otherwise
 		delete(s.agents, name)
 		s.r.event("AGENT %s ended exit %d, %dk context, $%.2f", name, a.Exit, a.Context/1000, a.Cost)
 		res := fmt.Sprintf("exit %d", a.Exit)

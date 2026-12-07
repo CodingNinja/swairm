@@ -39,7 +39,8 @@ Checked before deciding, with the agent command in use:
 - A limit above the repository's holds up to three quarters of the model's context window, which leaves room to
   hand over. Swairm keeps the window each model last reported (`windows.json`), and reads it once from the runs
   already on disk. On a model that has not ended a run in the repository, the repository's limit stays. When a
-  limit is cut, the event log and the board say why.
+  limit is cut, the event log and the board say why, and the command that sets a ticket's limit says at once how
+  much of it holds.
 - Every agent is started with the point where the agent command may shorten the conversation at 1M tokens, which
   the command cuts to the model's window. Swairm's wrap-up and stop always act first.
 - The supervisor reads an agent's limits again every ten seconds, so a limit set while a ticket is being built

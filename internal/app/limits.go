@@ -130,6 +130,32 @@ func (l ctxLimits) cutWhy(model string) string {
 	return fmt.Sprintf("its ticket asks for %dk, but %s holds %dk and a limit is at most three quarters of that", l.Asked/1000, cmp.Or(model, "its model"), l.Window/1000)
 }
 
+// limitNote says, as a ticket's own limit is set, how much of it holds: nothing above three quarters of the
+// model's context window does. The model is the ticket's, else the builders'; a name the recorded windows do not
+// list (an alias such as "sonnet") is judged by the largest window a model has reported in the repository.
+func (r *Repo) limitNote(t *Ticket) string {
+	asked := t.MaxContext.Tokens()
+	if asked <= r.Cfg.MaxContext {
+		return ""
+	}
+	wins := r.windows()
+	if len(wins) == 0 {
+		return fmt.Sprintf("NOTE max_context %dk holds once a run has ended here and reported its model's context window; until then %dk stays", asked/1000, r.Cfg.MaxContext/1000)
+	}
+	model := cmp.Or(t.Model, r.Cfg.Models["builder"])
+	w, which := wins[model], model
+	if w == 0 {
+		which = "the largest model seen here"
+		for _, n := range wins {
+			w = max(w, n)
+		}
+	}
+	if room := max(r.Cfg.MaxContext, w/windowShareDen*windowShareNum); asked > room {
+		return fmt.Sprintf("NOTE max_context %dk holds up to %dk: three quarters of the %dk context window of %s", asked/1000, room/1000, w/1000, which)
+	}
+	return ""
+}
+
 // limitsEvery: how often a running agent's limits are read again, so a change to its ticket or to the settings
 // reaches it while it runs.
 const limitsEvery = 10 * time.Second
@@ -164,13 +190,16 @@ func (r *Repo) limitsFor(t *Ticket, model string) ctxLimits {
 	return c.limits(t, r.windows()[model])
 }
 
-// learnWindow keeps the context window a run on the model just reported. The supervisor is its only writer.
-func (r *Repo) learnWindow(model string, n int) {
-	if model == "" || n <= 0 {
-		return
+// learnWindows keeps the context windows a run just reported, one for each model it used. The supervisor is their
+// only writer.
+func (r *Repo) learnWindows(seen map[string]int) {
+	m, changed := r.windows(), false
+	for model, n := range seen {
+		if model != "" && n > 0 && m[model] != n {
+			m[model], changed = n, true
+		}
 	}
-	if m := r.windows(); m[model] != n {
-		m[model] = n
+	if changed {
 		writeJSON(r.windowsFile(), m)
 	}
 }
@@ -193,34 +222,42 @@ func windowOf(usage map[string]modelUse, model string) int {
 	return 0
 }
 
-// seedWindows reads, once for a repository, the window of each model from the ended runs already on disk, newest
-// first, so a limit set today holds on a model that ran yesterday.
+// seedLogs: how many ended runs' logs are read, at most, to find the models' windows when none is recorded.
+const seedLogs = 40
+
+// seedWindows reads the models' windows from the ended runs already on disk, newest first, when a repository has
+// none recorded, so a limit set today holds on a model that ran yesterday. A run's closing usage names its models,
+// so a record written before agents' models were kept serves as well.
 func (s *supervisor) seedWindows() {
-	if _, err := os.Stat(s.r.windowsFile()); err == nil {
+	if len(s.r.windows()) > 0 {
 		return
 	}
 	as := s.r.allAgents()
 	sort.SliceStable(as, func(i, j int) bool { return as[i].Started.After(as[j].Started) })
-	found, tried := map[string]int{}, map[string]int{}
+	found, read := map[string]int{}, 0
 	for _, a := range as {
-		if a.Ended.IsZero() || a.Model == "" || found[a.Model] > 0 || tried[a.Model] >= 3 {
+		if a.Ended.IsZero() || found[a.Model] > 0 {
 			continue
 		}
-		tried[a.Model]++
-		if n := logWindow(a.Log, a.Model); n > 0 {
-			found[a.Model] = n
+		if read++; read > seedLogs {
+			break
+		}
+		for m, n := range logWindows(a.Log) {
+			if found[m] == 0 {
+				found[m] = n
+			}
 		}
 	}
-	writeJSON(s.r.windowsFile(), found)
+	s.r.learnWindows(found)
 }
 
-// logWindow is the context window an ended run's log reports for the model: its last lines hold the usage.
-func logWindow(log, model string) int {
+// logWindows are the context windows an ended run's log reports: its last lines hold the usage.
+func logWindows(log string) map[string]int {
 	st, err := os.Stat(log)
 	if err != nil {
-		return 0
+		return nil
 	}
-	x := &running{a: &Agent{Log: log, Model: model}, off: max(0, st.Size()-1<<20)}
+	x := &running{a: &Agent{Log: log}, off: max(0, st.Size()-1<<20)}
 	x.readLog()
-	return x.a.Window
+	return x.wins
 }

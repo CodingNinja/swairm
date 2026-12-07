@@ -31,7 +31,7 @@ func TestTicketDates(t *testing.T) {
 	for _, x := range tk.Dates {
 		got = append(got, x.What+":"+x.Note)
 	}
-	want := []string{"created:", "modified:priority, title", "updated:watched: every event about it is sent to you", "messaged:from human: use the short name",
+	want := []string{"created:", "modified:priority none -> 1, title \"needs eyes\" -> \"needs more eyes\"", "updated:watched: every event about it is sent to you", "messaged:from human: use the short name",
 		"started:", "review:", "bounced:say more than hi", "hold:waiting on the owner", "released:"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("dates:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
