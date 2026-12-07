@@ -20,7 +20,8 @@ import (
 
 // swairm conduct: a plain loop, no model, so it costs no tokens. It keeps builder lanes full, starts a reviewer
 // when tickets wait for review and a coordinator only when something needs judgement. Every agent is a fresh
-// headless session; the loop reads each one's context size as it runs and tells it to wrap up at max_context.
+// headless session; the loop reads each one's context size as it runs and tells it to wrap up at its limit
+// (max_context, or its ticket's own: limits.go).
 
 type Agent struct {
 	Name    string    `json:"name"`
@@ -39,7 +40,10 @@ type Agent struct {
 	Exit    int       `json:"exit"`
 	Log     string    `json:"log"`
 	Warned  bool      `json:"warned,omitempty"`
-	Stopped bool      `json:"stopped,omitempty"` // swairm stopped it (context, deadline): dated on its ticket once
+	Max     int       `json:"max_context,omitempty"`  // the context size it is told to wrap up at: its ticket's, its type's or the repository's (limits.go)
+	Stop    int       `json:"stop_context,omitempty"` // and the one it is stopped at
+	Window  int       `json:"window,omitempty"`       // its model's context window, as the agent command said when the run ended
+	Stopped bool      `json:"stopped,omitempty"`      // swairm stopped it (context, deadline): dated on its ticket once
 	Result  string    `json:"result,omitempty"`
 	CPU     []int     `json:"cpu,omitempty"`   // recent samples, oldest first: percent of one core; everything it started and its ticket's running jobs
 	Mem     []int     `json:"mem,omitempty"`   // the same samples' resident memory, MB
@@ -63,6 +67,8 @@ type running struct {
 	msgTok  map[string]int // tokens counted per message id: the stream repeats a message's usage on each block
 	priorN  int            // how many other agents worked on its ticket
 	prior   int            // tokens its ticket's other agents used; -1 until read
+	lim     ctxLimits      // its limits, as last read
+	limAt   time.Time
 	done    chan struct{}
 }
 
@@ -222,6 +228,7 @@ func newSupervisor(r *Repo, e *Env, lanes int) (*supervisor, error) {
 		answerFails: map[int]int{}, handedOver: map[int]time.Time{}}
 	s.adopt()
 	s.recount()
+	s.seedWindows()
 	return s, nil
 }
 
@@ -580,8 +587,9 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 	c := exec.Command(s.r.Cfg.Agent, args...)
 	c.Dir = dir
 	c.Env = append(append(os.Environ(), agentTimeoutEnv()...), "SWAIRM_AS="+as, "SWAIRM_AGENT="+name,
-		"SWAIRM_HOOK="+hook,               // with the hook, its messages come through it, not at the top of a command (talk.go's hooked)
-		"BASH_DEFAULT_TIMEOUT_MS=3600000", // one long wait instead of a turn every 9 minutes (waitMin)
+		"SWAIRM_HOOK="+hook,                                              // with the hook, its messages come through it, not at the top of a command (talk.go's hooked)
+		"BASH_DEFAULT_TIMEOUT_MS=3600000",                                // one long wait instead of a turn every 9 minutes (waitMin)
+		fmt.Sprintf("CLAUDE_CODE_AUTO_COMPACT_WINDOW=%d", compactWindow), // the agent command never shortens the conversation before swairm's limits act (limits.go)
 		"PATH="+s.r.p("bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
 	// The agent writes its stream to its log file, never to a pipe: it outlives a daemon restart (a deploy),
 	// and the next daemon adopts it.
@@ -642,11 +650,12 @@ func (x *running) readLog() {
 	x.off += int64(end + 1)
 	for _, line := range bytes.Split(b[:end], []byte("\n")) {
 		var ev struct {
-			Type    string  `json:"type"`
-			Subtype string  `json:"subtype"`
-			Model   string  `json:"model"`
-			Cost    float64 `json:"total_cost_usd"`
-			Result  string  `json:"result"`
+			Type    string              `json:"type"`
+			Subtype string              `json:"subtype"`
+			Model   string              `json:"model"`
+			Cost    float64             `json:"total_cost_usd"`
+			Result  string              `json:"result"`
+			Usage   map[string]modelUse `json:"modelUsage"`
 			Message struct {
 				ID    string `json:"id"`
 				Usage struct {
@@ -682,6 +691,9 @@ func (x *running) readLog() {
 			a.Turns = len(x.msgTok)
 		case "result":
 			a.Cost, a.Result = ev.Cost, lastLines(ev.Result, 1)
+			if w := windowOf(ev.Usage, a.Model); w > 0 {
+				a.Window = w
+			}
 		}
 	}
 }
@@ -820,8 +832,9 @@ func (s *supervisor) watchOne(x *running) {
 		if a.Ticket != "" {
 			s.r.touch(a.Ticket)
 		}
-		max := s.r.Cfg.MaxContext
-		if a.Context >= max && !a.Warned {
+		lim := s.limits(x)
+		a.Max, a.Stop = lim.Max, lim.Stop
+		if a.Context >= lim.Max && !a.Warned {
 			a.Warned = true
 			who := a.Ticket
 			if who == "" {
@@ -829,8 +842,11 @@ func (s *supervisor) watchOne(x *running) {
 			}
 			s.r.tell("swairm", who, fmt.Sprintf("WRAP UP: your context is %dk. Finish this step, swairm save with a precise next step, and end now. A fresh agent carries on.", a.Context/1000))
 			s.e.say("WRAP UP %s at %dk", a.Name, a.Context/1000)
+			if why := lim.cutWhy(a.Model); why != "" {
+				s.r.event("LIMIT %s was told to wrap up at %dk: %s", a.Name, a.Context/1000, why)
+			}
 		}
-		if a.Context >= s.r.Cfg.StopContext {
+		if a.Context >= lim.Stop {
 			s.e.say("STOPPING %s at %dk context", a.Name, a.Context/1000)
 			stopPid(a.Pid)
 			told := s.r.alertOnce("ctx-"+a.Name, a.Ticket, "Swarm stopped an agent", fmt.Sprintf("%s ignored WRAP UP and was stopped at %dk context%s", a.Name, a.Context/1000, onTicket(a)))
@@ -863,7 +879,7 @@ func (s *supervisor) watchOne(x *running) {
 					}
 				}
 			}
-			if tw := s.r.Cfg.TokenWarn; x.prior+a.Tokens >= 2*tw {
+			if tw := lim.Tokens; x.prior+a.Tokens >= 2*tw {
 				by := ""
 				if x.priorN > 0 {
 					by = fmt.Sprintf(" across %d agents (this one %.1fM)", x.priorN+1, float64(a.Tokens)/1e6)
@@ -902,6 +918,7 @@ func (s *supervisor) reap() {
 		a := x.a
 		a.Ended = time.Now()
 		s.save(a)
+		s.r.learnWindow(a.Model, a.Window)
 		delete(s.agents, name)
 		s.r.event("AGENT %s ended exit %d, %dk context, $%.2f", name, a.Exit, a.Context/1000, a.Cost)
 		res := fmt.Sprintf("exit %d", a.Exit)

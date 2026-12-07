@@ -128,7 +128,7 @@ func mergeInto(st *boardState, s boardState, n string, events *[]string, paceSum
 			st.GateWhen = "differs by project"
 		}
 	}
-	st.MaxCtx, st.TokWarn = max(st.MaxCtx, s.MaxCtx), max(st.TokWarn, s.TokWarn)
+	st.MaxCtx, st.StopCtx, st.TokWarn = max(st.MaxCtx, s.MaxCtx), max(st.StopCtx, s.StopCtx), max(st.TokWarn, s.TokWarn)
 	st.Cost += s.Cost
 	st.PaceN += s.PaceN
 	*paceSum += s.Pace * float64(s.PaceN)

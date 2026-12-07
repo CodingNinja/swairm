@@ -6,6 +6,23 @@ What changed in each release of swairm. Newest first.
 
 ### Added
 
+- **A context limit per ticket and per type.** Every agent used to hand over at one context size, `max_context`
+  (150k). A ticket that must hold more at once, such as a review of a whole group of tickets, was cut off half
+  way, and the agent that carried on read the same files again. A ticket now takes its own limit: `swairm ticket
+  set <id> max_context=300k`, `ticket new --max-context 300k`, the ticket's form on the board, or `max_context` in
+  an imported file. The new setting `type_context` gives one to every ticket of a type: `swairm config
+  type_context.review=300000`. The ticket's own comes first, then its type's, then `max_context`. The stop
+  (`stop_context`) keeps its share above the limit, and a raised limit raises the ticket's token budget
+  (`token_warn`) by the same share. A limit set while the ticket is being built reaches its builder within ten
+  seconds, unless it was already told to wrap up. A builder cannot change its own ticket's limit.
+- **Limits follow the model's context window.** A raised limit holds up to three quarters of the context window
+  of the model the agent runs on. Swairm reads the window from the usage the agent command reports as a run
+  ends, keeps the last one for each model in `windows.json`, and reads the runs already on disk once. On a model
+  that has not ended a run in the repository yet, the repository's limit stays; the board's context row and the
+  event log (`LIMIT ...`) say why a limit was cut. Every agent is now started with
+  `CLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000`, which Claude Code cuts to the model's window, so it never shortens
+  an agent's conversation by itself before swairm's wrap-up and stop act (left alone it does so at about 367k on
+  a 1M model).
 - **Images in a transcript.** The images in a tool result (a screenshot an agent took or read) show small in the
   step; the transcript used to say only how many there were. A click shows one over the page, scaled to fit the
   window; a click on one that was scaled down shows it at its real size, and a click beside it, its × or Esc
@@ -32,6 +49,12 @@ What changed in each release of swairm. Newest first.
 
 ### Changed
 
+- **The ticket format is one command away.** Agents about to write a ticket ran `swairm ticket new --help`, got
+  the general list of ticket commands with no key in it, and then read existing tickets to copy their format:
+  the JSON schema was a file in the skill's folder that only the skill mentioned, and the agents the daemon
+  starts never load the skill. `swairm ticket schema` now prints the schema. `ticket new --help`, `ticket import
+  --help` and the other ticket commands print their own usage, with every flag, and name `swairm ticket schema`
+  for the keys. The planner's card, the skill and the error for a ticket file that does not parse name it too.
 - **Answerers and investigators start from the cache.** Each stored its whole start again (about 14k tokens of
   instructions and role, at twice the price of input), because its task, different every time, was its first
   message. They now get one fixed first message and fetch the task with `swairm task`, so one that starts within

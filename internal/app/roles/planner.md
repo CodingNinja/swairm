@@ -21,8 +21,8 @@ Write tickets as JSON files (a list, or `{"milestone": "M1", "tasks": [...]}`), 
   reviewer: only when no command can prove it.
 - A check tests only this ticket's changes: the tests or paths it touches, never the whole suite or a repo-wide
   lint. The gate runs the full suite on the base: a check that runs a command of the gate's is refused.
-- `model` (optional; default: the repository's) builds the ticket: a name the agent command takes, such as
-  `sonnet`. Guess `effort` (`20m`) and `weight` (`light`/`medium`/`heavy`). Other keys are kept.
+- `model` (default: the repository's) builds the ticket: a name the agent command takes, such as
+  `sonnet`. Guess `effort` (`20m`) and `weight` (`light`/`medium`/`heavy`). Every key: `swairm ticket schema`.
 - Board filters: `epic` is the feature, `type` is feature, bug, fix, test, docs or chore,
   `labels` are one to three tags. `swairm epic list` shows those in use: reuse them. A new one first:
   `swairm epic new "Name" --brief "what it is for"`.

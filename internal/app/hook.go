@@ -59,9 +59,11 @@ func hookSettings(dir, who, name string, stop bool) string {
 // 60-minute value never reached an agent's shell, waitMin saw 10 minutes, and builders woke every 9 minutes
 // (one builder six times in a row on one job). --settings outranks the user's file.
 // It also switches off the git status snapshot and the auto memory: agents commit through swairm, and memory
-// written in a worktree's project folder is never read again.
+// written in a worktree's project folder is never read again. And it carries compactWindow, so a window set in
+// the user's own settings does not shorten an agent's conversation before swairm's limits act (limits.go).
 var agentShellEnv = map[string]string{"BASH_DEFAULT_TIMEOUT_MS": "3600000", "BASH_MAX_TIMEOUT_MS": "3600000",
-	"CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+	"CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+	"CLAUDE_CODE_AUTO_COMPACT_WINDOW": strconv.Itoa(compactWindow)}
 
 // maxStopBlocks: how often the Stop hook sends one agent back, unless swairm.json's stop_blocks says otherwise. Past it the agent may end; the supervisor then
 // counts a failed try as before. It bounds what a builder that truly cannot finish spends.

@@ -45,7 +45,7 @@ func (e *Env) usage(s string) int {
 
 const help = `swairm: many agents, one repository. Run 'swairm role <name>' once and follow it.
 Work     start <id>|--next · save "note" · done [--for MIN] ["summary"] · review <id> [accept|bounce "why"]
-Tickets  ticket new [--follow-up]|import|list|show|set|export · ticket search <words> (what exists, in any state) · epic new|list|set · focus [epic:E label:L ...|off [terms]] (the owner's: adds what starts first)
+Tickets  ticket new [--follow-up]|import|list|show|set|export|schema (a ticket file's keys) · ticket search <words> (what exists, in any state) · epic new|list|set · focus [epic:E label:L ...|off [terms]] (the owner's: adds what starts first)
 Talk     msg <to> "text" · ask <to> "question" [--default "x"] · answer <n> [--replace] "text" · confirm <n> · followup <n> "text" · inbox
 Wait     wait [--for MIN] <landed:ID|ticket:ID|answer:N|settled:N|msg|question:ROLE|job:NAME|free:PATH|ready>...
 Run      run [--heavy] [--quiet] [--daemon] [--name N] [--desc "markdown"] [--for MIN] [--bg] -- <command>  ·  run --name N --desc "..."  ·  run --stop N  ·  run --now N (the owner's)  ·  jobs [--all]
@@ -93,6 +93,10 @@ func Run(e *Env, args []string) int {
 			break
 		}
 		if a == "--help" || a == "-h" {
+			if u := ticketUsage[args[0]]; cmd == "ticket" && u != "" { // a ticket command's own usage, with its keys
+				e.say("usage: swairm %s", u)
+				return 0
+			}
 			var out []string
 			for _, l := range strings.Split(help, "\n") {
 				if strings.Contains(" "+l+" ", " "+cmd+" ") {

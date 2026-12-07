@@ -35,3 +35,40 @@ func TestTicketsSchemaCoversTicket(t *testing.T) {
 		}
 	}
 }
+
+// TestTicketFormatIsOneCommandAway: an agent about to write a ticket finds every key without reading existing
+// tickets. `ticket schema` prints the schema; a ticket command's --help prints that command's usage, and the ones
+// that write tickets name the schema; so do the planner's card and the error for a file that does not parse.
+func TestTicketFormatIsOneCommandAway(t *testing.T) {
+	d := newRepo(t, "")
+	out, c := sw(t, d, "", "ticket", "schema")
+	var s map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(out), &s); c != 0 || err != nil {
+		t.Fatalf("ticket schema (exit %d) is not the JSON schema: %v\n%.300s", c, err, out)
+	}
+	must(t, `"max_context"`, out, c)
+
+	out, c = sw(t, d, "", "ticket", "new", "--help")
+	for _, want := range []string{"usage: swairm ticket new --title T", "--accept", "--max-context", "swairm ticket schema"} {
+		must(t, want, out, c)
+	}
+	if out, _ = sw(t, d, "", "ticket", "list", "--all"); strings.Contains(out, "t-1") {
+		t.Fatalf("ticket new --help made a ticket:\n%s", out)
+	}
+	out, c = sw(t, d, "", "ticket", "import", "--help")
+	must(t, "usage: swairm ticket import", out, c)
+	must(t, "swairm ticket schema", out, c)
+	out, c = sw(t, d, "", "ticket", "set", "--help")
+	must(t, "max_context", out, c)
+	out, c = sw(t, d, "", "ticket", "--help")
+	must(t, "schema", out, c)
+
+	out, c = sw(t, d, "", "role", "planner")
+	must(t, "swairm ticket schema", out, c)
+
+	bad := d + "/bad.json"
+	write(t, bad, `[{"title": "x", "priority": "high"}]`)
+	if out, c = sw(t, d, "", "ticket", "import", bad); c == 0 || !strings.Contains(out, "swairm ticket schema") {
+		t.Fatalf("a file that does not parse (exit %d) does not name the schema:\n%s", c, out)
+	}
+}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -61,28 +62,36 @@ type ticketDetail struct {
 }
 
 type boardTicket struct {
-	ID        string     `json:"id"`
-	Title     string     `json:"title"`
-	Milestone string     `json:"milestone"`
-	Epic      string     `json:"epic,omitempty"`
-	Labels    []string   `json:"labels,omitempty"`
-	Areas     []string   `json:"areas,omitempty"` // from swairm.json areas and its scope
-	State     string     `json:"state"`
-	Priority  int        `json:"priority"`
-	Deps      []string   `json:"deps,omitempty"`
-	Heard     string     `json:"heard,omitempty"`
-	Stale     bool       `json:"stale,omitempty"`
-	Cut       bool       `json:"cut,omitempty"` // its start was cut off: no builder, it is started again at once
-	Cost      float64    `json:"cost,omitempty"`
-	LandedAt  time.Time  `json:"landed_at,omitzero"`
-	Updated   time.Time  `json:"updated,omitzero"`
-	Bounces   int        `json:"bounces,omitempty"`
-	Bounce    string     `json:"bounce,omitempty"`
-	Watch     bool       `json:"watch,omitempty"`     // watched by the owner: every event about it is a notification
-	FailRuns  int        `json:"fail_runs,omitempty"` // failed runs of its checks on record (checkFails)
-	HoldWhy   string     `json:"hold_reason,omitempty"`
-	Results   []Result   `json:"results,omitempty"`
-	Model     string     `json:"model,omitempty"`
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	Milestone  string    `json:"milestone"`
+	Epic       string    `json:"epic,omitempty"`
+	Labels     []string  `json:"labels,omitempty"`
+	Areas      []string  `json:"areas,omitempty"` // from swairm.json areas and its scope
+	State      string    `json:"state"`
+	Priority   int       `json:"priority"`
+	Deps       []string  `json:"deps,omitempty"`
+	Heard      string    `json:"heard,omitempty"`
+	Stale      bool      `json:"stale,omitempty"`
+	Cut        bool      `json:"cut,omitempty"` // its start was cut off: no builder, it is started again at once
+	Cost       float64   `json:"cost,omitempty"`
+	LandedAt   time.Time `json:"landed_at,omitzero"`
+	Updated    time.Time `json:"updated,omitzero"`
+	Bounces    int       `json:"bounces,omitempty"`
+	Bounce     string    `json:"bounce,omitempty"`
+	Watch      bool      `json:"watch,omitempty"`     // watched by the owner: every event about it is a notification
+	FailRuns   int       `json:"fail_runs,omitempty"` // failed runs of its checks on record (checkFails)
+	HoldWhy    string    `json:"hold_reason,omitempty"`
+	Results    []Result  `json:"results,omitempty"`
+	Model      string    `json:"model,omitempty"`
+	MaxContext int       `json:"max_context,omitempty"` // its own context limit, as set on the ticket
+	// Its limits where they are not the repository's (limits.go): where its agent wraps up and is stopped, its token
+	// budget, and the limit it asks for with its model's window when the window cut it.
+	CtxMax    int        `json:"ctx_max,omitempty"`
+	CtxStop   int        `json:"ctx_stop,omitempty"`
+	TokWarn   int        `json:"tok_warn,omitempty"`
+	CtxAsked  int        `json:"ctx_asked,omitempty"`
+	CtxWindow int        `json:"ctx_window,omitempty"`
 	Attempts  int        `json:"attempts,omitempty"`
 	Agent     string     `json:"agent,omitempty"`
 	Context   int        `json:"context,omitempty"`
@@ -130,7 +139,7 @@ func runOf(a Agent, stopCtx int) agentRun {
 	switch {
 	case a.live():
 		run.How = "live"
-	case a.Warned && a.Context >= stopCtx:
+	case a.Warned && a.Context >= cmp.Or(a.Stop, stopCtx):
 		run.How = "stopped"
 	case word == "landed" || word == "submitted" || word == "skipped":
 		run.How = word
@@ -171,6 +180,7 @@ type boardState struct {
 	On        int           `json:"on,omitempty"` // All projects only: how many of its Of projects have agents on
 	Of        int           `json:"of,omitempty"`
 	MaxCtx    int           `json:"max_context"`
+	StopCtx   int           `json:"stop_context"`
 	TokWarn   int           `json:"token_warn"`
 	Agents    []boardAgent  `json:"agents"`
 	Focus     []boardFocus  `json:"focus,omitempty"`     // the owner's focus; under All, each project's
@@ -878,13 +888,14 @@ func (r *Repo) boardState() boardState {
 		st.GateMode, st.GateWhen = &m, m.String()
 	}
 	f, on := r.conductFlag()
-	st.Conduct, st.Lanes, st.MaxCtx, st.TokWarn = on, f.Lanes, r.Cfg.MaxContext, r.Cfg.TokenWarn
+	st.Conduct, st.Lanes, st.MaxCtx, st.StopCtx, st.TokWarn = on, f.Lanes, r.Cfg.MaxContext, r.Cfg.StopContext, r.Cfg.TokenWarn
 	st.Jobs, st.Machine = r.boardJobs(), machineNow()
 	st.Health, st.HealthRan = r.boardHealth()
 	byTicket := map[string]boardAgent{}
 	worked := map[string][]string{}
 	runs := map[string][]agentRun{}
 	tokens := map[string]int{}
+	models := map[string]string{} // the model of each ticket's latest agent
 	var ended []boardAgent
 	all := r.allAgents()
 	sort.SliceStable(all, func(i, j int) bool { return all[i].Started.Before(all[j].Started) })
@@ -893,6 +904,7 @@ func (r *Repo) boardState() boardState {
 			worked[a.Ticket] = append(worked[a.Ticket], a.Name)
 			runs[a.Ticket] = append(runs[a.Ticket], runOf(a, r.Cfg.StopContext))
 			tokens[a.Ticket] += a.Tokens
+			models[a.Ticket] = cmp.Or(a.Model, models[a.Ticket])
 		}
 		if !a.live() {
 			if !a.Ended.IsZero() {
@@ -935,6 +947,7 @@ func (r *Repo) boardState() boardState {
 	locks := r.locks(hs.live)
 	sums := r.summaries()
 	areas := loadConfig(r.Main).Areas // read each time: the daemon keeps a repository open for days
+	wins := r.windows()
 	for _, t := range ts {
 		bt := boardTicket{ID: t.ID, Title: t.Title, Milestone: t.Milestone, Epic: t.Epic, Labels: t.Labels, Areas: areasOf(t, areas), Type: t.Type, State: shown(t, idx),
 			Priority: prio(t), Deps: t.Deps, Cost: t.Cost, LandedAt: t.LandedAt, Updated: t.Updated, Bounces: t.Bounces,
@@ -947,6 +960,13 @@ func (r *Repo) boardState() boardState {
 			bt.Agent, bt.Context, bt.Tool, bt.Doing, bt.Cmd, bt.DoingAt, bt.DoingFrom, bt.CPU, bt.Mem, bt.Net, bt.CtxS, bt.TokS = a.Name, a.Context, a.Tool, a.Doing, a.Cmd, a.DoingAt, a.Since, a.CPU, a.Mem, a.Net, a.CtxS, a.TokS
 		}
 		bt.Agents, bt.Runs, bt.Tokens = worked[t.ID], runs[t.ID], tokens[t.ID]
+		bt.MaxContext = t.MaxContext.Tokens()
+		if lim := r.Cfg.limits(t, wins[models[t.ID]]); lim.Max != r.Cfg.MaxContext || lim.Asked > 0 {
+			bt.CtxMax, bt.CtxStop, bt.TokWarn, bt.CtxAsked = lim.Max, lim.Stop, lim.Tokens, lim.Asked
+			if lim.Asked > 0 {
+				bt.CtxWindow = lim.Window
+			}
+		}
 		if t.State != Landed && t.State != Cancelled {
 			bt.Summary = sums[summaryKey(t)]
 		}
@@ -1007,7 +1027,7 @@ func pace(ts []*Ticket) (float64, int) {
 // read it when it began and would not see a change, a reviewer checks the work against it as it was built, and
 // finished work is history. Each refusal says what to do instead.
 var (
-	editAnytime     = map[string]bool{"title": true, "priority": true, "milestone": true, "epic": true, "type": true, "labels": true}
+	editAnytime     = map[string]bool{"title": true, "priority": true, "milestone": true, "epic": true, "type": true, "labels": true, "max_context": true}
 	editBeforeStart = map[string]bool{"brief": true, "scope": true, "read": true, "deps": true, "model": true}
 )
 

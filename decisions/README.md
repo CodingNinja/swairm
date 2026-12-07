@@ -26,6 +26,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0008 Outputs are short and start with a keyword](0008-outputs-are-short-and-start-with-a-keyword.md)
 - [0009 Four short role cards](0009-four-short-role-cards.md)
 - [0010 Agents hand over at 150k context](0010-agents-hand-over-at-150k-context.md)
+- [0068 A ticket or a type of ticket can have its own context limit](0068-a-ticket-can-have-its-own-context-limit.md)
 - [0019 Agents load only the tools they use](0019-agents-load-only-the-tools-they-use.md)
 - [0034 The Week meter reads Claude Code's own login](0034-the-week-meter-reads-claude-codes-login.md)
 - [0066 An answerer and an investigator fetch their task](0066-an-answerer-and-an-investigator-fetch-their-task.md)

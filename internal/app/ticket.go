@@ -135,6 +135,9 @@ type Ticket struct {
 	Model     string `json:"model,omitempty"`
 	Effort    Effort `json:"effort,omitempty"` // a guess at how long it takes to build ("20m", "2h"): a guide, never required
 	Weight    string `json:"weight,omitempty"` // a guess at the load it puts on the machine: light, medium or heavy
+	// MaxContext is its own context limit, for a ticket that must hold more at once than the repository's max_context
+	// allows (limits.go). None: its type's (type_context), else the repository's.
+	MaxContext Size `json:"max_context,omitempty"`
 
 	Live
 
@@ -595,9 +598,21 @@ func validState(s string) bool {
 	return false
 }
 
+// ticketUsage is each ticket command's usage line: shown on a wrong call and by `ticket <command> --help`. An agent
+// about to write a ticket asks for help first; when that named no key it read existing tickets for their format.
+var ticketUsage = map[string]string{
+	"new":    `ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M] [--max-context N] [--follow-up] [--<any other key> V]   (or: ticket new - < ticket.json; every key: swairm ticket schema)`,
+	"import": `ticket import [--replace] <file.json|dir>...   (a file holds one ticket, a list, or a plan with "tasks"; every key: swairm ticket schema)`,
+	"export": "ticket export <dir>   (writes one <id>.json per ticket, with live state)",
+	"list":   "ticket list [--state ready|waiting|building|review|landed|hold|cancelled] [--milestone M] [--epic E] [--label L] [--type T] [--all]",
+	"show":   "ticket show <id>",
+	"set":    "ticket set <id> key=value...   keys: state (open|hold|cancelled|landed), reason (required with state=hold), title, priority, milestone, epic, type, labels (labels+=x, labels-=x), deps, scope, read, brief, review, model, max_context, attempts, accept.<id>.run, accept.<id>.text; any other key is kept as the ticket's own (key= removes it)",
+	"schema": "ticket schema   (the JSON schema of a ticket file: every key, its type and what it means)",
+}
+
 func cmdTicket(e *Env, r *Repo, args []string) int {
 	if len(args) == 0 {
-		return e.usage("ticket new|import|list|show|set|export|search")
+		return e.usage("ticket new|import|list|show|set|export|search|schema")
 	}
 	sub, args := args[0], args[1:]
 	switch sub {
@@ -613,7 +628,7 @@ func cmdTicket(e *Env, r *Repo, args []string) int {
 		return ticketSearch(e, r, args)
 	case "show":
 		if len(args) != 1 {
-			return e.usage("ticket show <id>")
+			return e.usage(ticketUsage["show"])
 		}
 		t, err := r.load(args[0])
 		if err != nil {
@@ -627,8 +642,11 @@ func cmdTicket(e *Env, r *Repo, args []string) int {
 		return 0
 	case "set":
 		return ticketSet(e, r, args)
+	case "schema":
+		e.say("%s", strings.TrimSpace(string(ticketsSchema)))
+		return 0
 	}
-	return e.usage("ticket new|import|list|show|set|export|search")
+	return e.usage("ticket new|import|list|show|set|export|search|schema")
 }
 
 func ticketNew(e *Env, r *Repo, args []string) int {
@@ -641,7 +659,7 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 	for i := 0; i < len(args); i++ {
 		k := args[i]
 		if !strings.HasPrefix(k, "--") || i+1 >= len(args) && k != "--review" && k != "--follow-up" {
-			return e.usage(`ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M] [--follow-up] [--<any other key> V]   (or: ticket new - < ticket.json)`)
+			return e.usage(ticketUsage["new"])
 		}
 		if k == "--review" {
 			t.Review = true
@@ -685,6 +703,8 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 			t.Effort = Effort(v)
 		case "--weight":
 			t.Weight = v
+		case "--max-context", "--max_context":
+			t.MaxContext = Size(v)
 		default: // any other flag is a key of the ticket's own
 			name := strings.TrimPrefix(k, "--")
 			if name == "" || knownFields[name] {
@@ -778,7 +798,7 @@ func ticketImport(e *Env, r *Repo, args []string) int {
 		}
 	}
 	if len(paths) == 0 {
-		return e.usage("ticket import [--replace] <file.json|dir>...   (a file holds one ticket, a list, or a plan with \"tasks\")")
+		return e.usage(ticketUsage["import"])
 	}
 	var files []string
 	for _, p := range paths {
@@ -806,15 +826,18 @@ func ticketImport(e *Env, r *Repo, args []string) int {
 }
 
 func importReader(e *Env, r *Repo, rd interface{ Read([]byte) (int, error) }, name string, replace bool) int {
+	badFile := func(err error) int {
+		return e.fail(fmt.Errorf("%s: %v (a ticket file's keys: swairm ticket schema)", name, err))
+	}
 	var raw json.RawMessage
 	if err := json.NewDecoder(rd).Decode(&raw); err != nil {
-		return e.fail(fmt.Errorf("%s: %v", name, err))
+		return badFile(err)
 	}
 	var ts []*Ticket
 	switch {
 	case len(raw) > 0 && raw[0] == '[':
 		if err := json.Unmarshal(raw, &ts); err != nil {
-			return e.fail(fmt.Errorf("%s: %v", name, err))
+			return badFile(err)
 		}
 	default:
 		var plan struct {
@@ -831,7 +854,7 @@ func importReader(e *Env, r *Repo, rd interface{ Read([]byte) (int, error) }, na
 		} else {
 			var t Ticket
 			if err := json.Unmarshal(raw, &t); err != nil {
-				return e.fail(fmt.Errorf("%s: %v", name, err))
+				return badFile(err)
 			}
 			ts = []*Ticket{&t}
 		}
@@ -878,7 +901,7 @@ func importReader(e *Env, r *Repo, rd interface{ Read([]byte) (int, error) }, na
 
 func ticketExport(e *Env, r *Repo, args []string) int {
 	if len(args) != 1 {
-		return e.usage("ticket export <dir>   (writes one <id>.json per ticket, with live state)")
+		return e.usage(ticketUsage["export"])
 	}
 	if err := os.MkdirAll(args[0], 0o755); err != nil {
 		return e.fail(err)
@@ -922,7 +945,7 @@ func ticketList(e *Env, r *Repo, args []string) int {
 			}
 			i++
 		default:
-			return e.usage("ticket list [--state ready|waiting|building|review|landed|hold|cancelled] [--milestone M] [--epic E] [--label L] [--type T] [--all]")
+			return e.usage(ticketUsage["list"])
 		}
 	}
 	ts := r.all()
@@ -959,7 +982,7 @@ func ticketList(e *Env, r *Repo, args []string) int {
 
 func ticketSet(e *Env, r *Repo, args []string) int {
 	if len(args) < 2 {
-		return e.usage("ticket set <id> key=value...   keys: state (open|hold|cancelled|landed), reason (required with state=hold), title, priority, milestone, epic, type, labels (labels+=x, labels-=x), deps, scope, read, brief, review, model, attempts, accept.<id>.run, accept.<id>.text; any other key is kept as the ticket's own (key= removes it)")
+		return e.usage(ticketUsage["set"])
 	}
 	id := args[0]
 	force := false
@@ -1052,6 +1075,12 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 				t.Effort = Effort(v)
 			case "weight":
 				t.Weight = v
+			case "max_context":
+				// Read by the supervisor every few seconds, so it reaches a running builder. Never by the ticket's own builder.
+				if who == t.ID {
+					return fmt.Errorf("a builder does not change its own context limit: swairm ask conductor \"...\"")
+				}
+				t.MaxContext = Size(v)
 			case "attempts":
 				t.Attempts, _ = strconv.Atoi(v)
 				t.NotBefore = time.Time{}

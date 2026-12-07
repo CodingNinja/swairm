@@ -56,10 +56,12 @@ messages come through it (decision 0065).
 ### Tickets
 
 [ticket.go](ticket.go) holds the ticket record, its states and the `ticket` commands (new, import,
-list, show, set, export). [search.go](search.go) is `ticket search`: the tickets about some words, in any state,
+list, show, set, export, and schema, which prints [tickets.schema.json](tickets.schema.json)). [search.go](search.go) is `ticket search`: the tickets about some words, in any state,
 ranked by how rare each word is and where it was found; the board's search box asks it too (`GET /api/search`).
 [epic.go](epic.go) groups tickets by feature, type and label. [sizing.go](sizing.go) checks a ticket's `effort`
-and `weight`, the planner's guesses at its length and load (decision 0058).
+and `weight`, the planner's guesses at its length and load (decision 0058). [limits.go](limits.go) works out an
+agent's context limits: its ticket's `max_context`, else `type_context` for its type, else the repository's, held
+to three quarters of the model's context window as the agent command last reported it (decision 0068).
 [focus.go](focus.go) is the owner's focus: the tickets some filter terms match, and their deps, start first.
 [ticketset.go](ticketset.go) finds unfinished tickets and their dependencies. Other ready work fills free lanes.
 [work.go](work.go)'s `startOrder` is the one place that ranks what starts next.
@@ -193,7 +195,8 @@ session of the owner's is active.
 Each agent writes its stream to a log file, so it outlives a daemon restart and the next daemon adopts it. On
 SIGTERM (a deploy) the daemon finishes its tick before it exits; a ticket whose start was cut off anyway (see
 `starting/<id>`) counts as never heard from and is started again in the next free lane. The loop reads each log as
-it grows: at `max_context` it sends `WRAP UP`, at `stop_context` (1.4 times that) it stops the agent. Unfinished
+it grows: at the agent's limit (`max_context`, or its ticket's own: [limits.go](limits.go)) it sends `WRAP UP`,
+at `stop_context` (1.4 times that) it stops the agent. Unfinished
 work goes back with a back-off, and on hold after `max_tries` (four).
 
 [stuck.go](stuck.go) is the watcher for stuck work: three plain rules on building tickets every 30
@@ -294,6 +297,7 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `events.log` | one line per event; the board shows it |
 | `activity.csv` | one row per thing that took time, with its start, end and length (`swairm activity`) |
 | `tokens.csv` | one row per running agent at each reading of the plan's usage, and one as a run ends (`swairm tokens`) |
+| `windows.json` | each model's context window, as the agent command last reported it at the end of a run |
 | `conduct.on`, `conduct.off` | whether the daemon runs agents for this repository |
 | `land.lock`, `seq/` | the one-at-a-time landing lock; counters for ids |
 

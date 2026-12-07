@@ -62,6 +62,9 @@ agent          the agent command (default claude)
 lanes          builders at once (default 3)
 max_context    an agent is told to wrap up at this context size (default 150000)
 stop_context   an agent told to wrap up is stopped at this context size (default 1.4 x max_context)
+type_context   max_context for the tickets of a type: {"review": 300000}. A ticket's own comes first (ticket set
+               <id> max_context=300k). The stop and the ticket's token budget grow with a raised limit. It
+               holds up to three quarters of the model's context window, known once a run on it has ended
 max_tries      agents that end without landing or submitting a ticket before it goes on hold (default 4)
 stop_blocks    how often a builder that ends before its ticket is done is sent back (default 2, -1 never)
 hurry_after    minutes a ticket being built may hold up a waiting builder or a ticket that has not started before its
@@ -122,6 +125,7 @@ type Config struct {
 	Lanes         int               `json:"lanes"`          // builders at once (default 3)
 	MaxContext    int               `json:"max_context"`    // an agent is told to wrap up at this context size (default 150000)
 	StopContext   int               `json:"stop_context"`   // and stopped at this one (default 1.4 x max_context)
+	TypeContext   map[string]int    `json:"type_context"`   // max_context for the tickets of a type; a ticket's own max_context comes first (limits.go)
 	MaxTries      int               `json:"max_tries"`      // agents ending without landing or submitting before the ticket is held (default 4)
 	StopBlocks    int               `json:"stop_blocks"`    // the Stop hook sends an unfinished builder back this often (default 2, -1 never)
 	HurryAfter    int               `json:"hurry_after"`    // minutes a building ticket may hold up another before its builder is told to land what it has (default 2, -1 never)

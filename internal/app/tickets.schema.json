@@ -54,6 +54,10 @@
           "description": "A guess at how long it takes to build: \"20m\", \"1h30m\", or a number of minutes."
         },
         "weight": { "enum": ["light", "medium", "heavy"], "description": "A guess at how much CPU, memory or network it uses." },
+        "max_context": {
+          "type": ["integer", "string"],
+          "description": "Its own context limit in tokens (300000 or \"300k\"), only for a ticket that must hold more at once than an agent's limit, such as a review of a whole group. Left out: the repository's."
+        },
         "state": {
           "enum": ["open", "building", "review", "landed", "hold", "cancelled"],
           "description": "Left out or unknown: open. Normally only set by swairm (an export carries it)."

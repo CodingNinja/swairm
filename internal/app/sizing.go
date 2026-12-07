@@ -53,7 +53,8 @@ func parseEffort(s string) (time.Duration, error) {
 
 var weights = []string{"light", "medium", "heavy"}
 
-// tidySizing checks a ticket's effort and weight and writes them one way: effort as a duration, weight in lower case.
+// tidySizing checks a ticket's effort, weight and own context limit and writes them one way: effort as a duration,
+// weight in lower case, the limit as a number of tokens.
 func tidySizing(t *Ticket) error {
 	d, err := parseEffort(string(t.Effort))
 	if err != nil {
@@ -62,6 +63,14 @@ func tidySizing(t *Ticket) error {
 	t.Effort = ""
 	if d > 0 {
 		t.Effort = Effort(effortString(d))
+	}
+	n, err := parseSize(string(t.MaxContext))
+	if err != nil {
+		return err
+	}
+	t.MaxContext = ""
+	if n > 0 {
+		t.MaxContext = Size(strconv.Itoa(n))
 	}
 	t.Weight = strings.ToLower(strings.TrimSpace(t.Weight))
 	if t.Weight != "" && !strings.Contains(" "+strings.Join(weights, " ")+" ", " "+t.Weight+" ") {

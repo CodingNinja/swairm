@@ -56,10 +56,13 @@ library only. State is plain JSON files under `<git common dir>/swarm/`, shared 
 every worktree, never committed, so it never conflicts or dirties the main checkout.
 
 **Tickets** (`tickets/<id>.json`: `id, title, milestone, epic, priority, deps,
-scope, accept[{text, run}], brief, review, effort, weight`). `effort` (how long it should take: `20m`, `2h`) and
+scope, accept[{text, run}], brief, review, effort, weight, max_context`). `effort` (how long it should take: `20m`, `2h`) and
 `weight` (its load on the machine: `light`, `medium`, `heavy`) are the planner's optional guesses; nothing schedules
-by them yet ([decision 0058](decisions/0058-a-ticket-carries-a-guess-at-its-effort-and-weight.md)). Stored in the state dir; `ticket import` reads swairm's own ticket files
-or directories, `ticket export` writes them back out for backup or commit. States: `ready` (deps landed), `building`,
+by them yet ([decision 0058](decisions/0058-a-ticket-carries-a-guess-at-its-effort-and-weight.md)). `max_context` is a ticket's own
+context limit (`300k`), for one that must hold more at once than the repository's, such as a review of a whole group
+([decision 0068](decisions/0068-a-ticket-can-have-its-own-context-limit.md)). Stored in the state dir; `ticket import` reads swairm's own ticket files
+or directories, `ticket export` writes them back out for backup or commit, and `ticket schema` prints the JSON schema of a ticket
+file, which `ticket new --help` and `ticket import --help` point to with their own usage. States: `ready` (deps landed), `building`,
 `review`, `landed`, `hold`, `cancelled`. A ticket is a document: those keys are the ones swairm reads, and any other
 key is the ticket's own (`ticket set <id> size=120`, `ticket new --design "..."`, or in an imported file). It is kept
 as written, shown by `ticket show` and on the opened card, named on the builder's card, and removed with `key=`. An
@@ -213,7 +216,9 @@ reviewer when the review queue has work, starts an answerer agent (Opus unless `
 otherwise) for each question to the conductor, which answers it and ends once the asker confirms
 ([decision 0049](decisions/0049-a-question-to-the-conductor-gets-its-own-answerer.md)), and starts a coordinator
 only when there are new messages or other questions for it. Every agent is a fresh headless `claude -p` session; the loop reads each one's context size from its
-stream and sends `WRAP UP` at `max_context` (150k), stopping it at `stop_context` (1.4x). An agent that ends without finishing
+stream and sends `WRAP UP` at `max_context` (150k), stopping it at `stop_context` (1.4x). A ticket's own `max_context` comes first,
+then `type_context` for its type; a raised limit holds up to three quarters of the model's context window, raises the stop and the
+ticket's token budget with it, and reaches a running agent ([decision 0068](decisions/0068-a-ticket-can-have-its-own-context-limit.md)). An agent that ends without finishing
 puts its ticket back with a back-off (on hold after `max_tries`, four); an agent that dies within a minute pauses
 launching (usage limits; `pause_minutes`, five, doubling up to an hour). Agent cost is recorded per ticket. The session the owner talks to is then only a
 front end.
@@ -250,7 +255,7 @@ with `{tests}` replaced by the quoted tests, one check per rule that found any, 
 value has no `match` and is ignored, status says so; one line per test in the log), `heavy_checks`, `heavy_alone`,
 `stale_minutes`, `stuck` (`{"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "<pattern>"}`, minutes, -1
 turns a rule off; `investigators`, 3 at once, and `investigator_minutes`, 15), `dir_lock_at` (6), `max_context`,
-`stop_context`, `max_tries`, `stop_blocks` (2, how often the Stop hook sends a builder back), `pause_minutes`,
+`stop_context`, `type_context` (`{"review": 300000}`), `max_tries`, `stop_blocks` (2, how often the Stop hook sends a builder back), `pause_minutes`,
 `review_every` (15 minutes), `review_batch` (10 tickets), `conductor_away` (10 minutes), `agent_tools` (list; the tools a claude agent loads, default Bash, Read, Edit, Write), `agent_mcp`
 (true leaves MCP servers on for agents; costs about 13k tokens a call), `notify` (command), `ports_per_ticket`, `env` (variables for every check, the gate and every job; checks and the gate take nothing else from the
 caller's environment but PATH, HOME and the like).

@@ -278,6 +278,7 @@ settings go in `swairm.json` at the repository root (commit it); the common ones
 | `merge_strategy` | how a ticket lands after it is rebased: `squash` (default, one commit per ticket), `rebase` (its own commits) or `merge` (a merge commit) |
 | `gate_mode`, `gate_at`, `gate_load`, `gate_every` | when the gate runs by itself: `schedule` (daily at `gate_at`), `idle` (load under `gate_load` percent of the cores), `every` (`gate_every` landings) or `manual` |
 | `lanes`, `agent_models`, `max_context` | builders at once, a model per role, the context size at which an agent wraps up |
+| `type_context` | `max_context` for the tickets of a type, such as `{"review": 300000}`. A ticket's own comes first: `swairm ticket set <id> max_context=300k`. A raised limit holds up to three quarters of the model's context window |
 | `heavy_checks` | words that make a check heavy, so it waits for a heavy slot |
 | `heavy_alone` | words: jobs and checks whose command has the same one run one at a time (for a command that works on data outside its worktree); never a server, a job whose name `stuck.servers` matches |
 | `worktree_reset` | shell command the daemon runs in a ticket's worktree just before its builder starts; the builder is told the result and the end of its log. A worktree can be a landed ticket's, reused: redo what its tools made there that records its path, such as a virtualenv. None set: nothing runs |
@@ -317,7 +318,7 @@ is used. The tests drive real git repositories in temporary directories. Release
 | [CHANGELOG.md](CHANGELOG.md) | what changed in each release |
 | [CLAUDE.md](CLAUDE.md) | the standing instructions for an agent working on swairm itself |
 | [skill.md](internal/app/skill.md) | the Claude Code skill that `swairm install` writes |
-| [tickets.schema.json](internal/app/tickets.schema.json) | the JSON schema of a `swairm ticket import` file, written beside the skill |
+| [tickets.schema.json](internal/app/tickets.schema.json) | the JSON schema of a `swairm ticket import` file: `swairm ticket schema` prints it, and it is written beside the skill |
 
 ## License
 

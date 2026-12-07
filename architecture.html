@@ -402,7 +402,7 @@ deliberately few.</p>
     so it outlives a daemon restart and the next daemon adopts it. On SIGTERM (a deploy) the daemon finishes its tick
     before it exits, and a ticket whose start was cut off anyway is started again in the next free lane. The loop reads each log as it grows:</p>
     <ul>
-      <li><b>Context:</b> at 150k tokens it sends <code>WRAP UP</code> (save a precise next step and end); at <code>stop_context</code> (1.4× that) it stops the agent. A fresh agent carries on from the log.</li>
+      <li><b>Context:</b> at 150k tokens (<code>max_context</code>; a ticket's own <code>max_context</code> or its type's <code>type_context</code> comes first, up to three quarters of the model's context window) it sends <code>WRAP UP</code> (save a precise next step and end); at <code>stop_context</code> (1.4× that) it stops the agent. A fresh agent carries on from the log.</li>
       <li><b>Unfinished work</b> goes back to open with a back-off of 2<sup>n</sup> minutes, at most an hour; after <code>max_tries</code> (four) it goes on hold and the conductor hears.</li>
       <li><b>An agent that dies within a minute</b> pauses launching: usually a usage limit.</li>
       <li><b>Cost</b> is recorded per agent and added to its ticket.</li>
