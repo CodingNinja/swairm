@@ -100,6 +100,24 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 	if len(building) > 0 {
 		e.say("building: %s", strings.Join(building, " | "))
 	}
+	// A ready ticket that does not start says why: the ticket that holds one of its files, and the file.
+	var onFiles []string
+	hs := r.holdersOf(ts)
+	locks := r.locks(hs.live)
+	for _, t := range ts {
+		if shown(t, idx) != "ready" {
+			continue
+		}
+		if o, entry := r.filesBusyOn(t, hs, locks); o != "" {
+			onFiles = append(onFiles, fmt.Sprintf("%s for %s (%s)", t.ID, o, entry))
+		}
+	}
+	if n := len(onFiles); n > 5 {
+		onFiles = append(onFiles[:5], fmt.Sprintf("and %d more", n-5))
+	}
+	if len(onFiles) > 0 {
+		e.say("ready, waiting for files: %s", strings.Join(onFiles, " | "))
+	}
 	var stuck []string
 	for _, t := range ts {
 		if live(t) && t.Refused >= 2 {

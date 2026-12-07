@@ -29,6 +29,21 @@ func (r *Repo) lockFile(path string) string {
 
 func live(t *Ticket) bool { return t != nil && (t.State == Building || t.State == InReview) }
 
+// handOverHold: how long a ticket whose builder handed over keeps its files while no builder has taken it up
+// (the agents are off, or it cannot start).
+const handOverHold = 30 * time.Minute
+
+// handedOver: its builder ended at its context limit and the next one has not started. That is the same work going
+// on, not a failed try: until the next builder starts, the ticket keeps its files and starts before anything else
+// (decision 0070). Once a ticket one command from landing went back to ready with a four-minute back-off and its
+// files free: another ticket took one of them ten seconds later, three more followed, and it sat ready for an hour.
+func handedOver(t *Ticket) bool {
+	return t != nil && t.State == Open && !t.HandedOver.IsZero() && time.Since(t.HandedOver) < handOverHold
+}
+
+// holding: the ticket's scope and locks keep other tickets off its files.
+func holding(t *Ticket) bool { return live(t) || handedOver(t) }
+
 var (
 	globMu    sync.Mutex
 	globCache = map[string]*regexp.Regexp{}
@@ -75,7 +90,7 @@ func match(pattern, path string) bool {
 // owner returns the live ticket (other than except) that owns path, by lock or by scope.
 func (r *Repo) owner(path, except string) string { return r.ownerIn(path, except, r.holders()) }
 
-// holders is who holds files: the live tickets, and for each the unfinished tickets it waits on. A live ticket's
+// holders is who holds files: the live tickets and those handed over (holding), and for each the unfinished tickets it waits on. A live ticket's
 // scope and locks give way to a ticket it waits on: one of its deps or theirs, or one its builder waits for (wait
 // landed: or ticket:). That one lands first in any case, and the waiter takes its change when it rebases. Without
 // this a building ticket that needed another landed kept it from starting when their scopes shared a file: each
@@ -104,7 +119,7 @@ func (r *Repo) holdersOf(ts []*Ticket) holders {
 		}
 	}
 	for _, t := range ts {
-		if !live(t) {
+		if !holding(t) {
 			continue
 		}
 		h.live = append(h.live, t)
@@ -128,7 +143,7 @@ func (r *Repo) ownerIn(path, except string, h holders) string {
 	for _, k := range append([]string{path}, ancestors(path)...) { // the file's own lock, then directory locks
 		var l fileLock
 		if readJSON(r.lockFile(k), &l) == nil && h.holds(l.Ticket, except) {
-			if t, _ := r.load(l.Ticket); live(t) {
+			if t, _ := r.load(l.Ticket); holding(t) {
 				return l.Ticket
 			}
 		}
@@ -300,12 +315,18 @@ func (r *Repo) ownsIn(entry, id string, h holders, locks []fileLock) string {
 // live ticket that waits on t does not count (holders). locks is r.locks(h.live), read once by the caller: reading
 // it per ticket made the board take seconds.
 func (r *Repo) filesBusy(t *Ticket, h holders, locks []fileLock) string {
+	o, _ := r.filesBusyOn(t, h, locks)
+	return o
+}
+
+// filesBusyOn is filesBusy with the entry of t's scope that the other ticket owns.
+func (r *Repo) filesBusyOn(t *Ticket, h holders, locks []fileLock) (owner, entry string) {
 	for _, s := range t.Scope {
 		if o := r.ownsIn(s, t.ID, h, locks); o != "" {
-			return o
+			return o, s
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // scopesOverlap reports whether two scope entries (paths, directories or globs) may name a common file. It
@@ -420,7 +441,7 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 		if t.Bounce != "" {
 			mode = "BOUNCED"
 		}
-		t.State = Building
+		t.State, t.HandedOver = Building, time.Time{}
 		if t.Started.IsZero() {
 			t.Started = time.Now()
 		}
@@ -526,7 +547,7 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 			if t.State == Building { // its builder went quiet or its start was cut off: a new one takes over
 				t.Dates = append(t.Dates, Dated{At: time.Now().Truncate(time.Second), What: "resumed", Note: why, By: r.by()})
 			}
-			t.State = Building
+			t.State, t.HandedOver = Building, time.Time{}
 			r.touch(id)
 			r.markStart(id)
 			return nil
@@ -536,7 +557,8 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 	return id, err
 }
 
-// startOrder is the order tickets start in (decision 0033). By rank: a fix for a red base (milestone "fix", filed by
+// startOrder is the order tickets start in (decision 0033). First a ticket whose builder handed over at its context
+// limit: its work is going on and it holds its files (handedOver). Then by rank: a fix for a red base (milestone "fix", filed by
 // the gate), a ticket someone waits on (wait.go's awaitedSet) and its deps, the owner's focus (focus.go) and its deps,
 // then the rest. Within a rank a ticket whose builder went quiet is
 // taken over before new work starts. The first three ranks are work to get through as fast as possible, so the
@@ -568,6 +590,9 @@ func (o startOrder) rank(t *Ticket) int {
 
 // before says whether a starts before b.
 func (o startOrder) before(a, b *Ticket) bool {
+	if ha, hb := handedOver(a), handedOver(b); ha != hb {
+		return ha
+	}
 	if ra, rb := o.rank(a), o.rank(b); ra != rb {
 		return ra < rb
 	}

@@ -221,7 +221,8 @@ only when there are new messages or other questions for it. Every agent is a fre
 stream and sends `WRAP UP` at `max_context` (150k), stopping it at `stop_context` (1.4x). A ticket's own `max_context` comes first,
 then `type_context` for its type; a raised limit holds up to three quarters of the model's context window, raises the stop and the
 ticket's token budget with it, and reaches a running agent ([decision 0068](decisions/0068-a-ticket-can-have-its-own-context-limit.md)). An agent that ends without finishing
-puts its ticket back with a back-off (on hold after `max_tries`, four); an agent that dies within a minute pauses
+puts its ticket back with a back-off (on hold after `max_tries`, four); one that ends after `WRAP UP` has handed over, so its
+ticket has no back-off, keeps its files and starts before any other ([decision 0070](decisions/0070-a-hand-over-keeps-the-tickets-files-and-its-turn.md)); an agent that dies within a minute pauses
 launching (usage limits; `pause_minutes`, five, doubling up to an hour). Agent cost is recorded per ticket. The session the owner talks to is then only a
 front end.
 

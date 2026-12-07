@@ -166,6 +166,7 @@ type Live struct {
 	RefusedOn  string     `json:"refused_on,omitempty"` // those checks
 	Attempts   int        `json:"attempts,omitempty"`   // agent runs that ended without landing or submitting
 	NotBefore  time.Time  `json:"not_before,omitzero"`  // conduct backs off a ticket whose agents keep stopping
+	HandedOver time.Time  `json:"handed_over,omitzero"` // its builder ended at its context limit: it keeps its files and starts first until the next one starts (work.go's handedOver)
 	Cost       float64    `json:"cost_usd,omitempty"`   // what its agents cost, as headless runs report it
 	Dates      []Dated    `json:"dates,omitempty"`      // what happened to it and when, oldest first (see datesAfter)
 
@@ -1069,7 +1070,7 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 					return fmt.Errorf("unknown state %q", v)
 				}
 				setHold = v == Hold && t.State != Hold || v == Hold && t.HoldReason == ""
-				t.State = v
+				t.State, t.HandedOver = v, time.Time{}
 				if v == Open { // a fresh start: no back-off left from earlier agents
 					t.Attempts, t.NotBefore = 0, time.Time{}
 				}

@@ -198,7 +198,9 @@ SIGTERM (a deploy) the daemon finishes its tick before it exits; a ticket whose 
 `starting/<id>`) counts as never heard from and is started again in the next free lane. The loop reads each log as
 it grows: at the agent's limit (`max_context`, or its ticket's own: [limits.go](limits.go)) it sends `WRAP UP`,
 at `stop_context` (1.4 times that) it stops the agent. Unfinished
-work goes back with a back-off, and on hold after `max_tries` (four).
+work goes back with a back-off, and on hold after `max_tries` (four). A ticket whose builder ended after `WRAP UP`
+was handed over: no back-off, it keeps its files and starts first until its next builder starts (`handedOver` in
+[work.go](work.go), decision 0070).
 
 [stuck.go](stuck.go) is the watcher for stuck work: three plain rules on building tickets every 30
 seconds, and a short investigator agent only for a ticket that trips one.

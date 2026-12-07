@@ -978,6 +978,12 @@ func (s *supervisor) reap() {
 					t.State = Hold
 					t.HoldReason = fmt.Sprintf("%d agents stopped without finishing it: split or rewrite it. Last: %s", t.Attempts, oneLine(a.Result, 200))
 				}
+				if a.Role == "builder" && a.Warned && t.State == Open {
+					// A hand-over at the context limit is the same work going on, not a failed try: no back-off, and until
+					// the next builder starts the ticket keeps its files and starts first (work.go's handedOver).
+					t.NotBefore, t.HandedOver = time.Time{}, time.Now()
+					t.dateWhy = fmt.Sprintf("%s ended without finishing (%dk context) and handed over: the ticket keeps its files and starts first. %s", a.Name, a.Context/1000, cmp.Or(a.Result, fmt.Sprintf("exit %d", a.Exit)))
+				}
 			} else {
 				t.Attempts = 0
 			}
@@ -989,7 +995,7 @@ func (s *supervisor) reap() {
 		if other != "" {
 			s.r.event("AGENT %s ended; %s still builds %s, which stays building", a.Name, other, a.Ticket)
 		}
-		if t, _ := s.r.load(a.Ticket); t != nil && t.State == Open {
+		if t, _ := s.r.load(a.Ticket); t != nil && t.State == Open && !handedOver(t) {
 			s.r.releaseLocks(a.Ticket)
 		}
 	}

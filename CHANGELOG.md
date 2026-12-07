@@ -2,6 +2,21 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.17.1 (2026-12-07)
+
+### Fixed
+
+- **A hand-over keeps the ticket's files and its turn.** A builder that ended at its context limit left its
+  ticket ready with a back-off of minutes and its files free, like a ticket that had failed. A review ticket one
+  command from landing lost a file to another ticket ten seconds later, then to three more, and sat ready for an
+  hour. A ticket whose builder ended after `WRAP UP` now has no back-off, keeps its files (its scope and its
+  locks) until its next builder starts, and starts before any other ticket. The run still counts towards
+  `max_tries`. If no builder takes it up for 30 minutes its files are free again. A builder that ends any other
+  way backs off as before ([decision 0070](decisions/0070-a-hand-over-keeps-the-tickets-files-and-its-turn.md)).
+- **`swairm status` says why a ready ticket does not start.** A ready ticket that waits for a file another
+  ticket holds is named with that ticket and the file: `ready, waiting for files: m2-04 for m2-01
+  (docs/index.md)`. Only the board said so before.
+
 ## 0.17.0 (2026-12-07)
 
 ### Added
