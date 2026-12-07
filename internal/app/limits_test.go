@@ -26,6 +26,14 @@ func TestTicketContextLimit(t *testing.T) {
 	out, _ = sw(t, d, "", "ticket", "show", "big")
 	must(t, `"max_context": 400000`, out, 0)
 	must(t, "max_context none -> 100000", mustLoad(t, mustRepo(t, d), "low").Dates[1].Note, 0) // the history says what it was and is
+	// ticket show prints <, > and & as written: Go's encoder escapes them, and an escaped backslash is left alone.
+	sw(t, d, "", "ticket", "set", "low", `brief=run a && b <fast>`)
+	out, _ = sw(t, d, "", "ticket", "show", "low")
+	must(t, "max_context none -> 100000", out, 0)
+	must(t, "run a && b <fast>", out, 0)
+	if got := string(plainJSON([]byte(`"x \\u003e y \u003e z \u00e9"`))); got != `"x \\u003e y > z \u00e9"` {
+		t.Fatalf("plainJSON: %s", got)
+	}
 
 	for _, bad := range []string{"300", "abc", "-5k"} {
 		if out, c = sw(t, d, "", "ticket", "set", "plain", "max_context="+bad); c == 0 || !strings.Contains(out, "REFUSED max_context") {

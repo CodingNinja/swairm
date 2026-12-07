@@ -57,6 +57,8 @@ What changed in each release of swairm. Newest first.
   alone (`modified: max_context`), so three changes in a row read the same. A short plain value now shows both
   sides: `max_context 300000 -> 900000`, `priority none -> 1`. A list or a long text is still named only, and a
   brief never shows.
+- **`swairm ticket show` prints `<`, `>` and `&` as written.** They came out as `\u003c`, `\u003e` and `\u0026`,
+  so a check with `&&` or a note with an arrow was hard to read. The output is the same JSON.
 - **The ticket format is one command away.** Agents about to write a ticket ran `swairm ticket new --help`, got
   the general list of ticket commands with no key in it, and then read existing tickets to copy their format:
   the JSON schema was a file in the skill's folder that only the skill mentioned, and the agents the daemon

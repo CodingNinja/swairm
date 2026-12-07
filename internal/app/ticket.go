@@ -619,6 +619,28 @@ func validState(s string) bool {
 	return false
 }
 
+// plainJSON undoes the HTML escaping Go's encoder adds to <, > and & (\u003c, \u003e, \u0026). An agent reading a
+// ticket met it in every check with && and every note with an arrow. The result is the same JSON.
+func plainJSON(b []byte) []byte {
+	out := make([]byte, 0, len(b))
+	for i := 0; i < len(b); i++ {
+		if b[i] != '\\' || i+1 >= len(b) {
+			out = append(out, b[i])
+			continue
+		}
+		if b[i+1] == 'u' && i+5 < len(b) {
+			if c, ok := map[string]byte{"003c": '<', "003e": '>', "0026": '&'}[string(b[i+2:i+6])]; ok {
+				out = append(out, c)
+				i += 5
+				continue
+			}
+		}
+		out = append(out, b[i], b[i+1]) // any other escape is kept whole, an escaped backslash included
+		i++
+	}
+	return out
+}
+
 // ticketUsage is each ticket command's usage line: shown on a wrong call and by `ticket <command> --help`. An agent
 // about to write a ticket asks for help first; when that named no key it read existing tickets for their format.
 var ticketUsage = map[string]string{
@@ -659,7 +681,7 @@ func cmdTicket(e *Env, r *Repo, args []string) int {
 			t.Dates = nil // an agent's tokens: its ticket's history is the owner's to read
 		}
 		b, _ := json.MarshalIndent(t, "", " ")
-		e.say("%s", b)
+		e.say("%s", plainJSON(b))
 		return 0
 	case "set":
 		return ticketSet(e, r, args)
