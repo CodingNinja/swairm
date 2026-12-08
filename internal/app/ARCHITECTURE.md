@@ -64,6 +64,8 @@ agent's context limits: its ticket's `max_context`, else `type_context` for its 
 to three quarters of the model's context window as the agent command last reported it (decision 0068).
 [focus.go](focus.go) is the owner's focus: the tickets some filter terms match, and their deps, start first.
 [ticketset.go](ticketset.go) finds unfinished tickets and their dependencies. Other ready work fills free lanes.
+[ticketcache.go](ticketcache.go) reads every ticket (`Repo.all`): each decoded ticket is kept and decoded again
+only when its file's size or time changes, and every caller gets its own deep copy.
 [work.go](work.go)'s `startOrder` is the one place that ranks what starts next.
 
 ### File ownership, checks and landing
