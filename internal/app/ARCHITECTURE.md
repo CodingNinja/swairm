@@ -64,8 +64,6 @@ agent's context limits: its ticket's `max_context`, else `type_context` for its 
 to three quarters of the model's context window as the agent command last reported it (decision 0068).
 [focus.go](focus.go) is the owner's focus: the tickets some filter terms match, and their deps, start first.
 [ticketset.go](ticketset.go) finds unfinished tickets and their dependencies. Other ready work fills free lanes.
-[ticketcache.go](ticketcache.go) reads every ticket (`Repo.all`): each decoded ticket is kept and decoded again
-only when its file's size or time changes, and every caller gets its own deep copy.
 [work.go](work.go)'s `startOrder` is the one place that ranks what starts next.
 
 ### File ownership, checks and landing
@@ -275,7 +273,9 @@ the board's cached repository so it reads the new values. Under All projects it 
 ### The store
 
 [store.go](store.go) finds the repository and its state directory, writes each record as a whole
-file (a temporary file, then a rename), and keeps the machine's registry of repositories. [git.go](git.go) runs
+file (a temporary file, then a rename), and keeps the machine's registry of repositories. [jsoncache.go](jsoncache.go)
+is `readJSON`: it keeps each record's decoded value and decodes the file again only when its size or time
+changes, so the daemon's many reads of whole directories cost a stat per file; every caller gets its own deep copy. [git.go](git.go) runs
 git for every part, with no editor and no terminal prompt.
 [lock_unix.go](lock_unix.go) and [lock_windows.go](lock_windows.go) are the file locks.
 

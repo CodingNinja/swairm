@@ -105,14 +105,6 @@ func writeJSON(path string, v any) error {
 	return os.Rename(tmp, path)
 }
 
-func readJSON(path string, v any) error {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, v)
-}
-
 // next allocates the next number of a sequence (messages, questions, ticket ids). Caller holds no lock.
 func (r *Repo) next(kind string) (int, error) {
 	n := 0

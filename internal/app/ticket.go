@@ -524,6 +524,17 @@ func (r *Repo) update(id string, fn func(t *Ticket) error) (*Ticket, error) {
 	return out, err
 }
 
+func (r *Repo) all() []*Ticket {
+	var ts []*Ticket
+	for _, f := range listJSON(r.p("tickets")) {
+		var t Ticket
+		if readJSON(f, &t) == nil {
+			ts = append(ts, &t)
+		}
+	}
+	return ts
+}
+
 func byID(ts []*Ticket) map[string]*Ticket {
 	m := map[string]*Ticket{}
 	for _, t := range ts {

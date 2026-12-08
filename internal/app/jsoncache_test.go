@@ -82,6 +82,28 @@ func TestAllReturnsOwnCopies(t *testing.T) {
 	}
 }
 
+// A value read through the cache is the caller's own, an interface's maps included; a value already holding
+// defaults is decoded over them, not through the cache.
+func TestReadJSONOwnCopiesAndDefaults(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "x.json")
+	os.WriteFile(f, []byte(`{"a":{"b":[1,2]},"n":1}`), 0o644)
+	os.Chtimes(f, time.Now().Add(-time.Hour), time.Now().Add(-time.Hour))
+	var m map[string]any
+	readJSON(f, &m)
+	m["a"].(map[string]any)["b"].([]any)[0] = 9.0
+	m["n"] = 2.0
+	var again map[string]any
+	readJSON(f, &again)
+	if again["a"].(map[string]any)["b"].([]any)[0] != 1.0 || again["n"] != 1.0 {
+		t.Fatalf("a change to a read value reached the cache: %v", again)
+	}
+	type cfg struct{ N, Keep int }
+	c := cfg{Keep: 7}
+	if err := readJSON(f, &c); err != nil || c.N != 1 || c.Keep != 7 {
+		t.Fatalf("defaults were not kept: %+v %v", c, err)
+	}
+}
+
 // BenchmarkAll reads a copy of a real tickets directory: SWAIRM_BENCH_TICKETS=<dir holding tickets/>.
 func BenchmarkAll(b *testing.B) {
 	dir := os.Getenv("SWAIRM_BENCH_TICKETS")
