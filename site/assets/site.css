@@ -269,8 +269,11 @@ table.ref tr:first-child td { border-top: 0; }
 table.ref td:first-child { width: 44%; }
 table.ref td:last-child { color: var(--muted); }
 .refs .small { margin-top: 12px; }
-.ftables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; align-items: start; }
-@media (max-width: 860px) { .ftables { grid-template-columns: 1fr; } }
+.ftables { columns: 2; column-gap: 28px; }
+@media (max-width: 860px) { .ftables { columns: 1; } }
+.fgroup { break-inside: avoid; margin: 0 0 24px; }
+.fgroup h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px 2px; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--h, var(--accent)); }
+.fgroup h3 span { font: 600 12px var(--mono); letter-spacing: 0; color: var(--muted); }
 table.ftable { font-size: 14.5px; }
 table.ftable th, table.ftable td { padding: 9px 14px; }
 table.ftable th { width: 40%; text-align: left; font-weight: 600; color: var(--ink); border-top: 1px solid var(--line); vertical-align: top; }
