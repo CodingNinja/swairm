@@ -68,26 +68,34 @@ func newRepo(t *testing.T, cfg string) string {
 
 // jobsEnded waits for every job started in the repository to end. A job (a gate run, a swairm run --bg) runs
 // detached and was still writing into the repository while the test's TempDir was removed, so a slow machine
-// failed the test with "directory not empty" though every check had passed. Its runner writes Ended last; a
-// stopped one is gone.
+// failed the test with "directory not empty" though every check had passed. A runner saves Ended and then still
+// writes its notification and its activity row, so a job that has just ended is waited for until its runner's
+// process is gone too (for ten seconds at most: its process id may be another program's by then).
 func jobsEnded(t *testing.T, dir string) {
 	r, err := openRepoQuiet(dir)
 	if err != nil {
 		return
 	}
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		var left []string
+		var left, closing []string
 		for _, f := range listJSON(r.p("jobs")) {
 			var j Job
-			if readJSON(f, &j) == nil && j.running() && j.Pid != os.Getpid() { // a test fakes a live job with its own pid
+			if readJSON(f, &j) != nil || j.Pid == os.Getpid() { // a test fakes a live job with its own pid
+				continue
+			}
+			if j.running() {
 				left = append(left, j.Name)
+			} else if !j.Ended.IsZero() && time.Since(j.Ended) < 10*time.Second && alive(j.Pid) {
+				closing = append(closing, j.Name)
 			}
 		}
-		if len(left) == 0 {
+		if len(left)+len(closing) == 0 {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Errorf("jobs still running 30 s after the test: %v", left)
+			if len(left) > 0 {
+				t.Errorf("jobs still running 30 s after the test: %v", left)
+			}
 			return
 		}
 	}
