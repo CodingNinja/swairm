@@ -254,8 +254,8 @@ func TestWaitAskedAgainKeepsItsStart(t *testing.T) {
 	}
 	done := make(chan bool)
 	go func() { sw(t, w, "", "wait", "--for", "0.03", "ticket:w1"); done <- true }()
-	time.Sleep(300 * time.Millisecond)
-	ws := r.waiting()
+	var ws []waitEdge
+	reached(func() bool { ws = r.waiting(); return len(ws) == 1 })
 	if len(ws) != 1 || ws[0].Since.After(began.Add(200*time.Millisecond)) {
 		t.Fatalf("the wait asked again should count from %s: %+v", began.Format("15:04:05.000"), ws)
 	}
@@ -264,8 +264,8 @@ func TestWaitAskedAgainKeepsItsStart(t *testing.T) {
 	sw(t, w, "", "ask", "conductor", "which port?") // a wait on an answer names a question that exists
 	fresh := time.Now()
 	go func() { sw(t, w, "", "wait", "--for", "0.02", "answer:1", "ticket:w1"); done <- true }()
-	time.Sleep(300 * time.Millisecond)
-	if ws := r.waiting(); len(ws) != 2 || ws[0].Since.Before(fresh) {
+	reached(func() bool { ws = r.waiting(); return len(ws) == 2 })
+	if len(ws) != 2 || ws[0].Since.Before(fresh) {
 		t.Fatalf("a different wait should start now: %+v", ws)
 	}
 	sw(t, d, "", "ticket", "set", "w1", "state=hold", "reason=test") // the ticket changes: the wait ends
@@ -322,13 +322,13 @@ func TestHeavyAloneJobsRunOneAtATime(t *testing.T) {
 
 	// End to end: the word makes a job heavy without --heavy, and the second starts only after the first has ended.
 	d := newRepo(t, `{"heavy_alone": ["shared-store"]}`)
-	out, c := sw(t, d, "", "run", "--bg", "--name", "one", "--", "sleep 1; : shared-store")
+	r, _ := openRepo(d)
+	out, c := sw(t, d, "", "run", "--bg", "--name", "one", "--", "sleep 2; : shared-store")
 	must(t, "STARTED job:one", out, c)
-	time.Sleep(200 * time.Millisecond)
+	reached(func() bool { j, _ := r.job("one"); return !j.Ran.IsZero() }) // one has its place and runs
 	out, c = sw(t, d, "", "run", "--bg", "--name", "two", "--", ": shared-store")
 	must(t, "STARTED job:two", out, c)
-	time.Sleep(300 * time.Millisecond)
-	r, _ := openRepo(d)
+	reached(func() bool { j, _ := r.job("two"); return strings.Contains(j.Queued, "after job:one") })
 	if j, _ := r.job("two"); !j.Heavy || j.Alone != "shared-store" || !strings.Contains(j.Queued, "after job:one") {
 		t.Fatalf("job two should be heavy and wait for job one: %+v", j)
 	}

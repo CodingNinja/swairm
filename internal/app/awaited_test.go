@@ -3,7 +3,6 @@ package app
 import (
 	"strings"
 	"testing"
-	"time"
 )
 
 // A ticket the owner's own session waits on (wait ticket:<id>, not only landed:<id>) starts first, with the deps it
@@ -17,7 +16,8 @@ func TestOwnerWaitPutsTicketFirst(t *testing.T) {
 	sw(t, d, "", "focus", "id:fo-1")
 	done := make(chan string)
 	go func() { out, _ := sw(t, d, "", "wait", "--for", "0.05", "ticket:zz-1"); done <- out }()
-	time.Sleep(300 * time.Millisecond)
+	r, _ := openRepo(d)
+	reached(func() bool { return len(r.waiting()) == 1 }) // the owner's wait is recorded
 	out, _ := sw(t, d, "", "status")
 	must(t, "AWAITED zz-0 zz-1", out, 0)
 	out, c := sw(t, d, "", "start", "--next")

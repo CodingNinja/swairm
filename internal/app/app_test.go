@@ -101,6 +101,20 @@ func jobsEnded(t *testing.T, dir string) {
 	}
 }
 
+// reached waits until what holds, for ten seconds at most, and says whether it did. A test that starts another
+// process uses it in place of a fixed sleep: how long that process takes to get there is the machine's business,
+// and a slow one failed tests that had nothing wrong ("the wait asked again should count from ...: []").
+func reached(what func() bool) bool {
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if what() {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+	}
+}
+
 // sw runs one swairm command in dir as who ("" = by location) and returns its output and exit code.
 func sw(t *testing.T, dir, who string, args ...string) (string, int) {
 	t.Helper()
@@ -913,7 +927,8 @@ func TestDeadlockIsSeen(t *testing.T) {
 	waits := make(chan bool, 2)
 	go func() { sw(t, wp, "", "wait", "--for", "0.03", "free:b.txt"); waits <- true }()
 	go func() { sw(t, wq, "", "wait", "--for", "0.03", "free:a.txt"); waits <- true }()
-	time.Sleep(500 * time.Millisecond)
+	r, _ := openRepo(d)
+	reached(func() bool { return len(r.waiting()) == 2 }) // both waits are recorded
 	out, _ := sw(t, d, "", "status")
 	must(t, "DEADLOCK", out, 0)
 	must(t, "p on free:b.txt (q)", out, 0)

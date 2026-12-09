@@ -3,7 +3,6 @@ package app
 import (
 	"path/filepath"
 	"testing"
-	"time"
 )
 
 // A building ticket that needs another landed first gives way to it on the files they share: its scope and its
@@ -46,7 +45,8 @@ func TestFilesGiveWayToTheTicketWaitedOn(t *testing.T) {
 	ww := filepath.Join(d, ".worktrees", "w")
 	done := make(chan bool)
 	go func() { sw(t, ww, "", "wait", "--for", "0.05", "landed:v"); done <- true }()
-	time.Sleep(500 * time.Millisecond)
+	r, _ := openRepo(d)
+	reached(func() bool { return len(r.waiting()) == 1 }) // w's wait is recorded
 	out, c = sw(t, d, "", "start", "v")
 	must(t, "STARTED v", out, c)
 	<-done
