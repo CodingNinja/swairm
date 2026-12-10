@@ -299,7 +299,8 @@ machine runs one heavy job more until it ends. Agents cannot do this.
 ## Build from source
 
 - `make check` runs gofmt, vet, the tests, and Linux and Windows cross-builds.
-- `make build` builds the development binary, `bin/swairm-dev`.
+- `make build` builds the development binary, `bin/swairm-dev`. Its daemon has its own launchd job, board port (the
+  one above the installed board's, 8771 by default) and berth name, so it runs beside the installed one.
 - `make pkg` builds the macOS installer in `dist/`.
 
 [cmd/swairm](cmd/swairm) holds the entry point, [main.go](cmd/swairm/main.go). Everything else is in

@@ -33,6 +33,8 @@ func TestMain(m *testing.M) {
 	fake := filepath.Join(dir, "fakebin")
 	os.MkdirAll(fake, 0o755)
 	os.WriteFile(filepath.Join(fake, "herald"), []byte("#!/bin/sh\ncase \"$1\" in list) echo '[]';; esac\n"), 0o755)
+	// A daemon a test starts registers its board with berth: never the owner's real name, pointed at a test port.
+	os.WriteFile(filepath.Join(fake, "berth"), []byte("#!/bin/sh\necho https://board.test\n"), 0o755)
 	os.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
 	os.Setenv("SWAIRM_NO_DAEMON", "1")
 	os.Setenv("SWAIRM_NO_SUMMARY", "1")    // never compile or run the on-device model helper

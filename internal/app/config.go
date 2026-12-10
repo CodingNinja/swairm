@@ -91,10 +91,11 @@ areas          {"ui": ["web/**"], ...}: tags tickets on the board by where their
 
 Machine settings, in ~/.swarm/config.json, shared by every repository on the machine:
 heavy_slots    heavy jobs (builds, test suites) that run on the machine at once (default 3)
-board_port     the board's port (default 8770); the daemon moves to it when it next restarts
+board_port     the board's port (default 8770; the development binary swairm-dev uses the one above it); the
+               daemon moves to it when it next restarts
 board_name     the name the daemon gives the board with berth when it starts, if berth is installed: https://<name>.<the
-               machine's berth domain> (default swairm; the development binary swairm-dev and adds -dev to a name you
-               set; "" or off: do not register; applies at the daemon's next restart)`
+               machine's berth domain> (default swairm; the development binary swairm-dev uses swairm-dev, and adds
+               -dev to a name you set; "" or off: do not register; applies at the daemon's next restart)`
 
 // Config is swairm.json in the main checkout. Every key is optional; unknown keys are ignored.
 type Config struct {

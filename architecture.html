@@ -525,6 +525,7 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
 </div>
 <p class="small" style="margin-top:8px">To ship a change: <code>make check</code> (gofmt, vet, tests), commit, <code>make deploy</code>.
 That rebuilds the installed binary, and the next swairm command restarts the daemon on the new version. Development uses
-<code>bin/swairm-dev</code> with its own daemon label, so it never replaces the installed one.</p>
+<code>bin/swairm-dev</code> with its own daemon label and board port (the next one up), so it never replaces the installed
+daemon or takes its board.</p>
 
 </main>

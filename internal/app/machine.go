@@ -41,6 +41,17 @@ func claudeSettings() string {
 }
 
 // machineChecks reports (and with fix, repairs) what makes swairm work on this machine.
+// portHolder names the process listening on port, as " (held by pid N: command)", or "" when lsof cannot tell.
+func portHolder(port int) string {
+	out, err := exec.Command("lsof", "-nP", fmt.Sprintf("-iTCP:%d", port), "-sTCP:LISTEN", "-t").Output()
+	pid, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	if err != nil || pid == "" {
+		return ""
+	}
+	cmd, _ := exec.Command("ps", "-o", "command=", "-p", pid).Output()
+	return fmt.Sprintf(" (held by pid %s: %s)", pid, oneLine(strings.TrimSpace(string(cmd)), 160))
+}
+
 func machineChecks(e *Env, fix bool, report func(string, ...any)) {
 	// Claude Code's Bash timeouts.
 	var settings map[string]any
@@ -92,6 +103,10 @@ func machineChecks(e *Env, fix bool, report func(string, ...any)) {
 				startDaemon(true)
 			}
 		}
+	}
+	// The board: a daemon whose port was taken serves none until the port is free.
+	if alive(d.Pid) && d.Unserved != "" {
+		e.say("WARN the daemon serves no board: %s%s. It tries again every %s: stop what holds port %d, or set board_port", d.Unserved, portHolder(d.Port), boardRetry, d.Port)
 	}
 	// The skill Claude Code loads, and the files beside it.
 	for _, f := range skillFiles {

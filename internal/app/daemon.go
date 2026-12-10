@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -20,9 +21,12 @@ import (
 // The machine daemon: one per user, started on demand (a launchd agent on macOS). It serves the board for every
 // registered repository and runs a zero-token supervisor for each one that has `swairm conduct on`.
 
-// launchLabel: the development binary (bin/swairm-dev) gets its own launchd job, so it never replaces an install.
+// devBuild: this is the development binary (bin/swairm-dev). It has its own launchd job, board port and berth name,
+// so its daemon never replaces or hides the installed one's.
+func devBuild() bool { return filepath.Base(selfPath()) == "swairm-dev" }
+
 func launchLabel() string {
-	if filepath.Base(selfPath()) == "swairm-dev" {
+	if devBuild() {
 		return "com.swairm.dev"
 	}
 	return "com.swairm.daemon"
@@ -34,12 +38,24 @@ type daemonInfo struct {
 	Exe     string    `json:"exe"`
 	Port    int       `json:"port"`
 	Started time.Time `json:"started"`
+	// Unserved is why the board is not served (its port is taken); empty once it is.
+	Unserved string `json:"unserved,omitempty"`
 }
 
+// boardPort is the board's port: SWAIRM_PORT, else board_port.
 func boardPort() int {
-	p := machineConfig().BoardPort
-	if s := os.Getenv("SWAIRM_PORT"); s != "" {
-		fmt.Sscan(s, &p)
+	return pickBoardPort(machineConfig().BoardPort, devBuild(), os.Getenv("SWAIRM_PORT"))
+}
+
+// pickBoardPort: the development binary takes the port above board_port. launchd starts its daemon at login too, and
+// on the same port it took the installed one's board first: the owner's board showed the dev daemon's empty one.
+func pickBoardPort(setting int, dev bool, env string) int {
+	p := setting
+	if dev && p < 65535 {
+		p++
+	}
+	if env != "" {
+		fmt.Sscan(env, &p)
 	}
 	return p
 }
@@ -230,7 +246,11 @@ func cmdDaemon(e *Env, args []string) int {
 				e.say("NOT RUNNING")
 				return 1
 			}
-			e.say("RUNNING pid %d version %s since %s · board http://127.0.0.1:%d/", d.Pid, d.Version, d.Started.Format("15:04"), d.Port)
+			board := fmt.Sprintf("board http://127.0.0.1:%d/", d.Port)
+			if d.Unserved != "" {
+				board = "no board: " + d.Unserved
+			}
+			e.say("RUNNING pid %d version %s since %s · %s", d.Pid, d.Version, d.Started.Format("15:04"), board)
 			return 0
 		case "--stop":
 			if runtime.GOOS == "darwin" {
@@ -256,6 +276,65 @@ func cmdDaemon(e *Env, args []string) int {
 // ticket is never left half started, and exits; its agents run on and the next daemon adopts them.
 var quitting atomic.Bool
 
+// boardRetry is how often a daemon without its board tries the port again.
+var boardRetry = 10 * time.Second
+
+// daemonBoard is the daemon's board server. Its port can be taken when the daemon starts (another program, or a
+// daemon launchd started first), and the daemon then ran on with no board until its next restart while the owner
+// looked at whatever held the port: now it supervises without one and serves it as soon as the port is free.
+type daemonBoard struct {
+	mu     sync.Mutex
+	srv    *http.Server
+	closed bool
+}
+
+// listen serves the board on info's port if it is free and writes daemon.json with the port served; if it is not,
+// info gets the error. It is false once close has run.
+func (b *daemonBoard) listen(e *Env, info *daemonInfo) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return false
+	}
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", info.Port))
+	if err != nil {
+		info.Unserved = err.Error()
+		return false
+	}
+	b.srv = &http.Server{Handler: boardHandler(), ReadHeaderTimeout: 10 * time.Second}
+	go b.srv.Serve(ln)
+	info.Port, info.Unserved = ln.Addr().(*net.TCPAddr).Port, ""
+	writeJSON(daemonFile(), *info)
+	go registerBoard(e, info.Port)
+	return true
+}
+
+// retry tries the port every boardRetry until the board is served there or the daemon closes it.
+func (b *daemonBoard) retry(e *Env, info daemonInfo) {
+	for {
+		time.Sleep(boardRetry)
+		b.mu.Lock()
+		closed := b.closed
+		b.mu.Unlock()
+		if closed {
+			return
+		}
+		if b.listen(e, &info) {
+			e.say("%s BOARD served at http://127.0.0.1:%d/ (its port was taken until now)", time.Now().Format(time.RFC3339), info.Port)
+			return
+		}
+	}
+}
+
+func (b *daemonBoard) close() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.closed = true
+	if b.srv != nil {
+		b.srv.Close()
+	}
+}
+
 // runDaemon serves the board and supervises repositories until stop is closed.
 func runDaemon(e *Env, port int, stop chan struct{}) int {
 	home := machineHome()
@@ -266,18 +345,16 @@ func runDaemon(e *Env, port int, stop chan struct{}) int {
 		return 0
 	}
 	defer lock.Close()
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-	if err != nil {
-		e.say("WARN board not served: %v", err)
+	board := &daemonBoard{}
+	defer board.close() // before the lock is let go: the next daemon takes the lock, then the port
+	info := daemonInfo{Pid: os.Getpid(), Version: Version, Exe: selfPath(), Port: port, Started: time.Now()}
+	if board.listen(e, &info) { // it writes daemon.json
+		e.say("%s DAEMON %s pid %d board http://127.0.0.1:%d/", time.Now().Format(time.RFC3339), Version, os.Getpid(), info.Port)
 	} else {
-		srv := &http.Server{Handler: boardHandler(), ReadHeaderTimeout: 10 * time.Second}
-		go srv.Serve(ln)
-		defer srv.Close()
-		port = ln.Addr().(*net.TCPAddr).Port
-		go registerBoard(e, port)
+		writeJSON(daemonFile(), info)
+		e.say("%s DAEMON %s pid %d, no board: %s. It tries the port again every %s; swairm doctor names what holds it", time.Now().Format(time.RFC3339), Version, os.Getpid(), info.Unserved, boardRetry)
+		go board.retry(e, info)
 	}
-	writeJSON(daemonFile(), daemonInfo{Pid: os.Getpid(), Version: Version, Exe: selfPath(), Port: port, Started: time.Now()})
-	e.say("%s DAEMON %s pid %d board http://127.0.0.1:%d/", time.Now().Format(time.RFC3339), Version, os.Getpid(), port)
 	go summarizeLoop(e, stop)
 	go usageLoop(stop)
 	go topLoop(stop)

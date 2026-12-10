@@ -67,7 +67,7 @@ func findBerth() string {
 
 // registerBoard runs berth for the board on port and says the result; call it with go.
 func registerBoard(e *Env, port int) {
-	args := berthArgs(findBerth(), boardName(machineConfig().BoardName, filepath.Base(selfPath()) == "swairm-dev"), port)
+	args := berthArgs(findBerth(), boardName(machineConfig().BoardName, devBuild()), port)
 	if args == nil {
 		return
 	}

@@ -23,7 +23,10 @@ says no. Nothing is installed into a repository: its settings are an optional `s
 
 - There is nothing to run by hand, and one board at one address shows every repository on the machine.
 - A repository is registered the first time a swairm command runs in it.
-- The development binary has its own daemon label, so it never replaces the installed one.
+- The development binary has its own daemon label and board port (the next one up), so it never replaces the
+  installed daemon or takes its board.
+- A daemon whose board port is taken when it starts supervises without a board and serves it once the port is
+  free; `swairm doctor` names what holds the port.
 - A new version reaches every repository at once, with the next swairm command.
 
 ## Considered options
