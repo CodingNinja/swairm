@@ -61,7 +61,7 @@ scope, accept[{text, run}], brief, review, effort, weight, max_context`). `effor
 by them yet ([decision 0058](decisions/0058-a-ticket-carries-a-guess-at-its-effort-and-weight.md)). `max_context` is a ticket's own
 context limit (`300k`), for one that must hold more at once than the repository's, such as a review of a whole group
 ([decision 0068](decisions/0068-a-ticket-can-have-its-own-context-limit.md)). Stored in the state dir; `ticket import` reads swairm's own ticket files
-or directories, `ticket export` writes them back out for backup or commit, and `ticket schema` prints the JSON schema of a ticket
+or directories (`-` for stdin), `ticket export` writes them back out for backup or commit, and `ticket schema` prints the JSON schema of a ticket
 file, which `ticket new --help` and `ticket import --help` point to with their own usage. States: `ready` (deps landed), `building`,
 `review`, `landed`, `hold`, `cancelled`. A ticket is a document: those keys are the ones swairm reads, and any other
 key is the ticket's own (`ticket set <id> size=120`, `ticket new --design "..."`, or in an imported file). It is kept
@@ -179,7 +179,8 @@ ended; `--runs` keeps one row per run;
 
 **Commanding it from elsewhere:** `swairm mcp` prints the address of a small MCP server the daemon runs on its own
 port (8772, two above the board's), so a remote agent such as Claude Duet can command the machine's projects: a
-`projects` tool, and a `swairm` tool that runs one of the owner's commands in a project and returns its output.
+`projects` tool, and a `swairm` tool that runs one of the owner's commands or a role card in a project and returns
+its output; it can pass the command's stdin, so a whole plan imports in one call (`ticket import -`).
 The address carries a random token, and nothing answers until it exists; `--new` replaces it, `off` ends it. It is
 local: the owner puts a tunnel in front of the port to reach it from the cloud
 ([decision 0072](decisions/0072-a-remote-agent-commands-swairm-over-mcp.md)).

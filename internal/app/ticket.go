@@ -646,7 +646,7 @@ func plainJSON(b []byte) []byte {
 // about to write a ticket asks for help first; when that named no key it read existing tickets for their format.
 var ticketUsage = map[string]string{
 	"new":    `ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M] [--max-context N] [--follow-up] [--<any other key> V]   (or: ticket new - < ticket.json; every key: swairm ticket schema)`,
-	"import": `ticket import [--replace] <file.json|dir>...   (a file holds one ticket, a list, or a plan with "tasks"; every key: swairm ticket schema)`,
+	"import": `ticket import [--replace] <file.json|dir|->...   (- reads stdin; a file holds one ticket, a list, or a plan with "tasks"; every key: swairm ticket schema)`,
 	"export": "ticket export <dir>   (writes one <id>.json per ticket, with live state)",
 	"list":   "ticket list [--state ready|waiting|building|review|landed|hold|cancelled] [--milestone M] [--epic E] [--label L] [--type T] [--all]",
 	"show":   "ticket show <id>",
@@ -858,6 +858,12 @@ func ticketImport(e *Env, r *Repo, args []string) int {
 	}
 	rc := 0
 	for _, f := range files {
+		if f == "-" {
+			if importReader(e, r, e.in(), "stdin", replace) != 0 {
+				rc = 1
+			}
+			continue
+		}
 		fh, err := os.Open(f)
 		if err != nil {
 			e.say("ERROR %v", err)

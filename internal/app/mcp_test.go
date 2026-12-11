@@ -61,6 +61,14 @@ func TestMCPCommandsAProject(t *testing.T) {
 	code, body = post(at, "", `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"swairm","arguments":{"project":"`+r.Name()+`","args":["ticket","show","m1"]}}}`)
 	must(t, "asked from afar", body, code)
 	must(t, `"isError":false`, body, code)
+	// A whole plan in one call, as stdin; the planner's card to write it.
+	code, body = post(at, "", `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"swairm","arguments":{"args":["ticket","import","-"],"input":"[{\"id\":\"p1\",\"title\":\"planned afar\"},{\"id\":\"p2\",\"title\":\"and its sibling\",\"deps\":[\"p1\"]}]"}}}`)
+	must(t, `"isError":false`, body, code)
+	if _, err := r.load("p2"); err != nil {
+		t.Fatalf("import over MCP made no p2: %v\n%s", err, body)
+	}
+	code, body = post(at, "", `{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"swairm","arguments":{"args":["role","planner"]}}}`)
+	must(t, `"isError":false`, body, code)
 	for _, args := range []string{`["run","--","echo","hi"]`, `["config","gate=true"]`, `["status","--as","m1"]`, `[]`} {
 		code, body = post(at, "", `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"swairm","arguments":{"args":`+args+`}}}`)
 		must(t, `"isError":true`, body, code)

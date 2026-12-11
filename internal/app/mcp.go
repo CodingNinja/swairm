@@ -29,10 +29,10 @@ var mcpVersions = []string{"2025-03-26", "2025-06-18", "2025-11-25"}
 // mcpTimeout ends a command that hangs; the owner's commands return in seconds.
 var mcpTimeout = 2 * time.Minute
 
-// mcpCommands: what a remote agent may run, the owner's commands. Not run (any shell command), the builder's own
+// mcpCommands: what a remote agent may run, the owner's commands and the role cards. Not run (any shell command), the builder's own
 // (start, save, done, ask, wait, inbox), the machine's (daemon, install, board) or a config change.
 var mcpCommands = []string{"status", "ticket", "tickets", "epic", "epics", "focus", "review", "msg", "answer",
-	"confirm", "followup", "jobs", "activity", "tokens", "gate", "doctor", "conduct", "config", "help", "version"}
+	"confirm", "followup", "jobs", "activity", "tokens", "gate", "doctor", "conduct", "config", "role", "help", "version"}
 
 func mcpTokenFile() string { return filepath.Join(machineHome(), "mcp-token") }
 func mcpToken() string     { return strings.TrimSpace(readFile(mcpTokenFile())) }
@@ -158,12 +158,15 @@ var mcpTools = []map[string]any{
 		"description": "Run one swairm command in a project as its owner, and get its output. args is the command line after " +
 			`"swairm", one word per item: ["status"], ["ticket","list"], ["ticket","show","m1-02"], ["ticket","new","--title","Add login"], ` +
 			`["answer","3","yes"], ["review","m1-02","accept"], ["conduct","on","--lanes","2"], ["conduct","off"]. ["help"] lists every command. ` +
+			`To plan: ["role","planner"] says how, then ["ticket","import","-"] with the plan's JSON as input imports it in one call ` +
+			`(["ticket","schema"] gives every key; ["ticket","new","-"] takes one ticket the same way). ` +
 			"Allowed: " + strings.Join(mcpCommands, ", ") + " (config only reads).",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"project": map[string]any{"type": "string", "description": "the project's name, from projects; may be left out when there is one"},
 				"args":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+				"input":   map[string]any{"type": "string", "description": "the command's stdin, such as the JSON for ticket import -"},
 			},
 			"required": []string{"args"},
 		},
@@ -198,6 +201,7 @@ func mcpCall(ctx context.Context, method string, params json.RawMessage) (any, *
 			Arguments struct {
 				Project string   `json:"project"`
 				Args    []string `json:"args"`
+				Input   string   `json:"input"`
 			} `json:"arguments"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil {
@@ -211,7 +215,7 @@ func mcpCall(ctx context.Context, method string, params json.RawMessage) (any, *
 			b, _ := json.Marshal(projects(names))
 			out = string(b)
 		case "swairm":
-			out, failed = mcpRun(ctx, p.Arguments.Project, p.Arguments.Args)
+			out, failed = mcpRun(ctx, p.Arguments.Project, p.Arguments.Args, p.Arguments.Input)
 		default:
 			return nil, &mcpError{-32602, "no tool " + p.Name}
 		}
@@ -221,8 +225,8 @@ func mcpCall(ctx context.Context, method string, params json.RawMessage) (any, *
 }
 
 // mcpRun runs one allowed swairm command in the project's main checkout as "human", as the board's actions do.
-// The bool is true when it failed.
-func mcpRun(ctx context.Context, project string, args []string) (string, bool) {
+// input is its stdin. The bool is true when it failed.
+func mcpRun(ctx context.Context, project string, args []string, input string) (string, bool) {
 	if len(args) == 0 {
 		return `args is empty: ["help"] lists the commands`, true
 	}
@@ -249,6 +253,7 @@ func mcpRun(ctx context.Context, project string, args []string) (string, bool) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, selfPath(), args...)
 	cmd.Dir, cmd.Env, cmd.WaitDelay = r.Main, append(os.Environ(), "SWAIRM_AS=human"), 5*time.Second
+	cmd.Stdin = strings.NewReader(input)
 	b, err := cmd.CombinedOutput()
 	forget(r)
 	if len(b) > 64<<10 {

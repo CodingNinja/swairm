@@ -20,8 +20,9 @@ its own port, two above the board's (8772 by default), on 127.0.0.1 ([mcp.go](..
 tools: `projects` lists the machine's projects, and `swairm` runs one command in a project as the owner ("human",
 as the board's actions do), by running the swairm binary in the project's main checkout, and returns its output.
 Only the owner's commands are allowed: `status`, `ticket`, `epic`, `focus`, `review`, `msg`, `answer`, `confirm`,
-`followup`, `jobs`, `activity`, `tokens`, `gate`, `doctor`, `conduct`, `config` (read only), `help` and
-`version`. Not `run`, the builder's commands, the machine's, `--as` or a config change. A command is stopped
+`followup`, `jobs`, `activity`, `tokens`, `gate`, `doctor`, `conduct`, `config` (read only), `role`, `help` and
+`version`. The call can carry the command's stdin, so a whole plan imports in one call (`ticket import -`), since
+the remote agent cannot write a file on this machine. Not `run`, the builder's commands, the machine's, `--as` or a config change. A command is stopped
 after two minutes.
 
 It answers nobody until `swairm mcp` writes a random token to the machine's home; the token is in the address

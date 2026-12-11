@@ -264,7 +264,7 @@ ends (the supervisor's `reap`), and `swairm tokens`, which prints it for one rep
 its own port, two above the board's (`listenMCP`, `mcpPortFor`). `serveMCP` answers only the token `swairm mcp`
 wrote to the machine's home (`mcp-token`), from the path or a Bearer header; `mcpCall` handles `initialize`,
 `ping`, `tools/list` and `tools/call`; `mcpRun` runs one allowed command (`mcpCommands`) with the swairm binary in
-the project's main checkout as "human", with a time limit (decision 0072).
+the project's main checkout as "human", with the call's `input` as its stdin and a time limit (decision 0072).
 
 ### Settings
 
