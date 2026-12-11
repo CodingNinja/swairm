@@ -281,6 +281,7 @@ settings go in `swairm.json` at the repository root (commit it); the common ones
 | `type_context` | `max_context` for the tickets of a type, such as `{"review": 300000}`. A ticket's own comes first: `swairm ticket set <id> max_context=300k`. A raised limit holds up to three quarters of the model's context window |
 | `heavy_checks` | words that make a check heavy, so it waits for a heavy slot |
 | `heavy_alone` | words: jobs and checks whose command has the same one run one at a time (for a command that works on data outside its worktree); never a server, a job whose name `stuck.servers` matches |
+| `light_checks` | words that keep a command light, such as a flag that only lists tests: a check, gate or job command with one is never heavy or run alone because of a `heavy_checks` or `heavy_alone` word; the `--heavy` marker still makes it heavy |
 | `worktree_reset` | shell command the daemon runs in a ticket's worktree just before its builder starts; the builder is told the result and the end of its log. A worktree can be a landed ticket's, reused: redo what its tools made there that records its path, such as a virtualenv. None set: nothing runs |
 | `stuck` | the stuck-work limits in minutes: `{"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "^(preview\|dev-.*)$"}`; `servers` names jobs meant to run for hours, `-1` turns a rule off |
 | `env`, `notify` | variables for every check and job; the command that notifies you |

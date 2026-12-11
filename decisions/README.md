@@ -72,6 +72,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0014 The gate runs daily and on request](0014-the-gate-runs-daily-and-on-request.md), superseded by 0025
 - [0016 Tickets keep landing while the base is red](0016-tickets-keep-landing-while-the-base-is-red.md)
 - [0017 Three heavy jobs per machine, whatever the load](0017-three-heavy-jobs-per-machine.md)
+- [0071 A light word keeps a command light](0071-a-light-word-keeps-a-command-light.md)
 - [0044 The owner can run a waiting job now, past the heavy slots](0044-the-owner-can-run-a-waiting-job-now.md)
 - [0045 A run that must queue for a heavy slot returns at once](0045-a-run-that-must-queue-returns-at-once.md)
 - [0020 Stuck work: plain rules first, then a short investigator](0020-stuck-work-plain-rules-then-a-short-investigator.md)

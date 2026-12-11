@@ -38,6 +38,9 @@ heavy_checks   words that make a check heavy, so it waits for one of the machine
 heavy_alone    words: jobs and checks whose command has the same one are heavy and run one at a time here (for a
                command that works on data outside its worktree, so two copies would share it); never a server
                (a job whose name stuck.servers matches)
+light_checks   words that keep a command light: a check, gate or job command with one of them is never heavy or
+               run alone because of a heavy_checks or heavy_alone word, such as a flag that only lists tests (the
+               --heavy marker still makes it heavy; the word covers the whole command)
 stale_minutes  a builder not heard from this long can be taken over (default 20)
 worktree_reset shell command the daemon runs in a ticket's worktree just before its builder starts (a worktree
                can be a landed ticket's, moved: redo what its tools made there, such as an environment); the
@@ -113,6 +116,7 @@ type Config struct {
 	GateRerun     map[string]RerunRule `json:"gate_rerun"`
 	HeavyChecks   []string             `json:"heavy_checks"`   // words that make a ticket's check heavy (it waits for a heavy slot); the repo's own, none built in
 	HeavyAlone    []string             `json:"heavy_alone"`    // words: jobs whose command has the same one are heavy and never run together in this repository
+	LightChecks   []string             `json:"light_checks"`   // words that keep a command light whatever heavy_checks or heavy_alone words it has
 	StaleMinutes  int                  `json:"stale_minutes"`  // a builder not heard from for this long can be taken over (default 20)
 	WorktreeReset string               `json:"worktree_reset"` // run in a ticket's worktree just before the daemon starts its builder (spare.go)
 	Stuck         StuckCfg             `json:"stuck"`          // the watcher's limits (see stuck.go)
@@ -307,12 +311,16 @@ const heavyMarker = "--heavy"
 
 var defaultHeavyChecks = []string{heavyMarker}
 
-// checksHeavy reports whether a ticket's checks need a heavy slot: some check command contains the heavy marker or
-// one of the repository's heavy_checks words. swairm names no build tool or test runner of its own.
+// checksHeavy reports whether a ticket's checks need a heavy slot: some check command contains the heavy marker, or
+// one of the repository's heavy_checks words and none of its light_checks words. swairm names no build tool or test
+// runner of its own.
 func checksHeavy(cfg Config, checks Checks) bool {
 	for _, c := range checks {
 		if strings.Contains(c.Run, heavyMarker) {
 			return true
+		}
+		if lightWord(cfg, c.Run) != "" {
+			continue
 		}
 		for _, w := range cfg.HeavyChecks {
 			if w != "" && strings.Contains(c.Run, w) {
@@ -323,8 +331,24 @@ func checksHeavy(cfg Config, checks Checks) bool {
 	return false
 }
 
-// aloneWord is the first of the repository's heavy_alone words in a command, "" when it has none.
+// lightWord is the first of the repository's light_checks words in a command, "" when it has none (decision 0071).
+// A light word beats heavy_checks and heavy_alone words: a command that only lists a heavy suite's tests names the
+// suite too, and its ticket's checks waited hours for a heavy slot. The --heavy marker beats a light word.
+func lightWord(cfg Config, cmd string) string {
+	for _, w := range cfg.LightChecks {
+		if w != "" && strings.Contains(cmd, w) {
+			return w
+		}
+	}
+	return ""
+}
+
+// aloneWord is the first of the repository's heavy_alone words in a command, "" when it has none or has a
+// light_checks word.
 func aloneWord(cfg Config, cmd string) string {
+	if lightWord(cfg, cmd) != "" {
+		return ""
+	}
 	for _, w := range cfg.HeavyAlone {
 		if w != "" && strings.Contains(cmd, w) {
 			return w
