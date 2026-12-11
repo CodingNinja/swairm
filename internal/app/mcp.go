@@ -4,16 +4,19 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 )
@@ -33,6 +36,13 @@ var mcpTimeout = 2 * time.Minute
 // (start, save, done, ask, wait, inbox), the machine's (daemon, install, board) or a config change.
 var mcpCommands = []string{"status", "ticket", "tickets", "epic", "epics", "focus", "review", "msg", "answer",
 	"confirm", "followup", "jobs", "activity", "tokens", "gate", "doctor", "conduct", "config", "role", "help", "version"}
+
+// mcpImageMax: the largest picture the image tool returns, so its base64 stays within the 5 MB a model takes per
+// image. Not a setting: the model's limit sets it.
+const mcpImageMax = 3_750_000
+
+// mcpImageExts: the files the image tool lists and returns; nothing else in a project leaves through it.
+var mcpImageExts = []string{".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
 func mcpTokenFile() string { return filepath.Join(machineHome(), "mcp-token") }
 func mcpToken() string     { return strings.TrimSpace(readFile(mcpTokenFile())) }
@@ -171,6 +181,18 @@ var mcpTools = []map[string]any{
 			"required": []string{"args"},
 		},
 	},
+	{
+		"name": "image",
+		"description": "Pictures in a project, such as the screenshots its agents and tests saved. Without path: the newest " +
+			"images in the project's checkout and its worktrees. With path, as listed: that image, to look at.",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"project": map[string]any{"type": "string", "description": "the project's name, from projects; may be left out when there is one"},
+				"path":    map[string]any{"type": "string", "description": "an image's path from the list, relative to the project"},
+			},
+		},
+	},
 }
 
 func mcpCall(ctx context.Context, method string, params json.RawMessage) (any, *mcpError) {
@@ -202,6 +224,7 @@ func mcpCall(ctx context.Context, method string, params json.RawMessage) (any, *
 				Project string   `json:"project"`
 				Args    []string `json:"args"`
 				Input   string   `json:"input"`
+				Path    string   `json:"path"`
 			} `json:"arguments"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil {
@@ -209,6 +232,7 @@ func mcpCall(ctx context.Context, method string, params json.RawMessage) (any, *
 		}
 		var out string
 		var failed bool
+		var content map[string]string // the reply when it is not out's text
 		switch p.Name {
 		case "projects":
 			_, names, _ := repoByName("")
@@ -216,10 +240,15 @@ func mcpCall(ctx context.Context, method string, params json.RawMessage) (any, *
 			out = string(b)
 		case "swairm":
 			out, failed = mcpRun(ctx, p.Arguments.Project, p.Arguments.Args, p.Arguments.Input)
+		case "image":
+			content, out, failed = mcpImage(p.Arguments.Project, p.Arguments.Path)
 		default:
 			return nil, &mcpError{-32602, "no tool " + p.Name}
 		}
-		return map[string]any{"content": []map[string]string{{"type": "text", "text": out}}, "isError": failed}, nil
+		if content == nil {
+			content = map[string]string{"type": "text", "text": out}
+		}
+		return map[string]any{"content": []map[string]string{content}, "isError": failed}, nil
 	}
 	return nil, &mcpError{-32601, "no method " + method}
 }
@@ -241,13 +270,9 @@ func mcpRun(ctx context.Context, project string, args []string, input string) (s
 			return "NOT ALLOWED config changes: config only reads here", true
 		}
 	}
-	_, names, _ := repoByName("")
-	if project == "" && len(names) > 1 {
-		return "name a project: " + strings.Join(names, ", "), true
-	}
-	r, _, err := repoByName(project)
-	if err != nil {
-		return fmt.Sprintf("%v: the projects are %s", err, strings.Join(names, ", ")), true
+	r, msg := mcpRepo(project)
+	if r == nil {
+		return msg, true
 	}
 	ctx, cancel := context.WithTimeout(ctx, mcpTimeout)
 	defer cancel()
@@ -267,4 +292,109 @@ func mcpRun(ctx context.Context, project string, args []string, input string) (s
 		return out + "\nFAILED " + err.Error(), true
 	}
 	return out, false
+}
+
+// mcpRepo finds a call's project; when it cannot, the text says why.
+func mcpRepo(project string) (*Repo, string) {
+	_, names, _ := repoByName("")
+	if project == "" && len(names) > 1 {
+		return nil, "name a project: " + strings.Join(names, ", ")
+	}
+	r, _, err := repoByName(project)
+	if err != nil {
+		return nil, fmt.Sprintf("%v: the projects are %s", err, strings.Join(names, ", "))
+	}
+	return r, ""
+}
+
+// mcpImage lists a project's newest pictures (path empty), or returns one as MCP image content: image files only,
+// from the project's main checkout and the worktrees in it, never outside it (decision 0073). Otherwise the text
+// is the answer and the content nil. The bool is true when it failed.
+func mcpImage(project, path string) (map[string]string, string, bool) {
+	r, msg := mcpRepo(project)
+	if r == nil {
+		return nil, msg, true
+	}
+	root, err := filepath.EvalSymlinks(r.Main)
+	if err != nil {
+		return nil, "NO CHECKOUT " + err.Error(), true
+	}
+	if path == "" {
+		return nil, mcpImageList(root), false
+	}
+	p := path
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(root, p)
+	}
+	real, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return nil, "NO IMAGE " + path + `: leave path out to list them`, true
+	}
+	rel, err := filepath.Rel(root, real)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return nil, "NOT ALLOWED " + path + ": only images inside the project", true
+	}
+	if !slices.Contains(mcpImageExts, strings.ToLower(filepath.Ext(real))) {
+		return nil, "NOT ALLOWED " + path + ": only " + strings.Join(mcpImageExts, " ") + " files", true
+	}
+	info, err := os.Stat(real)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, "NO IMAGE " + path, true
+	}
+	if info.Size() > mcpImageMax {
+		return nil, fmt.Sprintf("TOO BIG %s: %d bytes, the limit is %d; save a smaller copy", path, info.Size(), mcpImageMax), true
+	}
+	b, err := os.ReadFile(real)
+	if err != nil {
+		return nil, "NO IMAGE " + err.Error(), true
+	}
+	mime := http.DetectContentType(b)
+	if !strings.HasPrefix(mime, "image/") {
+		return nil, "NOT AN IMAGE " + path + ": its bytes are " + mime, true
+	}
+	return map[string]string{"type": "image", "data": base64.StdEncoding.EncodeToString(b), "mimeType": mime}, "", false
+}
+
+// mcpImageList: the newest 40 images under root, one per line with its size and time, skipping .git and
+// node_modules; it stops looking after 200,000 entries so a huge tree cannot hang the call.
+func mcpImageList(root string) string {
+	type pic struct {
+		rel  string
+		size int64
+		mod  time.Time
+	}
+	var pics []pic
+	seen := 0
+	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if seen++; seen > 200_000 {
+			return filepath.SkipAll
+		}
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if n := d.Name(); n == ".git" || n == "node_modules" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() || !slices.Contains(mcpImageExts, strings.ToLower(filepath.Ext(p))) {
+			return nil
+		}
+		if info, err := d.Info(); err == nil {
+			rel, _ := filepath.Rel(root, p)
+			pics = append(pics, pic{rel, info.Size(), info.ModTime()})
+		}
+		return nil
+	})
+	if len(pics) == 0 {
+		return "NO IMAGES in this project"
+	}
+	sort.Slice(pics, func(i, j int) bool { return pics[i].mod.After(pics[j].mod) })
+	var b strings.Builder
+	fmt.Fprintf(&b, "IMAGES %d, newest first; pass a path to see one\n", len(pics))
+	for _, x := range pics[:min(len(pics), 40)] {
+		fmt.Fprintf(&b, "%s  %d KB  %s\n", x.rel, (x.size+1023)/1024, x.mod.Format("2006-01-02 15:04"))
+	}
+	return b.String()
 }

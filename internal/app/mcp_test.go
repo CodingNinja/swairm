@@ -1,9 +1,15 @@
 package app
 
 import (
+	"bytes"
+	"encoding/base64"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -79,5 +85,65 @@ func TestMCPCommandsAProject(t *testing.T) {
 	must(t, "MCP OFF", out, code)
 	if code, _ := post(at, "", ping); code != 404 {
 		t.Fatalf("turned off: want 404, got %d", code)
+	}
+}
+
+// The image tool lists a project's pictures, its worktrees' included, and returns one as image content; nothing
+// outside the project, and nothing that is not an image, leaves through it.
+func TestMCPImage(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	d := newRepo(t, "")
+	sw(t, d, "", "status") // registers the project
+	sw(t, d, "", "mcp")
+	var buf bytes.Buffer
+	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 2, 2)))
+	shot := buf.Bytes()
+	write := func(rel string, b []byte) {
+		t.Helper()
+		p := filepath.Join(d, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".worktrees/m1/test-results/login.png", shot)
+	write("site/img/board.png", shot)
+	write("node_modules/pkg/icon.png", shot)
+	write("fake.png", []byte("password=secret"))
+	write(".env", []byte("password=secret"))
+	outside := filepath.Join(t.TempDir(), "elsewhere.png")
+	os.WriteFile(outside, shot, 0o644)
+	os.Symlink(outside, filepath.Join(d, "link.png"))
+	srv := httptest.NewServer(mcpHandler())
+	defer srv.Close()
+	call := func(args string) (int, string) {
+		t.Helper()
+		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"image","arguments":` + args + `}}`
+		resp, err := http.Post(srv.URL+"/mcp/"+mcpToken(), "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	code, body := call(`{}`)
+	must(t, "IMAGES", body, code)
+	must(t, ".worktrees/m1/test-results/login.png", body, code)
+	must(t, "site/img/board.png", body, code)
+	if strings.Contains(body, "node_modules") {
+		t.Fatalf("listed node_modules: %s", body)
+	}
+	code, body = call(`{"path":".worktrees/m1/test-results/login.png"}`)
+	must(t, `"type":"image"`, body, code)
+	must(t, `"mimeType":"image/png"`, body, code)
+	must(t, `"data":"`+base64.StdEncoding.EncodeToString(shot)+`"`, body, code)
+	must(t, `"isError":false`, body, code)
+	for _, path := range []string{".env", "fake.png", "link.png", "../" + filepath.Base(d) + "/.env", outside, "gone.png"} {
+		code, body = call(`{"path":"` + path + `"}`)
+		must(t, `"isError":true`, body, code)
+		if strings.Contains(body, `"type":"image"`) || strings.Contains(body, "secret") {
+			t.Fatalf("%s leaked: %s", path, body)
+		}
 	}
 }
