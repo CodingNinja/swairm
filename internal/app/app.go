@@ -51,7 +51,7 @@ Wait     wait [--for MIN] <landed:ID|ticket:ID|answer:N|settled:N|msg|question:R
 Run      run [--heavy] [--quiet] [--daemon] [--name N] [--desc "markdown"] [--for MIN] [--bg] -- <command>  ·  run --name N --desc "..."  ·  run --stop N  ·  run --now N (the owner's)  ·  jobs [--all]
 See      status · board · role builder|reviewer|conductor|planner · activity [--since 7d] [--all] (CSV of where the time went) · tokens [--since 7d] [--all] [--runs] (CSV of what each agent run used)
 Agents   conduct on [--lanes N] | off: the machine daemon runs builders, reviewers, answerers and a coordinator (on by itself once tickets exist)
-Machine  install · uninstall · daemon [--status|--stop] · board [--open]
+Machine  install · uninstall · daemon [--status|--stop] · board [--open] · mcp [--new|off] (an address for a remote agent)
 Upkeep   gate · doctor [--fix | --ignore <id> | --ignored] · config [key[=value]...] (settings in effect; set one) · help config (what each means)
 The owner's session needs no --as: it is a front end and never waits. <to> is a ticket, a role, all, or human.`
 
@@ -130,6 +130,8 @@ func Run(e *Env, args []string) int {
 		return cmdInstall(e, args)
 	case "uninstall":
 		return cmdUninstall(e, args)
+	case "mcp":
+		return cmdMCP(e, args)
 	}
 	r, err := openRepo(e.Cwd)
 	if err != nil {

@@ -40,6 +40,7 @@ type daemonInfo struct {
 	Started time.Time `json:"started"`
 	// Unserved is why the board is not served (its port is taken); empty once it is.
 	Unserved string `json:"unserved,omitempty"`
+	MCPPort  int    `json:"mcp_port,omitempty"` // where MCP is served (mcp.go), 0 when not
 }
 
 // boardPort is the board's port: SWAIRM_PORT, else board_port.
@@ -345,9 +346,12 @@ func runDaemon(e *Env, port int, stop chan struct{}) int {
 		return 0
 	}
 	defer lock.Close()
-	board := &daemonBoard{}
-	defer board.close() // before the lock is let go: the next daemon takes the lock, then the port
 	info := daemonInfo{Pid: os.Getpid(), Version: Version, Exe: selfPath(), Port: port, Started: time.Now()}
+	if mcp := listenMCP(e, &info); mcp != nil {
+		defer mcp.Close() // before the lock is let go, as the board's
+	}
+	board := &daemonBoard{}
+	defer board.close()         // before the lock is let go: the next daemon takes the lock, then the port
 	if board.listen(e, &info) { // it writes daemon.json
 		e.say("%s DAEMON %s pid %d board http://127.0.0.1:%d/", time.Now().Format(time.RFC3339), Version, os.Getpid(), info.Port)
 	} else {

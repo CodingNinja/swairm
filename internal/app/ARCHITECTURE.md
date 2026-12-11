@@ -258,6 +258,14 @@ prints it for one repository or all (decision 0057).
 running agent, with the plan's numbers, the tickets building, the run so far and its ticket, a last row as a run
 ends (the supervisor's `reap`), and `swairm tokens`, which prints it for one repository or all (decision 0064).
 
+### MCP
+
+[mcp.go](mcp.go) is a small MCP server (streamable HTTP, a JSON reply per POST, no sessions) the daemon serves on
+its own port, two above the board's (`listenMCP`, `mcpPortFor`). `serveMCP` answers only the token `swairm mcp`
+wrote to the machine's home (`mcp-token`), from the path or a Bearer header; `mcpCall` handles `initialize`,
+`ping`, `tools/list` and `tools/call`; `mcpRun` runs one allowed command (`mcpCommands`) with the swairm binary in
+the project's main checkout as "human", with a time limit (decision 0072).
+
 ### Settings
 
 [config.go](config.go) reads a repository's optional `swairm.json` and the machine's `config.json` (in the machine

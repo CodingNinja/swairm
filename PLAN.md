@@ -177,6 +177,13 @@ so far, and its ticket's title, feature, type, labels, effort and weight; a last
 ended; `--runs` keeps one row per run;
 [decision 0064](decisions/0064-a-token-log-records-what-each-agent-run-used.md)).
 
+**Commanding it from elsewhere:** `swairm mcp` prints the address of a small MCP server the daemon runs on its own
+port (8772, two above the board's), so a remote agent such as Claude Duet can command the machine's projects: a
+`projects` tool, and a `swairm` tool that runs one of the owner's commands in a project and returns its output.
+The address carries a random token, and nothing answers until it exists; `--new` replaces it, `off` ends it. It is
+local: the owner puts a tunnel in front of the port to reach it from the cloud
+([decision 0072](decisions/0072-a-remote-agent-commands-swairm-over-mcp.md)).
+
 **Keeping the base healthy:** `gate` runs the full test command on the base on request (`swairm gate`, the board's
 button) and by itself in the repository's `gate_mode`, which the supervisor checks on its loop; in every mode only
 when tickets have landed since the last run

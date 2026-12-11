@@ -18,6 +18,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0018 Swairm embeds nothing from one project or machine](0018-swairm-embeds-nothing-from-one-project-or-machine.md)
 - [0023 macOS first](0023-macos-first.md)
 - [0024 Every limit is a setting](0024-every-limit-is-a-setting.md)
+- [0072 A remote agent commands swairm over MCP](0072-a-remote-agent-commands-swairm-over-mcp.md)
 
 ## Spending few tokens
 
