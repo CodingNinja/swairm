@@ -22,13 +22,16 @@ end with the result `Claude AI usage limit reached|<unix>`.
 
 - An agent whose stream has a rejected `rate_limit_event` (or the older result) and that exits non-zero ended for
   the usage limit: its ticket goes back open with no try counted, as an agent that lost the network does.
-- The reset time, plus a minute, goes in `~/.swarm/usage-limit.json`. The limit belongs to the login, so no
-  repository on the machine launches until then; then launching starts again by itself (`LIMITED`, `RESUMED`).
-  A warning's reset time is kept there too, as the next known reset.
+- The reset time, plus a minute, goes in `~/.swarm/usage-limit.json` under the account the agent was started with
+  (`oauthAccount.accountUuid` in Claude Code's `.claude.json`, in `CLAUDE_CONFIG_DIR` or the home folder). While
+  the account new agents would run under is spent, no repository on the machine launches; at its reset, or once
+  another account is logged in, launching starts again by itself (`LIMITED`, `RESUMED`). A warning's reset time is
+  kept there too, as that account's next known reset.
 - `swairm schedule <when> <terms>` puts the open tickets the terms match (the focus's terms) on hold with a
-  reason starting `scheduled:`, and records them in `schedule.json`. `<when>` is `reset` (the usage limit's next
-  reset, known now or learned later), a time (`03:00`, `2h`, `2026-12-13T03:00`) or `landed:<ticket>`. The
-  daemon's 30-second pass releases the ones still held for the schedule when it is due.
+  reason starting `scheduled:`, and records them in `schedule.json`. `<when>` is `reset` (the next usage reset of
+  the account logged in when it was made, known now or learned later), a time (`03:00`, `2h`,
+  `2026-12-13T03:00`) or `landed:<ticket>`. The daemon's 30-second pass releases the ones still held for the
+  schedule when it is due.
 - `swairm schedule reset-at <time>` lets the owner say when the usage resets. `swairm schedule off` drops every
   schedule and leaves its tickets on hold. Only the owner or the conductor sets a schedule; the MCP tool allows it.
 
@@ -47,3 +50,5 @@ end with the result `Claude AI usage limit reached|<unix>`.
 - A schedule that keeps matching tickets out of the queue without holding them. Rejected: a hold shows on the board
   with its reason, and the owner asked for holds that come off.
 - Per-repository limit records. Rejected: one login's limit stops every repository at once.
+- One record for the machine. Rejected: after a switch to another login, work waited for the spent account, and
+  swairm is to run agents under several accounts.

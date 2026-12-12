@@ -26,7 +26,8 @@ import (
 type Agent struct {
 	Name    string    `json:"name"`
 	Role    string    `json:"role"`
-	Model   string    `json:"model,omitempty"` // the model it runs on: what it was started with, then what its stream says
+	Model   string    `json:"model,omitempty"`   // the model it runs on: what it was started with, then what its stream says
+	Account string    `json:"account,omitempty"` // the Claude account it was started under; its usage limit is that one's
 	Ticket  string    `json:"ticket,omitempty"`
 	About   string    `json:"about,omitempty"` // an investigator's: the ticket it looks at (never its own to build)
 	Pid     int       `json:"pid"`
@@ -542,7 +543,7 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 	if ticket != "" {
 		name = fmt.Sprintf("%s-%s-%d", role, ticket, n)
 	}
-	a := &Agent{Name: name, Role: role, Ticket: ticket, Started: time.Now(), Exit: -1, Log: s.r.p("agents", name+".log")}
+	a := &Agent{Name: name, Role: role, Ticket: ticket, Started: time.Now(), Exit: -1, Log: s.r.p("agents", name+".log"), Account: claudeAccount()}
 	model := s.r.Cfg.Models[role]
 	if t, err := s.r.load(ticket); err == nil && t.Model != "" {
 		model = t.Model
@@ -699,18 +700,18 @@ func (x *running) readLog() {
 			}
 			a.Turns = len(x.msgTok)
 		case "rate_limit_event":
-			if l := ev.Limit; l.Resets > 0 && (l.Status == "rejected" || l.Status == "allowed_warning") {
+			if l := ev.Limit; a.Name != "" && l.Resets > 0 && (l.Status == "rejected" || l.Status == "allowed_warning") { // not an old log read for its tokens
 				at := time.Unix(l.Resets, 0)
 				if l.Status == "rejected" {
 					x.limit = at
 				}
-				noteLimit(l.Status == "rejected", at, l.Kind)
+				noteLimit(a.Account, l.Status == "rejected", at, l.Kind)
 			}
 		case "result":
 			a.Cost, a.Result = ev.Cost, lastLines(ev.Result, 1)
-			if at := limitFromResult(ev.Result); !at.IsZero() {
+			if at := limitFromResult(ev.Result); !at.IsZero() && a.Name != "" {
 				x.limit = at
-				noteLimit(true, at, "")
+				noteLimit(a.Account, true, at, "")
 			}
 			if w := windowOf(ev.Usage, a.Model); w > 0 {
 				a.Window = w

@@ -333,7 +333,7 @@ Each ticket's worktree is `<repo>/.worktrees/<id>` on the branch `swarm/<id>`. I
 so the next one resumes. Once the ticket lands, a clean worktree becomes a spare, `.worktrees/_spare-<id>`, up to
 one per lane, and the next ticket takes it (`spare.go`, decision 0052). `retireWorktree` waits, for every caller,
 while a job whose folder is inside the worktree or a live agent on the ticket still runs. The machine's part is in `~/.swarm/`: the registry of repositories, the heavy-slot
-locks, the daemon's record and log, and `usage-limit.json`, when the plan's usage limit resets.
+locks, the daemon's record and log, and `usage-limit.json`, when each Claude account's usage limit resets.
 
 ## Tests
 

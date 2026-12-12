@@ -13,6 +13,10 @@ import (
 // reset the stream gave; then it starts again by itself.
 func TestUsageLimitWaitsForReset(t *testing.T) {
 	t.Setenv("SWAIRM_HOME", t.TempDir())
+	real := claudeAccount
+	defer func() { claudeAccount = real }()
+	old := func() string { return "acct-a" }
+	claudeAccount = old
 	dir := t.TempDir()
 	launches := filepath.Join(dir, "launches")
 	fake := filepath.Join(dir, "fake-claude")
@@ -41,7 +45,7 @@ exit 1
 	if tk.State != Open || tk.Attempts != 0 || tk.NotBefore.After(time.Now()) {
 		t.Fatalf("want the ticket open, no try counted: %s attempts %d not before %v", tk.State, tk.Attempts, tk.NotBefore)
 	}
-	if l := readLimit(); l.Until.Unix() != reset+60 {
+	if l := readLimit(claudeAccount()); l.Until.Unix() != reset+60 {
 		t.Fatalf("want the machine to wait until the reset plus a minute, got %v", l.Until)
 	}
 
@@ -54,7 +58,17 @@ exit 1
 	if !s.limited() {
 		t.Fatal("a new supervisor must still wait for the reset")
 	}
-	_ = writeJSON(limitFile(), usageLimit{Until: time.Now().Add(-time.Second)})
+	// Another account is logged in: its limit is its own, so launching starts again.
+	claudeAccount = func() string { return "other" }
+	if s.limited() {
+		t.Fatal("another account waits for the spent one's reset")
+	}
+	claudeAccount = old
+	s.limitSaid = time.Time{}
+	if !s.limited() {
+		t.Fatal("back on the spent account: it waits again")
+	}
+	_ = writeJSON(limitFile(), map[string]usageLimit{old(): {Until: time.Now().Add(-time.Second)}})
 	if s.limited() {
 		t.Fatal("still limited after the reset")
 	}
@@ -68,6 +82,9 @@ exit 1
 // reset (known now or learned later), a time, or another ticket landing.
 func TestScheduleReleasesHolds(t *testing.T) {
 	t.Setenv("SWAIRM_HOME", t.TempDir())
+	real := claudeAccount
+	defer func() { claudeAccount = real }()
+	claudeAccount = func() string { return "acct-a" }
 	d := newRepo(t, "")
 	sw(t, d, "", "ticket", "new", "--id", "a", "--title", "a", "--label", "night")
 	sw(t, d, "", "ticket", "new", "--id", "b", "--title", "b", "--label", "night")

@@ -13,9 +13,11 @@ import (
 	"time"
 )
 
-// A Claude plan's usage limit belongs to the login, so every repository on the machine waits for it (decision 0076).
-// Claude Code's stream says so in a rate_limit_event: status "rejected" when a request was refused, with resetsAt
-// in Unix seconds; "allowed_warning" near the limit, with the same reset time.
+// A Claude plan's usage limit belongs to the account Claude Code is logged in with, and every repository on the
+// machine that runs agents under that account waits for it (decision 0076). Claude Code's stream says so in a
+// rate_limit_event: status "rejected" when a request was refused, with resetsAt in Unix seconds; "allowed_warning"
+// near the limit, with the same reset time. The record is kept per account, so a switch to another login (or, later,
+// agents run under several) waits only for the account that is spent.
 type usageLimit struct {
 	Until      time.Time `json:"until,omitzero"`  // launching waits till then: an agent was refused
 	Kind       string    `json:"kind,omitempty"`  // which window, e.g. five_hour, seven_day
@@ -28,38 +30,71 @@ const limitMargin = time.Minute
 
 func limitFile() string { return filepath.Join(machineHome(), "usage-limit.json") }
 
-func readLimit() usageLimit {
-	var l usageLimit
-	_ = decodeFile(limitFile(), &l) // not cached: another repository's supervisor writes it
-	return l
+// claudeAccount is the id of the account Claude Code is logged in with (oauthAccount.accountUuid in .claude.json, in
+// CLAUDE_CONFIG_DIR or the home folder); "" with no login, as with an API key.
+var claudeAccount = func() string {
+	f := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), ".claude.json")
+	if os.Getenv("CLAUDE_CONFIG_DIR") == "" {
+		home, _ := os.UserHomeDir()
+		f = filepath.Join(home, ".claude.json")
+	}
+	var c struct {
+		OAuth struct {
+			ID string `json:"accountUuid"`
+		} `json:"oauthAccount"`
+	}
+	_ = readJSON(f, &c)
+	return c.OAuth.ID
 }
 
-// noteLimit records a refusal (refused) or a warning's reset time. Times past are ignored, so re-reading an old log
-// changes nothing; a later time wins.
-func noteLimit(refused bool, at time.Time, kind string) {
+// readLimits is every account's record, by account id.
+func readLimits() map[string]usageLimit {
+	m := map[string]usageLimit{}
+	_ = decodeFile(limitFile(), &m) // not cached: another repository's supervisor writes it
+	return m
+}
+
+func readLimit(acct string) usageLimit { return readLimits()[acct] }
+
+// setLimit changes one account's record under the file's lock; fn says whether it changed.
+func setLimit(acct string, fn func(l *usageLimit) bool) {
+	f := limitFile()
+	_ = os.MkdirAll(machineHome(), 0o755)
+	_ = withLock(f+".lock", func() error {
+		m := readLimits()
+		l := m[acct]
+		if !fn(&l) {
+			return nil
+		}
+		m[acct] = l
+		return writeJSON(f, m)
+	})
+}
+
+// noteLimit records, for the account an agent ran under, a refusal (refused) or a warning's reset time. Times past
+// are ignored, so re-reading an old log changes nothing; a later refusal wins.
+func noteLimit(acct string, refused bool, at time.Time, kind string) {
 	if !at.After(time.Now()) {
 		return
 	}
 	at = at.Add(limitMargin)
-	f := limitFile()
-	_ = os.MkdirAll(machineHome(), 0o755)
-	_ = withLock(f+".lock", func() error {
-		l := readLimit()
+	setLimit(acct, func(l *usageLimit) bool {
 		switch {
 		case refused && at.After(l.Until):
 			l.Until, l.Kind = at, kind
 		case !refused && !at.Equal(l.Resets):
 			l.Resets, l.ResetsKind = at, kind
 		default:
-			return nil
+			return false
 		}
-		return writeJSON(f, l)
+		return true
 	})
 }
 
-// limited is whether launching waits for the usage limit; it says so once when it starts waiting and when it ends.
+// limited is whether launching waits for the usage limit of the account new agents would run under; it says so
+// once when it starts waiting and when it ends.
 func (s *supervisor) limited() bool {
-	l := readLimit()
+	l := readLimit(claudeAccount())
 	if time.Now().Before(l.Until) {
 		if !l.Until.Equal(s.limitSaid) {
 			s.limitSaid = l.Until
@@ -71,8 +106,8 @@ func (s *supervisor) limited() bool {
 	if !s.limitSaid.IsZero() {
 		s.limitSaid, s.pauseUntil = time.Time{}, time.Time{}
 		s.pauseFor = time.Duration(s.r.Cfg.PauseMinutes) * time.Minute
-		s.e.say("RESUMED usage limit reset: launching starts again")
-		s.r.event("RESUMED usage limit reset: launching starts again")
+		s.e.say("RESUMED usage limit reset or another account: launching starts again")
+		s.r.event("RESUMED usage limit reset or another account: launching starts again")
 	}
 	return false
 }
@@ -98,6 +133,8 @@ type schedEntry struct {
 	IDs   []string  `json:"ids"`         // the tickets it put on hold
 	Since time.Time `json:"since"`
 	By    string    `json:"by,omitempty"`
+	// Account: for reset, the account whose reset it waits for, the one logged in when it was made.
+	Account string `json:"account,omitempty"`
 }
 
 const schedPrefix = "scheduled: "
@@ -168,7 +205,7 @@ func cmdSchedule(e *Env, r *Repo, who string, args []string) int {
 		for _, x := range es {
 			e.say("SCHEDULED %s start %s: %s", strings.Join(x.Terms, " "), x.says(), strings.Join(x.IDs, " "))
 		}
-		if l := readLimit(); time.Now().Before(l.Until) {
+		if l := readLimit(claudeAccount()); time.Now().Before(l.Until) {
 			e.say("LIMITED usage limit (%s): launching waits until %s", l.Kind, l.Until.Local().Format("Mon 15:04"))
 		} else if time.Now().Before(l.Resets) {
 			e.say("RESETS usage (%s) resets %s", l.ResetsKind, l.Resets.Local().Format("Mon 15:04"))
@@ -188,14 +225,12 @@ func cmdSchedule(e *Env, r *Repo, who string, args []string) int {
 		if err != nil {
 			return e.fail(err)
 		}
-		_ = os.MkdirAll(machineHome(), 0o755)
-		_ = withLock(limitFile()+".lock", func() error {
-			l := readLimit()
+		setLimit(claudeAccount(), func(l *usageLimit) bool {
 			l.Resets, l.ResetsKind = at, "owner"
 			if now.Before(l.Until) { // limited now: launching waits till the time the owner gave
 				l.Until = at
 			}
-			return writeJSON(limitFile(), l)
+			return true
 		})
 		e.say("RESETS usage resets %s: schedules on reset start then", at.Local().Format("Mon 15:04"))
 		return 0
@@ -220,7 +255,8 @@ func cmdSchedule(e *Env, r *Repo, who string, args []string) int {
 	ts := r.all()
 	switch {
 	case x.When == "reset":
-		l := readLimit()
+		x.Account = claudeAccount()
+		l := readLimit(x.Account)
 		if now.Before(l.Until) {
 			x.At = l.Until
 		} else if now.Before(l.Resets) {
@@ -278,12 +314,13 @@ func (r *Repo) runSchedules(now time.Time) {
 	if !fileExists(r.schedFile()) {
 		return
 	}
-	l := readLimit()
+	ls := readLimits()
 	var due []schedEntry
 	_ = r.editSchedules(func(es []schedEntry) []schedEntry {
 		var keep []schedEntry
 		for _, x := range es {
 			if x.When == "reset" && x.At.IsZero() { // the reset time became known after it was scheduled
+				l := ls[x.Account]
 				if l.Until.After(x.Since) {
 					x.At = l.Until
 				} else if l.Resets.After(x.Since) {

@@ -61,7 +61,7 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 	if gs, first := r.focus(ts); len(gs) > 0 {
 		e.say("FOCUS %s: %s first, before other ready work (swairm focus off [terms])", focusWords(groupTerms(gs)), focusCount(ts, first))
 	}
-	if l := readLimit(); time.Now().Before(l.Until) {
+	if l := readLimit(claudeAccount()); time.Now().Before(l.Until) {
 		e.say("LIMITED usage limit (%s): launching waits until %s", l.Kind, l.Until.Local().Format("Mon 15:04"))
 	}
 	if es := r.schedules(); len(es) > 0 {
