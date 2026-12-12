@@ -269,6 +269,13 @@ the project's main checkout as "human", with the call's `input` as its stdin and
 `offset`, a hidden copy's same picture folded into the checkout's by `mcpImageCopyOf`) or returns one as image
 content: image files only, inside the project and under `mcpImageMax` (decisions 0073, 0074). `mcpRepo` finds a call's project.
 
+**Deploying a change to it.** The server is the daemon, so a change ships as any other: `make deploy` from the
+landed base, whose `doctor --fix` restarts the daemon on the new binary. The address stays: the port follows
+`board_port` and the token file is kept, so never run `swairm mcp --new` or `off` for a deploy. Agents and jobs run
+in sessions of their own and the next daemon adopts them, so the restart stops none. A client sees the new tools
+at its next `tools/list` (no sessions). Check it: `daemon.json` in the machine's home names the new version, and a
+`tools/call` of the changed tool answers the new way.
+
 ### Settings
 
 [config.go](config.go) reads a repository's optional `swairm.json` and the machine's `config.json` (in the machine
