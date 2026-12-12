@@ -180,7 +180,8 @@ ended; `--runs` keeps one row per run;
 **Commanding it from elsewhere:** `swairm mcp` prints the address of a small MCP server the daemon runs on its own
 port (8772, two above the board's), so a remote agent such as Claude Duet can command the machine's projects: a
 `projects` tool, and a `swairm` tool that runs one of the owner's commands or a role card in a project and returns
-its output; it can pass the command's stdin, so a whole plan imports in one call (`ticket import -`); and an `image`
+its output (of `run`, only `run --now NAME` and `run --stop NAME` on an existing job:
+[decision 0075](decisions/0075-a-remote-agent-starts-a-queued-job-now-or-stops-one.md)); it can pass the command's stdin, so a whole plan imports in one call (`ticket import -`); and an `image`
 tool that lists a project's newest images (its worktrees' included) and returns one to look at, such as a test's
 screenshot ([decision 0073](decisions/0073-a-remote-agent-sees-a-projects-images-over-mcp.md)); the list narrows by
 words or folder and pages ([decision 0074](decisions/0074-a-remote-agent-finds-older-images-by-words-folder-and-page.md)).

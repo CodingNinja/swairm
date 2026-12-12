@@ -264,7 +264,8 @@ ends (the supervisor's `reap`), and `swairm tokens`, which prints it for one rep
 its own port, two above the board's (`listenMCP`, `mcpPortFor`). `serveMCP` answers only the token `swairm mcp`
 wrote to the machine's home (`mcp-token`), from the path or a Bearer header; `mcpCall` handles `initialize`,
 `ping`, `tools/list` and `tools/call`; `mcpRun` runs one allowed command (`mcpCommands`) with the swairm binary in
-the project's main checkout as "human", with the call's `input` as its stdin and a time limit (decision 0072).
+the project's main checkout as "human" (no agent's variables), with the call's `input` as its stdin and a time limit (decision 0072);
+of `run` it takes only `run --now NAME` and `run --stop NAME` on a job the project has (`mcpRunAllowed`, decision 0075).
 `mcpImage` lists a project's newest images (`mcpImageList`: by `query` words and `dir`, paged by `limit` and
 `offset`, a hidden copy's same picture folded into the checkout's by `mcpImageCopyOf`) or returns one as image
 content: image files only, inside the project and under `mcpImageMax` (decisions 0073, 0074). `mcpRepo` finds a call's project.

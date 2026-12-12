@@ -276,3 +276,78 @@ func TestMCPImageList(t *testing.T) {
 		}
 	}
 }
+
+// Over MCP the owner starts a queued job now and stops a job, by the name of one that exists, and the answer is the
+// CLI's; every other form of run is refused, so a remote session never starts a new command on this machine.
+func TestMCPJobControl(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	load(t, 0.1, 0.1)
+	d := newRepo(t, `{"conduct": false}`)
+	sw(t, d, "", "config", "heavy_slots=1")
+	out, _ := sw(t, d, "", "run", "--bg", "--heavy", "--name", "hog", "--", "sleep 30")
+	must(t, "STARTED job:hog", out, 0)
+	defer sw(t, d, "", "run", "--stop", "hog")
+	r, _ := openRepo(d)
+	r.register()
+	out, _ = sw(t, d, "", "run", "--bg", "--heavy", "--name", "late", "--", "echo ran-late")
+	must(t, "STARTED job:late", out, 0)
+	defer sw(t, d, "", "run", "--stop", "late")
+	for i := 0; ; i++ {
+		if j, _ := r.job("late"); j.Queued != "" {
+			break
+		}
+		if i == 500 {
+			t.Fatal("late must wait for the one heavy slot")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	jobs := func() int { e, _ := os.ReadDir(r.p("jobs")); return len(e) }
+	before := jobs()
+	call := func(args ...string) (string, bool) {
+		t.Helper()
+		return mcpRun(context.Background(), r.Name(), args, "")
+	}
+	for _, args := range [][]string{
+		{"run", "--", "echo", "x"}, {"run", "echo", "x"}, {"run", "--bg", "--", "echo", "x"},
+		{"run", "--daemon", "--name", "srv", "--", "echo", "x"}, {"run", "--name", "hog", "--", "echo", "x"},
+		{"run", "--name", "new", "--", "echo", "x"}, {"run", "--heavy", "--", "echo", "x"},
+		{"run", "--quiet", "--", "echo", "x"}, {"run", "--desc", "d", "--name", "hog"},
+		{"run", "--name", "hog", "--daemon"}, {"run", "--now"}, {"run", "--stop"}, {"run"},
+		{"run", "--now", "late", "--", "echo", "x"}, {"run", "--stop", "hog", "echo"}, {"run", "--for", "1", "hog"},
+	} {
+		out, failed := call(args...)
+		if !failed || !strings.HasPrefix(out, "NOT ALLOWED") || !strings.Contains(out, "run --now NAME") || !strings.Contains(out, "run --stop NAME") {
+			t.Fatalf("%q: want a refusal naming the two forms, got %q", args, out)
+		}
+	}
+	out, failed := call("daemon")
+	if !failed || !strings.Contains(out, "NOT ALLOWED daemon") || !strings.Contains(out, "run --now NAME") {
+		t.Fatalf("the list of commands names the two forms of run: %q", out)
+	}
+	if n := jobs(); n != before {
+		t.Fatalf("a refused run started a job: %d job files, was %d", n, before)
+	}
+	for _, name := range []string{"nojob", "../hog", "a/b", "--stop"} {
+		out, failed := call("run", "--now", name)
+		if !failed || !strings.HasPrefix(out, "NO JOB") || strings.Count(strings.TrimSpace(out), "\n") != 0 || !strings.Contains(out, `["jobs"]`) {
+			t.Fatalf("unknown job %q: want one line pointing at jobs, got %q", name, out)
+		}
+	}
+	out, failed = call("run", "--now", "late")
+	if failed || !strings.Contains(out, "STARTED job:late now, without a heavy slot") {
+		t.Fatalf("run --now over MCP: %v %q", failed, out)
+	}
+	must(t, "RAN NOW job:late by the owner", readFile(r.p("events.log")), 0)
+	out, failed = call("run", "--stop", "hog")
+	if failed || !strings.Contains(out, "STOPPED job:hog") {
+		t.Fatalf("run --stop over MCP: %v %q", failed, out)
+	}
+	if j, _ := r.job("hog"); j.running() {
+		t.Fatal("hog still runs after run --stop over MCP")
+	}
+	for _, tool := range mcpTools {
+		if tool["name"] == "swairm" && !strings.Contains(tool["description"].(string), `["run","--now","NAME"]`) {
+			t.Fatalf("the description names the two forms: %s", tool["description"])
+		}
+	}
+}

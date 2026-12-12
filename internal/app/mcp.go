@@ -33,10 +33,15 @@ var mcpVersions = []string{"2025-03-26", "2025-06-18", "2025-11-25"}
 // mcpTimeout ends a command that hangs; the owner's commands return in seconds.
 var mcpTimeout = 2 * time.Minute
 
-// mcpCommands: what a remote agent may run, the owner's commands and the role cards. Not run (any shell command), the builder's own
-// (start, save, done, ask, wait, inbox), the machine's (daemon, install, board) or a config change.
+// mcpCommands: what a remote agent may run, the owner's commands and the role cards. Not the builder's own (start,
+// save, done, ask, wait, inbox), the machine's (daemon, install, board) or a config change; run only in the two
+// forms mcpRunAllowed names (decision 0075).
 var mcpCommands = []string{"status", "ticket", "tickets", "epic", "epics", "focus", "review", "msg", "answer",
 	"confirm", "followup", "jobs", "activity", "tokens", "gate", "doctor", "conduct", "config", "role", "help", "version"}
+
+// mcpRunAllowed: the only forms of run a remote agent may use, on a job that already exists, never a new command;
+// in plain words for the refusals and the tool's description.
+const mcpRunAllowed = "run only as run --now NAME (start a queued job now) or run --stop NAME (stop a job), NAME a job from jobs"
 
 // mcpImageMax: the largest picture the image tool returns, so its base64 stays within the 5 MB a model takes per
 // image. Not a setting: the model's limit sets it.
@@ -200,7 +205,7 @@ var mcpTools = []map[string]any{
 			`["answer","3","yes"], ["review","m1-02","accept"], ["conduct","on","--lanes","2"], ["conduct","off"]. ["help"] lists every command. ` +
 			`To plan: ["role","planner"] says how, then ["ticket","import","-"] with the plan's JSON as input imports it in one call ` +
 			`(["ticket","schema"] gives every key; ["ticket","new","-"] takes one ticket the same way). ` +
-			"Allowed: " + strings.Join(mcpCommands, ", ") + " (config only reads).",
+			"Allowed: " + strings.Join(mcpCommands, ", ") + " (config only reads); " + mcpRunAllowed + `: ["run","--now","NAME"], ["run","--stop","NAME"].`,
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -295,8 +300,12 @@ func mcpRun(ctx context.Context, project string, args []string, input string) (s
 	if len(args) == 0 {
 		return `args is empty: ["help"] lists the commands`, true
 	}
-	if !slices.Contains(mcpCommands, args[0]) {
-		return fmt.Sprintf("NOT ALLOWED %s: the commands are %s", args[0], strings.Join(mcpCommands, ", ")), true
+	run := args[0] == "run"
+	if run && (len(args) != 3 || (args[1] != "--now" && args[1] != "--stop")) {
+		return "NOT ALLOWED this form of run: " + mcpRunAllowed + "; never a new command", true
+	}
+	if !run && !slices.Contains(mcpCommands, args[0]) {
+		return fmt.Sprintf("NOT ALLOWED %s: the commands are %s; %s", args[0], strings.Join(mcpCommands, ", "), mcpRunAllowed), true
 	}
 	for _, a := range args {
 		if a == "--as" {
@@ -310,10 +319,18 @@ func mcpRun(ctx context.Context, project string, args []string, input string) (s
 	if r == nil {
 		return msg, true
 	}
+	if run { // a job that exists, by its exact name: one path element, so nothing outside the project's jobs
+		name := args[2]
+		_, err := r.job(name)
+		if name == "" || name != nameRe.Replace(name) || strings.Contains(name, "..") || err != nil {
+			return fmt.Sprintf(`NO JOB %q in %s: ["jobs"] lists its jobs`, name, r.Name()), true
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, mcpTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, selfPath(), args...)
-	cmd.Dir, cmd.Env, cmd.WaitDelay = r.Main, append(os.Environ(), "SWAIRM_AS=human"), 5*time.Second
+	// The owner's command, whoever started the daemon: no agent's identity (an agent's run --now is refused).
+	cmd.Dir, cmd.Env, cmd.WaitDelay = r.Main, append(daemonEnv(), "SWAIRM_AS=human"), 5*time.Second
 	cmd.Stdin = strings.NewReader(input)
 	b, err := cmd.CombinedOutput()
 	forget(r)

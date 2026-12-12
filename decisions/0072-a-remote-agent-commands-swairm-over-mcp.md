@@ -4,7 +4,7 @@ date: 2026-12-12
 
 # A remote agent commands swairm over MCP
 
-Status: Accepted.
+Status: Accepted. [0075](0075-a-remote-agent-starts-a-queued-job-now-or-stops-one.md) adds two forms of `run`.
 
 ## Context
 
