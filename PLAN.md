@@ -182,7 +182,8 @@ port (8772, two above the board's), so a remote agent such as Claude Duet can co
 `projects` tool, and a `swairm` tool that runs one of the owner's commands or a role card in a project and returns
 its output; it can pass the command's stdin, so a whole plan imports in one call (`ticket import -`); and an `image`
 tool that lists a project's newest images (its worktrees' included) and returns one to look at, such as a test's
-screenshot ([decision 0073](decisions/0073-a-remote-agent-sees-a-projects-images-over-mcp.md)).
+screenshot ([decision 0073](decisions/0073-a-remote-agent-sees-a-projects-images-over-mcp.md)); the list narrows by
+words or folder and pages ([decision 0074](decisions/0074-a-remote-agent-finds-older-images-by-words-folder-and-page.md)).
 The address carries a random token, and nothing answers until it exists; `--new` replaces it, `off` ends it. It is
 local: the owner puts a tunnel in front of the port to reach it from the cloud
 ([decision 0072](decisions/0072-a-remote-agent-commands-swairm-over-mcp.md)).

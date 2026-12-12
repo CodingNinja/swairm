@@ -20,6 +20,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0024 Every limit is a setting](0024-every-limit-is-a-setting.md)
 - [0072 A remote agent commands swairm over MCP](0072-a-remote-agent-commands-swairm-over-mcp.md)
 - [0073 A remote agent sees a project's images over MCP](0073-a-remote-agent-sees-a-projects-images-over-mcp.md)
+- [0074 A remote agent finds older images by words, folder and page](0074-a-remote-agent-finds-older-images-by-words-folder-and-page.md)
 
 ## Spending few tokens
 

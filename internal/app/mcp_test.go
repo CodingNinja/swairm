@@ -2,7 +2,10 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"io"
@@ -12,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A remote agent commands a project over MCP: off until swairm mcp makes the token, the token in the address or a
@@ -144,6 +148,131 @@ func TestMCPImage(t *testing.T) {
 		must(t, `"isError":true`, body, code)
 		if strings.Contains(body, `"type":"image"`) || strings.Contains(body, "secret") {
 			t.Fatalf("%s leaked: %s", path, body)
+		}
+	}
+}
+
+// The image tool's list narrows by words and folder, pages past the first page, says what it searched when
+// nothing matches, and lists a picture once when a hidden copy of the checkout holds the same bytes.
+func TestMCPImageList(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	d := newRepo(t, "")
+	sw(t, d, "", "status") // registers the project
+	var buf bytes.Buffer
+	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 2, 2)))
+	shot := buf.Bytes()
+	buf.Reset()
+	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 3, 3)))
+	other := buf.Bytes()
+	at := time.Now().Add(-time.Hour)
+	write := func(rel string, b []byte) {
+		t.Helper()
+		p := filepath.Join(d, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		at = at.Add(time.Minute) // each one newer than the last
+		os.Chtimes(p, at, at)
+	}
+	for i := range 45 {
+		write(fmt.Sprintf("shots/run-%02d.png", i), shot)
+	}
+	write("art/review/x-07/Layers-Night.png", shot)
+	write("art/review/x-07/layers-day.png", shot)
+	write(".kept/k1/art/review/x-07/Layers-Night.png", shot)    // the same bytes: listed once
+	write(".kept/k1/art/review/x-07/layers-day.png", other)     // other bytes: both listed
+	write(".worktrees/w1/art/review/x-07/layers-day.png", shot) // a worktree's same copy: listed once
+	write("art/notes.txt", []byte("not a picture"))
+	list := func(a mcpImageArgs) string {
+		t.Helper()
+		content, out, failed := mcpImage("", a)
+		if content != nil || failed {
+			t.Fatalf("%+v: want a list, got failed=%v %s", a, failed, out)
+		}
+		return out
+	}
+	lines := func(out string) []string { return strings.Split(strings.TrimSpace(out), "\n")[1:] }
+
+	// The first page: count, range and how to get the next.
+	out := list(mcpImageArgs{})
+	first := strings.SplitN(out, "\n", 2)[0]
+	if first != "IMAGES 48, showing 1-40, newest first; next: offset 40; pass a path to see one" {
+		t.Fatalf("first line: %s", first)
+	}
+	if n := len(lines(out)); n != 40 {
+		t.Fatalf("want 40 lines, got %d:\n%s", n, out)
+	}
+	// Copies: the same bytes once, at the checkout's path; other bytes both.
+	all := list(mcpImageArgs{Limit: 100})
+	for _, want := range []string{"art/review/x-07/Layers-Night.png", "art/review/x-07/layers-day.png", ".kept/k1/art/review/x-07/layers-day.png"} {
+		must(t, "\n"+want+"  ", all, 0)
+	}
+	for _, gone := range []string{".kept/k1/art/review/x-07/Layers-Night.png", ".worktrees/w1/"} {
+		if strings.Contains(all, gone) {
+			t.Fatalf("listed the copy %s:\n%s", gone, all)
+		}
+	}
+	// The next page, and past the end.
+	out = list(mcpImageArgs{Offset: 40, Limit: 5})
+	must(t, "IMAGES 48, showing 41-45, newest first; next: offset 45;", out, 0)
+	must(t, "shots/run-03.png", lines(out)[4], 0) // after the 3 newest art and run-44 to run-08
+	out = list(mcpImageArgs{Offset: 45})
+	must(t, "IMAGES 48, showing 46-48, newest first; the last of them;", out, 0)
+	must(t, "none past offset 60", list(mcpImageArgs{Offset: 60}), 0)
+	// A stated maximum on limit.
+	if n := len(lines(list(mcpImageArgs{Limit: 100000}))); n != 48 {
+		t.Fatalf("limit over the maximum: want all 48, got %d", n)
+	}
+	// Words, case ignored, every one needed; the count is of the matches.
+	out = list(mcpImageArgs{Query: "layers NIGHT"})
+	must(t, `IMAGES 1 matching "layers NIGHT", showing 1-1`, out, 0)
+	must(t, "art/review/x-07/Layers-Night.png", out, 0)
+	out = list(mcpImageArgs{Query: "kept layers"}) // the copies alone: nothing to fold them into
+	must(t, "IMAGES 2 matching", out, 0)
+	must(t, ".kept/k1/art/review/x-07/Layers-Night.png", out, 0)
+	// A folder, as dir or as path.
+	for _, a := range []mcpImageArgs{{Dir: "art/review"}, {Path: "art/review"}, {Path: "art/review/"}} {
+		out = list(a)
+		must(t, "IMAGES 2 in art/review, showing 1-2", out, 0)
+		if strings.Contains(out, "shots/") || strings.Contains(out, ".kept/") {
+			t.Fatalf("%+v listed outside the folder:\n%s", a, out)
+		}
+	}
+	out = list(mcpImageArgs{Dir: "art", Query: "day", Limit: 1})
+	must(t, `IMAGES 1 matching "day" in art, showing 1-1, newest first; the last of them;`, out, 0)
+	// Nothing found: one line naming what was searched.
+	out = list(mcpImageArgs{Query: "sunset", Dir: "art/review"})
+	if out != `NO IMAGES matching "sunset" in art/review` {
+		t.Fatalf("no match: %q", out)
+	}
+	// A file that is not an image is still refused; a folder outside the project or missing is not listed.
+	for path, want := range map[string]string{"art/notes.txt": "NOT ALLOWED", "..": "NOT ALLOWED", "nowhere": "NO IMAGE"} {
+		_, out, failed := mcpImage("", mcpImageArgs{Path: path})
+		if !failed || !strings.HasPrefix(out, want) {
+			t.Fatalf("%s: want %s, got failed=%v %s", path, want, failed, out)
+		}
+	}
+	for dir, want := range map[string]string{"..": "NOT ALLOWED", "nowhere": "NO FOLDER", "art/notes.txt": "NO FOLDER"} {
+		_, out, failed := mcpImage("", mcpImageArgs{Dir: dir})
+		if !failed || !strings.HasPrefix(out, want) {
+			t.Fatalf("dir %s: want %s, got failed=%v %s", dir, want, failed, out)
+		}
+	}
+	// Over MCP: the arguments arrive, limit and offset as numbers or strings, and the description names them.
+	for _, args := range []string{`{"query":"run","offset":40,"limit":2}`, `{"query":"run","offset":"40","limit":"2"}`} {
+		res, e := mcpCall(context.Background(), "tools/call", json.RawMessage(`{"name":"image","arguments":`+args+`}`))
+		b, _ := json.Marshal(res)
+		if e != nil || !strings.Contains(string(b), `IMAGES 45 matching \"run\", showing 41-42`) {
+			t.Fatalf("%s: %v %s", args, e, b)
+		}
+	}
+	desc := mcpTools[2]["description"].(string)
+	props := mcpTools[2]["inputSchema"].(map[string]any)["properties"].(map[string]any)
+	for _, arg := range []string{"query", "dir", "offset", "limit"} {
+		must(t, " "+arg+" ", desc, 0)
+		if props[arg] == nil {
+			t.Fatalf("no %s in the image tool's schema", arg)
 		}
 	}
 }

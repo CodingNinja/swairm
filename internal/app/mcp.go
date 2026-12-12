@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -43,6 +44,35 @@ const mcpImageMax = 3_750_000
 
 // mcpImageExts: the files the image tool lists and returns; nothing else in a project leaves through it.
 var mcpImageExts = []string{".png", ".jpg", ".jpeg", ".gif", ".webp"}
+
+// mcpImagePage, mcpImagePageMax: how many images one list shows unless limit says otherwise, and the most it shows.
+const mcpImagePage, mcpImagePageMax = 40, 200
+
+// mcpImageArgs: the image tool's arguments besides project. Path names one image (or a folder, as dir); the rest
+// narrow and page the list.
+type mcpImageArgs struct {
+	Path   string  `json:"path"`
+	Query  string  `json:"query"`
+	Dir    string  `json:"dir"`
+	Limit  mcpUint `json:"limit"`
+	Offset mcpUint `json:"offset"`
+}
+
+// mcpUint: a count a client may send as a number or a string of digits; anything else, or below 0, reads as 0.
+type mcpUint int
+
+func (n *mcpUint) UnmarshalJSON(b []byte) error {
+	var v float64
+	if err := json.Unmarshal(b, &v); err != nil {
+		var s string
+		if json.Unmarshal(b, &s) != nil {
+			return nil
+		}
+		fmt.Sscan(s, &v)
+	}
+	*n = mcpUint(max(0, int(v)))
+	return nil
+}
 
 func mcpTokenFile() string { return filepath.Join(machineHome(), "mcp-token") }
 func mcpToken() string     { return strings.TrimSpace(readFile(mcpTokenFile())) }
@@ -184,12 +214,18 @@ var mcpTools = []map[string]any{
 	{
 		"name": "image",
 		"description": "Pictures in a project, such as the screenshots its agents and tests saved. Without path: the newest " +
-			"images in the project's checkout and its worktrees. With path, as listed: that image, to look at.",
+			"images in the project's checkout and its worktrees. With path, as listed: that image, to look at. " +
+			"To find older ones, narrow the list with query (words all in the path) or dir (a folder, also as path), " +
+			fmt.Sprintf("and page with offset and limit (default %d, at most %d).", mcpImagePage, mcpImagePageMax),
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"project": map[string]any{"type": "string", "description": "the project's name, from projects; may be left out when there is one"},
-				"path":    map[string]any{"type": "string", "description": "an image's path from the list, relative to the project"},
+				"path":    map[string]any{"type": "string", "description": "an image's path from the list, relative to the project; a folder lists its images"},
+				"query":   map[string]any{"type": "string", "description": "list only paths holding every word, case ignored"},
+				"dir":     map[string]any{"type": "string", "description": "list only images under this folder, relative to the project"},
+				"limit":   map[string]any{"type": "integer", "description": fmt.Sprintf("how many to list, default %d, at most %d", mcpImagePage, mcpImagePageMax)},
+				"offset":  map[string]any{"type": "integer", "description": "skip this many of the list, to see the next page"},
 			},
 		},
 	},
@@ -224,7 +260,7 @@ func mcpCall(ctx context.Context, method string, params json.RawMessage) (any, *
 				Project string   `json:"project"`
 				Args    []string `json:"args"`
 				Input   string   `json:"input"`
-				Path    string   `json:"path"`
+				mcpImageArgs
 			} `json:"arguments"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil {
@@ -241,7 +277,7 @@ func mcpCall(ctx context.Context, method string, params json.RawMessage) (any, *
 		case "swairm":
 			out, failed = mcpRun(ctx, p.Arguments.Project, p.Arguments.Args, p.Arguments.Input)
 		case "image":
-			content, out, failed = mcpImage(p.Arguments.Project, p.Arguments.Path)
+			content, out, failed = mcpImage(p.Arguments.Project, p.Arguments.mcpImageArgs)
 		default:
 			return nil, &mcpError{-32602, "no tool " + p.Name}
 		}
@@ -307,10 +343,10 @@ func mcpRepo(project string) (*Repo, string) {
 	return r, ""
 }
 
-// mcpImage lists a project's newest pictures (path empty), or returns one as MCP image content: image files only,
-// from the project's main checkout and the worktrees in it, never outside it (decision 0073). Otherwise the text
-// is the answer and the content nil. The bool is true when it failed.
-func mcpImage(project, path string) (map[string]string, string, bool) {
+// mcpImage lists a project's newest pictures (no path, or a folder's path), or returns one as MCP image content:
+// image files only, from the project's main checkout and the worktrees in it, never outside it (decisions 0073, 0074).
+// Otherwise the text is the answer and the content nil. The bool is true when it failed.
+func mcpImage(project string, a mcpImageArgs) (map[string]string, string, bool) {
 	r, msg := mcpRepo(project)
 	if r == nil {
 		return nil, msg, true
@@ -319,19 +355,51 @@ func mcpImage(project, path string) (map[string]string, string, bool) {
 	if err != nil {
 		return nil, "NO CHECKOUT " + err.Error(), true
 	}
+	inside := func(given string) (string, string, bool) { // the real path and its path from root, or the refusal
+		p := given
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(root, p)
+		}
+		real, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			return "", "", false
+		}
+		rel, err := filepath.Rel(root, real)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return real, "", false
+		}
+		return real, rel, true
+	}
+	path := a.Path
+	if path != "" {
+		if real, _, ok := inside(path); ok {
+			if info, err := os.Stat(real); err == nil && info.IsDir() {
+				a.Dir, path = path, ""
+			}
+		}
+	}
 	if path == "" {
-		return nil, mcpImageList(root), false
+		dir := root
+		if a.Dir != "" {
+			real, _, ok := inside(a.Dir)
+			if real == "" {
+				return nil, "NO FOLDER " + a.Dir + ": leave dir out to list the whole project", true
+			}
+			if !ok {
+				return nil, "NOT ALLOWED " + a.Dir + ": only folders inside the project", true
+			}
+			if info, err := os.Stat(real); err != nil || !info.IsDir() {
+				return nil, "NO FOLDER " + a.Dir + ": pass it as path to see one image", true
+			}
+			dir = real
+		}
+		return nil, mcpImageList(root, dir, a), false
 	}
-	p := path
-	if !filepath.IsAbs(p) {
-		p = filepath.Join(root, p)
-	}
-	real, err := filepath.EvalSymlinks(p)
-	if err != nil {
+	real, _, ok := inside(path)
+	if real == "" {
 		return nil, "NO IMAGE " + path + `: leave path out to list them`, true
 	}
-	rel, err := filepath.Rel(root, real)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if !ok {
 		return nil, "NOT ALLOWED " + path + ": only images inside the project", true
 	}
 	if !slices.Contains(mcpImageExts, strings.ToLower(filepath.Ext(real))) {
@@ -355,17 +423,20 @@ func mcpImage(project, path string) (map[string]string, string, bool) {
 	return map[string]string{"type": "image", "data": base64.StdEncoding.EncodeToString(b), "mimeType": mime}, "", false
 }
 
-// mcpImageList: the newest 40 images under root, one per line with its size and time, skipping .git and
-// node_modules; it stops looking after 200,000 entries so a huge tree cannot hang the call.
-func mcpImageList(root string) string {
+// mcpImageList: the images under dir (root or a folder in it) whose path from root holds every word of a.Query,
+// newest first, one per line with its size and time, a.Offset skipped and at most a.Limit shown. It skips .git and
+// node_modules, and stops looking after 200,000 entries so a huge tree cannot hang the call. A copy is left out
+// when the list also has the same bytes at the path without its copy's prefix (mcpImageCopyOf).
+func mcpImageList(root, dir string, a mcpImageArgs) string {
 	type pic struct {
 		rel  string
 		size int64
 		mod  time.Time
 	}
+	words := strings.Fields(strings.ToLower(a.Query))
 	var pics []pic
 	seen := 0
-	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if seen++; seen > 200_000 {
 			return filepath.SkipAll
 		}
@@ -381,20 +452,78 @@ func mcpImageList(root string) string {
 		if !d.Type().IsRegular() || !slices.Contains(mcpImageExts, strings.ToLower(filepath.Ext(p))) {
 			return nil
 		}
+		rel, _ := filepath.Rel(root, p)
+		low := strings.ToLower(filepath.ToSlash(rel))
+		for _, w := range words {
+			if !strings.Contains(low, w) {
+				return nil
+			}
+		}
 		if info, err := d.Info(); err == nil {
-			rel, _ := filepath.Rel(root, p)
 			pics = append(pics, pic{rel, info.Size(), info.ModTime()})
 		}
 		return nil
 	})
-	if len(pics) == 0 {
-		return "NO IMAGES in this project"
+	size := map[string]int64{}
+	for _, x := range pics {
+		size[x.rel] = x.size
 	}
-	sort.Slice(pics, func(i, j int) bool { return pics[i].mod.After(pics[j].mod) })
+	pics = slices.DeleteFunc(pics, func(x pic) bool {
+		orig, ok := mcpImageCopyOf(x.rel)
+		return ok && size[orig] == x.size && sameBytes(filepath.Join(root, orig), filepath.Join(root, x.rel))
+	})
+	searched := ""
+	if a.Query != "" {
+		searched += fmt.Sprintf(" matching %q", a.Query)
+	}
+	if dir != root {
+		rel, _ := filepath.Rel(root, dir)
+		searched += " in " + filepath.ToSlash(rel)
+	}
+	if len(pics) == 0 {
+		if searched == "" {
+			return "NO IMAGES in this project"
+		}
+		return "NO IMAGES" + searched
+	}
+	sort.SliceStable(pics, func(i, j int) bool { return pics[i].mod.After(pics[j].mod) })
+	limit, from := int(a.Limit), int(a.Offset)
+	if limit == 0 {
+		limit = mcpImagePage
+	}
+	limit = min(limit, mcpImagePageMax)
+	if from >= len(pics) {
+		return fmt.Sprintf("IMAGES %d%s, none past offset %d; offset 0 starts again", len(pics), searched, from)
+	}
+	to := min(len(pics), from+limit)
+	next := "the last of them"
+	if to < len(pics) {
+		next = fmt.Sprintf("next: offset %d", to)
+	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "IMAGES %d, newest first; pass a path to see one\n", len(pics))
-	for _, x := range pics[:min(len(pics), 40)] {
-		fmt.Fprintf(&b, "%s  %d KB  %s\n", x.rel, (x.size+1023)/1024, x.mod.Format("2006-01-02 15:04"))
+	fmt.Fprintf(&b, "IMAGES %d%s, showing %d-%d, newest first; %s; pass a path to see one\n", len(pics), searched, from+1, to, next)
+	for _, x := range pics[from:to] {
+		fmt.Fprintf(&b, "%s  %d KB  %s\n", filepath.ToSlash(x.rel), (x.size+1023)/1024, x.mod.Format("2006-01-02 15:04"))
 	}
 	return b.String()
+}
+
+// mcpImageCopyOf: for a path in a copy of the checkout kept in a hidden folder, such as a worktree
+// (.worktrees/<name>/...) or a pinned copy, the path of the same file in the checkout itself.
+func mcpImageCopyOf(rel string) (string, bool) {
+	parts := strings.SplitN(filepath.ToSlash(rel), "/", 3)
+	if len(parts) < 3 || len(parts[0]) < 2 || parts[0][0] != '.' {
+		return "", false
+	}
+	return filepath.FromSlash(parts[2]), true
+}
+
+// sameBytes: whether two files hold the same bytes.
+func sameBytes(a, b string) bool {
+	x, err := os.ReadFile(a)
+	if err != nil {
+		return false
+	}
+	y, err := os.ReadFile(b)
+	return err == nil && bytes.Equal(x, y)
 }

@@ -265,8 +265,9 @@ its own port, two above the board's (`listenMCP`, `mcpPortFor`). `serveMCP` answ
 wrote to the machine's home (`mcp-token`), from the path or a Bearer header; `mcpCall` handles `initialize`,
 `ping`, `tools/list` and `tools/call`; `mcpRun` runs one allowed command (`mcpCommands`) with the swairm binary in
 the project's main checkout as "human", with the call's `input` as its stdin and a time limit (decision 0072).
-`mcpImage` lists a project's newest images (`mcpImageList`) or returns one as image content: image files only,
-inside the project and under `mcpImageMax` (decision 0073). `mcpRepo` finds a call's project.
+`mcpImage` lists a project's newest images (`mcpImageList`: by `query` words and `dir`, paged by `limit` and
+`offset`, a hidden copy's same picture folded into the checkout's by `mcpImageCopyOf`) or returns one as image
+content: image files only, inside the project and under `mcpImageMax` (decisions 0073, 0074). `mcpRepo` finds a call's project.
 
 ### Settings
 
