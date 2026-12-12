@@ -63,6 +63,9 @@ and `weight`, the planner's guesses at its length and load (decision 0058). [lim
 agent's context limits: its ticket's `max_context`, else `type_context` for its type, else the repository's, held
 to three quarters of the model's context window as the agent command last reported it (decision 0068).
 [focus.go](focus.go) is the owner's focus: the tickets some filter terms match, and their deps, start first.
+[schedule.go](schedule.go) holds tickets the same terms match until an event (the usage reset, a time, a ticket
+landing) and releases them from the daemon's 30-second pass; it also keeps the machine's usage limit, read from the
+agents' `rate_limit_event`, during which no repository launches (decision 0076).
 [ticketset.go](ticketset.go) finds unfinished tickets and their dependencies. Other ready work fills free lanes.
 [work.go](work.go)'s `startOrder` is the one place that ranks what starts next.
 
@@ -318,6 +321,7 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `stuck.json` | what the stuck-work watcher has already looked at |
 | `hurried.json` | which building tickets were told to hurry, for which waiter and start |
 | `focus.json` | the owner's focus: the filter terms whose tickets start first, and since when |
+| `schedule.json` | schedules: the tickets each put on hold and the event that releases them (`schedule.go`) |
 | `events.log` | one line per event; the board shows it |
 | `activity.csv` | one row per thing that took time, with its start, end and length (`swairm activity`) |
 | `tokens.csv` | one row per running agent at each reading of the plan's usage, and one as a run ends (`swairm tokens`) |
@@ -329,7 +333,7 @@ Each ticket's worktree is `<repo>/.worktrees/<id>` on the branch `swarm/<id>`. I
 so the next one resumes. Once the ticket lands, a clean worktree becomes a spare, `.worktrees/_spare-<id>`, up to
 one per lane, and the next ticket takes it (`spare.go`, decision 0052). `retireWorktree` waits, for every caller,
 while a job whose folder is inside the worktree or a live agent on the ticket still runs. The machine's part is in `~/.swarm/`: the registry of repositories, the heavy-slot
-locks, and the daemon's record and log.
+locks, the daemon's record and log, and `usage-limit.json`, when the plan's usage limit resets.
 
 ## Tests
 

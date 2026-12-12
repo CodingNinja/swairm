@@ -22,6 +22,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0073 A remote agent sees a project's images over MCP](0073-a-remote-agent-sees-a-projects-images-over-mcp.md)
 - [0074 A remote agent finds older images by words, folder and page](0074-a-remote-agent-finds-older-images-by-words-folder-and-page.md)
 - [0075 A remote agent starts a queued job now or stops one](0075-a-remote-agent-starts-a-queued-job-now-or-stops-one.md)
+- [0076 Work waits for the usage reset, and a schedule releases held tickets](0076-work-waits-for-the-usage-reset-and-a-schedule-releases-held-tickets.md)
 
 ## Spending few tokens
 

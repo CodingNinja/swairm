@@ -36,7 +36,7 @@ var mcpTimeout = 2 * time.Minute
 // mcpCommands: what a remote agent may run, the owner's commands and the role cards. Not the builder's own (start,
 // save, done, ask, wait, inbox), the machine's (daemon, install, board) or a config change; run only in the two
 // forms mcpRunAllowed names (decision 0075).
-var mcpCommands = []string{"status", "ticket", "tickets", "epic", "epics", "focus", "review", "msg", "answer",
+var mcpCommands = []string{"status", "ticket", "tickets", "epic", "epics", "focus", "schedule", "review", "msg", "answer",
 	"confirm", "followup", "jobs", "activity", "tokens", "gate", "doctor", "conduct", "config", "role", "help", "version"}
 
 // mcpRunAllowed: the only forms of run a remote agent may use, on a job that already exists, never a new command;

@@ -68,6 +68,7 @@ type running struct {
 	priorN  int            // how many other agents worked on its ticket
 	prior   int            // tokens its ticket's other agents used; -1 until read
 	lim     ctxLimits      // its limits, as last read
+	limit   time.Time      // when the usage limit that refused it resets: it ended for the limit, not its ticket
 	wins    map[string]int // the context window of each model it used, from its closing usage
 	limAt   time.Time
 	done    chan struct{}
@@ -82,6 +83,7 @@ type supervisor struct {
 	pauseFor   time.Duration
 	netDown    bool      // an agent ended because the API could not be reached
 	netTried   time.Time // when online() last tried the network
+	limitSaid  time.Time // the usage-limit wait last said (schedule.go's limited)
 	lastCoord  time.Time
 	lastRing   time.Time
 	lastUsage  time.Time
@@ -237,7 +239,7 @@ func newSupervisor(r *Repo, e *Env, lanes int) (*supervisor, error) {
 func (s *supervisor) tick(stopping bool) bool {
 	s.reap()
 	launched := false
-	can := !stopping && time.Now().After(s.pauseUntil) && s.online()
+	can := !stopping && !s.limited() && time.Now().After(s.pauseUntil) && s.online()
 	if can {
 		launched = s.fill()
 	}
@@ -249,6 +251,7 @@ func (s *supervisor) tick(stopping bool) bool {
 		s.watchStuck(time.Now(), can)
 		s.removeLandedWorktrees()
 		s.r.gateByMode()
+		s.r.runSchedules(time.Now())
 	}
 	return launched
 }
@@ -657,6 +660,11 @@ func (x *running) readLog() {
 			Cost    float64             `json:"total_cost_usd"`
 			Result  string              `json:"result"`
 			Usage   map[string]modelUse `json:"modelUsage"`
+			Limit   struct {
+				Status string `json:"status"`
+				Resets int64  `json:"resetsAt"`
+				Kind   string `json:"rateLimitType"`
+			} `json:"rate_limit_info"`
 			Message struct {
 				ID    string `json:"id"`
 				Usage struct {
@@ -690,8 +698,20 @@ func (x *running) readLog() {
 				x.msgTok[ev.Message.ID] = tok
 			}
 			a.Turns = len(x.msgTok)
+		case "rate_limit_event":
+			if l := ev.Limit; l.Resets > 0 && (l.Status == "rejected" || l.Status == "allowed_warning") {
+				at := time.Unix(l.Resets, 0)
+				if l.Status == "rejected" {
+					x.limit = at
+				}
+				noteLimit(l.Status == "rejected", at, l.Kind)
+			}
 		case "result":
 			a.Cost, a.Result = ev.Cost, lastLines(ev.Result, 1)
+			if at := limitFromResult(ev.Result); !at.IsZero() {
+				x.limit = at
+				noteLimit(true, at, "")
+			}
 			if w := windowOf(ev.Usage, a.Model); w > 0 {
 				a.Window = w
 			}
@@ -938,8 +958,11 @@ func (s *supervisor) reap() {
 		s.r.tokenEnded(a)
 		s.e.say("ENDED %s exit %d %dk $%.2f %s", name, a.Exit, a.Context/1000, a.Cost, a.Result)
 		offline := offlineResult(a.Result)
+		limited := !x.limit.IsZero() && a.Exit != 0
 		quick := a.Ended.Sub(a.Started) < time.Minute && a.Exit != 0
-		if offline {
+		if limited {
+			// launching already waits for the reset (limited); the ticket loses no try
+		} else if offline {
 			if !s.netDown {
 				s.e.say("OFFLINE the API cannot be reached: tickets go back without counting a try; launching waits for the network")
 			}
@@ -950,10 +973,10 @@ func (s *supervisor) reap() {
 			s.pauseFor = time.Duration(s.r.Cfg.PauseMinutes) * time.Minute
 		}
 		if a.Role == "investigator" {
-			s.investigated(a, offline || quick)
+			s.investigated(a, offline || quick || limited)
 		}
 		if a.Role == "answerer" {
-			s.answered(a, offline || quick)
+			s.answered(a, offline || quick || limited)
 		}
 		if a.Ticket == "" {
 			continue
@@ -966,6 +989,9 @@ func (s *supervisor) reap() {
 			t.Cost += a.Cost
 			if t.State == Building && other != "" {
 				// another builder still works on it: it stays building under that one, and no try is counted
+			} else if t.State == Building && limited {
+				t.State = Open // the plan's usage limit stopped it, not the ticket: it starts again at the reset
+				t.dateWhy = fmt.Sprintf("%s hit the usage limit; no try is counted; it starts again after %s", a.Name, x.limit.Local().Format("Mon 15:04"))
 			} else if t.State == Building && offline {
 				t.State = Open // the network failed, not the ticket
 				t.dateWhy = a.Name + " lost the network; no try is counted"

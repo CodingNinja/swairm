@@ -61,6 +61,12 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 	if gs, first := r.focus(ts); len(gs) > 0 {
 		e.say("FOCUS %s: %s first, before other ready work (swairm focus off [terms])", focusWords(groupTerms(gs)), focusCount(ts, first))
 	}
+	if l := readLimit(); time.Now().Before(l.Until) {
+		e.say("LIMITED usage limit (%s): launching waits until %s", l.Kind, l.Until.Local().Format("Mon 15:04"))
+	}
+	if es := r.schedules(); len(es) > 0 {
+		e.say("SCHEDULED %d schedule(s) hold tickets: swairm schedule", len(es))
+	}
 	for _, n := range r.unusableRules() {
 		e.say("gate_rerun.%s needs \"match\": a pattern with one group for a failed test in the gate log, e.g. "+
 			`"%s": {"run": "<command with {tests}>", "match": "^FAILED (\\S+)"}`, n, n)
