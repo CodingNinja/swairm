@@ -38,7 +38,8 @@ owner can decide reaches them as a notification and on the board.
   `swairm focus off [terms]` ends one or all.
 - **Park work until later** (only when the owner asks): `swairm schedule reset label:<l>` holds the matching open
   tickets and the daemon releases them when the plan's usage limit resets; instead of `reset`: a time (`03:00`,
-  `2h`, `2026-12-13T03:00`) or `landed:<ticket>`. `swairm schedule` lists them; `swairm schedule reset-at 03:00`
+  `2h`, `2026-12-13T03:00`) or `landed:<ticket>`. A ticket already held or building is taken only when named
+  with `id:`. `swairm schedule` lists them; `swairm schedule reset-at 03:00`
   says when the usage resets. An agent refused for the usage limit costs no try: launching waits for the reset.
 - **Settings:** `swairm config` lists them with the values in effect; `swairm config key=value` sets one
   (`key=` for the default); `swairm help config` explains each.

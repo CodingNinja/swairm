@@ -31,7 +31,8 @@ end with the result `Claude AI usage limit reached|<unix>`.
   reason starting `scheduled:`, and records them in `schedule.json`. `<when>` is `reset` (the next usage reset of
   the account logged in when it was made, known now or learned later), a time (`03:00`, `2h`,
   `2026-12-13T03:00`) or `landed:<ticket>`. The daemon's 30-second pass releases the ones still held for the
-  schedule when it is due.
+  schedule when it is due. A ticket already building or on hold is taken only when a term names it (`id:`): its
+  builder is told to stop and its hold reason becomes the schedule's.
 - `swairm schedule reset-at <time>` lets the owner say when the usage resets. `swairm schedule off` drops every
   schedule and leaves its tickets on hold. Only the owner or the conductor sets a schedule; the MCP tool allows it.
 

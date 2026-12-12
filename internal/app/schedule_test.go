@@ -90,8 +90,13 @@ func TestScheduleReleasesHolds(t *testing.T) {
 	sw(t, d, "", "ticket", "new", "--id", "b", "--title", "b", "--label", "night")
 	sw(t, d, "", "ticket", "new", "--id", "c", "--title", "c")
 	sw(t, d, "", "ticket", "new", "--id", "dep", "--title", "dep")
+	sw(t, d, "", "ticket", "new", "--id", "h", "--title", "h", "--label", "night")
+	sw(t, d, "", "ticket", "set", "h", "state=hold", "reason=waiting on design")
 	out, c := sw(t, d, "", "schedule", "reset", "label:night")
 	must(t, "SCHEDULED 2 on hold", out, c)
+	must(t, "h hold (name it with id: to take it)", out, c)
+	out, c = sw(t, d, "", "schedule", "2h", "id:h")
+	must(t, "SCHEDULED 1 on hold", out, c)
 	out, c = sw(t, d, "", "schedule", "landed:dep", "id:c")
 	must(t, "SCHEDULED 1 on hold, start when dep lands", out, c)
 	r, _ := openRepo(d)
@@ -115,6 +120,9 @@ func TestScheduleReleasesHolds(t *testing.T) {
 	}
 	if tk, _ := r.load("c"); tk.State != Hold {
 		t.Fatal("c waits for dep, not the reset")
+	}
+	if tk, _ := r.load("h"); tk.State != Open {
+		t.Fatalf("h, named by id, was taken into its 2h schedule and released: got %s", tk.State)
 	}
 	r.update("dep", func(tk *Ticket) error { tk.State = Landed; return nil })
 	r.runSchedules(time.Now())

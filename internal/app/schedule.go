@@ -286,13 +286,16 @@ func cmdSchedule(e *Env, r *Repo, who string, args []string) int {
 		if !focusMatch(t, terms, areas) {
 			continue
 		}
-		switch t.State {
-		case Open:
+		// An open ticket is held; one building or held already is taken only when named by id (its builder is told
+		// to stop, its hold reason becomes the schedule's), so a broad term never sweeps up a hold kept for a reason.
+		named := slices.Contains(terms, "id:"+t.ID)
+		switch {
+		case t.State == Open || named && (t.State == Building || t.State == Hold):
 			if ticketSet(quiet, r, []string{t.ID, "state=hold", "reason=" + schedPrefix + "starts " + x.says()}) == 0 {
 				x.IDs = append(x.IDs, t.ID)
 			}
-		case Building, Hold:
-			left = append(left, t.ID+" "+t.State)
+		case t.State == Building || t.State == Hold:
+			left = append(left, t.ID+" "+t.State+" (name it with id: to take it)")
 		}
 	}
 	if len(x.IDs) == 0 {
