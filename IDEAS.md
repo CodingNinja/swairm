@@ -138,3 +138,16 @@ evidence each. Build one only when it shows up again.
   - What is worse through Bash is how often it fails: `sed -i` 9% of calls, a heredoc write 5%, a script edit
     2.7%, Edit 0.7%.
   - Drop the line (63 bytes of a card that is 2,008 of its 2,100), or replace it with one about `sed -i`.
+- Several Claude accounts, switching when one is spent: may swairm start each agent under one of several accounts
+  and move on when one hits its usage limit? Asked 2026-12-12; spike stopped at the terms on 2026-12-13, so nothing
+  was built or tested and no follow-up tickets were filed. The terms say no, or at best leave it unclear:
+  - The Usage Policy ("Do Not Abuse Our Platform") bars creating multiple accounts to "circumvent product
+    guardrails", and bars intentionally bypassing "capabilities, restrictions, or guardrails established within our
+    products". A plan's usage limit is such a restriction.
+  - Claude Code's legal page: plan usage limits "assume ordinary, individual usage of Claude Code and the Agent
+    SDK", and OAuth sign-in is for "ordinary use"; developers building on the Agent SDK should use an API key.
+  - The Consumer Terms bar "bypassing any of our systems or protective measures" and sharing an account.
+  - The allowed ways to keep working past a limit: wait for the reset (decision 0076 does that), raise the plan or
+    buy extra usage, or run agents on an API key, which is billed per token and has no plan limit.
+  - Look again only if Anthropic says in writing that one person may rotate their own accounts this way. Until
+    then, decision 0076's per-account record serves an owner who switches accounts by hand, nothing more.
