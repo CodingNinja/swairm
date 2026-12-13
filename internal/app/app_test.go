@@ -873,6 +873,14 @@ func TestScopesOverlap(t *testing.T) {
 		{"lib/x/", "lib/", true},
 		{"**/*.md", "anything/at/all.go", true},
 		{"docs/a.md", "docs/b/**", false},
+		{"apps/*/config/steps/*.yaml", "apps/x/shared/src/view.ts", false}, // a glob is not a prefix
+		{"apps/*/config/steps/*.yaml", "apps/x/config/steps/a.yaml", true},
+		{"src/*", "src/x/a.ts", true}, // src/x may be a directory
+		{"src/*.py", "src/x/a.ts", false},
+		{"src/*.yaml", "src/*.ts", false},
+		{"src/x*.go", "src/*_test.go", true},
+		{"src/[ab].go", "src/c.go", false},
+		{"./src/", "src/a.py", true},
 	}
 	for _, c := range cases {
 		if got := scopesOverlap(c.a, c.b); got != c.want {

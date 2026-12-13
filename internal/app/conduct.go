@@ -983,8 +983,10 @@ func (s *supervisor) reap() {
 			continue
 		}
 		other := ""
+		var aw []string
 		if a.Role == "builder" {
 			other = s.r.liveBuilder(a.Ticket, a.Name)
+			aw = s.r.awaitsAtEnd(a.Ticket, a.Started, a.Ended)
 		}
 		s.r.update(a.Ticket, func(t *Ticket) error {
 			t.Cost += a.Cost
@@ -996,6 +998,11 @@ func (s *supervisor) reap() {
 			} else if t.State == Building && offline {
 				t.State = Open // the network failed, not the ticket
 				t.dateWhy = a.Name + " lost the network; no try is counted"
+			} else if t.State == Building && len(aw) > 0 {
+				// It ended waiting on other work (BLOCKED on a file or a ticket): a new builder would only wait again in
+				// a lane, so the ticket starts once what it waited on holds (awaitsOn). Not the ticket's failure: no try.
+				t.State, t.Awaits = Open, &Awaiting{Conds: aw, Since: time.Now()}
+				t.dateWhy = fmt.Sprintf("%s ended waiting on %s; no try is counted; it starts again once that holds", a.Name, strings.Join(aw, " or "))
 			} else if t.State == Building {
 				t.State = Open
 				t.dateWhy = fmt.Sprintf("%s ended without finishing (%dk context): %s", a.Name, a.Context/1000, cmp.Or(a.Result, fmt.Sprintf("exit %d", a.Exit)))

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -329,12 +330,26 @@ func (r *Repo) filesBusyOn(t *Ticket, h holders, locks []fileLock) (owner, entry
 	return "", ""
 }
 
-// scopesOverlap reports whether two scope entries (paths, directories or globs) may name a common file. It
-// compares what comes before the first wildcard, so it errs towards overlap: "src/*.py" and "src/x/a.ts" overlap.
+// scopesOverlap reports whether two scope entries (paths, directories or globs) may name a common file. It compares
+// them a directory at a time and errs towards overlap: a segment with a wildcard meets a plain one it matches, two
+// with wildcards meet unless the text before or after their wildcards differs, "**" meets anything from there on,
+// and an entry that ends first may name a directory holding the other. So "src/*.py" and "src/x/a.ts" do not
+// overlap, while "src/*" and "src/x/a.ts" do.
 func scopesOverlap(a, b string) bool {
-	pa, wa := cutWild(a)
-	pb, wb := cutWild(b)
-	return covers(pa, wa, pb) || covers(pb, wb, pa)
+	as, bs := scopeSegs(a), scopeSegs(b)
+	for i := 0; i < len(as) && i < len(bs); i++ {
+		if strings.Contains(as[i], "**") || strings.Contains(bs[i], "**") {
+			return true
+		}
+		if !segsMeet(as[i], bs[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func scopeSegs(s string) []string {
+	return strings.Split(strings.TrimSuffix(strings.TrimPrefix(s, "./"), "/"), "/")
 }
 
 func cutWild(s string) (string, bool) {
@@ -345,12 +360,24 @@ func cutWild(s string) (string, bool) {
 	return s, false
 }
 
-func covers(p string, wild bool, q string) bool {
-	if wild {
-		return strings.HasPrefix(q, p) || strings.HasPrefix(p, q)
+// segsMeet: two path segments, either a glob, may name the same file or directory.
+func segsMeet(x, y string) bool {
+	wx, wy := strings.ContainsAny(x, "*?["), strings.ContainsAny(y, "*?[")
+	switch {
+	case !wx && !wy:
+		return x == y
+	case !wx:
+		x, y = y, x
+		fallthrough
+	case !wy:
+		ok, err := path.Match(x, y)
+		return ok || err != nil
+	case strings.ContainsAny(x+y, "["):
+		return true
 	}
-	d := strings.TrimSuffix(p, "/")
-	return strings.TrimSuffix(q, "/") == d || strings.HasPrefix(q, d+"/")
+	px, py := x[:strings.IndexAny(x, "*?")], y[:strings.IndexAny(y, "*?")]
+	sx, sy := x[strings.LastIndexAny(x, "*?")+1:], y[strings.LastIndexAny(y, "*?")+1:]
+	return (strings.HasPrefix(px, py) || strings.HasPrefix(py, px)) && (strings.HasSuffix(sx, sy) || strings.HasSuffix(sy, sx))
 }
 
 func (r *Repo) releaseLocks(id string) {
@@ -424,6 +451,10 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 		return 1
 	}
 	if !next && t.State == Open && !force {
+		if on := r.awaitsOn(t); on != "" {
+			e.say("WAITING %s: its last builder ended waiting on %s. It starts by itself once that holds, or --force.", id, on)
+			return 1
+		}
 		h := r.holders()
 		if o := r.filesBusy(t, h, r.locks(h.live)); o != "" {
 			e.say("BUSY %s: %s is building files in its scope. It starts by itself once they are free (swairm wait landed:%s), or --force.", id, o, o)
@@ -441,7 +472,7 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 		if t.Bounce != "" {
 			mode = "BOUNCED"
 		}
-		t.State, t.HandedOver = Building, time.Time{}
+		t.State, t.HandedOver, t.Awaits = Building, time.Time{}, nil
 		if t.Started.IsZero() {
 			t.Started = time.Now()
 		}
@@ -498,7 +529,7 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 		ts := r.all()
 		idx := byID(ts)
 		var best *Ticket
-		waiting, building, onFiles := 0, 0, 0
+		waiting, building, onFiles, awaiting := 0, 0, 0, 0
 		h := r.holdersOf(ts)
 		locks := r.locks(h.live)
 		o := r.startOrder(ts)
@@ -517,6 +548,10 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 			case "ready":
 				if r.liveBuilder(t.ID, "") != "" { // a builder still runs on it (released from hold): never a second
 					building++
+					continue
+				}
+				if r.awaitsOn(t) != "" {
+					awaiting++
 					continue
 				}
 				if r.filesBusy(t, h, locks) != "" {
@@ -539,7 +574,11 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 			return fmt.Errorf("NONE ready that a waiting builder lends its lane to")
 		}
 		if best == nil {
-			return fmt.Errorf("NONE ready (%d waiting on deps, %d on files a building ticket owns, %d building)", waiting, onFiles, building)
+			more := ""
+			if awaiting > 0 {
+				more = fmt.Sprintf(", %d on what their last builder waited for", awaiting)
+			}
+			return fmt.Errorf("NONE ready (%d waiting on deps, %d on files a building ticket owns%s, %d building)", waiting, onFiles, more, building)
 		}
 		id = best.ID
 		why := resumeWhy(r, best)
@@ -547,7 +586,7 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 			if t.State == Building { // its builder went quiet or its start was cut off: a new one takes over
 				t.Dates = append(t.Dates, Dated{At: time.Now().Truncate(time.Second), What: "resumed", Note: why, By: r.by()})
 			}
-			t.State, t.HandedOver = Building, time.Time{}
+			t.State, t.HandedOver, t.Awaits = Building, time.Time{}, nil
 			r.touch(id)
 			r.markStart(id)
 			return nil

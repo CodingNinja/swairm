@@ -203,7 +203,9 @@ it grows: at the agent's limit (`max_context`, or its ticket's own: [limits.go](
 at `stop_context` (1.4 times that) it stops the agent. Unfinished
 work goes back with a back-off, and on hold after `max_tries` (four). A ticket whose builder ended after `WRAP UP`
 was handed over: no back-off, it keeps its files and starts first until its next builder starts (`handedOver` in
-[work.go](work.go), decision 0070).
+[work.go](work.go), decision 0070). A ticket whose builder ended in, or just after, a `swairm wait` that had not
+ended keeps what it waited on (`awaits`): no try is counted, and it starts once that holds (`awaitsOn` in
+[wait.go](wait.go), decision 0077).
 
 [stuck.go](stuck.go) is the watcher for stuck work: three plain rules on building tickets every 30
 seconds, and a short investigator agent only for a ticket that trips one.

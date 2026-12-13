@@ -53,7 +53,8 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 	}
 	// Recorded while it waits, so status, the board and the daemon (deadlocks, what starts first) can see who waits
 	// on what. The owner's sessions are all "main": each keeps its own record.
-	timedOut := false
+	timedOut, met := false, false
+	isTicket := idRe.MatchString(who) && r.ticketExists(who)
 	{
 		key := who
 		if who == "main" {
@@ -86,6 +87,14 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 			} else {
 				os.Remove(wf)
 			}
+			// A builder's wait that ended unmet (its deadline, or a message woke it) is kept apart from the live
+			// record: should the builder end soon after, its ticket waits for the same thing (awaitsAtEnd).
+			if lf := r.p("waits", who+".last"); isTicket && !met {
+				rec.Until = time.Now()
+				writeJSON(lf, rec)
+			} else if isTicket {
+				os.Remove(lf)
+			}
 		}()
 		if who != "main" {
 			defer r.conductorSeen(who) // the ten minutes it has to act start when the wait returns
@@ -101,7 +110,6 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 		}
 	}
 	deadline := time.Now().Add(time.Duration(forMin * float64(time.Minute)))
-	isTicket := idRe.MatchString(who) && r.ticketExists(who)
 	standby := who == "conductor" && os.Getenv("SWAIRM_AGENT") == "" && conductIsOn(r)
 	for _, c := range conds {
 		if c != "msg" && c != "question:conductor" {
@@ -114,6 +122,7 @@ func cmdWait(e *Env, r *Repo, who string, args []string) int {
 	for {
 		for _, c := range conds {
 			if code, ok := r.check(e, who, c, initial); ok {
+				met = true
 				return code
 			}
 		}
@@ -248,7 +257,7 @@ func (r *Repo) check(e *Env, who, c string, initial map[string]string) (int, boo
 		h := r.holdersOf(ts)
 		locks := r.locks(h.live)
 		for _, t := range ts {
-			if shown(t, idx) == "ready" && r.filesBusy(t, h, locks) == "" {
+			if shown(t, idx) == "ready" && r.filesBusy(t, h, locks) == "" && r.awaitsOn(t) == "" {
 				e.say("READY %s %s", t.ID, t.Title)
 				return 0, true
 			}
@@ -314,7 +323,76 @@ func (r *Repo) waiting() []waitEdge {
 			out = append(out, waitEdge{Who: w.Who, On: on, Cond: c, Since: w.Since})
 		}
 	}
+	for _, t := range r.all() { // a ticket held for what its last builder waited on waits too: shown, and in rings
+		if r.awaitsOn(t) != "" {
+			for _, c := range t.Awaits.Conds {
+				out = append(out, waitEdge{Who: t.ID, On: r.waitTarget(t.ID, c), Cond: c, Since: t.Awaits.Since})
+			}
+		}
+	}
 	return out
+}
+
+// awaitWindow: a builder that ends this soon after a wait that had not ended was most likely stopped by it.
+const awaitWindow = 10 * time.Minute
+
+// awaitsAtEnd is what a ticket's builder that started at started and ended at ended was still waiting on: a wait
+// cut off when it ended, or one that ended unmet in the last awaitWindow. Only waits a new builder cannot get past
+// any sooner count (landed:, free:, answer:, job:), and only those that still do not hold. Seen once: the record
+// of the unmet wait is removed.
+func (r *Repo) awaitsAtEnd(id string, started, ended time.Time) []string {
+	var w waitRec
+	lf := r.p("waits", id+".last")
+	cut := readJSON(r.p("waits", id+".json"), &w) == nil && w.Until.IsZero() && !alive(w.Pid)
+	if !cut && (readJSON(lf, &w) != nil || w.Until.Before(started) || ended.Sub(w.Until) > awaitWindow) {
+		w.Conds = nil
+	}
+	os.Remove(lf)
+	var out []string
+	for _, c := range w.Conds {
+		if k, _, _ := strings.Cut(c, ":"); (k == "landed" || k == "free" || k == "answer" || k == "job") && !r.holdsNow(id, c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// awaitsOn is what an open ticket waits for before it starts again, as its last builder did (Ticket.Awaits): ""
+// once any of it holds.
+func (r *Repo) awaitsOn(t *Ticket) string {
+	if t.Awaits == nil || t.State != Open {
+		return ""
+	}
+	for _, c := range t.Awaits.Conds {
+		if r.holdsNow(t.ID, c) {
+			return ""
+		}
+	}
+	return strings.Join(t.Awaits.Conds, " ")
+}
+
+// holdsNow tests a wait condition for who without acting on it, as check would. A ticket, question or job that is
+// not there holds: nothing waits for what cannot come.
+func (r *Repo) holdsNow(who, c string) bool {
+	k, v, _ := strings.Cut(c, ":")
+	switch k {
+	case "landed":
+		t, err := r.load(v)
+		return err != nil || t.State == Landed || t.State == Cancelled
+	case "free":
+		return r.owner(v, who) == ""
+	case "answer":
+		n, _ := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(v), "Q"))
+		for _, q := range r.questions() {
+			if q.N == n {
+				return q.Answer != ""
+			}
+		}
+	case "job":
+		j, err := r.job(v)
+		return err != nil || !j.running()
+	}
+	return true
 }
 
 // deadlocks finds tickets that wait on each other in a ring: none of them can move until one gives way.
@@ -394,7 +472,7 @@ func (r *Repo) waitTarget(who, c string) string {
 
 // awaitedSet is the tickets someone waits on, from an agent or the owner's own session (wait landed:<id>,
 // ticket:<id>, free:<path> for the ticket that holds the file, job:<name> for the ticket that started it), and the
-// unlanded deps they wait for: they start after a red base's fix, before the owner's focus, and
+// unlanded deps they wait for, and what a ticket held for its last builder's wait waits on (awaitsOn): they start after a red base's fix, before the owner's focus, and
 // their checks go first for a heavy slot. A wait that just ended at its deadline still counts while it bridges
 // to the same wait asked again, so the ticket keeps its place between two waits.
 func (r *Repo) awaitedSet(ts []*Ticket) map[string]bool {
@@ -403,6 +481,15 @@ func (r *Repo) awaitedSet(ts []*Ticket) map[string]bool {
 		for _, c := range w.Conds {
 			if v := r.waitTarget(w.Who, c); v != "" {
 				on[v] = true
+			}
+		}
+	}
+	for _, t := range ts {
+		if r.awaitsOn(t) != "" {
+			for _, c := range t.Awaits.Conds {
+				if v := r.waitTarget(t.ID, c); v != "" {
+					on[v] = true
+				}
 			}
 		}
 	}
