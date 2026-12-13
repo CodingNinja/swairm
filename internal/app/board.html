@@ -493,7 +493,7 @@ a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{col
    every frame while the board is open: a full core in Safari during a busy build. board_motion_test.go checks it. */
 .livedot{position:relative;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
 .livedot::after{content:"";position:absolute;inset:0;border-radius:inherit;background:inherit;opacity:0}
-@media (prefers-reduced-motion:no-preference){.livedot::after{animation:pulse 2s ease-out infinite;animation-delay:var(--p,0s)}}
+@media (prefers-reduced-motion:no-preference){.livedot::after{animation:pulse 2s ease-out infinite}}
 @keyframes pulse{0%{transform:none;opacity:.6}70%,100%{transform:scale(2.75);opacity:0}}
 .pill.live{cursor:pointer;display:inline-flex;gap:5px;align-items:center}.pill.live .livedot{width:6px;height:6px}
 .ag{cursor:pointer}.ag:hover b{color:var(--accent)}.ag .doing{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -536,7 +536,7 @@ a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{col
 .phases li.on::after{border-color:var(--c);border-width:3px}
 .phases li.bad{color:var(--bad)}.phases li.bad::after{border-color:var(--bad)}
 @media (prefers-reduced-motion:no-preference){
-  .tile.live .phases li.on::before{animation:beat 2s ease-out infinite;animation-delay:var(--p,0s)}
+  .tile.live .phases li.on::before{animation:beat 2s ease-out infinite}
   .tile.enter{animation:rise .55s cubic-bezier(.2,.8,.2,1) backwards}
   .tile.landed{animation:land 2.6s ease forwards}
   .now.typing.bk .nt::after{opacity:0}}
@@ -1033,7 +1033,37 @@ function model(){
 /* ---------- header: stats and the lanes control ---------- */
 // setH writes an element's HTML only when it changed, so a control keeps its hover, its focus and its animation
 // from one poll to the next.
-function setH(el,h){if(el._h!==h){el._h=h;el.innerHTML=h}}
+// setH(el,h), or el.html=h: el shows h. Only what differs from what it shows now is changed (morph), so a refresh
+// on a busy build does not rebuild, lay out and repaint the whole page every few seconds, and the parts that stay
+// keep their animation, scroll and focus.
+function setH(el,h){if(el._h!==h){el._h=h;morph(el,h)}}
+Object.defineProperty(Element.prototype,'html',{set(h){setH(this,h)},configurable:true});
+// morph: el's children become those of h. Siblings are matched by tag and key (id, data-id, data-key, data-m); a
+// kept element gets the new attributes and its children are matched in turn. An age (data-since) keeps the text
+// tick() wrote in it.
+const MT=document.createElement('template');
+function morph(el,h){MT.innerHTML=h;mkids(el,MT.content)}
+const mkey=n=>n.nodeType===1?n.id||n.getAttribute('data-id')||n.getAttribute('data-key')||n.getAttribute('data-m')||'':'';
+const msame=(x,y)=>x.nodeType===y.nodeType&&x.nodeName===y.nodeName&&mkey(x)===mkey(y);
+function mkids(a,b){
+  let x=a.firstChild;
+  for(let y=b.firstChild;y;){const ny=y.nextSibling;
+    if(x&&msame(x,y)){mnode(x,y);x=x.nextSibling}
+    else{let m=null;if(mkey(y))for(let z=x&&x.nextSibling;z;z=z.nextSibling)if(msame(z,y)){m=z;break}
+      if(m){a.insertBefore(m,x);mnode(m,y)}else a.insertBefore(y,x)}
+    y=ny}
+  while(x){const n=x.nextSibling;x.remove();x=n}
+}
+function mnode(x,y){
+  if(x.nodeType!==1){if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue;return}
+  for(const at of [...x.attributes])if(!y.hasAttributeNS(at.namespaceURI,at.localName))x.removeAttributeNS(at.namespaceURI,at.localName);
+  for(const at of y.attributes)if(x.getAttributeNS(at.namespaceURI,at.localName)!==at.value)x.setAttributeNS(at.namespaceURI,at.name,at.value);
+  if(x.nodeName==='INPUT'){x.checked=y.checked;if(x!==document.activeElement&&x.value!==y.value)x.value=y.value}
+  if(x.nodeName==='TEXTAREA'&&x!==document.activeElement&&x.value!==y.value)x.value=y.value;
+  if(!(x.hasAttribute('data-since')&&!y.firstChild))mkids(x,y)}
+// inStep: every looping animation counts from the page's time zero, so the live dots and beats pulse together however
+// late their element came. Their lengths all divide 4 s.
+function inStep(){for(const a of document.getAnimations())if(a.startTime!==0&&a.effect?.getTiming().iterations===Infinity)a.startTime=0}
 function renderHead(){
   setH($('#pjb'),`<span class="pdot${st.repo==='*'?' all':st.conduct?' on':''}"></span><span class="nm">${st.repo==='*'?'All projects':esc(st.repo||'No project')}</span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>`);
   const T=st.tickets||[], c={};for(const [k] of FS)c[k]=T.filter(t=>t.state===k).length;
@@ -1066,7 +1096,7 @@ function renderHead(){
   $('#loff')&&($('#loff').onclick=()=>post('/api/lanes',{repo:st.repo,lanes:0}));
   $('#lon')&&($('#lon').onclick=()=>post('/api/lanes',{repo:st.repo,lanes:opts().lanes}));
   const ms=[...new Set(T.map(t=>t.milestone||'(none)'))], cur=LS.get('swairm.ms.'+repo,'');
-  $('#msf').innerHTML='<option value="">All milestones</option>'+ms.map(m=>`<option ${m===cur?'selected':''}>${esc(m)}</option>`).join('');
+  {const h='<option value="">All milestones</option>'+ms.map(m=>`<option ${m===cur?'selected':''}>${esc(m)}</option>`).join(''),f=$('#msf');if(f._h!==h){f._h=h;f.innerHTML=h}}
 }
 function renderToolbar(){
   const b=mode==='build';
@@ -1084,7 +1114,7 @@ function renderToolbar(){
   if(document.activeElement!==$('#pace'))$('#pace').value=o.pace;
   $('#inhold').checked=o.hold;
   const over=+LS.get('swairm.pace.'+repo,0);
-  $('#pacenote').innerHTML=over?(o.measured?`your setting · measured ${o.measured} min (<a class="link" id="pacereset">use it</a>)`:'your setting'):o.measured?`measured from ${st.pace_n} recent landings`:'a guess until tickets land here';
+  $('#pacenote').html=over?(o.measured?`your setting · measured ${o.measured} min (<a class="link" id="pacereset">use it</a>)`:'your setting'):o.measured?`measured from ${st.pace_n} recent landings`:'a guess until tickets land here';
   $('#pacereset')&&($('#pacereset').onclick=()=>{LS.set('swairm.pace.'+repo,'');M=null;render()});
   const ap=$('#applyl');ap.hidden=!fc||(st.conduct&&o.lanes===st.lanes);ap.textContent=st.conduct?`Run ${o.lanes} lanes now`:`Start ${o.lanes} lanes now`;
 }
@@ -1098,12 +1128,13 @@ function render(){
   const sq=!b&&!!Q.trim();
   for(const v of VIEWS)$('#v-'+v).hidden=b||sq||v!==view;
   $('#v-build').hidden=!b;$('#v-search').hidden=!sq;
-  if(!st.repo){$(b?'#tiles':'#board').innerHTML='<div class="empty">No repositories yet. Run any swairm command in a git repository.</div>';return}
+  if(!st.repo){$(b?'#tiles':'#board').html='<div class="empty">No repositories yet. Run any swairm command in a git repository.</div>';return}
   if(b)renderBuild();else if(sq)renderSearch();else ({features:renderFeatures,board:renderBoard,map:renderMap,timeline:renderTimeline,insights:renderInsights})[view]();
   if(jobsWant){jobsWant=false;openJobs()}else if(jobsOn)renderJobs();
   if(gmOn)renderGateMode();
   if(TX.name)txRender();
   if(TK.id)renderTicket();
+  inStep();
 }
 
 /* ---------- Filters: epic, type, area, label ---------- */
@@ -1130,7 +1161,7 @@ function renderFilters(){
   const ft=filterTerms();
   if(ft.length&&st.repo!=='*')h+=isFocus(st.repo,ft)?`<button class="ghost on" data-unfocus="${esc(st.repo)}" data-uterms="${esc(JSON.stringify(ft))}" title="Stop focusing on these; the rest of the focus stays">Focused · stop</button>`
     :`<button class="ghost" data-focus="${esc(JSON.stringify(ft))}" data-frepo="${esc(st.repo)}" title="Add the tickets these filters show, and what they wait for, to the focus: they start before other ready work. Other work fills a lane only when none of them is ready">Focus on these</button>`;
-  el.innerHTML=h||'<span class="muted" title="Agents add them when they write tickets; by hand: swairm ticket set &lt;id&gt; epic=… labels=…">No epics, types or labels yet</span>';
+  el.html=h||'<span class="muted" title="Agents add them when they write tickets; by hand: swairm ticket set &lt;id&gt; epic=… labels=…">No epics, types or labels yet</span>';
   if(FD){if(document.querySelector(`[data-fdd="${FD.g}"]`)){fdList();fdPlace()}else fdShow(null)}
 }
 function fdShow(g){const m=$('#fmenu');
@@ -1229,7 +1260,7 @@ Written on this Mac by Apple’s on-device model from the feature’s name and i
       ${brief}
       <div><div class="fnums"><b>${Math.round(100*r.pct)}%</b><span>${r.c.landed} of ${r.n} landed</span></div>${segBar(r.c,r.n,r.live,`${r.k?epicName(r.k):'No feature'}: ${r.c.landed} of ${r.n} landed`)}<div class="fsub">${nums}</div></div>
       <div class="ffoot"><div class="feta">${eta}</div><div class="fsp"><div class="k">${r.week?`${r.week} landed this week`:'Last 14 days'}</div>${spark(r.all,now)}</div></div></article>`};
-  el.innerHTML=(T.length?head:'')+(shown.length?`<div class="fgal">${shown.map(t=>card(t)).join('')}</div>`:`<div class="empty">${T.length?'Every feature is finished. Tick “Show finished” to see them.':(st.tickets||[]).length?'No tickets match these filters.':'No tickets yet.'}</div>`)+
+  el.html=(T.length?head:'')+(shown.length?`<div class="fgal">${shown.map(t=>card(t)).join('')}</div>`:`<div class="empty">${T.length?'Every feature is finished. Tick “Show finished” to see them.':(st.tickets||[]).length?'No tickets match these filters.':'No tickets yet.'}</div>`)+
     (!showFin&&fin&&shown.length?`<div class="muted" style="padding:10px 2px">${fin} finished feature${fin===1?'':'s'} hidden. <a class="link" id="fshowfin">Show them</a></div>`:'');
   el.querySelectorAll('.fcard').forEach(c=>c.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===c){e.preventDefault();c.click()}});
   $('#fshowfin')&&($('#fshowfin').onclick=()=>{$('#showfin').checked=true;LS.set('swairm.showfin','1');renderFeatures()});
@@ -1249,14 +1280,14 @@ function renderSearch(){
   const el=$('#v-search'), q=Q.trim(), key=q+'\n'+repo, all=repo==='*', T=new Map((st.tickets||[]).map(t=>[t.id,t]));
   if(SR.key!==key&&!search.t)search();
   el.classList.toggle('busy',SR.key!==key);
-  if(SR.key===null||(SR.key!==key&&!SR.hits.length)){el.innerHTML='<div class="empty">Searching…</div>';return}
+  if(SR.key===null||(SR.key!==key&&!SR.hits.length)){el.html='<div class="empty">Searching…</div>';return}
   const H=SR.hits.filter(h=>T.has(h.id)), sk=SR.key.split('\n')[0];
   const ws=sk.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>1).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
   const re=ws.length?new RegExp(`(?<![\\p{L}\\p{N}])(${ws.join('|')})`,'giu'):null;
   const mark=s=>re?String(s).split(re).map((x,i)=>i%2?`<mark>${esc(x)}</mark>`:esc(x)).join(''):esc(s);
   const SN={waiting:'Backlog',hold:'On hold',ready:'Ready',open:'Ready',building:'Building',review:'Review',landed:'Landed',cancelled:'Cancelled'};
-  if(!H.length){el.innerHTML=`<div class="empty">No ticket is about “${esc(sk)}”${all?' in any project':''}. Try other words: a ticket is found by its words and their other forms.</div>`;return}
-  el.innerHTML=`<div class="srt"><b>${H.length}${SR.more?'+':''}</b> ticket${H.length===1?'':'s'} about “${esc(sk)}”${all?' in every project':''}, best first${SR.more?` · ${SR.more} more not shown: add a word`:''}</div><div class="srl">${H.map(h=>{const t=T.get(h.id), e=t.epic?epicName(t.epic):'';
+  if(!H.length){el.html=`<div class="empty">No ticket is about “${esc(sk)}”${all?' in any project':''}. Try other words: a ticket is found by its words and their other forms.</div>`;return}
+  el.html=`<div class="srt"><b>${H.length}${SR.more?'+':''}</b> ticket${H.length===1?'':'s'} about “${esc(sk)}”${all?' in every project':''}, best first${SR.more?` · ${SR.more} more not shown: add a word`:''}</div><div class="srl">${H.map(h=>{const t=T.get(h.id), e=t.epic?epicName(t.epic):'';
     return `<div class="sr"><div class="srh" style="--c:${SC[t.state]||'var(--wait)'}"><i></i>${SN[t.state]||esc(t.state)}${e?`<span>· ${esc(e)}</span>`:''}${t.milestone?`<span>· ${esc(t.milestone)}</span>`:''}</div>${card(t,h.field?`<div class="why"><b>${esc(h.field)}</b>${mark(h.text)}</div>`:'')}</div>`}).join('')}</div>`;
   el.querySelectorAll('.card').forEach(c=>c.onclick=e=>{if(e.target.closest('[data-agent],[data-f],a,button,input,select,form'))return;openTicket(c.dataset.id)});
 }
@@ -1387,12 +1418,13 @@ document.addEventListener('pointerdown',e=>{if(!TK.id||TK.edit||popUp()||e.butto
   if(!t.isConnected||t.closest('#tk,.card,[data-tk],[data-board],dialog,#tx'))return;closeTicket()});
 
 /* ---------- Board ---------- */
+const DMH=new Map(); // a milestone's Done column height, by its data-m
 function renderBoard(){
   const T0=st.tickets||[], showDone=$('#showdone').checked, now=Date.now(), cur=LS.get('swairm.ms.'+repo,'');
   const T=T0.filter(t=>(!cur||(t.milestone||'(none)')===cur)&&passes(t));
   renderQs($('#qs'));
   const dsc=new Map([...document.querySelectorAll('#board .ms')].map(m=>[m.dataset.m,m.querySelector('.col.done .cards')?.scrollTop||0]));
-  $('#board').innerHTML=groups(T).map(([g,name,tip])=>{
+  $('#board').html=groups(T).map(([g,name,tip])=>{
     const all=T.filter(t=>groupKey(t)===g), dn=all.filter(t=>t.state==='landed'||t.state==='cancelled').length;
     const complete=dn===all.length, pct=Math.round(100*dn/Math.max(1,all.length)), m=groupBy==='milestone'?g:groupBy+'|'+g;
     const isCol=collapsed.has(m)||(complete&&!collapsed.has('!'+m));
@@ -1401,22 +1433,22 @@ function renderBoard(){
     return `<div class="ms ${isCol?'collapsed':''}" data-m="${esc(m)}"><div class="head"><span>${isCol?'▸':'▾'}</span><span class="name" title="${esc(tip)}">${name}</span>
       <div class="bar"><i style="width:${pct}%"></i></div><span class="muted">${dn}/${all.length} done${complete?' · complete':''}${hidden?` · ${hidden} older done hidden`:''}</span></div>
       <div class="cols">${COLS.map(([k,l])=>{const cs=vis.filter(t=>colOf(t.state)===k);
-        return `<div class="col ${k}"><h3>${l} ${cs.length}</h3><div class="cards">${cs.map(t=>card(t)).join('')}</div></div>`}).join('')}</div></div>`}).join('')||(T0.length?'<div class="empty">No tickets match these filters. <a class="link" data-fclear>Clear filters</a></div>':'<div class="empty">No tickets yet. Ask an agent to plan the work: it writes tickets with swairm ticket import.</div>');
+        return `<div class="col ${k}"${k==='done'&&DMH.has(m)?` style="min-height:${DMH.get(m)}px"`:''}><h3>${l} ${cs.length}</h3><div class="cards">${cs.map(t=>card(t)).join('')}</div></div>`}).join('')}</div></div>`}).join('')||(T0.length?'<div class="empty">No tickets match these filters. <a class="link" data-fclear>Clear filters</a></div>':'<div class="empty">No tickets yet. Ask an agent to plan the work: it writes tickets with swairm ticket import.</div>');
   document.querySelectorAll('#board .ms').forEach(m=>{const c=m.querySelector('.col.done'),k=c?.querySelector('.cards');if(!k||!k.firstChild)return;
-    c.style.minHeight=Math.min(300,k.getBoundingClientRect().top-c.getBoundingClientRect().top+k.scrollHeight)+'px';k.scrollTop=dsc.get(m.dataset.m)||0});
+    const v=Math.round(Math.min(300,k.getBoundingClientRect().top-c.getBoundingClientRect().top+k.scrollHeight));
+    if(DMH.get(m.dataset.m)!==v){DMH.set(m.dataset.m,v);c.setAttribute('style',`min-height:${v}px`)}const sc=dsc.get(m.dataset.m)||0;if(k.scrollTop!==sc)k.scrollTop=sc});
   document.querySelectorAll('.ms>.head').forEach(h=>h.onclick=()=>{const m=h.parentElement.dataset.m, c=h.parentElement.classList.contains('collapsed');
     if(c){collapsed.delete(m);collapsed.add('!'+m)}else{collapsed.add(m);collapsed.delete('!'+m)} save(); renderBoard()});
   document.querySelectorAll('#board .card').forEach(c=>c.onclick=e=>{if(e.target.closest('[data-agent],[data-f],a,button,input,select,form'))return;openTicket(c.dataset.id)});
-  $('#agents').innerHTML=((st.agents||[]).length?st.agents.map(a=>`<div class="ev ag" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><div><span class="livedot" style="width:6px;height:6px"></span> <b>${esc(a.name)}</b> · ${Math.round(a.context/1000)}k ctx · ${ago(a.started)}</div>${a.doing?`<div class="mono doing">${say(a.tool,a.doing)}</div>`:''}</div>`).join(''):'<div class="ev">none running</div>')+
+  $('#agents').html=((st.agents||[]).length?st.agents.map(a=>`<div class="ev ag" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><div><span class="livedot" style="width:6px;height:6px"></span> <b>${esc(a.name)}</b> · ${Math.round(a.context/1000)}k ctx · ${ago(a.started)}</div>${a.doing?`<div class="mono doing">${say(a.tool,a.doing)}</div>`:''}</div>`).join(''):'<div class="ev">none running</div>')+
     ((st.recent||[]).length?'<h2 style="margin-top:12px">Recently ended</h2>'+st.recent.map(a=>`<div class="ev ag" data-agent="${esc(a.name)}" title="Read its transcript"><b>${esc(a.name)}</b> · ${a.exit===0?'done':'exit '+a.exit} · ${ago(a.ended)} ago${a.cost_usd?` · $${a.cost_usd.toFixed(2)}`:''}</div>`).join(''):'');
-  $('#events').innerHTML=(st.events||[]).slice().reverse().map(l=>{const i=l.indexOf(' ');return `<div class="ev">${ago(l.slice(0,i))} · ${mdInline(l.slice(i+1)).replace(/^AGENT ([\w.-]+)/,'AGENT <a class="link" data-agent="$1">$1</a>')}</div>`}).join('')||'<div class="ev">nothing yet</div>';
-  $('#board').style.setProperty('--p',loopDelay());
+  $('#events').html=(st.events||[]).slice().reverse().map(l=>{const i=l.indexOf(' ');return `<div class="ev">${ago(l.slice(0,i))} · ${mdInline(l.slice(i+1)).replace(/^AGENT ([\w.-]+)/,'AGENT <a class="link" data-agent="$1">$1</a>')}</div>`}).join('')||'<div class="ev">nothing yet</div>';
 }
 // qWant: the question a notification's link asked for (?question=N): shown, marked and ready to answer, once.
 let qWant=+params.get('question')||0;
 function renderQs(el){
   const Q=(st.questions||[]);
-  el.innerHTML=Q.length?`<div class="qs"><b>Questions (${Q.length})</b>`+Q.map(q=>`<div class="q"><div><span class="pill ${q.to==='human'?'warn':''}">${esc(q.from)} → ${esc(q.to)}</span> ${mdText(q.text)} <span class="pill">${ago(q.at)} ago</span></div>`+
+  el.html=Q.length?`<div class="qs"><b>Questions (${Q.length})</b>`+Q.map(q=>`<div class="q"><div><span class="pill ${q.to==='human'?'warn':''}">${esc(q.from)} → ${esc(q.to)}</span> ${mdText(q.text)} <span class="pill">${ago(q.at)} ago</span></div>`+
     (q.default?`<div class="muted">Default if nobody answers: ${mdInline(q.default)}</div>`:'')+
     `<form data-n="${q.n}" data-repo="${esc(q.repo||'')}"><input type="text" placeholder="Your answer" required><button>Answer</button></form></div>`).join('')+'</div>':'';
   el.querySelectorAll('.q form').forEach(f=>{
@@ -1526,12 +1558,12 @@ function card(t,extra=''){
 const NW=132,NH=26,CG=58,RG=8,PAD=16;
 function renderMap(){
   const m=model(), f=LS.get('swairm.ms.'+repo,'');
-  if(!m.U.length){$('#mapwrap').innerHTML='<div class="empty">Nothing left to build: every ticket has landed.</div>';$('#mapside').innerHTML='';return}
+  if(!m.U.length){$('#mapwrap').html='<div class="empty">Nothing left to build: every ticket has landed.</div>';$('#mapside').html='';return}
   let ids=m.U.map(t=>t.id), ghost=new Set();
   if(f||F.size){const core=new Set(m.U.filter(t=>(!f||(t.milestone||'(none)')===f)&&passes(t)).map(t=>t.id));
     for(const id of [...core]){for(const d of m.by.get(id).deps||[])if(m.kids.has(d)&&!core.has(d))ghost.add(d);for(const k of m.kids.get(id))if(!core.has(k))ghost.add(k)}
     ids=[...core,...ghost]}
-  if(!ids.length){$('#mapwrap').innerHTML=`<div class="empty">Nothing left to build ${F.size?'that matches these filters':'in this milestone'}.</div>`;mapSide(m,new Set());return}
+  if(!ids.length){$('#mapwrap').html=`<div class="empty">Nothing left to build ${F.size?'that matches these filters':'in this milestone'}.</div>`;mapSide(m,new Set());return}
   let inMap=new Set(ids);
   const loners=ids.filter(id=>!(m.by.get(id).deps||[]).some(d=>inMap.has(d))&&!m.kids.get(id).some(k=>inMap.has(k)));
   ids=ids.filter(id=>!loners.includes(id));inMap=new Set(ids);
@@ -1564,8 +1596,8 @@ function renderMap(){
       (n?`<text class="cnt" x="${NW-6}" y="${NH/2+4}" text-anchor="end">+${n}</text>`:'')+`</g>`}
   const wrap=$('#mapwrap'),sl=wrap.scrollLeft,stp=wrap.scrollTop;
   const strip=loners.length?`<div style="padding:10px 14px;border-bottom:1px solid var(--line)"><span class="muted">${loners.length} tickets with no unfinished links:</span> <span class="chips" style="display:inline-flex">${loners.map(id=>chip(m,id)).join('')}</span></div>`:'';
-  if(!ids.length){wrap.innerHTML=strip;mapSide(m,inMap);return}
-  wrap.innerHTML=strip+`<svg class="${sel&&inMap.has(sel)?'focus':''}" width="${W*zoom}" height="${H*zoom}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Dependency map">${E}${N}</svg>`;
+  if(!ids.length){wrap.html=strip;mapSide(m,inMap);return}
+  wrap.html=strip+`<svg class="${sel&&inMap.has(sel)?'focus':''}" width="${W*zoom}" height="${H*zoom}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Dependency map">${E}${N}</svg>`;
   wrap.scrollLeft=sl;wrap.scrollTop=stp;
   wrap.querySelectorAll('.node').forEach(g=>{g.onclick=()=>{sel=sel===g.dataset.id?null:g.dataset.id;nav();renderMap()};g.onkeydown=e=>{if(e.key==='Enter'){g.onclick()}}});
   mapSide(m,inMap);
@@ -1574,11 +1606,11 @@ function chip(m,id){const t=m.by.get(id);return `<span class="chip" data-go="${e
 function mapSide(m,inMap){
   const side=$('#mapside');
   if(!sel||!m.by.get(sel)){
-    side.innerHTML=`<h2>How to read it</h2><p class="muted">Each box is an unfinished ticket; arrows run from a ticket to the work waiting on it. <b>+N</b> is how many tickets it unblocks in total. The orange chain is the critical path: ${m.chain.length} tickets, about ${dur(m.floor)} of work that has to run one after another, so no number of lanes finishes sooner.</p>`+
+    side.html=`<h2>How to read it</h2><p class="muted">Each box is an unfinished ticket; arrows run from a ticket to the work waiting on it. <b>+N</b> is how many tickets it unblocks in total. The orange chain is the critical path: ${m.chain.length} tickets, about ${dur(m.floor)} of work that has to run one after another, so no number of lanes finishes sooner.</p>`+
       `<h2>Critical path</h2><div class="path">${m.chain.map(id=>chip(m,id)).join('<span class="arr">→</span>')}</div>`;
   }else{
     const t=m.by.get(sel),F=m.F,deps=t.deps||[],kids=m.kids.get(sel)||[],w=m.why.get(sel)||(t.state==='hold'&&!m.o.hold?'on hold':'');
-    side.innerHTML=`<h2>${esc(sel)}</h2><div><b>${mdInline(t.title)}</b></div>
+    side.html=`<h2>${esc(sel)}</h2><div><b>${mdInline(t.title)}</b></div>
       <dl class="kv"><dt>State</dt><dd><span class="pill" style="color:${SC[t.state]}">${esc(t.state)}</span>${m.crit.has(sel)?' <span class="pill warn">critical path</span>':''}</dd>${t.state==='hold'?`<dt>On hold</dt><dd>${mdText(t.hold_reason||'no reason given')}</dd>`:''}
       <dt>Milestone</dt><dd>${esc(t.milestone||'—')}${t.epic?' · '+esc(epicName(t.epic)):''}</dd><dt>Model</dt><dd>${esc(t.model||'default')}${t.size?' · ~'+t.size+' lines':''}</dd>
       <dt>Forecast</dt><dd>${w?`<span class="pill bad">won't start: ${mdInline(w)}</span>`:F.start.has(sel)?`starts ${when(m.now,F.start.get(sel))}, lands ${when(m.now,F.end.get(sel))}<div class="muted">with ${m.o.lanes} lanes</div>`:'—'}</dd>
@@ -1593,7 +1625,7 @@ function mapSide(m,inMap){
 /* ---------- Timeline ---------- */
 function renderTimeline(){
   const m=model(),F=m.F,el=$('#v-timeline');
-  if(!m.U.length){el.innerHTML='<div class="empty">Nothing left to build: every ticket has landed.</div>';return}
+  if(!m.U.length){el.html='<div class="empty">Nothing left to build: every ticket has landed.</div>';return}
   const span=Math.max(F.span,1), pct=x=>(100*x/span).toFixed(3)+'%';
   const steps=[15,30,60,120,240,360,720,1440,2880,10080], step=steps.find(s=>span/s<=10)||10080;
   let ticks='';for(let x=0;x<=span;x+=step)ticks+=`<span class="tick" style="left:${pct(x)}">${x===0?'now':when(m.now,x)}</span>`;
@@ -1612,7 +1644,7 @@ function renderTimeline(){
       rows+=`<div class="tl-row"><div class="lab mono" title="${esc(plain(t.title))}">${esc(t.id)} <span class="muted">${mdInline(t.title)}</span></div><div class="trk">${grid}<span class="tb s-${t.state}${m.crit.has(t.id)?' crit':''}" data-go="${esc(t.id)}" style="left:${pct(s)};width:${pct(e-s)};background-color:${SC[t.state]}" title="${esc(t.id)}: ${when(m.now,s)} → ${when(m.now,e)} (${dur(e-s)})${m.crit.has(t.id)?' · critical path':''}"></span></div></div>`}
   }
   const bl=m.blocked;
-  el.innerHTML=`<div class="tl"><div class="tl-in"><div class="tl-row tl-axis"><div class="lab muted">${sched.length} tickets · ${m.o.lanes} lanes · done ${when(m.now,F.span)}</div><div class="trk">${ticks}</div></div>${rows}</div></div>`+
+  el.html=`<div class="tl"><div class="tl-in"><div class="tl-row tl-axis"><div class="lab muted">${sched.length} tickets · ${m.o.lanes} lanes · done ${when(m.now,F.span)}</div><div class="trk">${ticks}</div></div>${rows}</div></div>`+
     (bl.length?`<div class="cardx" style="margin-top:14px"><h2>Not on the timeline (${bl.length})</h2><div class="rank">${bl.slice(0,40).map(t=>`${chip(m,t.id)}<span class="muted">${mdInline(m.why.get(t.id)||(t.hold_reason?'on hold: '+t.hold_reason:'on hold'))}</span><span></span>`).join('')}</div>${bl.length>40?`<div class="muted">and ${bl.length-40} more</div>`:''}</div>`:'')+
     `<p class="muted">A forecast, not a promise: each ticket takes the pace above, scaled by its size, and lanes take the most important ready ticket first (priority, then the one that unblocks most). Click a bar to trace it on the map.</p>`;
   el.querySelectorAll('.msr').forEach(r=>r.onclick=()=>{const k=r.dataset.ms;tlOpen.has(k)?tlOpen.delete(k):tlOpen.add(k);renderTimeline()});
@@ -1632,7 +1664,7 @@ function renderInsights(){
     left=all.filter(t=>F.end.has(t.id)),eta=left.length?Math.max(...left.map(t=>F.end.get(t.id))):null,stuck=all.filter(t=>t.state!=='landed'&&t.state!=='cancelled'&&!F.end.has(t.id)).length;
     return {k,all:all.length,dn,eta,stuck,crit:all.some(t=>m.crit.has(t.id))}}).filter(r=>r.dn<r.all).sort((a,b)=>(a.eta??1e12)-(b.eta??1e12));
   const spent=T.reduce((a,t)=>a+(t.cost||0),0), paid=T.filter(t=>t.state==='landed'&&t.cost>0);
-  el.innerHTML=`<div class="grid">
+  el.html=`<div class="grid">
    <div class="cardx"><h2>Finish line</h2><div class="big">${F.end.size?when(m.now,F.span):'—'}</div>
      <div class="sub">${F.end.size} tickets in about ${dur(F.span)} with ${o.lanes} lanes, at ${o.pace} min a ticket.</div>
      <div class="sub">With unlimited lanes: ${dur(m.floor)}. The critical path is ${m.chain.length} tickets long.</div>
@@ -1771,7 +1803,7 @@ function renderJobs(){
     ${mc.l1?`<div title="The machine’s 1-minute load average; at ${cores} every core is busy"><div class="k">Load</div><div class="big">${mc.l1.toFixed(1)}</div><div class="sub">on ${cores} cores</div></div>`:''}</div>`;
   const gone=jhi&&!J.some(j=>jkey(j)===jhi)?`<div class="jgone">Job <b class="mono">${esc(jsplit(jhi)[1])}</b> is not running now: it has finished or was stopped.</div>`:'';
   const msg=gone+(jmsg?`<div class="jmsg muted" aria-live="polite">${esc(jmsg)}</div>`:'');
-  if(!J.length){$('#v-jobs').innerHTML=sum+msg+`<div class="empty">No jobs are running ${all?'on this machine':'in this project'}. Agents start them with <span class="mono">swairm run</span>; a ticket’s checks and the gate run as jobs too.</div>`;return}
+  if(!J.length){$('#v-jobs').html=sum+msg+`<div class="empty">No jobs are running ${all?'on this machine':'in this project'}. Agents start them with <span class="mono">swairm run</span>; a ticket’s checks and the gate run as jobs too.</div>`;return}
   const isD=j=>j.type==='daemon', tc={all:J.length,daemon:J.filter(isD).length,oneshot:J.filter(j=>!isD(j)).length};
   const shownJ=J.filter(j=>jtype==='all'||(jtype==='daemon')===isD(j));
   const pill=(k,l,t)=>`<button role="tab" aria-selected="${jtype===k}" data-jtype="${k}" title="${t}">${l}<span class="badge">${tc[k]}</span></button>`;
@@ -1802,7 +1834,7 @@ function renderJobs(){
   const html=sum+msg+bar+(shownJ.length?`<div class="jcards">${cards}</div>`:none);
   // Keep each open log's place across the 3-second refresh.
   const pos=new Map([...document.querySelectorAll('pre[data-jlogp]')].map(e=>[e.dataset.jlogp,e.scrollTop+e.clientHeight>=e.scrollHeight-4?-1:e.scrollTop]));
-  $('#v-jobs').innerHTML=html;
+  $('#v-jobs').html=html;
   for(const pre of document.querySelectorAll('pre[data-jlogp]')){const k=pre.dataset.jlogp;pre.textContent=JL.has(k)?JL.get(k)||'(no output yet)':'Loading…';const p=pos.get(k);pre.scrollTop=p===undefined||p<0?pre.scrollHeight:p}
   const jf=document.querySelector('form[data-jdf]');
   if(jf){const ta=jf.querySelector('textarea');ta.onfocus=()=>typing=true;ta.onblur=()=>typing=false;ta.oninput=()=>{JEDIT.val=ta.value};
@@ -1823,8 +1855,6 @@ async function saveJobDesc(k,desc){const [r,n]=jsplit(k);
 /* ---------- Build mode: what is being built right now ---------- */
 const PH=['Claimed','Building','Checks','Review','Landed'];
 const phaseOf=t=>t.state==='review'?3:/job:check|swairm done/.test((t.waiting||'')+' '+(t.tool==='Bash'?t.doing||'':''))?2:1;
-// Looping animations all divide 4 s; an element made now with this delay is in step with every other one.
-const loopDelay=()=>-(Date.now()%4000)+'ms';
 let built=false;
 // The gate in the header: the base's state and the button that tests it again, as one control. A red base names
 // its fix ticket and how far that ticket is. What pressing the button answered shows beside it for ten seconds.
@@ -2028,7 +2058,7 @@ function renderBuild(){
   const ready=m.U.filter(t=>t.state==='ready').sort((a,b)=>(nu(a)-nu(b))||(FF.has(b.id)-FF.has(a.id))||((a.priority||2)-(b.priority||2))||(m.down.get(b.id).size-m.down.get(a.id).size)||(a.id<b.id?-1:1));
   const d0=new Date();d0.setHours(0,0,0,0);
   const today=T.filter(t=>t.landed_at&&Date.parse(t.landed_at)>=d0.getTime()).length, nb=act.filter(t=>t.state==='building').length;
-  $('#bhero').innerHTML=`<div class="hstat live${act.length?' on':''}"><span class="livedot"></span>${act.length?'Live':'Idle'}</div>
+  $('#bhero').html=`<div class="hstat live${act.length?' on':''}"><span class="livedot"></span>${act.length?'Live':'Idle'}</div>
     <div class="hstat"><b>${nb}</b><span>building</span></div><div class="hstat"><b>${act.length-nb}</b><span>in review</span></div>
     ${st.conduct?`<div class="hstat"><b>${free}</b><span>of ${st.lanes} lane${st.lanes===1?'':'s'} free</span></div>`:'<div class="hstat"><b>off</b><span>agents</span></div>'}
     <div class="hstat"><b>${ready.length}</b><span>ready</span></div>
@@ -2037,7 +2067,7 @@ function renderBuild(){
     <div class="hstat"><b>${m.F.end.size?when(m.now,m.F.span):'—'}</b><span>all landed (forecast)</span></div>
     <div class="hstat"><b>$${(st.cost||0).toFixed(2)}</b><span>spent</span></div>`;
   const crew=agents.filter(a=>!a.ticket);
-  $('#crew').innerHTML=crew.length?'<span class="muted">Also running</span>'+crew.map(a=>`<button class="crewc" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><span class="livedot"></span><b>${esc(a.role)}</b><span class="muted">${a.doing?say(a.tool,a.doing):'starting'}</span></button>`).join(''):'';
+  $('#crew').html=crew.length?'<span class="muted">Also running</span>'+crew.map(a=>`<button class="crewc" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><span class="livedot"></span><b>${esc(a.role)}</b><span class="muted">${a.doing?say(a.tool,a.doing):'starting'}</span></button>`).join(''):'';
   const tiles=act.map(t=>{const rev=t.state==='review'&&!t.agent&&agents.find(a=>a.role==='reviewer');const ag=t.agent||(rev?rev.name:'');
     const quiet=!!t.agent&&!t.waiting&&(t.stale||(t.doing_at&&Date.now()-Date.parse(t.doing_at)>10*60e3));
     return {key:t.id,focused:!!focusTag(t),agent:ag,board:ag?'':t.id,cls:`tile s-${t.state}${stackCls(t)}${quiet?' quiet':t.waiting||!ag?' held':''}${ag&&!t.waiting?' live':''}${['',' att-warn',' att-bad'][limits(t).level]}`,html:tileInner(t,m,rev,quiet)}});
@@ -2053,9 +2083,9 @@ function renderBuild(){
       :`<b>Everything has landed.</b><div>Ask an agent to plan more work; it shows up here as it is built.</div>`});
   }
   reconcile($('#tiles'),items);built=true;
-  $('#upnext').innerHTML=(ready.slice(0,8).map((t,i)=>`<div class="nx" data-board="${esc(t.id)}" title="${esc(plain(t.summary||t.title))}"><span class="pos">${i+1}</span><div style="min-width:0"><div class="nxt"><span class="mono">${esc(t.id)}</span> ${mdInline(t.title)}</div><div class="nxs">${t.priority===1?'<span class="p1">P1</span> · ':''}${t.files_of?'waits on the files of '+esc(t.files_of):esc(t.milestone||'')}</div></div><span class="muted small" title="Tickets it unblocks">+${m.down.get(t.id).size}</span></div>`).join('')+(ready.length>8?`<div class="muted small" style="padding-top:6px">and ${ready.length-8} more ready</div>`:'')||`<div class="muted">Nothing ready.</div>`);
+  $('#upnext').html=(ready.slice(0,8).map((t,i)=>`<div class="nx" data-board="${esc(t.id)}" title="${esc(plain(t.summary||t.title))}"><span class="pos">${i+1}</span><div style="min-width:0"><div class="nxt"><span class="mono">${esc(t.id)}</span> ${mdInline(t.title)}</div><div class="nxs">${t.priority===1?'<span class="p1">P1</span> · ':''}${t.files_of?'waits on the files of '+esc(t.files_of):esc(t.milestone||'')}</div></div><span class="muted small" title="Tickets it unblocks">+${m.down.get(t.id).size}</span></div>`).join('')+(ready.length>8?`<div class="muted small" style="padding-top:6px">and ${ready.length-8} more ready</div>`:'')||`<div class="muted">Nothing ready.</div>`);
   const landed=T.filter(t=>t.state==='landed'&&t.landed_at).sort((a,b)=>Date.parse(b.landed_at)-Date.parse(a.landed_at)).slice(0,8);
-  $('#justl').innerHTML=landed.map(t=>{const a=(t.agents||[]).slice(-1)[0];return `<div class="ld" ${a?`data-agent="${esc(a)}"`:`data-board="${esc(t.id)}"`} title="${a?'Watch the agent that built it':'Open the ticket'}"><span class="ck">✓</span><span class="nxt"><span class="mono">${esc(t.id)}</span> ${mdInline(t.title)}</span><span class="muted small">${ago(t.landed_at)}</span></div>`}).join('')||'<div class="muted">Nothing landed yet.</div>';
+  $('#justl').html=landed.map(t=>{const a=(t.agents||[]).slice(-1)[0];return `<div class="ld" ${a?`data-agent="${esc(a)}"`:`data-board="${esc(t.id)}"`} title="${a?'Watch the agent that built it':'Open the ticket'}"><span class="ck">✓</span><span class="nxt"><span class="mono">${esc(t.id)}</span> ${mdInline(t.title)}</span><span class="muted small">${ago(t.landed_at)}</span></div>`}).join('')||'<div class="muted">Nothing landed yet.</div>';
   tick();
 }
 // swTile: when a builder's command is a swairm command that names a ticket or a job, what its card shows instead of
@@ -2202,7 +2232,7 @@ function reconcile(box,items){
     have.delete(it.key);
     const cls=it.cls+(el._enter?' enter':'');if(el.className!==cls)el.className=cls;
     for(const k of ['agent','board'])if(it[k])el.dataset[k]=it[k];else delete el.dataset[k];
-    if(el._h!==it.html){el.innerHTML=it.html;el._h=it.html;el.style.setProperty('--p',loopDelay())}
+    if(el._h!==it.html){morph(el,it.html);el._h=it.html}
     const want=prev?prev.nextSibling:box.firstChild;if(want!==el)box.insertBefore(el,want);
     prev=el;
   });
@@ -2712,7 +2742,7 @@ function txFlat(m){
   TX.f=out;TX.fKey=key;return out;
 }
 function txStatus(){const d=TX.data,a=d?.agent;if(!d)return TX.missing?'missing':'loading';if(d.live)return 'running';if(a.ended)return a.exit===0?'done':'failed';return 'stopped'}
-const setHTML=(sel,h)=>{const e=$(sel);if(e._h!==h){e.innerHTML=h;e._h=h}};
+const setHTML=(sel,h)=>setH($(sel),h);
 function txRender(){
   if(!TX.name)return;
   const d=TX.data,a=d?.agent||{name:TX.name},m=txModel(),flat=txFlat(m),status=txStatus(),running=status==='running';
@@ -2753,7 +2783,7 @@ function txRender(){
   else if(TX.tab==='result')h=AgentResult(d?.result);
   else if(TX.tab==='files')h=Files(m.steps);
   else h=m.prompt?`<div class="task">${md(m.prompt.text)}</div>`:'<p class="muted">No task text.</p>';
-  const b=$('#txBody');if(b._h!==h){b.innerHTML=h;b._h=h}
+  const b=$('#txBody');setH(b,h)
   if(TX.scrollSel&&TX.sel!=null){const el=b.querySelector(`[data-row="${TX.sel}"]`);
     if(el){TX.scrollSel=false;requestAnimationFrame(()=>{const r=el.getBoundingClientRect(),bb=b.getBoundingClientRect();if(r.top<bb.top||r.top>bb.bottom-40)el.scrollIntoView({block:'center'})})}}
   else if(TX.atBottom&&TX.tab==='activity')b.scrollTop=b.scrollHeight;
