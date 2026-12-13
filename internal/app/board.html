@@ -94,7 +94,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visibl
    weekly limit is left and how long until it resets, in the warn colour when this week's pace would use it up
    first; it links to the plan's usage page. */
 .mach .mp{display:flex;align-items:center;gap:7px;padding-left:11px;border-left:1px solid var(--line);color:var(--muted);font-variant-numeric:tabular-nums}
-.mach .mp:not(:has(.vstep)){padding-right:11px}.mach .mp b{color:var(--ink);font-weight:600}.mach .livedot.off{background:var(--wait);animation:none}
+.mach .mp:not(:has(.vstep)){padding-right:11px}.mach .mp b{color:var(--ink);font-weight:600}.mach .livedot.off{background:var(--wait)}.mach .livedot.off::after{animation:none}
 .vstep{display:flex;flex-direction:column;align-self:stretch;width:24px;margin-left:3px;border-left:1px solid var(--line)}
 .vstep button{flex:1 1 0;min-height:0;display:flex;align-items:center;justify-content:center;padding:0;background:none;color:var(--muted);border-radius:0;font-size:13px;line-height:1;transition:background .15s}
 .vstep button+button{border-top:1px solid var(--line)}.vstep button:hover:not(:disabled){background:var(--chip);color:var(--ink)}.vstep button:focus-visible{outline-offset:-2px}
@@ -382,7 +382,7 @@ dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0}dl.k
 .gl{position:absolute;top:0;bottom:0;border-left:1px dashed var(--line);pointer-events:none}
 .tb{position:absolute;top:5px;height:13px;border-radius:4px;min-width:3px;cursor:pointer}
 .tb.crit{box-shadow:0 0 0 2px var(--warn)}
-.tb.s-building{background-image:repeating-linear-gradient(45deg,transparent 0 5px,rgba(255,255,255,.3) 5px 10px)}
+.tb.s-building{overflow:hidden}.tb.s-building::after{content:"";position:absolute;top:0;bottom:0;left:-28px;right:0;pointer-events:none;background:repeating-linear-gradient(45deg,transparent 0 5px,rgba(255,255,255,.3) 5px 10px) 0 0/28px 28px}
 .msbar{position:absolute;top:6px;height:11px;border-radius:6px;background:color-mix(in srgb,var(--accent) 30%,transparent)}
 .eta{font:11px var(--mono);color:var(--muted);font-weight:400;margin-left:6px}
 
@@ -395,8 +395,8 @@ dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0}dl.k
 .seg>i:first-child{border-radius:5px 0 0 5px}.seg>i:last-child{border-radius:0 5px 5px 0}.seg>i:only-child{border-radius:5px}
 .seg .s-landed{background:var(--ok)}.seg .s-review{background:var(--rev)}.seg .s-building{background:var(--accent)}.seg .s-ready{background:color-mix(in srgb,var(--ok) 35%,var(--panel))}
 .seg .s-waiting{background:var(--wait);opacity:.55}.seg .s-hold{background:var(--warn);opacity:.85}
-.seg .s-building.live{background-image:repeating-linear-gradient(135deg,transparent 0 5px,rgba(255,255,255,.28) 5px 10px);background-size:28px 100%;animation:fstripe 1.2s linear infinite}
-@keyframes fstripe{to{background-position:28px 0}}@media (prefers-reduced-motion:reduce){.seg .s-building.live{animation:none}}
+.seg .s-building.live{position:relative;overflow:hidden}.seg .s-building.live::after{content:"";position:absolute;top:0;bottom:0;left:-28px;right:0;background:repeating-linear-gradient(135deg,transparent 0 5px,rgba(255,255,255,.28) 5px 10px) 0 0/28px 100%}
+@media (prefers-reduced-motion:no-preference){.seg .s-building.live::after{animation:slide 1.2s linear infinite}}
 /* Features: a gallery, one card per feature; a card opens its tickets on the board */
 .fgal{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
 .fcard{display:flex;flex-direction:column;gap:10px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px 12px;cursor:pointer;transition:border-color .12s,box-shadow .12s}
@@ -428,7 +428,7 @@ svg.chart .vb{fill:color-mix(in srgb,var(--ok) 55%,transparent)}
 table.t{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}table.t td,table.t th{padding:4px 6px;border-top:1px solid var(--line);text-align:left}
 table.t th{color:var(--muted);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.04em;border-top:0}
 .path{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.path span.arr{color:var(--muted)}
-@media (prefers-reduced-motion:no-preference){.tb.s-building{animation:mv 1.2s linear infinite;background-size:28px 28px}@keyframes mv{to{background-position:28px 0}}}
+@media (prefers-reduced-motion:no-preference){.tb.s-building::after{animation:slide 1.2s linear infinite}}@keyframes slide{to{transform:translateX(28px)}}
 /* Jobs: every running job, how long it has run, its CPU and memory */
 .jsum .big small{font-size:14px;font-weight:500;color:var(--muted);margin-left:3px}.jsum .sub{font-size:12px}
 .jobs{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
@@ -488,9 +488,13 @@ a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{col
 .mode svg{width:13px;height:13px;fill:currentColor}
 .mode .n{font-size:11px;font-weight:700;min-width:18px;padding:0 6px;border-radius:9px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);font-variant-numeric:tabular-nums}
 .mode.build .n{background:rgba(255,255,255,.25);color:#fff}.mode .n:empty{display:none}
-.livedot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
-@media (prefers-reduced-motion:no-preference){.livedot{animation:pulse 2s ease-out infinite;animation-delay:var(--p,0s)}}
-@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}
+/* Every looping animation on the page moves only transform and opacity, which the compositor runs without a repaint.
+   One that repaints (a box-shadow, a gradient, a background position, a custom property) keeps the browser painting
+   every frame while the board is open: a full core in Safari during a busy build. board_motion_test.go checks it. */
+.livedot{position:relative;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+.livedot::after{content:"";position:absolute;inset:0;border-radius:inherit;background:inherit;opacity:0}
+@media (prefers-reduced-motion:no-preference){.livedot::after{animation:pulse 2s ease-out infinite;animation-delay:var(--p,0s)}}
+@keyframes pulse{0%{transform:none;opacity:.6}70%,100%{transform:scale(2.75);opacity:0}}
 .pill.live{cursor:pointer;display:inline-flex;gap:5px;align-items:center}.pill.live .livedot{width:6px;height:6px}
 .ag{cursor:pointer}.ag:hover b{color:var(--accent)}.ag .doing{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -500,21 +504,18 @@ a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{col
 .hero{display:flex;align-items:center;gap:26px;flex-wrap:wrap;padding:14px 20px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
 .hstat{display:flex;flex-direction:column;line-height:1.15}.hstat b{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}.hstat span{color:var(--muted);font-size:12px}
 .hstat.live{flex-direction:row;align-items:center;gap:8px;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
-.hstat.live.on{color:var(--ok)}.hstat.live:not(.on) .livedot{background:var(--wait);animation:none}
+.hstat.live.on{color:var(--ok)}.hstat.live:not(.on) .livedot{background:var(--wait)}.hstat.live:not(.on) .livedot::after{animation:none}
 .hsp{flex:1}
 #crew{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .crewc{display:flex;gap:7px;align-items:center;max-width:420px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:5px 12px}
 .crewc:hover{border-color:var(--accent)}.crewc .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:14px;align-content:start}
-@property --a{syntax:'<angle>';inherits:false;initial-value:0deg}
 .tile{--c:var(--accent);position:relative;isolation:isolate;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px 12px;display:flex;flex-direction:column;gap:11px;min-width:0;cursor:pointer;transition:transform .18s,box-shadow .18s,border-color .18s}
 .tile:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(0,0,0,.10);border-color:color-mix(in srgb,var(--c) 50%,var(--line))}
 .tile.s-review{--c:var(--rev)}.tile.quiet{--c:var(--warn)}.tile.held{--c:var(--wait)}
-/* A live card's light runs round its edge: the turning gradient fills the card under a cover of the card's own colour
-   that leaves a 1.5px ring. No mask: browsers drop a mask on some layers now and then, and the whole gradient showed. */
-.tile.live::before{content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;z-index:-2;
-  background:conic-gradient(from var(--a),transparent 0 64%,color-mix(in srgb,var(--c) 55%,transparent) 82%,var(--c) 90%,transparent 94%)}
-.tile.live::after{content:"";position:absolute;inset:.5px;border-radius:14.5px;pointer-events:none;z-index:-1;background:var(--panel)}
+/* A live card has an edge in its colour, and its phase dot beats. The light that ran round the edge was a turning
+   gradient the browser repainted whole every frame on every card. */
+.tile.live{border-color:color-mix(in srgb,var(--c) 60%,var(--line))}
 .tile.quiet{border-color:color-mix(in srgb,var(--warn) 55%,var(--line))}
 .tile .top{display:flex;align-items:flex-start;gap:10px}.tile .who{flex:1;min-width:0}
 .tile .tid{font:600 12px var(--mono);display:flex;gap:4px 7px;align-items:center;flex-wrap:wrap}.tile .sdot{width:8px;height:8px;border-radius:50%;background:var(--c)}
@@ -526,25 +527,22 @@ a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{col
 .ring .rt{stroke:var(--chip)}.ring .ra{stroke-linecap:round;transition:stroke-dasharray .6s}
 .ring span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:600 11px var(--mono);font-variant-numeric:tabular-nums}
 .phases{display:grid;grid-template-columns:repeat(5,1fr);list-style:none;margin:0;padding:0;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
-.phases li{position:relative;padding-top:15px;text-align:center;white-space:nowrap}
-.phases li::before{content:"";position:absolute;top:4px;left:0;right:0;height:3px;background:var(--chip)}
-.phases li:first-child::before{left:50%}.phases li:last-child::before{right:50%}
+.phases li{position:relative;padding-top:15px;text-align:center;white-space:nowrap;background:linear-gradient(var(--chip),var(--chip)) 0 4px/100% 3px no-repeat}
+.phases li:first-child{background-position:100% 4px;background-size:50% 3px}.phases li:last-child{background-size:50% 3px}
 .phases li::after{content:"";position:absolute;top:0;left:50%;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:var(--panel);border:2px solid var(--line);box-sizing:border-box}
-.phases li.done::before{background:var(--c)}.phases li.done::after{background:var(--c);border-color:var(--c)}
-.phases li.on{color:var(--ink);font-weight:700}.phases li.on::before{background:linear-gradient(90deg,var(--c) 50%,var(--chip) 50%)}
+.phases li.done{background-image:linear-gradient(var(--c),var(--c))}.phases li.done::after{background:var(--c);border-color:var(--c)}
+.phases li.on{color:var(--ink);font-weight:700}.phases li.on{background-image:linear-gradient(90deg,var(--c) 50%,var(--chip) 50%)}
+.phases li.on::before{content:"";position:absolute;top:0;left:50%;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:var(--c);opacity:0}
 .phases li.on::after{border-color:var(--c);border-width:3px}
 .phases li.bad{color:var(--bad)}.phases li.bad::after{border-color:var(--bad)}
 @media (prefers-reduced-motion:no-preference){
-  .tile.live::before{animation:orbit 4s linear infinite;animation-delay:var(--d,0s)}
-  .tile.live .phases li.on::after{animation:beat 2s ease-out infinite;animation-delay:var(--p,0s)}
+  .tile.live .phases li.on::before{animation:beat 2s ease-out infinite;animation-delay:var(--p,0s)}
   .tile.enter{animation:rise .55s cubic-bezier(.2,.8,.2,1) backwards}
   .tile.landed{animation:land 2.6s ease forwards}
-  .now.typing .nt::after{animation:blink 1s steps(1) infinite;animation-delay:var(--p,0s)}}
-@keyframes orbit{to{--a:360deg}}
-@keyframes beat{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 55%,transparent)}70%,100%{box-shadow:0 0 0 8px transparent}}
+  .now.typing.bk .nt::after{opacity:0}}
+@keyframes beat{0%{transform:none;opacity:.55}70%,100%{transform:scale(2.45);opacity:0}}
 @keyframes rise{from{opacity:0;transform:translateY(12px) scale(.98)}}
 @keyframes land{0%{}12%{transform:scale(1.02);border-color:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 25%,transparent)}75%{opacity:1;transform:none}100%{opacity:0;transform:scale(.96)}}
-@keyframes blink{50%{opacity:0}}
 .now{display:flex;gap:8px;align-items:baseline;min-width:0;font:12px var(--mono);background:var(--bg);border-radius:9px;padding:7px 10px}
 .now .tn{flex:none;color:var(--c);font-weight:700}.now .nt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .now.typing .nt::after{content:"▍";color:var(--c);margin-left:1px}
@@ -556,7 +554,7 @@ a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{col
 .waitb{margin:0 -15px;border:none;border-radius:0;padding:11px 17px;background:color-mix(in srgb,var(--warn) 13%,var(--panel));display:flex;flex-direction:column;gap:10px}
 .waitb .wr{display:grid;grid-template-columns:30px minmax(0,1fr) auto;column-gap:11px;row-gap:2px;align-items:center}.waitb .wr>:first-child{grid-row:1/span 2}
 .waitb .wi{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--warn);background:color-mix(in srgb,var(--warn) 20%,transparent)}.waitb .wi svg{width:15px;height:15px}
-@media (prefers-reduced-motion:no-preference){.waitb .wi svg{animation:wturn 2.4s ease-in-out infinite}}@keyframes wturn{0%,40%{transform:none}50%,100%{transform:rotate(180deg)}}
+@media (prefers-reduced-motion:no-preference){.waitb .wi{animation:wturn 2.4s ease-in-out infinite}}@keyframes wturn{0%,40%{transform:none}50%,100%{transform:rotate(180deg)}}
 .waitb .wl{grid-column:2;font-size:10.5px;line-height:1.3;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:color-mix(in srgb,var(--warn) 78%,var(--ink));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .waitb .wl .age{font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--muted)}.waitb .wl .age:not(:empty)::before{content:" · "}
 .waitb .wn{grid-column:2;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;color:var(--muted)}
@@ -2198,7 +2196,7 @@ function reconcile(box,items){
   let prev=null;
   items.forEach((it,i)=>{
     let el=have.get(it.key);
-    if(!el){el=document.createElement('div');el.dataset.key=it.key;if(!it.sec)el.tabIndex=0;el.style.setProperty('--d',loopDelay());el._enter=!it.sec;
+    if(!el){el=document.createElement('div');el.dataset.key=it.key;if(!it.sec)el.tabIndex=0;el._enter=!it.sec;
       if(!built)el.style.animationDelay=Math.min(i,12)*45+'ms';
       el.addEventListener('animationend',ev=>{if(ev.target===el&&ev.animationName==='rise'){el._enter=false;el.classList.remove('enter')}})}
     have.delete(it.key);
@@ -2214,7 +2212,11 @@ function reconcile(box,items){
     else el.remove();
   }
 }
-function tick(){document.querySelectorAll('[data-since]').forEach(e=>{const v=e.dataset.since;if(v&&!v.startsWith('0001'))e.textContent=e.dataset.fmt==='ring'?ringAgo(v):ago(v)})}
+// tick: once a second, the ages and the typing caret's blink. Text is written only when it changed, and not at all
+// while the page is hidden.
+function tick(){if(document.hidden)return;const bk=(Date.now()/1000|0)%2===1;
+  document.querySelectorAll('.now.typing').forEach(e=>e.classList.toggle('bk',bk));
+  document.querySelectorAll('[data-since]').forEach(e=>{const v=e.dataset.since;if(!v||v.startsWith('0001'))return;const s=e.dataset.fmt==='ring'?ringAgo(v):ago(v);if(e.textContent!==s)e.textContent=s})}
 // ringAgo: the time ring is small, so 1h41 rather than 1h 41m.
 const ringAgo=t=>{const s=(Date.now()-new Date(t))/1000;return s<3600||s>=36000?ago(t):`${Math.floor(s/3600)}h${String(Math.floor(s/60)%60).padStart(2,'0')}`};
 setInterval(tick,1000);
