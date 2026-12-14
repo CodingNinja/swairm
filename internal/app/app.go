@@ -43,17 +43,57 @@ func (e *Env) usage(s string) int {
 	return 2
 }
 
+// help: every command, one group per label with its indented lines under it. A line stays within helpWidth: agents
+// cut long lines when they read them, and a command at the end of a 325-character line was cut off, so an agent
+// concluded swairm could not schedule tickets and built its own timer (help_test.go).
 const help = `swairm: many agents, one repository. Run 'swairm role <name>' once and follow it.
 Work     start <id>|--next · save "note" · done [--for MIN] ["summary"] · review <id> [accept|bounce "why"]
-Tickets  ticket new [--follow-up]|import|list|show|set|export|schema (a ticket file's keys) · ticket search <words> (what exists, in any state) · epic new|list|set · focus [epic:E label:L ...|off [terms]] (the owner's: adds what starts first) · schedule [reset|landed:ID|03:00|2h <terms>|reset-at T|off] (hold until then)
-Talk     msg <to> "text" · ask <to> "question" [--default "x"] · answer <n> [--replace] "text" · confirm <n> · followup <n> "text" · inbox
+Tickets  ticket new [--follow-up]|import|list|show|set|export|schema (a ticket file's keys) · epic new|list|set
+         ticket search <words> (what exists, in any state)
+When     schedule <reset|landed:ID|03:00|2h|2026-12-24T09:00> <id:X epic:E label:L ...> (hold them, start then)
+         schedule (what is scheduled) · schedule off · schedule reset-at T (when the usage limit resets)
+         focus [epic:E label:L ...|off [terms]] (the owner's: these start before other ready work)
+Talk     msg <to> "text" · ask <to> "question" [--default "x"] · answer <n> [--replace] "text" · inbox
+         confirm <n> · followup <n> "text"
 Wait     wait [--for MIN] <landed:ID|ticket:ID|answer:N|settled:N|msg|question:ROLE|job:NAME|free:PATH|ready>...
-Run      run [--heavy] [--quiet] [--daemon] [--name N] [--desc "markdown"] [--for MIN] [--bg] -- <command>  ·  run --name N --desc "..."  ·  run --stop N  ·  run --now N (the owner's)  ·  jobs [--all]
-See      status · board · role builder|reviewer|conductor|planner · activity [--since 7d] [--all] (CSV of where the time went) · tokens [--since 7d] [--all] [--runs] (CSV of what each agent run used)
-Agents   conduct on [--lanes N] | off: the machine daemon runs builders, reviewers, answerers and a coordinator (on by itself once tickets exist)
-Machine  install · uninstall · daemon [--status|--stop] · board [--open] · mcp [--new|off] (an address for a remote agent)
-Upkeep   gate · doctor [--fix | --ignore <id> | --ignored] · config [key[=value]...] (settings in effect; set one) · help config (what each means)
+Run      run [--heavy] [--quiet] [--daemon] [--name N] [--desc "markdown"] [--for MIN] [--bg] -- <command>
+         run --name N --desc "..." · run --stop N · run --now N (the owner's) · jobs [--all]
+See      status · board · role builder|reviewer|conductor|planner
+         activity [--since 7d] [--all] (CSV of where the time went)
+         tokens [--since 7d] [--all] [--runs] (CSV of what each agent run used)
+Agents   conduct on [--lanes N] | off: the daemon runs builders, reviewers, answerers and a coordinator
+         (on by itself once tickets exist)
+Machine  install · uninstall · daemon [--status|--stop] · board [--open] · mcp [--new|off] (for a remote agent)
+Upkeep   gate · doctor [--fix | --ignore <id> | --ignored] · config [key[=value]...] (settings in effect; set one)
+         help config (what each setting means) · help <command> (that command's lines)
 The owner's session needs no --as: it is a front end and never waits. <to> is a ticket, a role, all, or human.`
+
+// helpWidth: the longest a help line may be, in characters.
+const helpWidth = 120
+
+// helpFor is the help's groups that name cmd, each with its indented lines; the whole help when none does.
+func helpFor(cmd string) string {
+	var out, group []string
+	hit := false
+	flush := func() {
+		if hit {
+			out = append(out, group...)
+		}
+		group, hit = nil, false
+	}
+	for _, l := range strings.Split(help, "\n") {
+		if !strings.HasPrefix(l, " ") {
+			flush()
+		}
+		group = append(group, l)
+		hit = hit || strings.Contains(" "+l+" ", " "+cmd+" ")
+	}
+	flush()
+	if len(out) == 0 {
+		return help
+	}
+	return strings.Join(out, "\n")
+}
 
 // Main runs one swairm command and returns its exit code.
 func Main(args []string) int {
@@ -83,6 +123,10 @@ func Run(e *Env, args []string) int {
 		e.say("%s", configHelp)
 		return 0
 	}
+	if len(args) == 2 && args[0] == "help" {
+		e.say("%s", helpFor(args[1]))
+		return 0
+	}
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		e.say("%s", help)
 		return 0
@@ -97,16 +141,7 @@ func Run(e *Env, args []string) int {
 				e.say("usage: swairm %s", u)
 				return 0
 			}
-			var out []string
-			for _, l := range strings.Split(help, "\n") {
-				if strings.Contains(" "+l+" ", " "+cmd+" ") {
-					out = append(out, l)
-				}
-			}
-			if len(out) == 0 {
-				out = []string{help}
-			}
-			e.say("%s", strings.Join(out, "\n"))
+			e.say("%s", helpFor(cmd))
 			return 0
 		}
 	}

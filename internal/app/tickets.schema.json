@@ -60,7 +60,7 @@
         },
         "state": {
           "enum": ["open", "building", "review", "landed", "hold", "cancelled"],
-          "description": "Left out or unknown: open. Normally only set by swairm (an export carries it)."
+          "description": "Left out or unknown: open. Normally only set by swairm (an export carries it). No key starts a ticket later: swairm schedule holds tickets and starts them at a time, at the usage reset or when another ticket lands."
         },
         "hold_reason": { "type": "string", "description": "Why it is on hold, with state hold." },
         "watch": { "$ref": "#/$defs/flag", "description": "The owner's own setting: dropped when an agent imports it." }

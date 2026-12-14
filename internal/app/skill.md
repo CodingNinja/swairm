@@ -1,6 +1,6 @@
 ---
 name: swairm
-description: "Plan and build a project with a swarm of agents: tickets, parallel builders in their own worktrees, verified landing, a live board. Use when asked to plan a project into tickets, build with agents or a swarm, or for the build's status."
+description: "Plan and build a project with a swarm of agents: tickets, parallel builders in their own worktrees, verified landing, a live board. Use when asked to plan a project into tickets, file, hold or schedule a ticket, build with agents or a swarm, or for the build's status."
 ---
 
 # Swairm

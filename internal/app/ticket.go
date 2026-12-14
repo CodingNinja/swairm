@@ -658,7 +658,7 @@ var ticketUsage = map[string]string{
 	"export": "ticket export <dir>   (writes one <id>.json per ticket, with live state)",
 	"list":   "ticket list [--state ready|waiting|building|review|landed|hold|cancelled] [--milestone M] [--epic E] [--label L] [--type T] [--all]",
 	"show":   "ticket show <id>",
-	"set":    "ticket set <id> key=value...   keys: state (open|hold|cancelled|landed), reason (required with state=hold), title, priority, milestone, epic, type, labels (labels+=x, labels-=x), deps, scope, read, brief, review, model, max_context, attempts, accept.<id>.run, accept.<id>.text; any other key is kept as the ticket's own (key= removes it)",
+	"set":    "ticket set <id> key=value...   keys: state (open|hold|cancelled|landed; to start it later: swairm schedule), reason (required with state=hold), title, priority, milestone, epic, type, labels (labels+=x, labels-=x), deps, scope, read, brief, review, model, max_context, attempts, accept.<id>.run, accept.<id>.text; any other key is kept as the ticket's own (key= removes it)",
 	"schema": "ticket schema   (the JSON schema of a ticket file: every key, its type and what it means)",
 }
 

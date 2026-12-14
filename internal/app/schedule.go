@@ -200,7 +200,7 @@ func cmdSchedule(e *Env, r *Repo, who string, args []string) int {
 	es := r.schedules()
 	if len(args) == 0 {
 		if len(es) == 0 {
-			e.say("NONE nothing scheduled. Add: swairm schedule <reset|landed:<id>|03:00|2h> <selectors>")
+			e.say("NONE nothing scheduled. Add: swairm schedule <reset|landed:<id>|03:00|2h|2026-12-24T09:00> <selectors>")
 		}
 		for _, x := range es {
 			e.say("SCHEDULED %s start %s: %s", strings.Join(x.Terms, " "), x.says(), strings.Join(x.IDs, " "))
@@ -249,7 +249,7 @@ func cmdSchedule(e *Env, r *Repo, who string, args []string) int {
 		return 0
 	}
 	if len(args) < 2 {
-		return e.usage("swairm schedule <reset|landed:<id>|03:00|2h> <selectors: epic: label: type: area: milestone: id:>")
+		return e.usage("swairm schedule <reset|landed:<id>|03:00|2h|2026-12-24T09:00> <selectors: epic: label: type: area: milestone: id:>")
 	}
 	x := schedEntry{When: args[0], Since: now, By: who}
 	ts := r.all()

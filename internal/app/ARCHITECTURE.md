@@ -49,7 +49,9 @@ four commands:
 
 ### Commands and identity
 
-[app.go](app.go) holds the command table, the caller's identity and the help text. Every command
+[app.go](app.go) holds the command table, the caller's identity and the help text. The help names every
+command in groups of lines within 120 characters, because agents cut long lines when they read them;
+`help <command>` and `<command> --help` print that command's group ([help_test.go](help_test.go)). Every command
 first prints up to five unread messages for whoever runs it, unless that is a daemon agent with the hook, whose
 messages come through it (decision 0065).
 
