@@ -39,6 +39,13 @@ func TestPlanQuota(t *testing.T) {
 		t.Fatalf("resets %v, want %v", q.Week.Resets, want)
 	}
 
+	// The precise figure, to a tenth of a percent, where the reply has one.
+	body = `{"five_hour":null,"seven_day":{"utilization":83.0,"utilization_precise":82.6,"resets_at":"2026-12-06T01:00:00+00:00"}}`
+	readQuota(now)
+	if q := quotaView(); q.Week == nil || q.Week.Used != 82.6 {
+		t.Fatalf("with a precise figure: %+v", q)
+	}
+
 	// The five-hour limit, when the plan has one.
 	body = `{"five_hour":{"utilization":12.5,"resets_at":"2026-11-30T14:00:00+00:00"},"seven_day":{"utilization":70,"resets_at":"2026-12-06T01:00:00+00:00"}}`
 	readQuota(now)

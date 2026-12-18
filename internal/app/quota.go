@@ -128,9 +128,13 @@ func fetchQuota(now time.Time) (planQuota, error) {
 	if resp.StatusCode != http.StatusOK {
 		return planQuota{}, fmt.Errorf("Anthropic answered %s", resp.Status)
 	}
+	// utilization is a whole percent; utilization_precise, where the reply has it, is to a tenth. The token log
+	// sets each reading beside the tickets then building, and a whole percent stays the same across most
+	// ten-minute readings.
 	type window struct {
-		Utilization float64 `json:"utilization"`
-		ResetsAt    string  `json:"resets_at"`
+		Utilization float64  `json:"utilization"`
+		Precise     *float64 `json:"utilization_precise"`
+		ResetsAt    string   `json:"resets_at"`
 	}
 	var in struct {
 		FiveHour *window `json:"five_hour"`
@@ -144,7 +148,11 @@ func fetchQuota(now time.Time) (planQuota, error) {
 			return nil
 		}
 		t, _ := time.Parse(time.RFC3339Nano, w.ResetsAt)
-		return &quotaWindow{Used: w.Utilization, Resets: t}
+		used := w.Utilization
+		if w.Precise != nil {
+			used = *w.Precise
+		}
+		return &quotaWindow{Used: used, Resets: t}
 	}
 	return planQuota{Week: win(in.SevenDay), Session: win(in.FiveHour), At: now}, nil
 }

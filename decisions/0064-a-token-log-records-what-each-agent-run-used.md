@@ -23,7 +23,8 @@ nothing about the ticket, and no plan usage.
 - A row is the run as it then is: `time`, `state` (running or ended), `ticket`, `role`, `agent`, `run` (which run of
   its role on its ticket), `model`, `started`, `minutes`, `tokens` (priced as input, decision 0051), `turns`,
   `context`, `cost_usd`, `result` (its exit, and whether swairm stopped it) and `note` (its last result line).
-- The reading: `week_pct` and `session_pct` (the plan's weekly and five-hour limits used), `agents` (how many run
+- The reading: `week_pct` and `session_pct` (the plan's weekly and five-hour limits used, to a tenth of a percent
+  where the reply gives one), `agents` (how many run
   in the repository), `building` and `building_ids` (its tickets being built). A run's last row is no reading and
   leaves them empty; a reading at which the plan could not be read leaves the plan's two empty.
 - The ticket as it is when the row is written: `title`, `epic`, `type`, `labels`, `effort`, `weight`,
