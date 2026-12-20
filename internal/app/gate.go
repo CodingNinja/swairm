@@ -21,6 +21,7 @@ type GateState struct {
 	Since     []string  `json:"since,omitempty"`    // landed since the last gate run started
 	Suspects  []string  `json:"suspects,omitempty"` // landings in the batch that went red
 	FixTicket string    `json:"fix_ticket,omitempty"`
+	FixFiled  time.Time `json:"fix_filed,omitzero"` // when the gate filed FixTicket: that ticket's created time
 	Pid       int       `json:"pid,omitempty"`
 	Picked    *gatePick `json:"picked,omitempty"` // the mode chosen on the board
 }
@@ -134,10 +135,32 @@ func (g GateState) Culprits() string {
 	return fewIDs(g.Suspects)
 }
 
+// gateState reads gate.json. Its fix ticket is kept only while it is the ticket the gate filed: a gate once took a
+// fix-N from its counter that an imported plan ticket already had, and status read the red base as handled by
+// that old landed ticket.
 func (r *Repo) gateState() GateState {
 	var g GateState
 	_ = readJSON(r.p("gate.json"), &g)
+	if g.FixTicket != "" && !r.filedByGate(g) {
+		g.FixTicket, g.FixFiled = "", time.Time{}
+	}
 	return g
+}
+
+// gateFixTitle starts the title of every fix ticket the gate files.
+const gateFixTitle = "Base is red: "
+
+// filedByGate: the gate's fix ticket exists and is the one the gate created. A gate.json written before fix_filed
+// was kept goes by the title the gate gives its tickets.
+func (r *Repo) filedByGate(g GateState) bool {
+	t, err := r.load(g.FixTicket)
+	if err != nil {
+		return false
+	}
+	if g.FixFiled.IsZero() {
+		return strings.HasPrefix(t.Title, gateFixTitle)
+	}
+	return t.Created.Equal(g.FixFiled)
 }
 
 func (r *Repo) gateUpdate(fn func(g *GateState)) GateState {
@@ -383,7 +406,7 @@ func cmdGate(e *Env, r *Repo, args []string) int {
 	prev := r.gateState()
 	if code == 0 {
 		r.gateUpdate(func(g *GateState) {
-			g.State, g.LastGreen, g.Tested, g.Ran, g.Suspects, g.FixTicket, g.Pid = "green", sha, sha, time.Now(), nil, "", 0
+			g.State, g.LastGreen, g.Tested, g.Ran, g.Suspects, g.FixTicket, g.FixFiled, g.Pid = "green", sha, sha, time.Now(), nil, "", time.Time{}, 0
 		})
 		if prev.State == "red" {
 			r.send("gate", "all", "GREEN base "+r.Cfg.Base+" passes the gate again")
@@ -393,31 +416,36 @@ func cmdGate(e *Env, r *Repo, args []string) int {
 		e.say("GREEN %s gate passed in %.0fs", short(sha), secs)
 		return 0
 	}
-	fix := prev.FixTicket
+	fix, filed, result, fixLine := prev.FixTicket, prev.FixFiled, "red, fix "+prev.FixTicket, "Fix ticket "+prev.FixTicket+"."
 	if prev.State != "red" || fix == "" || r.isLanded(fix) {
-		n, _ := r.next("fix")
-		fix = fmt.Sprintf("fix-%d", n)
 		accept, narrowed := r.fixChecks(readFile(log))
 		how := "Its checks rerun only the tests that failed; the full gate runs again " + r.gateMode().again() + "."
 		if !narrowed {
 			how = "The failures could not be read as test names, so its check is the full gate: ask the conductor to narrow it to what failed (swairm ask conductor \"...\")."
 		}
-		t := &Ticket{ID: fix, Title: "Base is red: the gate fails after " + fewIDs(batch), Priority: 1, Milestone: "fix",
+		t := &Ticket{Title: gateFixTitle + "the gate fails after " + fewIDs(batch), Priority: 1, Milestone: "fix",
 			Brief: fmt.Sprintf("The full gate (%s) fails on %s at %s. Landings in the failing batch: %s. %s Last lines of the log (%s):\n%s",
 				r.Cfg.Gate, r.Cfg.Base, short(sha), orQ(batch), how, log, lastLines(readFile(log), 30)),
 			Accept: accept}
-		r.addTicket(t, false)
-		r.send("gate", "all", fmt.Sprintf("RED base %s fails the gate since %s. Fix ticket %s is filed: keep building.", r.Cfg.Base, fewIDs(batch), fix))
+		// Only a ticket the gate created is its fix: no message names one that filing did not make.
+		if err := r.addNumbered(t, "fix", "fix"); err != nil {
+			fix, filed, result = "", time.Time{}, "red, no fix ticket"
+			fixLine = fmt.Sprintf("NO FIX TICKET: filing it failed (%v); the next gate run tries again.", err)
+			r.send("gate", "all", fmt.Sprintf("RED base %s fails the gate since %s. Its fix ticket could not be filed (%v): the next gate run tries again.", r.Cfg.Base, fewIDs(batch), err))
+		} else {
+			fix, filed, result, fixLine = t.ID, t.Created, "red, fix "+t.ID, "Fix ticket "+t.ID+"."
+			r.send("gate", "all", fmt.Sprintf("RED base %s fails the gate since %s. Fix ticket %s is filed: keep building.", r.Cfg.Base, fewIDs(batch), fix))
+		}
 	}
 	r.gateUpdate(func(g *GateState) {
-		g.State, g.Tested, g.Ran, g.FixTicket, g.Pid = "red", sha, time.Now(), fix, 0
+		g.State, g.Tested, g.Ran, g.FixTicket, g.FixFiled, g.Pid = "red", sha, time.Now(), fix, filed, 0
 		if fix != prev.FixTicket || prev.State != "red" { // a new fix ticket names this run's batch
 			g.Suspects = batch
 		}
 	})
 	r.event("GATE red %s %s", short(sha), fix)
-	r.activity(span{Start: start, Kind: "gate", Who: "gate", What: short(sha), Result: "red, fix " + fix})
-	e.say("RED %s gate failed (exit %d, %.0fs). Fix ticket %s. Log %s\n%s", short(sha), code, secs, fix, log, lastLines(readFile(log), 15))
+	r.activity(span{Start: start, Kind: "gate", Who: "gate", What: short(sha), Result: result})
+	e.say("RED %s gate failed (exit %d, %.0fs). %s Log %s\n%s", short(sha), code, secs, fixLine, log, lastLines(readFile(log), 15))
 	return 1
 }
 

@@ -580,14 +580,14 @@ func sortTickets(ts []*Ticket) {
 	})
 }
 
-// addTicket stores a new ticket; it refuses an id that exists unless replace is set.
+// errTaken: a new ticket's id belongs to a ticket already.
+var errTaken = errors.New("exists")
+
+// addTicket stores a new ticket; it refuses an id that exists unless replace is set. A ticket without an id gets
+// the next free t-N.
 func (r *Repo) addTicket(t *Ticket, replace bool) error {
 	if t.ID == "" {
-		n, err := r.next("ticket")
-		if err != nil {
-			return err
-		}
-		t.ID = fmt.Sprintf("t-%d", n)
+		return r.addNumbered(t, "ticket", "t")
 	}
 	if !idRe.MatchString(t.ID) {
 		return fmt.Errorf("bad ticket id %q (lowercase letters, digits, . _ -)", t.ID)
@@ -599,7 +599,7 @@ func (r *Repo) addTicket(t *Ticket, replace bool) error {
 		old, err := r.load(t.ID)
 		if err == nil {
 			if !replace {
-				return fmt.Errorf("%s exists (use import --replace to overwrite its definition)", t.ID)
+				return fmt.Errorf("%s %w (use import --replace to overwrite its definition)", t.ID, errTaken)
 			}
 			// Keep what has happened to it; replace the definition. A new definition is a fresh start for conduct's
 			// back-off and for the count of refused dones.
@@ -618,6 +618,22 @@ func (r *Repo) addTicket(t *Ticket, replace bool) error {
 		}
 		return r.save(t)
 	})
+}
+
+// addNumbered stores a new ticket as <prefix>-N, N the next number of the kind's counter. The counter knows only
+// the ids swairm numbered: an imported plan may hold t-12 or fix-3 already, so a taken number is skipped, never
+// reused.
+func (r *Repo) addNumbered(t *Ticket, kind, prefix string) error {
+	for {
+		n, err := r.next(kind)
+		if err != nil {
+			return err
+		}
+		t.ID = fmt.Sprintf("%s-%d", prefix, n)
+		if err := r.addTicket(t, false); !errors.Is(err, errTaken) {
+			return err
+		}
+	}
 }
 
 func validState(s string) bool {

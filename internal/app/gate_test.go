@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -268,4 +269,67 @@ func TestFewIDs(t *testing.T) {
 			t.Errorf("fewIDs(%d ids) = %q, want %q", len(ids), got, want)
 		}
 	}
+}
+
+// A numbered ticket never takes an id an imported plan holds: the gate's fix ticket skips the plan's fix-1 and
+// fix-2, ticket new skips its t-1. Only the ticket the gate filed is the base's fix, never an old ticket a
+// gate.json names. A fix ticket that could not be filed is never called filed.
+func TestGateFixTicketNeverReusesAnID(t *testing.T) {
+	d := newRepo(t, `{"gate": "test ! -f bad.txt", "gate_at": "03:00"}`)
+	r, _ := openRepo(d)
+	plan := filepath.Join(t.TempDir(), "plan.json")
+	write(t, plan, `{"tasks":[{"id":"fix-1","title":"an old plan ticket","state":"landed"},{"id":"fix-2","title":"another","state":"hold","hold_reason":"later"},{"id":"t-1","title":"plan t-1","state":"hold","hold_reason":"later"}]}`)
+	out, c := sw(t, d, "", "ticket", "import", plan)
+	must(t, "IMPORTED 3", out, c)
+	out, c = sw(t, d, "", "ticket", "new", "--title", "no id given")
+	must(t, "NEW t-2", out, c)
+
+	// A gate.json written before fix_filed, naming the plan's landed fix-1: the red base is not handled.
+	writeJSON(r.p("gate.json"), GateState{State: "red", FixTicket: "fix-1", Suspects: []string{"x"}})
+	out, _ = sw(t, d, "", "status")
+	must(t, "RED since x (no fix ticket: the next gate run files one)", out, 0)
+
+	sw(t, d, "", "ticket", "new", "--id", "bad", "--title", "adds bad")
+	sw(t, d, "", "start", "bad")
+	wt := filepath.Join(d, ".worktrees", "bad")
+	write(t, filepath.Join(wt, "bad.txt"), "x\n")
+	out, c = sw(t, wt, "", "done")
+	must(t, "LANDED bad", out, c)
+	out, c = sw(t, d, "", "gate")
+	must(t, "Fix ticket fix-3.", out, c)
+	out, _ = sw(t, d, "", "ticket", "show", "fix-1")
+	must(t, "an old plan ticket", out, 0)
+	out, _ = sw(t, d, "", "status")
+	must(t, "RED since bad (fix ticket fix-3)", out, 0)
+
+	// Its definition imported over is the same ticket edited: it keeps its life, and stays the fix.
+	write(t, plan, `{"id":"fix-3","title":"a narrower fix"}`)
+	sw(t, d, "", "ticket", "import", "--replace", plan)
+	out, _ = sw(t, d, "", "status")
+	must(t, "(fix ticket fix-3)", out, 0)
+
+	// Once it is cancelled the next red run files another, and that filing fails: the gate says so, to everyone,
+	// and names no ticket; the run after files one.
+	sw(t, d, "", "ticket", "set", "fix-3", "state=cancelled")
+	tickets := r.p("tickets")
+	os.Chmod(tickets, 0o555)
+	t.Cleanup(func() { os.Chmod(tickets, 0o755) })
+	out, c = sw(t, d, "", "gate")
+	must(t, "NO FIX TICKET: filing it failed", out, c)
+	if strings.Contains(out, "Fix ticket fix-") {
+		t.Fatalf("a fix ticket that was not filed is named:\n%s", out)
+	}
+	var sent strings.Builder
+	for _, f := range listJSON(r.p("msgs")) {
+		sent.WriteString(readFile(f))
+	}
+	must(t, "Its fix ticket could not be filed", sent.String(), 0)
+	if strings.Contains(sent.String(), "fix-4 is filed") {
+		t.Fatalf("a fix ticket that was not filed was announced:\n%s", sent.String())
+	}
+	out, _ = sw(t, d, "", "status")
+	must(t, "(no fix ticket: the next gate run files one)", out, 0)
+	os.Chmod(tickets, 0o755)
+	out, c = sw(t, d, "", "gate")
+	must(t, "Fix ticket fix-5.", out, c)
 }

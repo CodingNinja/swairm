@@ -162,8 +162,10 @@ added to its context. A starting builder's card ([work.go](work.go)'s `card`) ca
 
 [gate.go](gate.go) runs the repository's full test command on the base, by itself when the repository's gate mode
 says (daily at a set time, when the machine is quiet, after a number of landings, or never) and on request, and
-files a priority-1 fix ticket when it turns red. It also refuses a ticket check that runs a command the gate
-runs. `doctor` checks the machine's setup and, inside a repository, what crashed or forgotten agents left behind;
+files a priority-1 fix ticket when it turns red. The fix ticket takes the next free `fix-N`, as `ticket new` takes
+the next free `t-N` (`addNumbered`: an imported plan may hold the number already), and `gate.json` keeps the
+created time of the ticket the gate filed, so a ticket that only shares its id is never read as the fix. It also
+refuses a ticket check that runs a command the gate runs. `doctor` checks the machine's setup and, inside a repository, what crashed or forgotten agents left behind;
 `doctor --fix` returns stale claims to `ready` and cleans up finished worktrees.
 
 [health.go](health.go) is the health check (decision 0059): a registry of plain Go checks, each `run(r)

@@ -43,6 +43,8 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 		base += " gate RUNNING"
 	case g.State == "red" && g.FixTicket != "" && r.isLanded(g.FixTicket) && r.Cfg.Gate != "":
 		base += fmt.Sprintf(" red, %s landed, not re-tested yet: the gate runs %s", g.FixTicket, r.gateMode().again())
+	case g.State == "red" && g.FixTicket == "":
+		base += " RED since " + g.Culprits() + " (no fix ticket: the next gate run files one)"
 	case g.State == "red":
 		base += " RED since " + g.Culprits() + " (fix ticket " + g.FixTicket + ")"
 	case g.State == "green":
