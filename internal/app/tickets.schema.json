@@ -58,6 +58,14 @@
           "type": ["integer", "string"],
           "description": "Its own context limit in tokens (300000 or \"300k\"), only for a ticket that must hold more at once than an agent's limit, such as a review of a whole group. Left out: the repository's."
         },
+        "undoes": {
+          "$ref": "#/$defs/list",
+          "description": "Files (or globs) where resolving a conflict may lose what the base changed. After a conflict, swairm done compares the resolved patch with the builder's own and refuses one that took out the base's lines (or brought back lines it removed) in any other file, so a conflict resolved the wrong way never lands. A builder adds to it with swairm done --undoes <file>."
+        },
+        "gate_run": {
+          "type": "string",
+          "description": "Set by swairm on the fix ticket a red gate files: the gate run that filed it. The ticket is the red base's fix only while it keeps this key, so an import --replace without it makes it ordinary work."
+        },
         "state": {
           "enum": ["open", "building", "review", "landed", "hold", "cancelled"],
           "description": "Left out or unknown: open. Normally only set by swairm (an export carries it). No key starts a ticket later: swairm schedule holds tickets and starts them at a time, at the usage reset or when another ticket lands."

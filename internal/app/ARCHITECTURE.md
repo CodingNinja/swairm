@@ -95,7 +95,10 @@ agents' `rate_limit_event`, during which no repository launches (decision 0076).
   base is fast-forwarded. Each try reads the base once, as a commit, builds on it (`landingCommit`), refuses a
   commit that changes a path the ticket's own commits do not (`beyondOwn`), and moves the base only from that
   commit (`moveBase`); a base that moved meanwhile gets the landing built again (decision 0078). A conflict goes
-  back to the builder with the files and the tickets that changed them on the base (`changedBy`).
+  back to the builder with the files and the tickets that changed them on the base (`changedBy`), and is recorded
+  on the ticket with its head ([conflict.go](conflict.go)): the next `done` compares the resolved patch with that
+  one and refuses a resolution that lost the base's change, unless the ticket's `undoes` names the file
+  (decision 0079).
 
 ### Jobs and heavy slots
 
@@ -165,8 +168,9 @@ added to its context. A starting builder's card ([work.go](work.go)'s `card`) ca
 [gate.go](gate.go) runs the repository's full test command on the base, by itself when the repository's gate mode
 says (daily at a set time, when the machine is quiet, after a number of landings, or never) and on request, and
 files a priority-1 fix ticket when it turns red. The fix ticket takes the next free `fix-N`, as `ticket new` takes
-the next free `t-N` (`addNumbered`: an imported plan may hold the number already), and `gate.json` keeps the
-created time of the ticket the gate filed, so a ticket that only shares its id is never read as the fix. It also
+the next free `t-N` (`addNumbered`: an imported plan may hold the number already). The ticket carries the gate
+run that filed it (`gate_run`) and `gate.json` names that run (`fix_run`): only the ticket with the mark is the
+fix, whatever its id or title, and a definition imported over it keeps the mark only if it has it. It also
 refuses a ticket check that runs a command the gate runs. `doctor` checks the machine's setup and, inside a repository, what crashed or forgotten agents left behind;
 `doctor --fix` returns stale claims to `ready` and cleans up finished worktrees.
 

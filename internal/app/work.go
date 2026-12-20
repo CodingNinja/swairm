@@ -818,6 +818,7 @@ func cmdSave(e *Env, r *Repo, args []string) int {
 	wt := r.WorktreePath(t.ID)
 	if mustGit(wt, "merge-base", "HEAD", r.Cfg.Base) != rev(wt, r.Cfg.Base) {
 		if c, err := rebase(wt, r.Cfg.Base); len(c) > 0 {
+			r.noteConflict(t.ID, wt, c)
 			e.say("CONFLICT ahead: %s changed on %s. Fix it while it is small: git rebase %s, resolve, git add, git rebase --continue%s", strings.Join(c, " "), r.Cfg.Base, r.Cfg.Base, r.changedBy(wt, c))
 		} else if err != nil {
 			e.say("WARN rebase: %v", err)
@@ -877,10 +878,15 @@ func (r *Repo) commit(e *Env, t *Ticket, note string) (bool, bool) {
 
 func cmdDone(e *Env, r *Repo, args []string) int {
 	forMin := waitMin()
-	var rest []string
+	var rest, undoes []string
 	for i := 0; i < len(args); i++ {
 		if args[i] == "--for" && i+1 < len(args) {
 			fmt.Sscan(args[i+1], &forMin)
+			i++
+			continue
+		}
+		if args[i] == "--undoes" && i+1 < len(args) {
+			undoes = append(undoes, splitList(args[i+1])...)
 			i++
 			continue
 		}
@@ -898,6 +904,17 @@ func cmdDone(e *Env, r *Repo, args []string) int {
 		e.say("REFUSED %s is %s, not building", t.ID, t.State)
 		return 1
 	}
+	if len(undoes) > 0 { // the builder says its resolution means to lose the base's change there: on the record
+		r.update(t.ID, func(t *Ticket) error {
+			for _, u := range undoes {
+				if !slices.Contains(t.Undoes, u) {
+					t.Undoes = append(t.Undoes, u)
+				}
+			}
+			return nil
+		})
+		r.note(t.ID, "undoes", "its builder means to lose "+r.Cfg.Base+"'s change in "+strings.Join(undoes, " "))
+	}
 	summary := strings.Join(rest, " ")
 	if _, ok := r.commit(e, t, summary); !ok {
 		return 1
@@ -905,6 +922,7 @@ func cmdDone(e *Env, r *Repo, args []string) int {
 	wt := r.WorktreePath(t.ID)
 	if c, err := rebase(wt, r.Cfg.Base); len(c) > 0 {
 		r.event("CONFLICTED %s %s", t.ID, strings.Join(c, " ")) // the shared-files health check counts these
+		r.noteConflict(t.ID, wt, c)
 		e.say("CONFLICT with %s in: %s%s\nfix: git rebase %s (never git merge), resolve those files, git add, git rebase --continue, then swairm done", r.Cfg.Base, strings.Join(c, " "), r.changedBy(wt, c), r.Cfg.Base)
 		return 1
 	} else if err != nil {
@@ -912,6 +930,10 @@ func cmdDone(e *Env, r *Repo, args []string) int {
 	}
 	head := rev(wt, "HEAD")
 	t, _ = r.load(t.ID)
+	if msg := r.checkResolution(t, wt); msg != "" {
+		e.say("%s", msg) // before the checks: they would test the wrong code
+		return 1
+	}
 	if n, ok := r.stillPasses(wt, t, head); ok {
 		e.say("CHECKS PASSED at %s; %s has changed %d other file(s) since, none of this ticket's, so they count (the gate tests the combination)", short(t.ResultsFor), r.Cfg.Base, n)
 	} else if t.ResultsFor != head || len(t.Results) != countRun(t) {
@@ -977,7 +999,8 @@ func cmdDone(e *Env, r *Repo, args []string) int {
 		e.say("SUBMITTED %s for review. You are done.", t.ID)
 		return 0
 	}
-	return r.landAndSay(e, t.ID)
+	code, _ := r.landAndSay(e, t.ID)
+	return code
 }
 
 // stillPasses says whether checks that all passed at an earlier commit still count after a rebase: everything
@@ -1166,7 +1189,12 @@ func (c conflictErr) Error() string { return "conflict in " + strings.Join(c.fil
 // CONFLICT: each ticket by id and title (from its Agent-Task trailer or its "<id>: " subject), any other commit by
 // hash and subject, so the builder can read why the other side changed before it resolves.
 func (r *Repo) changedBy(wt string, files []string) string {
-	out := mustGit(wt, append([]string{"log", "--format=%h%x00%s%x00%(trailers:key=Agent-Task,valueonly,separator=%x20)", "HEAD.." + r.Cfg.Base, "--"}, files...)...)
+	return r.changedIn(wt, "HEAD.."+r.Cfg.Base, files)
+}
+
+// changedIn is changedBy for the commits of a range.
+func (r *Repo) changedIn(wt, rng string, files []string) string {
+	out := mustGit(wt, append([]string{"log", "--format=%h%x00%s%x00%(trailers:key=Agent-Task,valueonly,separator=%x20)", rng, "--"}, files...)...)
 	seen := map[string]bool{}
 	var who, ids []string
 	for _, l := range lines(out) {
@@ -1350,19 +1378,21 @@ func (r *Repo) moveBase(old, commit string) error {
 	return err
 }
 
-func (r *Repo) landAndSay(e *Env, id string) int {
+// landAndSay lands the ticket and says how it went; when it did not land, why, for a review to bounce with.
+func (r *Repo) landAndSay(e *Env, id string) (int, string) {
 	commit, err := r.land(id)
 	var ce conflictErr
-	if errors.As(err, &ce) {
+	switch {
+	case errors.As(err, &ce):
 		r.event("CONFLICTED %s %s", id, strings.Join(ce.files, " ")) // the shared-files health check counts these
+		r.noteConflict(id, r.WorktreePath(id), ce.files)
 		e.say("CONFLICT with %s in: %s (it moved while landing)%s\nfix: git rebase %s (never git merge), resolve, git add, git rebase --continue, then swairm done", r.Cfg.Base, strings.Join(ce.files, " "), r.changedBy(r.WorktreePath(id), ce.files), r.Cfg.Base)
-		return 1
-	}
-	if err != nil {
-		return e.fail(err)
+		return 1, "landing hit a conflict with the base: rebase and resolve it, then swairm done"
+	case err != nil:
+		return e.fail(err), "landing failed: " + err.Error()
 	}
 	e.say("LANDED %s %s", id, short(commit))
-	return 0
+	return 0, ""
 }
 
 // ---- review ----
@@ -1399,6 +1429,9 @@ func cmdReview(e *Env, r *Repo, args []string) int {
 		if l := len(t.Log); l > 0 {
 			e.say("builder's summary: %s", t.Log[l-1].Text)
 		}
+		if len(t.Undoes) > 0 {
+			e.say("UNDOES: its conflict resolution means to lose %s's change in: %s", r.Cfg.Base, strings.Join(t.Undoes, " "))
+		}
 		br := r.branchOf(id)
 		e.say("%s", mustGit(r.Main, "diff", "--stat", r.Cfg.Base+"..."+br))
 		e.say("diff: git diff %s...%s -- <path>\nverdict: swairm review %s accept | swairm review %s bounce \"exactly what is missing\"", r.Cfg.Base, br, id, id)
@@ -1406,9 +1439,9 @@ func cmdReview(e *Env, r *Repo, args []string) int {
 	}
 	switch args[1] {
 	case "accept":
-		code := r.landAndSay(e, id)
+		code, why := r.landAndSay(e, id)
 		if code != 0 {
-			r.bounce(id, "landing hit a conflict with the base: rebase and resolve it, then swairm done")
+			r.bounce(id, why)
 		}
 		return code
 	case "bounce":

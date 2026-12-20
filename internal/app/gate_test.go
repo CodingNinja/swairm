@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -272,8 +273,8 @@ func TestFewIDs(t *testing.T) {
 }
 
 // A numbered ticket never takes an id an imported plan holds: the gate's fix ticket skips the plan's fix-1 and
-// fix-2, ticket new skips its t-1. Only the ticket the gate filed is the base's fix, never an old ticket a
-// gate.json names. A fix ticket that could not be filed is never called filed.
+// fix-2, ticket new skips its t-1. Only a ticket carrying the gate run's mark is the base's fix, never an old
+// ticket a gate.json names. A fix ticket that could not be filed is never called filed.
 func TestGateFixTicketNeverReusesAnID(t *testing.T) {
 	d := newRepo(t, `{"gate": "test ! -f bad.txt", "gate_at": "03:00"}`)
 	r, _ := openRepo(d)
@@ -302,15 +303,22 @@ func TestGateFixTicketNeverReusesAnID(t *testing.T) {
 	out, _ = sw(t, d, "", "status")
 	must(t, "RED since bad (fix ticket fix-3)", out, 0)
 
-	// Its definition imported over is the same ticket edited: it keeps its life, and stays the fix.
-	write(t, plan, `{"id":"fix-3","title":"a narrower fix"}`)
+	// A definition imported over it keeps it the fix only if it keeps the gate's mark; its title says nothing.
+	fx, _ := r.load("fix-3")
+	if fx.GateRun == "" {
+		t.Fatal("the gate's fix ticket has no gate_run")
+	}
+	write(t, plan, fmt.Sprintf(`{"id":"fix-3","title":"a narrower fix","gate_run":%q}`, fx.GateRun))
 	sw(t, d, "", "ticket", "import", "--replace", plan)
 	out, _ = sw(t, d, "", "status")
 	must(t, "(fix ticket fix-3)", out, 0)
+	write(t, plan, `{"id":"fix-3","title":"Base is red: other work"}`)
+	sw(t, d, "", "ticket", "import", "--replace", plan)
+	out, _ = sw(t, d, "", "status")
+	must(t, "(no fix ticket: the next gate run files one)", out, 0)
 
-	// Once it is cancelled the next red run files another, and that filing fails: the gate says so, to everyone,
-	// and names no ticket; the run after files one.
-	sw(t, d, "", "ticket", "set", "fix-3", "state=cancelled")
+	// So the next red run files another, and that filing fails: the gate says so, to everyone, and names no
+	// ticket; the run after files one.
 	tickets := r.p("tickets")
 	os.Chmod(tickets, 0o555)
 	t.Cleanup(func() { os.Chmod(tickets, 0o755) })

@@ -138,6 +138,12 @@ type Ticket struct {
 	// MaxContext is its own context limit, for a ticket that must hold more at once than the repository's max_context
 	// allows (limits.go). None: its type's (type_context), else the repository's.
 	MaxContext Size `json:"max_context,omitempty"`
+	// Undoes names the files where resolving a conflict may lose what the base changed: swairm done refuses that
+	// anywhere else (conflict.go). Set in the plan, with ticket set, or by swairm done --undoes.
+	Undoes List `json:"undoes,omitempty"`
+	// GateRun marks the fix ticket a red gate filed: the run that filed it. The base's fix is the ticket whose mark
+	// gate.json names (gate.go); an import that replaces the definition keeps it only if the new one has it.
+	GateRun string `json:"gate_run,omitempty"`
 
 	Live
 
@@ -154,29 +160,30 @@ type Awaiting struct {
 // Live is what has happened to a ticket, apart from its definition. An import that replaces the definition keeps
 // all of it, so a field added here is kept without being named anywhere else.
 type Live struct {
-	Watch      Flag       `json:"watch,omitempty"`        // the owner's: every event about it is sent to them, whatever they ticked (sends)
-	CheckFails []CheckRun `json:"check_fails,omitempty"`  // each failed run of its checks, oldest first: the last checkRunsKept
-	FollowUpOf string     `json:"follow_up_of,omitempty"` // the ticket whose builder filed it (ticket new --follow-up, hurry.go)
-	State      string     `json:"state"`
-	Created    time.Time  `json:"created"`
-	Started    time.Time  `json:"started,omitzero"`
-	Updated    time.Time  `json:"updated,omitzero"`
-	LandedAt   time.Time  `json:"landed_at,omitzero"`
-	Commit     string     `json:"commit,omitempty"`
-	Bounces    int        `json:"bounces,omitempty"`
-	Bounce     string     `json:"bounce,omitempty"`
-	HoldReason string     `json:"hold_reason,omitempty"` // why it is on hold: required to put one there, shown on the board
-	ResultsFor string     `json:"results_for,omitempty"` // the commit the results were run on
-	Results    []Result   `json:"results,omitempty"`
-	Log        []Note     `json:"log,omitempty"`
-	Refused    int        `json:"refused,omitempty"`    // swairm done refused in a row on the same failing checks
-	RefusedOn  string     `json:"refused_on,omitempty"` // those checks
-	Attempts   int        `json:"attempts,omitempty"`   // agent runs that ended without landing or submitting
-	NotBefore  time.Time  `json:"not_before,omitzero"`  // conduct backs off a ticket whose agents keep stopping
-	HandedOver time.Time  `json:"handed_over,omitzero"` // its builder ended at its context limit: it keeps its files and starts first until the next one starts (work.go's handedOver)
-	Awaits     *Awaiting  `json:"awaits,omitempty"`     // its builder ended in or just after a swairm wait that had not ended: it starts again once that does (wait.go's awaitsOn)
-	Cost       float64    `json:"cost_usd,omitempty"`   // what its agents cost, as headless runs report it
-	Dates      []Dated    `json:"dates,omitempty"`      // what happened to it and when, oldest first (see datesAfter)
+	Watch      Flag        `json:"watch,omitempty"`        // the owner's: every event about it is sent to them, whatever they ticked (sends)
+	CheckFails []CheckRun  `json:"check_fails,omitempty"`  // each failed run of its checks, oldest first: the last checkRunsKept
+	FollowUpOf string      `json:"follow_up_of,omitempty"` // the ticket whose builder filed it (ticket new --follow-up, hurry.go)
+	Conflict   *Conflicted `json:"conflict,omitempty"`     // a conflict swairm reported whose resolution is not checked yet (conflict.go)
+	State      string      `json:"state"`
+	Created    time.Time   `json:"created"`
+	Started    time.Time   `json:"started,omitzero"`
+	Updated    time.Time   `json:"updated,omitzero"`
+	LandedAt   time.Time   `json:"landed_at,omitzero"`
+	Commit     string      `json:"commit,omitempty"`
+	Bounces    int         `json:"bounces,omitempty"`
+	Bounce     string      `json:"bounce,omitempty"`
+	HoldReason string      `json:"hold_reason,omitempty"` // why it is on hold: required to put one there, shown on the board
+	ResultsFor string      `json:"results_for,omitempty"` // the commit the results were run on
+	Results    []Result    `json:"results,omitempty"`
+	Log        []Note      `json:"log,omitempty"`
+	Refused    int         `json:"refused,omitempty"`    // swairm done refused in a row on the same failing checks
+	RefusedOn  string      `json:"refused_on,omitempty"` // those checks
+	Attempts   int         `json:"attempts,omitempty"`   // agent runs that ended without landing or submitting
+	NotBefore  time.Time   `json:"not_before,omitzero"`  // conduct backs off a ticket whose agents keep stopping
+	HandedOver time.Time   `json:"handed_over,omitzero"` // its builder ended at its context limit: it keeps its files and starts first until the next one starts (work.go's handedOver)
+	Awaits     *Awaiting   `json:"awaits,omitempty"`     // its builder ended in or just after a swairm wait that had not ended: it starts again once that does (wait.go's awaitsOn)
+	Cost       float64     `json:"cost_usd,omitempty"`   // what its agents cost, as headless runs report it
+	Dates      []Dated     `json:"dates,omitempty"`      // what happened to it and when, oldest first (see datesAfter)
 
 	dateWhy string // set by whoever changes its state: the note its date gets in place of the usual one
 	quiet   bool   // the owner was told of this change directly (noteTold): saving it notifies nothing more
@@ -669,12 +676,12 @@ func plainJSON(b []byte) []byte {
 // ticketUsage is each ticket command's usage line: shown on a wrong call and by `ticket <command> --help`. An agent
 // about to write a ticket asks for help first; when that named no key it read existing tickets for their format.
 var ticketUsage = map[string]string{
-	"new":    `ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M] [--max-context N] [--follow-up] [--<any other key> V]   (or: ticket new - < ticket.json; every key: swairm ticket schema)`,
+	"new":    `ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--undoes f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M] [--max-context N] [--follow-up] [--<any other key> V]   (or: ticket new - < ticket.json; every key: swairm ticket schema)`,
 	"import": `ticket import [--replace] <file.json|dir|->...   (- reads stdin; a file holds one ticket, a list, or a plan with "tasks"; every key: swairm ticket schema)`,
 	"export": "ticket export <dir>   (writes one <id>.json per ticket, with live state)",
 	"list":   "ticket list [--state ready|waiting|building|review|landed|hold|cancelled] [--milestone M] [--epic E] [--label L] [--type T] [--all]",
 	"show":   "ticket show <id>",
-	"set":    "ticket set <id> key=value...   keys: state (open|hold|cancelled|landed; to start it later: swairm schedule), reason (required with state=hold), title, priority, milestone, epic, type, labels (labels+=x, labels-=x), deps, scope, read, brief, review, model, max_context, attempts, accept.<id>.run, accept.<id>.text; any other key is kept as the ticket's own (key= removes it)",
+	"set":    "ticket set <id> key=value...   keys: state (open|hold|cancelled|landed; to start it later: swairm schedule), reason (required with state=hold), title, priority, milestone, epic, type, labels (labels+=x, labels-=x), deps, scope, read, undoes, brief, review, model, max_context, attempts, accept.<id>.run, accept.<id>.text; any other key is kept as the ticket's own (key= removes it)",
 	"schema": "ticket schema   (the JSON schema of a ticket file: every key, its type and what it means)",
 }
 
@@ -760,6 +767,8 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 			t.Scope = splitList(v)
 		case "--read":
 			t.Read = splitList(v)
+		case "--undoes":
+			t.Undoes = splitList(v)
 		case "--accept":
 			t.Accept = append(t.Accept, parseCheck(v))
 			t.Accept[len(t.Accept)-1].ID = "a" + strconv.Itoa(len(t.Accept))
@@ -1130,6 +1139,8 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 				t.Deps = splitList(v)
 			case "read":
 				t.Read = splitList(v)
+			case "undoes":
+				t.Undoes = splitList(v)
 			case "scope":
 				had := map[string]bool{}
 				for _, s := range t.Scope {

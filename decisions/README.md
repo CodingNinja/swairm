@@ -51,6 +51,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0031 A ticket someone waits on goes first](0031-a-ticket-someone-waits-on-goes-first.md)
 - [0032 Each repository picks its merge strategy; builders always rebase](0032-each-repository-picks-its-merge-strategy.md)
 - [0078 A landing changes only what the ticket changed](0078-a-landing-changes-only-what-the-ticket-changed.md)
+- [0079 A conflict resolution is checked against the builder's own patch](0079-a-conflict-resolution-is-checked-against-the-builders-own-patch.md)
 - [0033 The order tickets start in](0033-the-order-tickets-start-in.md)
 - [0035 The board changes what a ticket asks only before it starts](0035-the-board-changes-what-a-ticket-asks-only-before-it-starts.md)
 - [0043 A ticket that holds up a builder is told to land what it has](0043-a-ticket-that-holds-up-a-builder-is-told-to-land-what-it-has.md)

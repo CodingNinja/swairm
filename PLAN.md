@@ -56,7 +56,7 @@ library only. State is plain JSON files under `<git common dir>/swarm/`, shared 
 every worktree, never committed, so it never conflicts or dirties the main checkout.
 
 **Tickets** (`tickets/<id>.json`: `id, title, milestone, epic, priority, deps,
-scope, accept[{text, run}], brief, review, effort, weight, max_context`). `effort` (how long it should take: `20m`, `2h`) and
+scope, accept[{text, run}], brief, review, effort, weight, max_context, undoes`). `effort` (how long it should take: `20m`, `2h`) and
 `weight` (its load on the machine: `light`, `medium`, `heavy`) are the planner's optional guesses; nothing schedules
 by them yet ([decision 0058](decisions/0058-a-ticket-carries-a-guess-at-its-effort-and-weight.md)). `max_context` is a ticket's own
 context limit (`300k`), for one that must hold more at once than the repository's, such as a review of a whole group
@@ -101,7 +101,7 @@ around the word.
 | --- | --- |
 | `swairm start <id>` / `--next` | claim (refused while another live builder holds it), create or resume the worktree and branch, print a short card |
 | `swairm save "note"` | commit, take file locks, append the note to the ticket's log, rebase onto the base when clean |
-| `swairm done` | run every `accept` command, then land under one lock: rebase, then `merge_strategy` (squash by default, rebase or merge), fast-forward the base. A check without a `run` (or `review: true`) sends it to `review` instead |
+| `swairm done` | run every `accept` command, then land under one lock: rebase, then `merge_strategy` (squash by default, rebase or merge), fast-forward the base. After a reported conflict it first refuses a resolution that lost the base's change (`--undoes <file>` when that is meant). A check without a `run` (or `review: true`) sends it to `review` instead |
 | `swairm review <id> [accept \| bounce "why"]` | the reviewer's packet (diff stat, checks, results) and verdict |
 
 **Talking:** `msg <to> "text"` (to = ticket, role, `all`, `human`) · `ask <to> "q" [--default "x"]` ·
