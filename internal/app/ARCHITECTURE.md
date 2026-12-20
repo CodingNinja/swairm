@@ -92,8 +92,10 @@ agents' `rate_limit_event`, during which no repository launches (decision 0076).
   `GET /api/agent/check-log` serves its full log. Earlier attempts survive retries (decision 0063).
 - **Landing.** Under one lock the ticket is rebased and lands as `merge_strategy` says: squashed into one commit
   titled `<id>: <title>` with an `Agent-Task` trailer (default), its own commits, or a merge commit over them; the
-  base is fast-forwarded. A conflict goes back to the builder with the files and the tickets that changed them on
-  the base (`changedBy`).
+  base is fast-forwarded. Each try reads the base once, as a commit, builds on it (`landingCommit`), refuses a
+  commit that changes a path the ticket's own commits do not (`beyondOwn`), and moves the base only from that
+  commit (`moveBase`); a base that moved meanwhile gets the landing built again (decision 0078). A conflict goes
+  back to the builder with the files and the tickets that changed them on the base (`changedBy`).
 
 ### Jobs and heavy slots
 

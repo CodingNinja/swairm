@@ -1206,8 +1206,14 @@ func (r *Repo) changedBy(wt string, files []string) string {
 	return s
 }
 
+// landTries is how many times a landing is built again because the base moved while it was built.
+const landTries = 5
+
 // land rebases the ticket onto the base, lands it the way merge_strategy says (one squashed commit by default)
-// and moves the base forward. One at a time.
+// and moves the base forward. One at a time. Each try reads the base once, as a commit, and builds what lands on
+// that commit: reading the branch by name again after the rebase once found a commit made outside swairm a moment
+// before, and the squash put the ticket's tree on top of it, undoing that commit. The base moves only from the
+// commit the landing was built on; if it moved meanwhile, the landing is built again on the new base.
 func (r *Repo) land(id string) (string, error) {
 	t, err := r.load(id)
 	if err != nil {
@@ -1222,52 +1228,26 @@ func (r *Repo) land(id string) (string, error) {
 	base := r.Cfg.Base
 	var commit string
 	err = withLock(r.p("land.lock"), func() error {
-		old := rev(r.Main, "refs/heads/"+base)
-		if c, err := rebase(wt, base); len(c) > 0 {
-			return conflictErr{c}
-		} else if err != nil {
-			return err
-		}
-		n := mustGit(wt, "rev-list", "--count", base+"..HEAD")
-		if n == "0" {
-			commit = old
-			return nil
-		}
-		title := id + ": " + t.Title
-		msg := title + "\n\n"
-		if l := len(t.Log); l > 0 {
-			msg += t.Log[l-1].Text + "\n\n"
-		}
-		msg += "Agent-Task: " + id
-		switch r.Cfg.MergeStrategy {
-		case "rebase": // the ticket's own commits, as they are
-		case "merge": // a merge commit over the rebased commits: the base's first parents are one commit per ticket
-			c, err := git(wt, "commit-tree", "HEAD^{tree}", "-p", base, "-p", "HEAD", "-m", msg)
+		for try := 1; ; try++ {
+			old := rev(r.Main, "refs/heads/"+base)
+			if old == "" {
+				return fmt.Errorf("the base branch %s does not exist", base)
+			}
+			c, err := r.landingCommit(t, wt, old)
 			if err != nil {
 				return err
 			}
-			commit = c
-		default: // squash
-			if n != "1" || mustGit(wt, "log", "-1", "--format=%s") != title {
-				if _, err := git(wt, "reset", "--soft", base); err != nil {
-					return err
-				}
-				if _, err := git(wt, "commit", "--quiet", "--no-verify", "-m", msg); err != nil {
-					return err
-				}
+			if commit = c; c == old {
+				return nil
+			}
+			err = r.moveBase(old, c)
+			if err == nil || rev(r.Main, "refs/heads/"+base) == old {
+				return err
+			}
+			if try == landTries {
+				return fmt.Errorf("%s moved %d times while %s landed: nothing landed, run swairm done again", base, landTries, id)
 			}
 		}
-		if commit == "" {
-			commit = rev(wt, "HEAD")
-		}
-		if mustGit(r.Main, "symbolic-ref", "--quiet", "--short", "HEAD") == base {
-			if _, err := git(r.Main, "merge", "--ff-only", "--quiet", commit); err != nil {
-				return fmt.Errorf("could not move %s in the main checkout (%s): %v. Commit or stash the main checkout's changes, then land again", base, r.Main, err)
-			}
-		} else if _, err := git(r.Main, "update-ref", "refs/heads/"+base, commit, old); err != nil {
-			return err
-		}
-		return nil
 	})
 	if err != nil {
 		return "", err
@@ -1281,6 +1261,93 @@ func (r *Repo) land(id string) (string, error) {
 	r.event("LANDED %s %s", id, short(commit))
 	r.afterLanding(id)
 	return commit, nil
+}
+
+// landingCommit builds what lands on old, the base's tip: the ticket rebased onto it, then squashed or merged as
+// merge_strategy says. It returns old when the ticket changes nothing. A commit that would change a path the
+// ticket's own commits do not is refused: landing it would undo a change on the base.
+func (r *Repo) landingCommit(t *Ticket, wt, old string) (string, error) {
+	own, err := git(wt, "diff", "--name-only", "--no-renames", old+"...HEAD")
+	if err != nil {
+		return "", err
+	}
+	if c, err := rebase(wt, old); len(c) > 0 {
+		return "", conflictErr{c}
+	} else if err != nil {
+		return "", err
+	}
+	n := mustGit(wt, "rev-list", "--count", old+"..HEAD")
+	if n == "0" {
+		return old, nil
+	}
+	title := t.ID + ": " + t.Title
+	msg := title + "\n\n"
+	if l := len(t.Log); l > 0 {
+		msg += t.Log[l-1].Text + "\n\n"
+	}
+	msg += "Agent-Task: " + t.ID
+	commit := ""
+	switch r.Cfg.MergeStrategy {
+	case "rebase": // the ticket's own commits, as they are
+	case "merge": // a merge commit over the rebased commits: the base's first parents are one commit per ticket
+		if commit, err = git(wt, "commit-tree", "HEAD^{tree}", "-p", old, "-p", "HEAD", "-m", msg); err != nil {
+			return "", err
+		}
+	default: // squash
+		if n != "1" || mustGit(wt, "log", "-1", "--format=%s") != title {
+			if _, err := git(wt, "reset", "--soft", old); err != nil {
+				return "", err
+			}
+			if _, err := git(wt, "commit", "--quiet", "--no-verify", "-m", msg); err != nil {
+				return "", err
+			}
+		}
+	}
+	if commit == "" {
+		commit = rev(wt, "HEAD")
+	}
+	extra, err := beyondOwn(wt, old, commit, lines(own))
+	if err != nil {
+		return "", err
+	}
+	if len(extra) > 0 {
+		r.event("REFUSED landing %s: it would change %s, which its own commits do not", t.ID, strings.Join(extra, " "))
+		return "", fmt.Errorf("nothing landed: %s's landing would also change %s, which its own commits do not change, so it would undo that change on %s. Run swairm done again; if it says this again, tell the conductor (swairm ask conductor \"...\")", t.ID, fewIDs(extra), r.Cfg.Base)
+	}
+	return commit, nil
+}
+
+// beyondOwn names the paths commit changes against base that are not in own, the paths the ticket's own commits
+// change.
+func beyondOwn(dir, base, commit string, own []string) ([]string, error) {
+	out, err := git(dir, "diff", "--name-only", "--no-renames", base, commit)
+	if err != nil {
+		return nil, err
+	}
+	var extra []string
+	for _, p := range lines(out) {
+		if !slices.Contains(own, p) {
+			extra = append(extra, p)
+		}
+	}
+	return extra, nil
+}
+
+// moveBase moves the base from old to commit, and only from old: a fast-forward in the main checkout when it has
+// the base checked out, else a compare-and-swap of the branch.
+func (r *Repo) moveBase(old, commit string) error {
+	base := r.Cfg.Base
+	if mustGit(r.Main, "symbolic-ref", "--quiet", "--short", "HEAD") == base {
+		if rev(r.Main, "refs/heads/"+base) != old {
+			return fmt.Errorf("%s moved while landing", base)
+		}
+		if _, err := git(r.Main, "merge", "--ff-only", "--quiet", commit); err != nil {
+			return fmt.Errorf("could not move %s in the main checkout (%s): %v. Commit or stash the main checkout's changes, then land again", base, r.Main, err)
+		}
+		return nil
+	}
+	_, err := git(r.Main, "update-ref", "refs/heads/"+base, commit, old)
+	return err
 }
 
 func (r *Repo) landAndSay(e *Env, id string) int {
