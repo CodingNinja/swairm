@@ -857,7 +857,7 @@ func (s *supervisor) watch() {
 func tokensNote(a *Agent, lim ctxLimits) string {
 	split := ""
 	if a.Role == "builder" {
-		split = " If much is left, file it as follow-up tickets (swairm ticket new --follow-up --title ...) and finish this one first."
+		split = " If much is left, file it as a follow-up (swairm ticket new --follow-up --title ... --brief ...; --takes a3 moves acceptance line a3 to it) and land the core."
 	}
 	return fmt.Sprintf("TOKENS: your context is %dk, a lot: every step re-reads all of it. Be token efficient: read only the lines you need and keep command output short.%s WRAP UP comes at %dk.", a.Context/1000, split, lim.Max/1000)
 }

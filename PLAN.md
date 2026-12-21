@@ -141,7 +141,8 @@ ticket held up: `HURRY focused` (any waiting builder too: write the core change,
 `BLOCKING` (only plain tickets wait: work fast, file non-critical parts), once per start. A builder already told to
 `WRAP UP` is told neither; the builder that takes over is
 ([decision 0069](decisions/0069-a-builder-told-to-wrap-up-is-not-hurried.md)). Each asks for what was left
-out in the done summary and the rest filed with `ticket new --follow-up`. The follow-up waits for it, joins its
+out in the done summary and the rest filed with `ticket new --follow-up` (`--takes a3` moves acceptance line a3 to it, which must pass
+there; the ticket keeps at least one line, [decision 0081](decisions/0081-a-builder-may-move-an-acceptance-line-to-its-follow-up.md)). The follow-up waits for it, joins its
 feature and, while it holds up focused work or a waiting builder, goes into the focus as `id:<new>`. The held ticket's start card and a waiting builder's `wait
 landed:` show that summary and the follow-ups as `HANDOFF`
 ([decisions 0043](decisions/0043-a-ticket-that-holds-up-a-builder-is-told-to-land-what-it-has.md),

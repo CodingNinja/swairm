@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -230,5 +231,40 @@ func TestHurrySparesABuilderWrappingUp(t *testing.T) {
 	}
 	if m := msgsTo(r, "bl-4"); len(m) != 1 || !strings.HasPrefix(m[0], "BLOCKING 1 ticket cannot start until you land: pl-1") {
 		t.Fatalf("bl-4's next builder should be told it blocks: %q", m)
+	}
+}
+
+// A builder moves acceptance lines to its follow-up with --takes: the follow-up must pass them, its own ticket
+// lands without them, and both record the move. It keeps at least one line, and the ids it names must exist. A
+// line added later never reuses an id.
+func TestFollowUpTakesAcceptanceLines(t *testing.T) {
+	d := newRepo(t, "")
+	sw(t, d, "", "ticket", "new", "--id", "p", "--title", "big",
+		"--accept", "core :: true", "--accept", "extra tests :: true", "--accept", "polish :: false")
+	sw(t, d, "", "start", "p")
+	wt := filepath.Join(d, ".worktrees", "p")
+	for _, bad := range [][]string{{"--takes", "a1,a2,a3"}, {"--takes", "a9"}} {
+		out, c := sw(t, wt, "p", append([]string{"ticket", "new", "--follow-up", "--title", "rest"}, bad...)...)
+		must(t, "REFUSED --takes", out, c)
+	}
+	if out, c := sw(t, d, "", "ticket", "new", "--title", "rest", "--takes", "a2"); c == 0 {
+		t.Fatalf("--takes without --follow-up: %s", out)
+	}
+	out, c := sw(t, wt, "p", "ticket", "new", "--follow-up", "--title", "rest", "--brief", "tests and polish", "--takes", "a3,a2")
+	must(t, "MOVED a2,a3 from p to t-1", out, c)
+	out, _ = sw(t, d, "", "ticket", "show", "t-1")
+	must(t, "extra tests", out, 0)
+	must(t, "polish", out, 0)
+	must(t, "took acceptance a2 extra tests; a3 polish from p", out, 0)
+	if p := mustLoad(t, mustRepo(t, d), "p"); len(p.Accept) != 1 || p.Accept[0].ID != "a1" || len(p.Moved) != 2 || p.Moved[1].To != "t-1" {
+		t.Fatalf("p after the move: accept %+v, moved %+v", p.Accept, p.Moved)
+	}
+	out, _ = sw(t, d, "", "ticket", "show", "p")
+	must(t, "its builder moved acceptance a2 extra tests; a3 polish to follow-up t-1", out, 0)
+	// The failing polish check moved with it: p lands on its core line.
+	out, c = sw(t, wt, "p", "done", "core done")
+	must(t, "LANDED p", out, c)
+	if got := nextCheckID(mustLoad(t, mustRepo(t, d), "p")); got != "a4" {
+		t.Fatalf("the next id on p is %s, want a4: a2 and a3 were moved", got)
 	}
 }

@@ -154,7 +154,7 @@ func (h holdup) says(d time.Duration) string {
 }
 
 const (
-	followUpCmd = `swairm ticket new --follow-up --title "..." --brief "what is left, where, and what you found"`
+	followUpCmd = `swairm ticket new --follow-up --title "..." --brief "what is left, where, and what you found" [--takes <acceptance id>]`
 	passedOn    = "Say in swairm done's summary what you left out or did not verify: it is passed to whoever waits on you."
 )
 
@@ -340,6 +340,50 @@ func (r *Repo) followUp(who string, t *Ticket) (*Ticket, error) {
 	t.Milestone = cmp.Or(t.Milestone, p.Milestone)
 	t.FollowUpOf = p.ID
 	return p, nil
+}
+
+// takeChecks copies the acceptance lines ids of the builder's ticket p onto its follow-up t, which must then pass
+// them. p keeps at least one line of its own: a builder hands off what is left, never the whole ticket.
+func takeChecks(p, t *Ticket, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
+	var moved Checks
+	for _, id := range ids {
+		i := slices.IndexFunc(p.Accept, func(c Check) bool { return c.ID == id })
+		if i < 0 {
+			return fmt.Errorf("REFUSED --takes %s: %s has no acceptance line %s (swairm ticket show %s)", id, p.ID, id, p.ID)
+		}
+		moved = append(moved, p.Accept[i])
+	}
+	if len(moved) >= len(p.Accept) {
+		return fmt.Errorf("REFUSED --takes would leave %s no acceptance line: keep the core one, land it, and move the rest", p.ID)
+	}
+	for _, c := range moved {
+		t.Accept = append(t.Accept, Check{ID: nextCheckID(t), Text: c.Text, Run: c.Run})
+	}
+	return nil
+}
+
+// moveChecks takes the lines ids, now on follow-up t, off the builder's ticket, with their results, and records
+// the move on both tickets.
+func (r *Repo) moveChecks(parent string, t *Ticket, ids []string) {
+	var texts []string
+	r.update(parent, func(p *Ticket) error {
+		for _, id := range ids {
+			if i := slices.IndexFunc(p.Accept, func(c Check) bool { return c.ID == id }); i >= 0 {
+				p.Moved = append(p.Moved, MovedCheck{ID: id, Text: p.Accept[i].Text, To: t.ID})
+				texts = append(texts, id+" "+oneLine(p.Accept[i].Text, 80))
+				p.Accept = slices.Delete(p.Accept, i, i+1)
+			}
+		}
+		p.Results = slices.DeleteFunc(p.Results, func(x Result) bool { return slices.Contains(ids, x.ID) })
+		return nil
+	})
+	r.event("MOVED %s %s to %s", parent, strings.Join(ids, ","), t.ID)
+	r.note(parent, "moved", "its builder moved acceptance "+strings.Join(texts, "; ")+" to follow-up "+t.ID)
+	r.note(t.ID, "took", "took acceptance "+strings.Join(texts, "; ")+" from "+parent)
 }
 
 // focusFollowUp adds the follow-up to the focus as id:<new> while its parent holds up focused work or a

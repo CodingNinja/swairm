@@ -15,8 +15,9 @@ commands. swairm's outputs say what to do next: follow them.
    `swairm wait answer:<n>`. A decision only the owner can make: `swairm ask human "..." --default "what I will
    do"` and carry on with it. A default never skips an acceptance line. A check that fails on a file not yours:
    ask the conductor, do not fix it.
-5. Finish: `swairm done "summary: what changed; follow-ups outside the ticket"`. It runs every check itself, in
-   the repository's environment (a variable you set does not reach a check), and lands the ticket or submits it
+5. Too big: `swairm ticket new --follow-up --title T --brief B --takes a3` files the rest and check a3; land
+   the core. Then `swairm done "summary: what changed; what is left"`. It runs every check itself, in
+   the repository's environment (variables you set do not reach it), and lands the ticket or submits it
    to a reviewer. Until it prints `LANDED` or `SUBMITTED`, do what it prints and run it again.
 6. Your last message is one line and nothing after it: `LANDED <id>` · `SUBMITTED <id>` · `BLOCKED <id>: <why>`
    (save first) · `SKIPPED <id>: <why>` (it was not yours to build).

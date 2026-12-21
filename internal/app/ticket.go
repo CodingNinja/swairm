@@ -32,6 +32,33 @@ type Check struct {
 	Run  string `json:"run,omitempty"`
 }
 
+// MovedCheck is an acceptance line a builder moved from its ticket to a follow-up (ticket new --follow-up --takes):
+// the follow-up must pass it, so nothing is dropped.
+type MovedCheck struct {
+	ID   string `json:"id"` // its id on the ticket it left
+	Text string `json:"text"`
+	To   string `json:"to"` // the follow-up that has it now
+}
+
+// nextCheckID is the id a new acceptance line of t gets: one past the highest aN it has or moved to a follow-up, so
+// an id never names two lines.
+func nextCheckID(t *Ticket) string {
+	n := len(t.Accept)
+	ids := make([]string, 0, len(t.Accept)+len(t.Moved))
+	for _, c := range t.Accept {
+		ids = append(ids, c.ID)
+	}
+	for _, m := range t.Moved {
+		ids = append(ids, m.ID)
+	}
+	for _, id := range ids {
+		if v, err := strconv.Atoi(strings.TrimPrefix(id, "a")); err == nil && strings.HasPrefix(id, "a") && v > n {
+			n = v
+		}
+	}
+	return "a" + strconv.Itoa(n+1)
+}
+
 // Checks accepts these forms: "text :: run", an object, or a list of either.
 type Checks []Check
 
@@ -160,31 +187,32 @@ type Awaiting struct {
 // Live is what has happened to a ticket, apart from its definition. An import that replaces the definition keeps
 // all of it, so a field added here is kept without being named anywhere else.
 type Live struct {
-	Watch      Flag        `json:"watch,omitempty"`        // the owner's: every event about it is sent to them, whatever they ticked (sends)
-	CheckFails []CheckRun  `json:"check_fails,omitempty"`  // each failed run of its checks, oldest first: the last checkRunsKept
-	FollowUpOf string      `json:"follow_up_of,omitempty"` // the ticket whose builder filed it (ticket new --follow-up, hurry.go)
-	Conflict   *Conflicted `json:"conflict,omitempty"`     // a conflict swairm reported whose resolution is not checked yet (conflict.go)
-	State      string      `json:"state"`
-	Created    time.Time   `json:"created"`
-	Started    time.Time   `json:"started,omitzero"`
-	Updated    time.Time   `json:"updated,omitzero"`
-	LandedAt   time.Time   `json:"landed_at,omitzero"`
-	Commit     string      `json:"commit,omitempty"`
-	Bounces    int         `json:"bounces,omitempty"`
-	Bounce     string      `json:"bounce,omitempty"`
-	HoldReason string      `json:"hold_reason,omitempty"` // why it is on hold: required to put one there, shown on the board
-	ResultsFor string      `json:"results_for,omitempty"` // the commit the results were run on
-	Results    []Result    `json:"results,omitempty"`
-	Log        []Note      `json:"log,omitempty"`
-	Refused    int         `json:"refused,omitempty"`    // swairm done refused in a row on the same failing checks
-	RefusedOn  string      `json:"refused_on,omitempty"` // those checks
-	Attempts   int         `json:"attempts,omitempty"`   // agent runs that ended without landing or submitting
-	NotBefore  time.Time   `json:"not_before,omitzero"`  // conduct backs off a ticket whose agents keep stopping
-	HandedOver time.Time   `json:"handed_over,omitzero"` // its builder ended at its context limit: it keeps its files and starts first until the next one starts (work.go's handedOver)
-	HandOvers  int         `json:"hand_overs,omitempty"` // how often its builders handed over: each multiplies its limits by handover_grow (limits.go)
-	Awaits     *Awaiting   `json:"awaits,omitempty"`     // its builder ended in or just after a swairm wait that had not ended: it starts again once that does (wait.go's awaitsOn)
-	Cost       float64     `json:"cost_usd,omitempty"`   // what its agents cost, as headless runs report it
-	Dates      []Dated     `json:"dates,omitempty"`      // what happened to it and when, oldest first (see datesAfter)
+	Watch      Flag         `json:"watch,omitempty"`        // the owner's: every event about it is sent to them, whatever they ticked (sends)
+	CheckFails []CheckRun   `json:"check_fails,omitempty"`  // each failed run of its checks, oldest first: the last checkRunsKept
+	FollowUpOf string       `json:"follow_up_of,omitempty"` // the ticket whose builder filed it (ticket new --follow-up, hurry.go)
+	Conflict   *Conflicted  `json:"conflict,omitempty"`     // a conflict swairm reported whose resolution is not checked yet (conflict.go)
+	Moved      []MovedCheck `json:"moved,omitempty"`        // acceptance lines its builder moved to follow-ups
+	State      string       `json:"state"`
+	Created    time.Time    `json:"created"`
+	Started    time.Time    `json:"started,omitzero"`
+	Updated    time.Time    `json:"updated,omitzero"`
+	LandedAt   time.Time    `json:"landed_at,omitzero"`
+	Commit     string       `json:"commit,omitempty"`
+	Bounces    int          `json:"bounces,omitempty"`
+	Bounce     string       `json:"bounce,omitempty"`
+	HoldReason string       `json:"hold_reason,omitempty"` // why it is on hold: required to put one there, shown on the board
+	ResultsFor string       `json:"results_for,omitempty"` // the commit the results were run on
+	Results    []Result     `json:"results,omitempty"`
+	Log        []Note       `json:"log,omitempty"`
+	Refused    int          `json:"refused,omitempty"`    // swairm done refused in a row on the same failing checks
+	RefusedOn  string       `json:"refused_on,omitempty"` // those checks
+	Attempts   int          `json:"attempts,omitempty"`   // agent runs that ended without landing or submitting
+	NotBefore  time.Time    `json:"not_before,omitzero"`  // conduct backs off a ticket whose agents keep stopping
+	HandedOver time.Time    `json:"handed_over,omitzero"` // its builder ended at its context limit: it keeps its files and starts first until the next one starts (work.go's handedOver)
+	HandOvers  int          `json:"hand_overs,omitempty"` // how often its builders handed over: each multiplies its limits by handover_grow (limits.go)
+	Awaits     *Awaiting    `json:"awaits,omitempty"`     // its builder ended in or just after a swairm wait that had not ended: it starts again once that does (wait.go's awaitsOn)
+	Cost       float64      `json:"cost_usd,omitempty"`   // what its agents cost, as headless runs report it
+	Dates      []Dated      `json:"dates,omitempty"`      // what happened to it and when, oldest first (see datesAfter)
 
 	dateWhy string // set by whoever changes its state: the note its date gets in place of the usual one
 	quiet   bool   // the owner was told of this change directly (noteTold): saving it notifies nothing more
@@ -677,7 +705,7 @@ func plainJSON(b []byte) []byte {
 // ticketUsage is each ticket command's usage line: shown on a wrong call and by `ticket <command> --help`. An agent
 // about to write a ticket asks for help first; when that named no key it read existing tickets for their format.
 var ticketUsage = map[string]string{
-	"new":    `ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--undoes f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M] [--max-context N] [--follow-up] [--<any other key> V]   (or: ticket new - < ticket.json; every key: swairm ticket schema)`,
+	"new":    `ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--undoes f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M] [--max-context N] [--follow-up [--takes a3,a4]] [--<any other key> V]   (or: ticket new - < ticket.json; every key: swairm ticket schema)`,
 	"import": `ticket import [--replace] <file.json|dir|->...   (- reads stdin; a file holds one ticket, a list, or a plan with "tasks"; every key: swairm ticket schema)`,
 	"export": "ticket export <dir>   (writes one <id>.json per ticket, with live state)",
 	"list":   "ticket list [--state ready|waiting|building|review|landed|hold|cancelled] [--milestone M] [--epic E] [--label L] [--type T] [--all]",
@@ -732,6 +760,7 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 	t := &Ticket{}
 	var own []string
 	followUp := false
+	var takes []string
 	for i := 0; i < len(args); i++ {
 		k := args[i]
 		if !strings.HasPrefix(k, "--") || i+1 >= len(args) && k != "--review" && k != "--follow-up" {
@@ -770,6 +799,8 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 			t.Read = splitList(v)
 		case "--undoes":
 			t.Undoes = splitList(v)
+		case "--takes":
+			takes = slices.Compact(slices.Sorted(slices.Values(splitList(v))))
 		case "--accept":
 			t.Accept = append(t.Accept, parseCheck(v))
 			t.Accept[len(t.Accept)-1].ID = "a" + strconv.Itoa(len(t.Accept))
@@ -799,6 +830,12 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 			return e.fail(err)
 		}
 	}
+	if len(takes) > 0 && parent == nil {
+		return e.usage("ticket new: --takes moves acceptance lines from your ticket to a follow-up: only with --follow-up")
+	}
+	if err := takeChecks(parent, t, takes); err != nil {
+		return e.fail(err)
+	}
 	if err := r.refuseGateChecks(t); err != nil {
 		return e.fail(err)
 	}
@@ -811,6 +848,9 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 		return e.fail(err)
 	}
 	r.event("NEW %s %s", t.ID, t.Title)
+	if len(takes) > 0 {
+		r.moveChecks(parent.ID, t, takes)
+	}
 	switch {
 	case parent == nil:
 		e.say("NEW %s%s", t.ID, ownNote(own))
@@ -820,6 +860,9 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 		} else {
 			e.say("NEW %s follow-up of %s: it starts once %s lands%s", t.ID, parent.ID, parent.ID, ownNote(own))
 		}
+	}
+	if len(takes) > 0 {
+		e.say("MOVED %s from %s to %s: %s lands without them, %s must pass them", strings.Join(takes, ","), parent.ID, t.ID, parent.ID, t.ID)
 	}
 	if n := r.limitNote(t); n != "" {
 		e.say("%s", n)
@@ -1211,7 +1254,7 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 				}
 				was := "(new line)"
 				if c == nil { // a new line, only as the next id (a typo must not add one); its text is the command
-					if next := "a" + strconv.Itoa(len(t.Accept)+1); p[1] != next || v == "" {
+					if next := nextCheckID(t); p[1] != next || v == "" {
 						return fmt.Errorf("no acceptance line %s on %s (add one: accept.%s.run=\"cmd\")", p[1], t.ID, next)
 					}
 					t.Accept = append(t.Accept, Check{ID: p[1], Text: v})

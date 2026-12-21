@@ -133,7 +133,9 @@ ticket that has not started (through its deps or the files it holds), for `hurry
 in its builder's first 10 minutes (`minBuild`) and never while its builder is wrapping up for its context (decision
 0069), in
 the tone of the most pressing ticket it holds up (focused, or a plain `BLOCKING` nudge). `ticket new --follow-up` files the rest, focused while someone is held up, and `handOff` shows what it
-left out on the held ticket's card and in `wait landed:`.
+left out on the held ticket's card and in `wait landed:`. With `--takes a3` the follow-up takes acceptance lines
+from the builder's ticket, which keeps at least one and records the move (`takeChecks`, `moveChecks`; decision
+0081).
 [machine.go](machine.go) sets how long a wait lasts (9 minutes, or 55 for agents the daemon starts)
 and keeps Claude Code's command timeouts long enough for it.
 

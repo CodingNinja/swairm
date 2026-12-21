@@ -56,6 +56,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0033 The order tickets start in](0033-the-order-tickets-start-in.md)
 - [0035 The board changes what a ticket asks only before it starts](0035-the-board-changes-what-a-ticket-asks-only-before-it-starts.md)
 - [0043 A ticket that holds up a builder is told to land what it has](0043-a-ticket-that-holds-up-a-builder-is-told-to-land-what-it-has.md)
+- [0081 A builder may move an acceptance line to its follow-up](0081-a-builder-may-move-an-acceptance-line-to-its-follow-up.md)
 - [0046 A ticket's files give way to the ticket it waits on](0046-a-tickets-files-give-way-to-the-ticket-it-waits-on.md)
 - [0048 A waiting builder lends its lane to the ticket it waits on](0048-a-waiting-builder-lends-its-lane-to-the-ticket-it-waits-on.md)
 - [0050 A ticket held back hurries what holds it, in the tone of its priority](0050-a-ticket-held-back-hurries-what-holds-it.md)

@@ -1432,6 +1432,9 @@ func cmdReview(e *Env, r *Repo, args []string) int {
 		if len(t.Undoes) > 0 {
 			e.say("UNDOES: its conflict resolution means to lose %s's change in: %s", r.Cfg.Base, strings.Join(t.Undoes, " "))
 		}
+		for _, m := range t.Moved {
+			e.say("MOVED %s to follow-up %s: %s", m.ID, m.To, m.Text)
+		}
 		br := r.branchOf(id)
 		e.say("%s", mustGit(r.Main, "diff", "--stat", r.Cfg.Base+"..."+br))
 		e.say("diff: git diff %s...%s -- <path>\nverdict: swairm review %s accept | swairm review %s bounce \"exactly what is missing\"", r.Cfg.Base, br, id, id)
