@@ -63,7 +63,8 @@ ranked by how rare each word is and where it was found; the board's search box a
 [epic.go](epic.go) groups tickets by feature, type and label. [sizing.go](sizing.go) checks a ticket's `effort`
 and `weight`, the planner's guesses at its length and load (decision 0058). [limits.go](limits.go) works out an
 agent's context limits: its ticket's `max_context`, else `type_context` for its type, else the repository's, held
-to three quarters of the model's context window as the agent command last reported it (decision 0068).
+to three quarters of the model's context window as the agent command last reported it (decision 0068), and
+multiplied with its token budget by `handover_grow` for each hand-over of the ticket (decision 0080).
 [focus.go](focus.go) is the owner's focus: the tickets some filter terms match, and their deps, start first.
 [schedule.go](schedule.go) holds tickets the same terms match until an event (the usage reset, a time, a ticket
 landing) and releases them from the daemon's 30-second pass; it also keeps the machine's usage limit, read from the
@@ -209,8 +210,9 @@ session of the owner's is active.
 Each agent writes its stream to a log file, so it outlives a daemon restart and the next daemon adopts it. On
 SIGTERM (a deploy) the daemon finishes its tick before it exits; a ticket whose start was cut off anyway (see
 `starting/<id>`) counts as never heard from and is started again in the next free lane. The loop reads each log as
-it grows: at the agent's limit (`max_context`, or its ticket's own: [limits.go](limits.go)) it sends `WRAP UP`,
-at `stop_context` (1.4 times that) it stops the agent. Unfinished
+it grows: below the agent's limit it sends `TOKENS` at every `max_context` (be token efficient; a builder: file
+follow-ups), at the limit (`max_context`, or its ticket's own, grown by hand-overs: [limits.go](limits.go)) it
+sends `WRAP UP`, at `stop_context` (1.4 times that) it stops the agent. Unfinished
 work goes back with a back-off, and on hold after `max_tries` (four). A ticket whose builder ended after `WRAP UP`
 was handed over: no back-off, it keeps its files and starts first until its next builder starts (`handedOver` in
 [work.go](work.go), decision 0070). A ticket whose builder ended in, or just after, a `swairm wait` that had not

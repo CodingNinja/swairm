@@ -181,6 +181,7 @@ type Live struct {
 	Attempts   int         `json:"attempts,omitempty"`   // agent runs that ended without landing or submitting
 	NotBefore  time.Time   `json:"not_before,omitzero"`  // conduct backs off a ticket whose agents keep stopping
 	HandedOver time.Time   `json:"handed_over,omitzero"` // its builder ended at its context limit: it keeps its files and starts first until the next one starts (work.go's handedOver)
+	HandOvers  int         `json:"hand_overs,omitempty"` // how often its builders handed over: each multiplies its limits by handover_grow (limits.go)
 	Awaits     *Awaiting   `json:"awaits,omitempty"`     // its builder ended in or just after a swairm wait that had not ended: it starts again once that does (wait.go's awaitsOn)
 	Cost       float64     `json:"cost_usd,omitempty"`   // what its agents cost, as headless runs report it
 	Dates      []Dated     `json:"dates,omitempty"`      // what happened to it and when, oldest first (see datesAfter)

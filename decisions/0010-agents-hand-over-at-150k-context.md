@@ -4,7 +4,7 @@ date: 2026-11-29
 
 # Agents hand over at 150k context
 
-Status: Accepted
+Status: Superseded by ADR-0080
 
 ## Context
 

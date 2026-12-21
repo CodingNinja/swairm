@@ -24,33 +24,34 @@ import (
 // (max_context, or its ticket's own: limits.go).
 
 type Agent struct {
-	Name    string    `json:"name"`
-	Role    string    `json:"role"`
-	Model   string    `json:"model,omitempty"`   // the model it runs on: what it was started with, then what its stream says
-	Account string    `json:"account,omitempty"` // the Claude account it was started under; its usage limit is that one's
-	Ticket  string    `json:"ticket,omitempty"`
-	About   string    `json:"about,omitempty"` // an investigator's: the ticket it looks at (never its own to build)
-	Pid     int       `json:"pid"`
-	Started time.Time `json:"started"`
-	Ended   time.Time `json:"ended,omitzero"`
-	Context int       `json:"context"`
-	Tokens  int       `json:"tokens,omitempty"` // its turns' tokens (subagents too) priced as input: output ×5, cache writes ×1.25, cache reads ×0.1
-	Priced  bool      `json:"priced,omitempty"` // Tokens are priced; an older record is recounted from its log once
-	Turns   int       `json:"turns,omitempty"`  // the model's replies those tokens were counted from
-	Cost    float64   `json:"cost_usd"`
-	Exit    int       `json:"exit"`
-	Log     string    `json:"log"`
-	Warned  bool      `json:"warned,omitempty"`
-	Max     int       `json:"max_context,omitempty"`  // the context size it is told to wrap up at: its ticket's, its type's or the repository's (limits.go)
-	Stop    int       `json:"stop_context,omitempty"` // and the one it is stopped at
-	Window  int       `json:"window,omitempty"`       // its model's context window, as the agent command said when the run ended
-	Stopped bool      `json:"stopped,omitempty"`      // swairm stopped it (context, deadline): dated on its ticket once
-	Result  string    `json:"result,omitempty"`
-	CPU     []int     `json:"cpu,omitempty"`   // recent samples, oldest first: percent of one core; everything it started and its ticket's running jobs
-	Mem     []int     `json:"mem,omitempty"`   // the same samples' resident memory, MB
-	Net     []int     `json:"net,omitempty"`   // and network in and out so far, KB (macOS; netTotal)
-	CtxS    []int     `json:"ctx_s,omitempty"` // its context at each sample
-	TokS    []int     `json:"tok_s,omitempty"` // its tokens at each sample
+	Name     string    `json:"name"`
+	Role     string    `json:"role"`
+	Model    string    `json:"model,omitempty"`   // the model it runs on: what it was started with, then what its stream says
+	Account  string    `json:"account,omitempty"` // the Claude account it was started under; its usage limit is that one's
+	Ticket   string    `json:"ticket,omitempty"`
+	About    string    `json:"about,omitempty"` // an investigator's: the ticket it looks at (never its own to build)
+	Pid      int       `json:"pid"`
+	Started  time.Time `json:"started"`
+	Ended    time.Time `json:"ended,omitzero"`
+	Context  int       `json:"context"`
+	Tokens   int       `json:"tokens,omitempty"` // its turns' tokens (subagents too) priced as input: output ×5, cache writes ×1.25, cache reads ×0.1
+	Priced   bool      `json:"priced,omitempty"` // Tokens are priced; an older record is recounted from its log once
+	Turns    int       `json:"turns,omitempty"`  // the model's replies those tokens were counted from
+	Cost     float64   `json:"cost_usd"`
+	Exit     int       `json:"exit"`
+	Log      string    `json:"log"`
+	Warned   bool      `json:"warned,omitempty"`
+	Reminded int       `json:"reminded,omitempty"`     // the context size it was last told it carries a lot at (TOKENS)
+	Max      int       `json:"max_context,omitempty"`  // the context size it is told to wrap up at: its ticket's, its type's or the repository's (limits.go)
+	Stop     int       `json:"stop_context,omitempty"` // and the one it is stopped at
+	Window   int       `json:"window,omitempty"`       // its model's context window, as the agent command said when the run ended
+	Stopped  bool      `json:"stopped,omitempty"`      // swairm stopped it (context, deadline): dated on its ticket once
+	Result   string    `json:"result,omitempty"`
+	CPU      []int     `json:"cpu,omitempty"`   // recent samples, oldest first: percent of one core; everything it started and its ticket's running jobs
+	Mem      []int     `json:"mem,omitempty"`   // the same samples' resident memory, MB
+	Net      []int     `json:"net,omitempty"`   // and network in and out so far, KB (macOS; netTotal)
+	CtxS     []int     `json:"ctx_s,omitempty"` // its context at each sample
+	TokS     []int     `json:"tok_s,omitempty"` // its tokens at each sample
 }
 
 // usageEvery and usageKeep: one CPU, memory and network sample every 15 seconds, the last 10 minutes kept for the
@@ -851,6 +852,16 @@ func (s *supervisor) watch() {
 	}
 }
 
+// tokensNote tells an agent that its context is large: every step re-reads it. A builder is pointed at follow-up
+// tickets for what is left.
+func tokensNote(a *Agent, lim ctxLimits) string {
+	split := ""
+	if a.Role == "builder" {
+		split = " If much is left, file it as follow-up tickets (swairm ticket new --follow-up --title ...) and finish this one first."
+	}
+	return fmt.Sprintf("TOKENS: your context is %dk, a lot: every step re-reads all of it. Be token efficient: read only the lines you need and keep command output short.%s WRAP UP comes at %dk.", a.Context/1000, split, lim.Max/1000)
+}
+
 // keepLast adds a sample, keeping the last usageKeep.
 func keepLast(s []int, v int) []int { return append(s, v)[max(0, len(s)+1-usageKeep):] }
 
@@ -862,12 +873,19 @@ func (s *supervisor) watchOne(x *running) {
 		}
 		lim := s.limits(x)
 		a.Max, a.Stop = lim.Max, lim.Stop
+		who := a.Ticket
+		if who == "" {
+			who = a.Role
+		}
+		// Below its limit, an agent is told at every max_context that it carries a lot: a limit grown by hand-overs
+		// is room to finish, not to read more.
+		if every := s.r.Cfg.MaxContext; a.Context < lim.Max && a.Context >= every && a.Context/every > a.Reminded/every {
+			a.Reminded = a.Context / every * every
+			s.r.tell("swairm", who, tokensNote(a, lim))
+			s.e.say("TOKENS %s at %dk", a.Name, a.Context/1000)
+		}
 		if a.Context >= lim.Max && !a.Warned {
 			a.Warned = true
-			who := a.Ticket
-			if who == "" {
-				who = a.Role
-			}
 			s.r.tell("swairm", who, fmt.Sprintf("WRAP UP: your context is %dk. Finish this step, swairm save with a precise next step, and end now. A fresh agent carries on.", a.Context/1000))
 			s.e.say("WRAP UP %s at %dk", a.Name, a.Context/1000)
 			if why := lim.cutWhy(a.Model); why != "" {
@@ -1016,6 +1034,7 @@ func (s *supervisor) reap() {
 					// A hand-over at the context limit is the same work going on, not a failed try: no back-off, and until
 					// the next builder starts the ticket keeps its files and starts first (work.go's handedOver).
 					t.NotBefore, t.HandedOver = time.Time{}, time.Now()
+					t.HandOvers++ // the next builder gets handover_grow times the room (limits.go)
 					t.dateWhy = fmt.Sprintf("%s ended without finishing (%dk context) and handed over: the ticket keeps its files and starts first. %s", a.Name, a.Context/1000, cmp.Or(a.Result, fmt.Sprintf("exit %d", a.Exit)))
 				}
 			} else {

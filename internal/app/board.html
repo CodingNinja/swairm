@@ -1933,7 +1933,7 @@ async function setGateMode(mode,row){
 // Sections group swairm.json's keys as an owner thinks of them; a key not listed shows under Other, so a new setting
 // is never hidden. The machine's settings come last.
 const SECS=[['Landing',['base','merge_strategy','shared','dir_lock_at']],['Gate',['gate','gate_mode','gate_at','gate_load','gate_every','gate_rerun']],
-  ['Checks',['heavy_checks','heavy_alone','env']],['Agents',['agent','lanes','conduct','agent_models','agent_tools','agent_mcp','max_context','stop_context','type_context','max_tries','stop_blocks','pause_minutes']],
+  ['Checks',['heavy_checks','heavy_alone','env']],['Agents',['agent','lanes','conduct','agent_models','agent_tools','agent_mcp','max_context','stop_context','type_context','handover_grow','max_tries','stop_blocks','pause_minutes']],
   ['Review',['review_every','review_batch']],['Watching',['stale_minutes','stuck','conductor_away','token_warn']],['Notifications',['notify_tags','notify']],["Builders' card",['brief_common','know_cmd','areas']]];
 const SETLONG=new Set(['gate','brief_common','know_cmd','notify']);
 let SET=null; // {d: the server's view, by: key -> setting, secs, sec, msg, bad, busy}

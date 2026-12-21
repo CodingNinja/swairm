@@ -68,6 +68,9 @@ stop_context   an agent told to wrap up is stopped at this context size (default
 type_context   max_context for the tickets of a type: {"review": 300000}. A ticket's own comes first (ticket set
                <id> max_context=300k). The stop and the ticket's token budget grow with a raised limit. It
                holds up to three quarters of the model's context window, known once a run on it has ended
+handover_grow  each time a ticket's agent hands over at its limit, the ticket's context limit grows this many
+               times, up to three quarters of the model's context window, and its token budget too (default 4, 1
+               never). Below its limit an agent is reminded every max_context to be token efficient
 max_tries      agents that end without landing or submitting a ticket before it goes on hold (default 4)
 stop_blocks    how often a builder that ends before its ticket is done is sent back (default 2, -1 never)
 hurry_after    minutes a ticket being built may hold up a waiting builder or a ticket that has not started before its
@@ -126,22 +129,23 @@ type Config struct {
 	DirLockAt     int                  `json:"dir_lock_at"`    // this many changed files in one directory lock the directory (default 6)
 
 	// swairm conduct: the zero-token supervisor that runs headless agents.
-	Agent         string            `json:"agent"`          // the agent command (default "claude")
-	Lanes         int               `json:"lanes"`          // builders at once (default 3)
-	MaxContext    int               `json:"max_context"`    // an agent is told to wrap up at this context size (default 150000)
-	StopContext   int               `json:"stop_context"`   // and stopped at this one (default 1.4 x max_context)
-	TypeContext   map[string]int    `json:"type_context"`   // max_context for the tickets of a type; a ticket's own max_context comes first (limits.go)
-	MaxTries      int               `json:"max_tries"`      // agents ending without landing or submitting before the ticket is held (default 4)
-	StopBlocks    int               `json:"stop_blocks"`    // the Stop hook sends an unfinished builder back this often (default 2, -1 never)
-	HurryAfter    int               `json:"hurry_after"`    // minutes a building ticket may hold up another before its builder is told to land what it has (default 2, -1 never)
-	PauseMinutes  int               `json:"pause_minutes"`  // launching pauses this long after an agent fails at once, doubling to an hour (default 5)
-	ReviewEvery   int               `json:"review_every"`   // minutes before an unchanged review queue gets a reviewer again (default 15)
-	ReviewBatch   int               `json:"review_batch"`   // tickets one reviewer agent reviews at most (default 10)
-	Answerers     int               `json:"answerers"`      // questions to the conductor answered at once, each by its own agent (default 3, -1 none)
-	ConductorAway int               `json:"conductor_away"` // minutes a conductor session counts as there after its last command (default 10)
-	TokenWarn     int               `json:"token_warn"`     // the board flags a ticket past this many priced tokens, red at twice (default 1500000)
-	Models        map[string]string `json:"agent_models"`   // model per role: builder, conductor, reviewer, investigator, answerer (a ticket's model wins)
-	Conduct       *bool             `json:"conduct"`        // false: creating tickets does not turn agents on
+	Agent          string            `json:"agent"`          // the agent command (default "claude")
+	Lanes          int               `json:"lanes"`          // builders at once (default 3)
+	MaxContext     int               `json:"max_context"`    // an agent is told to wrap up at this context size (default 150000)
+	StopContext    int               `json:"stop_context"`   // and stopped at this one (default 1.4 x max_context)
+	TypeContext    map[string]int    `json:"type_context"`   // max_context for the tickets of a type; a ticket's own max_context comes first (limits.go)
+	HandoverGrowth int               `json:"handover_grow"`  // each hand-over multiplies the ticket's limit and token budget by this (default 4, 1 never)
+	MaxTries       int               `json:"max_tries"`      // agents ending without landing or submitting before the ticket is held (default 4)
+	StopBlocks     int               `json:"stop_blocks"`    // the Stop hook sends an unfinished builder back this often (default 2, -1 never)
+	HurryAfter     int               `json:"hurry_after"`    // minutes a building ticket may hold up another before its builder is told to land what it has (default 2, -1 never)
+	PauseMinutes   int               `json:"pause_minutes"`  // launching pauses this long after an agent fails at once, doubling to an hour (default 5)
+	ReviewEvery    int               `json:"review_every"`   // minutes before an unchanged review queue gets a reviewer again (default 15)
+	ReviewBatch    int               `json:"review_batch"`   // tickets one reviewer agent reviews at most (default 10)
+	Answerers      int               `json:"answerers"`      // questions to the conductor answered at once, each by its own agent (default 3, -1 none)
+	ConductorAway  int               `json:"conductor_away"` // minutes a conductor session counts as there after its last command (default 10)
+	TokenWarn      int               `json:"token_warn"`     // the board flags a ticket past this many priced tokens, red at twice (default 1500000)
+	Models         map[string]string `json:"agent_models"`   // model per role: builder, conductor, reviewer, investigator, answerer (a ticket's model wins)
+	Conduct        *bool             `json:"conduct"`        // false: creating tickets does not turn agents on
 	// A claude agent loads only these tools (default Bash, Read, Edit, Write) and no MCP servers; agent_mcp true
 	// leaves the MCP servers on. Both cut the context every agent starts with.
 	AgentTools []string `json:"agent_tools"`
@@ -245,7 +249,7 @@ func loadConfig(main string) Config {
 		v   *int
 		def int
 	}{{&c.GateLoad, defaultGateLoad}, {&c.GateEvery, defaultGateEvery},
-		{&c.StaleMinutes, 20}, {&c.DirLockAt, dirLockAt}, {&c.Lanes, 3}, {&c.MaxContext, 150000}, {&c.MaxTries, 4},
+		{&c.StaleMinutes, 20}, {&c.DirLockAt, dirLockAt}, {&c.Lanes, 3}, {&c.MaxContext, 150000}, {&c.MaxTries, 4}, {&c.HandoverGrowth, 4},
 		{&c.PauseMinutes, 5}, {&c.ReviewEvery, 15}, {&c.ReviewBatch, 10}, {&c.TokenWarn, 1_500_000},
 		{&c.ConductorAway, int(conductorAway / time.Minute)}} {
 		if *f.v <= 0 {

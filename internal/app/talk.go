@@ -98,7 +98,9 @@ func (r *Repo) msgsSince(t time.Time) []Msg {
 const handedOn = 5
 
 // forAgent: a message to the agent that was running, not to its ticket. The next builder must not obey it.
-func forAgent(m Msg) bool { return m.From == "swairm" && strings.HasPrefix(m.Text, "WRAP UP") }
+func forAgent(m Msg) bool {
+	return m.From == "swairm" && (strings.HasPrefix(m.Text, "WRAP UP") || strings.HasPrefix(m.Text, "TOKENS"))
+}
 
 // handover is what was sent to a ticket that its next builder cannot know from the save note, and the ticket's
 // questions still without an answer. The messages are every unread one and the last handedOn that its builder read

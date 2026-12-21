@@ -230,7 +230,9 @@ reviewer when the review queue has work, starts an answerer agent (Opus unless `
 otherwise) for each question to the conductor, which answers it and ends once the asker confirms
 ([decision 0049](decisions/0049-a-question-to-the-conductor-gets-its-own-answerer.md)), and starts a coordinator
 only when there are new messages or other questions for it. Every agent is a fresh headless `claude -p` session; the loop reads each one's context size from its
-stream and sends `WRAP UP` at `max_context` (150k), stopping it at `stop_context` (1.4x). A ticket's own `max_context` comes first,
+stream and sends `WRAP UP` at `max_context` (150k), stopping it at `stop_context` (1.4x). Each hand-over multiplies the ticket's limit
+and token budget by `handover_grow` (4), and below its limit an agent is told every 150k to be token efficient (`TOKENS`; a builder:
+file what is left as follow-up tickets) ([decision 0080](decisions/0080-a-hand-over-grows-the-tickets-limits.md)). A ticket's own `max_context` comes first,
 then `type_context` for its type; a raised limit holds up to three quarters of the model's context window, raises the stop and the
 ticket's token budget with it, and reaches a running agent ([decision 0068](decisions/0068-a-ticket-can-have-its-own-context-limit.md)). An agent that ends without finishing
 puts its ticket back with a back-off (on hold after `max_tries`, four); one that ends after `WRAP UP` has handed over, so its

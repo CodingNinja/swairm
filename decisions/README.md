@@ -31,7 +31,8 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0007 Waiting blocks inside the binary](0007-waiting-blocks-inside-the-binary.md)
 - [0008 Outputs are short and start with a keyword](0008-outputs-are-short-and-start-with-a-keyword.md)
 - [0009 Four short role cards](0009-four-short-role-cards.md)
-- [0010 Agents hand over at 150k context](0010-agents-hand-over-at-150k-context.md)
+- [0010 Agents hand over at 150k context](0010-agents-hand-over-at-150k-context.md), superseded by 0080
+- [0080 A hand-over grows the ticket's limits, and agents are reminded every 150k](0080-a-hand-over-grows-the-tickets-limits.md)
 - [0068 A ticket or a type of ticket can have its own context limit](0068-a-ticket-can-have-its-own-context-limit.md)
 - [0070 A hand-over keeps the ticket's files and its turn](0070-a-hand-over-keeps-the-tickets-files-and-its-turn.md)
 - [0019 Agents load only the tools they use](0019-agents-load-only-the-tools-they-use.md)

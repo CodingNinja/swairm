@@ -196,7 +196,9 @@ func TestSupervisorActsOnTheTicketLimit(t *testing.T) {
 		t.Fatal("the builder did not end")
 	}
 	s.reap()
-	// Its run reads as stopped on the board, by its own stop, though the repository's is lower.
+	// Its run reads as stopped on the board, by its own stop, though the repository's is lower. Stopped after its
+	// WRAP UP, it handed over: the next builder's limit is four times the ticket's, held to 3/4 of the window, and
+	// its budget four times.
 	for _, bt := range r.boardState().Tickets {
 		if bt.ID != "a" {
 			continue
@@ -204,7 +206,7 @@ func TestSupervisorActsOnTheTicketLimit(t *testing.T) {
 		if len(bt.Runs) != 1 || bt.Runs[0].How != "stopped" {
 			t.Fatalf("runs: %+v", bt.Runs)
 		}
-		if bt.MaxContext != 300000 || bt.CtxMax != 300000 || bt.CtxStop != 420000 || bt.TokWarn != 3000000 || bt.CtxAsked != 0 {
+		if bt.MaxContext != 300000 || bt.CtxMax != 750000 || bt.CtxStop != 1050000 || bt.TokWarn != 12000000 || bt.CtxAsked != 0 {
 			t.Fatalf("the board's limits for a: own %d, %d/%d, tokens %d, asked %d", bt.MaxContext, bt.CtxMax, bt.CtxStop, bt.TokWarn, bt.CtxAsked)
 		}
 	}
@@ -287,5 +289,76 @@ echo '{"type":"result","total_cost_usd":0.1,"result":"done","modelUsage":{"m-hel
 	}
 	if w := r.windows(); w["m-old"] != 400000 || w["m-small"] != 200000 || w["m-helper"] != 1000000 {
 		t.Fatalf("windows read from the runs on disk: %v", w)
+	}
+}
+
+// Each hand-over multiplies the ticket's limit and token budget by handover_grow: the limit up to three quarters of
+// the model's window, the budget regardless. handover_grow=1 keeps them.
+func TestHandOverGrowsTheLimits(t *testing.T) {
+	c := Config{MaxContext: 150000, StopContext: 210000, TokenWarn: 1_500_000, HandoverGrowth: 4}
+	for _, tc := range []struct{ n, window, max, stop, tokens int }{
+		{0, 1_000_000, 150000, 210000, 1_500_000},
+		{1, 1_000_000, 600000, 840000, 6_000_000},
+		{2, 1_000_000, 750000, 1_050_000, 24_000_000},
+		{1, 0, 150000, 210000, 6_000_000}, // a window not known yet: the limit stays, the budget grows
+	} {
+		l := c.limits(&Ticket{Live: Live{HandOvers: tc.n}}, tc.window)
+		if l.Max != tc.max || l.Stop != tc.stop || l.Tokens != tc.tokens || l.Asked != 0 {
+			t.Errorf("%d hand-overs, window %d: %+v, want %d/%d, tokens %d", tc.n, tc.window, l, tc.max, tc.stop, tc.tokens)
+		}
+	}
+	c.HandoverGrowth = 1
+	if l := c.limits(&Ticket{Live: Live{HandOvers: 3}}, 1_000_000); l.Max != 150000 || l.Tokens != 1_500_000 {
+		t.Errorf("handover_grow=1 changed the limits: %+v", l)
+	}
+}
+
+// Below its limit an agent is told at every max_context that it carries a lot, once per step of 150k, and a
+// builder is pointed at follow-up tickets. The reminder is for that agent only: the next builder's card leaves it out.
+func TestAgentIsRemindedEveryMaxContext(t *testing.T) {
+	d := newRepo(t, `{"agent": "`+sleeper(t)+`", "lanes": 1}`)
+	sw(t, d, "", "ticket", "new", "--id", "a", "--title", "a")
+	r := mustRepo(t, d)
+	r.learnWindows(map[string]int{"m-big": 1000000})
+	r.update("a", func(t *Ticket) error { t.HandOvers = 1; return nil })
+	s, x := builderOn(t, r, "a")
+	reminders := func(ctx int) int {
+		t.Helper()
+		x.mu.Lock()
+		x.a.Model, x.a.Context = "m-big", ctx
+		x.limAt = time.Time{}
+		s.watchOne(x)
+		x.mu.Unlock()
+		n := 0
+		ms, _ := r.unread("a")
+		for _, m := range ms {
+			if strings.HasPrefix(m.Text, "TOKENS") {
+				n++
+			}
+		}
+		return n
+	}
+	for _, step := range []struct{ ctx, want int }{{140000, 0}, {160000, 1}, {290000, 1}, {310000, 2}, {610000, 2}} {
+		if got := reminders(step.ctx); got != step.want {
+			t.Fatalf("at %dk: %d reminders, want %d", step.ctx/1000, got, step.want)
+		}
+	}
+	ms, _ := r.unread("a")
+	var last string
+	for _, m := range ms {
+		if strings.HasPrefix(m.Text, "TOKENS") {
+			last = m.Text
+		}
+	}
+	for _, want := range []string{"TOKENS: your context is 310k", "swairm ticket new --follow-up", "WRAP UP comes at 600k"} {
+		if !strings.Contains(last, want) {
+			t.Fatalf("the reminder lacks %q: %s", want, last)
+		}
+	}
+	if !x.a.Warned {
+		t.Fatal("no WRAP UP at the grown limit of 600k")
+	}
+	if !forAgent(Msg{From: "swairm", Text: last}) {
+		t.Fatal("a TOKENS reminder would reach the next builder's card")
 	}
 }

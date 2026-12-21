@@ -31,8 +31,8 @@ func TestHandOverKeepsFilesAndStartsFirst(t *testing.T) {
 	}
 	s.reap()
 	big := mustLoad(t, r, "big")
-	if big.State != Open || !big.NotBefore.IsZero() || !handedOver(big) || big.Attempts != 1 {
-		t.Fatalf("after a hand-over: state %s, not_before %v, handed over %v, attempts %d", big.State, big.NotBefore, big.HandedOver, big.Attempts)
+	if big.State != Open || !big.NotBefore.IsZero() || !handedOver(big) || big.Attempts != 1 || big.HandOvers != 1 {
+		t.Fatalf("after a hand-over: state %s, not_before %v, handed over %v, attempts %d, hand-overs %d", big.State, big.NotBefore, big.HandedOver, big.Attempts, big.HandOvers)
 	}
 	if n := mustLoad(t, r, "big").Dates; !strings.Contains(n[len(n)-1].Note, "handed over: the ticket keeps its files and starts first") {
 		t.Fatalf("the reopening is not dated as a hand-over: %+v", n[len(n)-1])

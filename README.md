@@ -287,7 +287,7 @@ settings go in `swairm.json` at the repository root (commit it); the common ones
 | `env`, `notify` | variables for every check and job; the command that notifies you |
 | `notify_tags` | the notifications you get: a profile, `quiet`, `standard` (the default) or `verbose`, or boxes you tick in the board's Settings, under Notifications, by kind (`question`, `landed`, `job-failed`, ...) and ticket priority (`p1` to `p3`); by default questions, messages, alerts and what needs a look |
 
-The limits the daemon acts on are settings too: `stop_context`, `max_tries`, `stop_blocks`, `pause_minutes`,
+The limits the daemon acts on are settings too: `stop_context`, `handover_grow`, `max_tries`, `stop_blocks`, `pause_minutes`,
 `review_every`, `review_batch`, `answerers`, `conductor_away`, `dir_lock_at`, `hurry_after` and
 `stuck.investigators`.
 

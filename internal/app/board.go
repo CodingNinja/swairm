@@ -961,7 +961,7 @@ func (r *Repo) boardState() boardState {
 		}
 		bt.Agents, bt.Runs, bt.Tokens = worked[t.ID], runs[t.ID], tokens[t.ID]
 		bt.MaxContext = t.MaxContext.Tokens()
-		if lim := r.Cfg.limits(t, wins[models[t.ID]]); lim.Max != r.Cfg.MaxContext || lim.Asked > 0 {
+		if lim := r.Cfg.limits(t, wins[models[t.ID]]); lim.Max != r.Cfg.MaxContext || lim.Tokens != r.Cfg.TokenWarn || lim.Asked > 0 {
 			bt.CtxMax, bt.CtxStop, bt.TokWarn, bt.CtxAsked = lim.Max, lim.Stop, lim.Tokens, lim.Asked
 			if lim.Asked > 0 {
 				bt.CtxWindow = lim.Window

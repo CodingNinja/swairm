@@ -16,6 +16,10 @@ import (
 // first, then type_context for its type (decision 0068). The stop grows or shrinks with it, and a raised limit
 // raises the ticket's token budget by the same share: a ticket that holds more reads more on every turn.
 //
+// Each hand-over of the ticket multiplies its limit and its budget by handover_grow (default 4): every fresh agent
+// reads the ticket and its files again, and a ticket handed over five times paid for that five times. The limit
+// still holds up to three quarters of the model's window; the budget grows regardless (decision 0080).
+//
 // A limit above the repository's holds only on a model that can take it. The agent command reports a model's
 // context window when a run ends; swairm keeps the last one it saw for each model (windows.json) and lets a ticket
 // raise its limit to three quarters of it, which leaves room to hand over before the model is full. On a model
@@ -96,6 +100,7 @@ type ctxLimits struct {
 // window (0: not known).
 func (c *Config) limits(t *Ticket, window int) ctxLimits {
 	l := ctxLimits{Max: c.MaxContext, Tokens: c.TokenWarn, Window: window}
+	grow := 1
 	if t != nil {
 		for k, n := range c.TypeContext {
 			if n > 0 && t.Type != "" && slug(k) == t.Type {
@@ -105,14 +110,19 @@ func (c *Config) limits(t *Ticket, window int) ctxLimits {
 		if n := t.MaxContext.Tokens(); n > 0 {
 			l.Max = n
 		}
+		for i := 0; i < t.HandOvers && grow < 1<<20; i++ {
+			grow *= max(c.HandoverGrowth, 1)
+		}
+	}
+	room := max(c.MaxContext, window/windowShareDen*windowShareNum)
+	if l.Max > room { // only the ticket's own ask is reported as cut, not its growth
+		l.Asked, l.Max = l.Max, room
 	}
 	if l.Max > c.MaxContext {
-		room := max(c.MaxContext, window/windowShareDen*windowShareNum)
-		if l.Max > room {
-			l.Asked, l.Max = l.Max, room
-		}
 		l.Tokens = scale(c.TokenWarn, l.Max, c.MaxContext)
 	}
+	l.Tokens *= grow
+	l.Max = min(l.Max*grow, room)
 	l.Stop = scale(c.StopContext, l.Max, c.MaxContext)
 	return l
 }
