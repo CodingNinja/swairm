@@ -208,7 +208,9 @@ The board's gate control picks a mode and its value for one project, or under Al
 a gate; the pick is kept in the repository's state and holds until one of those settings is changed in
 `swairm.json` or with `swairm config`. A landing itself never
 starts the gate, nor does the fix ticket's. On red it files a priority-1 fix ticket naming the landings since the last
-green and tells everyone; tickets keep landing while the base is red. The fix ticket checks only the tests that
+green and tells everyone; tickets keep landing while the base is red. A ticket that starts later is shown only the
+newest of those notices, and only while the base is red
+([decision 0085](decisions/0085-a-card-carries-only-the-gates-newest-notice.md)). The fix ticket checks only the tests that
 failed (read from the log by the repository's own `gate_rerun` rules; none matching: the full gate); landing it does not rerun the gate: status
 says "red, fix landed, not re-tested yet" until the next run. No ticket checks with the gate command: it would run the full suite beside the gate and pass only on a
 green base. `doctor [--fix]` returns stale claims to `ready` (worktree kept, so the next builder resumes),

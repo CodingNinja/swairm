@@ -150,3 +150,12 @@ evidence each. Build one only when it shows up again.
     buy extra usage, or run agents on an API key, which is billed per token and has no plan limit.
   - Look again only if Anthropic says in writing that one person may rotate their own accounts this way. Until
     then, decision 0076's per-account record serves an owner who switches accounts by hand, nothing more.
+- Old messages to everyone on a new card: a ticket that starts has read nothing, so its card lists every message
+  ever sent to `all` as not yet acted on. The gate's own notices are cut to the one that still holds (decision
+  0085). What people and tickets sent is left: in one repository 9 messages of three weeks, about 1.1k tokens on
+  every new card, a call to stop work and a notice of an outage among them, both long over. Nothing says which
+  still hold.
+  - Should a message to everyone expire, say after a day?
+  - Should its sender be able to withdraw it?
+  - Or should a rule for every later builder go in `brief_common`, and a message to everyone reach only who is
+    at work when it is sent?

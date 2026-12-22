@@ -103,9 +103,10 @@ func forAgent(m Msg) bool {
 }
 
 // handover is what was sent to a ticket that its next builder cannot know from the save note, and the ticket's
-// questions still without an answer. The messages are every unread one and the last handedOn that its builder read
-// after its last save, since it ended without recording them; an answer is a message too. They go on the card and
-// are marked read: the card is the builder's prompt, which no pipe cuts short.
+// questions still without an answer. The messages are every unread one (of the gate's notices only the one that
+// still holds, gateNow) and the last handedOn that its builder read after its last save, since it ended without
+// recording them; an answer is a message too. They go on the card and are marked read: the card is the builder's
+// prompt, which no pipe cuts short.
 // One builder asked a question as it wrapped up at its context limit and ended; the answer came a minute later.
 // The fresh builder's first command printed it above a `| tail`, and it then waited 30 minutes for an answer.
 func (r *Repo) handover(t *Ticket) (ms []Msg, open []Question) {
@@ -123,12 +124,14 @@ func (r *Repo) handover(t *Ticket) (ms []Msg, open []Question) {
 		ms = ms[max(0, len(ms)-handedOn):]
 	}
 	last := seen
+	var unread []Msg
 	for _, m := range r.msgsAfter(seen) {
 		last = m.N
 		if forMe(m, t.ID) && !forAgent(m) {
-			ms = append(ms, m)
+			unread = append(unread, m)
 		}
 	}
+	ms = append(ms, gateNow(unread)...)
 	r.markSeen(t.ID, last)
 	for _, q := range r.questions() {
 		if q.From == t.ID && q.Answer == "" {
@@ -136,6 +139,28 @@ func (r *Repo) handover(t *Ticket) (ms []Msg, open []Question) {
 		}
 	}
 	return ms, open
+}
+
+// gateNow drops the gate's notices to everyone (RED base ..., GREEN base ...) that a later one replaced, and the
+// last one too unless it is RED (decision 0085). Each was true when it was sent, and a ticket that starts needs
+// the base as it is now: every new card in one repository listed 18 red runs, three weeks of them, as not yet
+// acted on. A builder at work gets each notice as it comes, through unread.
+func gateNow(ms []Msg) []Msg {
+	notice := func(m Msg) bool { return m.From == "gate" && m.To == "all" }
+	last := -1
+	for i, m := range ms {
+		if notice(m) {
+			last = i
+		}
+	}
+	var out []Msg
+	for i, m := range ms {
+		if notice(m) && (i != last || !strings.HasPrefix(m.Text, "RED")) {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 func forMe(m Msg, who string) bool {

@@ -81,6 +81,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 
 - [0025 The gate has a mode per repository](0025-the-gate-has-a-mode-per-repository.md)
 - [0014 The gate runs daily and on request](0014-the-gate-runs-daily-and-on-request.md), superseded by 0025
+- [0085 A card carries only the gate's newest notice](0085-a-card-carries-only-the-gates-newest-notice.md)
 - [0016 Tickets keep landing while the base is red](0016-tickets-keep-landing-while-the-base-is-red.md)
 - [0017 Three heavy jobs per machine, whatever the load](0017-three-heavy-jobs-per-machine.md)
 - [0071 A light word keeps a command light](0071-a-light-word-keeps-a-command-light.md)
