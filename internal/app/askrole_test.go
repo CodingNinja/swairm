@@ -29,6 +29,10 @@ func TestAskUnknownRole(t *testing.T) {
 			t.Fatalf("%s rewritten: %s", to, out)
 		}
 		out, _ = sw(t, d, "t1", "msg", to, "m")
-		must(t, " to "+to+"\n", out, 0)
+		end := "\n"
+		if to == "all" {
+			end = ": those at work now" // to everyone it also says how far the message reaches (decision 0086)
+		}
+		must(t, " to "+to+end, out, 0)
 	}
 }

@@ -83,6 +83,16 @@ evidence each. Build one only when it shows up again.
   at one level. A setting's name is at most 14 characters: `swairm help config`'s table is read by column.
 - Refuse a question to a role nobody plays: 1 of 99 questions went to "architect" and nobody was told
   (2026-11-30). `swairm ask` takes any name.
+- Say when Claude Code does not trust a repository's folder: it loads a repository's `CLAUDE.md` only in a folder
+  it has been told to trust, also when run with `-p`, and says nothing when it leaves the file out. Found in a
+  test on 2026-12-22: a scratch repository outside a trusted folder got only the user's file. Since decision 0084
+  a builder gets the file anyway; a reviewer, an answerer and a coordinator do not. Every registered repository
+  with an instruction file was trusted that day. A health finding could say so (`.claude.json` records it per
+  folder, and a trusted folder above counts). Revisit when a repository's agents run in a folder nobody opened.
+- What a SessionStart hook prints is stored by every agent: a hook of the user's own tools runs in each agent the
+  daemon starts, and its output lands after the card, about 0.6k tokens in every builder's start (2026-12-22),
+  some of it about tools the agent was started without (no MCP servers unless `agent_mcp`). A health finding
+  could name it, or agents could start without those hooks. Revisit when it shows up in a repository's costs.
 
 ## Ideas
 
@@ -150,12 +160,3 @@ evidence each. Build one only when it shows up again.
     buy extra usage, or run agents on an API key, which is billed per token and has no plan limit.
   - Look again only if Anthropic says in writing that one person may rotate their own accounts this way. Until
     then, decision 0076's per-account record serves an owner who switches accounts by hand, nothing more.
-- Old messages to everyone on a new card: a ticket that starts has read nothing, so its card lists every message
-  ever sent to `all` as not yet acted on. The gate's own notices are cut to the one that still holds (decision
-  0085). What people and tickets sent is left: in one repository 9 messages of three weeks, about 1.1k tokens on
-  every new card, a call to stop work and a notice of an outage among them, both long over. Nothing says which
-  still hold.
-  - Should a message to everyone expire, say after a day?
-  - Should its sender be able to withdraw it?
-  - Or should a rule for every later builder go in `brief_common`, and a message to everyone reach only who is
-    at work when it is sent?

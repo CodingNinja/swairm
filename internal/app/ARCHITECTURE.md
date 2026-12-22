@@ -165,7 +165,9 @@ through the repository's own `notify` command when it sets one; with neither, no
 added to its context. A starting builder's card ([work.go](work.go)'s `card`) carries what [talk.go](talk.go)'s
 `handover` finds: the messages sent to its ticket since the last save, and its questions still without an answer
 (decision 0065). Of the gate's notices to everyone it keeps only the newest, and only when that one is RED
-(`gateNow`, decision 0085): a ticket that starts is told of the base as it is now.
+(`gateNow`, decision 0085): a ticket that starts is told of the base as it is now. Of what people and tickets sent
+to everyone it keeps the last day's (`staleNews`, decision 0086); `fmtMsg` puts the date on a message that was not
+sent today, and `cmdMsg` tells the sender of one to everyone how far it reaches.
 
 ### The gate and doctor
 

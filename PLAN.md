@@ -110,7 +110,9 @@ around the word.
 `answer <n> "text"` · `confirm <n>` · `followup <n> "text"` · `inbox`. Every command prints up to five unread lines for whoever is running it at the top
 of its output; a daemon agent gets its messages through its hook after each tool call instead, where no pipe cuts
 them off. A starting builder's card carries what was sent to its ticket since the last save, and its questions
-still without an answer
+still without an answer. A message to `all` is news: a ticket that starts is shown the last day's, never an older one, and a
+rule for every later builder goes in `brief_common`, which `msg all` says when it sends
+([decision 0086](decisions/0086-a-message-to-everyone-reaches-tickets-that-start-within-a-day.md)); a message not sent today shows its date
 ([decision 0065](decisions/0065-the-next-builder-is-handed-what-was-sent-since-the-last-save.md)). A question to `human` notifies the owner through Herald, who can answer it from the notification
 (a reply, Yes or No, or the asker's default), and, with a default, never blocks. Every ticket event, job start and
 end and new wait is a notification in its ticket's thread, routine ones silent

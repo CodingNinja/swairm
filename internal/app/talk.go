@@ -97,16 +97,27 @@ func (r *Repo) msgsSince(t time.Time) []Msg {
 // handedOn: how many messages the builder before read after its last save that the next builder's card repeats.
 const handedOn = 5
 
+// everyoneFresh: how long a message to everyone still reaches a ticket that starts (decision 0086).
+const everyoneFresh = 24 * time.Hour
+
+// staleNews: a message to everyone, not the gate's, that is over a day old. It was news for who was at work when
+// it was sent. A ticket that started weeks later was still shown it as not yet acted on: a call to stop for a
+// restart long done, and a rule for one day's demo three weeks after the day. A rule for every later builder
+// belongs on the card itself (brief_common), where it can be changed and taken away.
+func staleNews(m Msg) bool {
+	return m.To == "all" && m.From != "gate" && time.Since(m.At) > everyoneFresh
+}
+
 // forAgent: a message to the agent that was running, not to its ticket. The next builder must not obey it.
 func forAgent(m Msg) bool {
 	return m.From == "swairm" && (strings.HasPrefix(m.Text, "WRAP UP") || strings.HasPrefix(m.Text, "TOKENS"))
 }
 
 // handover is what was sent to a ticket that its next builder cannot know from the save note, and the ticket's
-// questions still without an answer. The messages are every unread one (of the gate's notices only the one that
-// still holds, gateNow) and the last handedOn that its builder read after its last save, since it ended without
-// recording them; an answer is a message too. They go on the card and are marked read: the card is the builder's
-// prompt, which no pipe cuts short.
+// questions still without an answer. The messages are every unread one (of those to everyone only the last day's,
+// staleNews, and of the gate's notices only the one that still holds, gateNow) and the last handedOn that its
+// builder read after its last save, since it ended without recording them; an answer is a message too. They go on
+// the card and are marked read: the card is the builder's prompt, which no pipe cuts short.
 // One builder asked a question as it wrapped up at its context limit and ended; the answer came a minute later.
 // The fresh builder's first command printed it above a `| tail`, and it then waited 30 minutes for an answer.
 func (r *Repo) handover(t *Ticket) (ms []Msg, open []Question) {
@@ -127,7 +138,7 @@ func (r *Repo) handover(t *Ticket) (ms []Msg, open []Question) {
 	var unread []Msg
 	for _, m := range r.msgsAfter(seen) {
 		last = m.N
-		if forMe(m, t.ID) && !forAgent(m) {
+		if forMe(m, t.ID) && !forAgent(m) && !staleNews(m) {
 			unread = append(unread, m)
 		}
 	}
@@ -207,8 +218,15 @@ func (r *Repo) sayUnread(e *Env, who string) bool {
 	return len(ms) > 0
 }
 
+// fmtMsg is a message as it is shown: its time, and its date too when it was not sent today, so its reader can
+// tell this morning's from last week's.
 func fmtMsg(m Msg) string {
-	return fmt.Sprintf("MSG %s>%s %s: %s", m.From, m.To, m.At.Format("15:04"), m.Text)
+	at, now := m.At.Local(), time.Now()
+	when := at.Format("15:04")
+	if at.Year() != now.Year() || at.YearDay() != now.YearDay() {
+		when = at.Format("01-02 15:04")
+	}
+	return fmt.Sprintf("MSG %s>%s %s: %s", m.From, m.To, when, m.Text)
 }
 
 // hooked: the caller is a daemon agent with the message hook (hook.go). Its messages reach it after the tool call,
@@ -327,6 +345,10 @@ func cmdMsg(e *Env, r *Repo, who string, args []string) int {
 	}
 	if fileExists(r.ticketFile(m.To)) {
 		r.dateMsg(m.To, who, m.Text)
+	}
+	if to == "all" {
+		// Said at the moment of sending: a rule sent this way reaches no ticket that starts after a day.
+		note += `: those at work now, and tickets that start within a day. A rule for every later builder goes in brief_common (swairm config brief_common="...")`
 	}
 	e.say("SENT %d to %s%s", m.N, to, note)
 	return 0
