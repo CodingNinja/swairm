@@ -217,7 +217,8 @@ session of the owner's is active.
 Each agent writes its stream to a log file, so it outlives a daemon restart and the next daemon adopts it. On
 SIGTERM (a deploy) each supervisor finishes its pass and starts the builders whose reset still runs before the
 daemon exits; a ticket whose start was cut off anyway (see
-`starting/<id>`) counts as never heard from and is started again in the next free lane. The loop reads each log as
+`starting/<id>`) counts as never heard from and is started again in the next free lane, with the messages its
+lost card had marked read unread again (`markStart`, decision 0087). The loop reads each log as
 it grows: below the agent's limit it sends `TOKENS` at every `max_context` (be token efficient; a builder: file
 follow-ups), at the limit (`max_context`, or its ticket's own, grown by hand-overs: [limits.go](limits.go)) it
 sends `WRAP UP`, at `stop_context` (1.4 times that) it stops the agent. Unfinished

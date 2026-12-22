@@ -74,6 +74,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0049 A question to the conductor gets its own answerer](0049-a-question-to-the-conductor-gets-its-own-answerer.md)
 - [0065 The next builder is handed what was sent since the last save](0065-the-next-builder-is-handed-what-was-sent-since-the-last-save.md)
 - [0086 A message to everyone reaches tickets that start within a day](0086-a-message-to-everyone-reaches-tickets-that-start-within-a-day.md)
+- [0087 A start that was cut off gives its messages back](0087-a-start-that-was-cut-off-gives-its-messages-back.md)
 - [0015 A check tests only the ticket's own changes](0015-a-check-tests-only-the-tickets-own-changes.md)
 - [0021 Checks run in the repository's environment only](0021-checks-run-in-the-repositorys-environment-only.md)
 - [0022 Timing checks only warn](0022-timing-checks-only-warn.md)

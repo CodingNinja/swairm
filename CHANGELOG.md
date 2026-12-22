@@ -2,6 +2,18 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.19.1 (2026-12-22)
+
+### Fixed
+
+- **A start cut off by a restart no longer loses the ticket's messages.** Starting a ticket makes its card and
+  marks the messages on it read. When the daemon was restarted before the builder ran, by a deploy while a
+  `worktree_reset` was still running, the ticket was started again with a card that had no message left: what
+  was sent to the ticket before it started, and the day's messages to everyone, never reached a builder. The
+  start mark now keeps how far the ticket had read, and a start that takes over from a cut-off one hands the
+  same messages out again
+  ([decision 0087](decisions/0087-a-start-that-was-cut-off-gives-its-messages-back.md)).
+
 ## 0.19.0 (2026-12-22)
 
 ### Changed

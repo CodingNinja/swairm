@@ -153,11 +153,37 @@ func (r *Repo) heard(id string) time.Duration {
 	return time.Since(st.ModTime())
 }
 
-// markStart notes, while a ticket is being claimed, which process is starting it: from marking it building until
-// its builder runs (the worktree checkout between can take a while on a big repository).
+// markStart notes, while a ticket is being claimed, which process is starting it and how far the ticket had read
+// its messages: from marking it building until its builder runs (the worktree checkout between can take a while on
+// a big repository). A start makes the card, and the card marks the messages on it read. When the start before
+// was cut off, that card was lost with it and no builder read it, so its messages are unread again (decision
+// 0087): three builders started after one restart with cards that had lost the day's message to everyone.
 func (r *Repo) markStart(id string) {
 	os.MkdirAll(r.p("starting"), 0o755)
-	os.WriteFile(r.p("starting", id), []byte(strconv.Itoa(os.Getpid())), 0o644)
+	if pid, seen := r.startMark(id); pid > 0 && !alive(pid) && seen >= 0 && seen < r.seen(id) {
+		os.WriteFile(r.p("seen", id), []byte(strconv.Itoa(seen)), 0o644)
+	}
+	os.WriteFile(r.p("starting", id), []byte(fmt.Sprintf("%d %d", os.Getpid(), r.seen(id))), 0o644)
+}
+
+// startMark reads a ticket's start mark: the process starting it, and the last message the ticket had read when
+// that start began. 0 and -1 stand for what is not there: no mark, or one from before it held the message.
+func (r *Repo) startMark(id string) (pid, seen int) {
+	seen = -1
+	b, err := os.ReadFile(r.p("starting", id))
+	if err != nil {
+		return 0, -1
+	}
+	f := strings.Fields(string(b))
+	if len(f) > 0 {
+		pid, _ = strconv.Atoi(f[0])
+	}
+	if len(f) > 1 {
+		if n, err := strconv.Atoi(f[1]); err == nil {
+			seen = n
+		}
+	}
+	return pid, seen
 }
 
 func (r *Repo) unmarkStart(id string) { os.Remove(r.p("starting", id)) }
@@ -166,8 +192,8 @@ func (r *Repo) unmarkStart(id string) { os.Remove(r.p("starting", id)) }
 // a deploy, or a swairm start) was killed between marking it building and starting its builder. Either its start
 // mark names a process that is gone, or it has no mark and no worktree (a builder always has one).
 func (r *Repo) startCut(id string) bool {
-	if b, err := os.ReadFile(r.p("starting", id)); err == nil {
-		pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	if fileExists(r.p("starting", id)) {
+		pid, _ := r.startMark(id)
 		return pid > 0 && !alive(pid)
 	}
 	return !fileExists(r.WorktreePath(id))
