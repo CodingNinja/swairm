@@ -2,6 +2,38 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.19.0 (2026-12-22)
+
+### Changed
+
+- **Builders read their instruction files from the prompt cache.** A builder works in its ticket's own worktree,
+  and Claude Code names each instruction file by its path in the agent's first message. That one line made every
+  builder store the files again, at twice the price of input, though the words were the same: the median builder
+  stored about 18k tokens at its first call, where an answerer stores none. A builder now gets the user's
+  `CLAUDE.md` and the `CLAUDE.md` at its worktree's root at the end of its system prompt, the same words in every
+  worktree, and Claude Code is told to leave those two out (`claudeMdExcludes`). Every builder of one model in a
+  repository reads them from the cache, side by side too, and stores only what is its own: on real builders a
+  median 4.8k tokens. Worktrees keep their names, and nothing changes for other roles or other agent commands.
+  A file that is empty, over 64 KB or pulls in another with `@path` is loaded by Claude Code as before, and so
+  are rules and `.claude/CLAUDE.md`
+  ([decision 0084](decisions/0084-a-builders-instruction-files-go-in-its-system-prompt.md)).
+- **A message to everyone reaches tickets that start within a day.** A ticket that starts has read no message, so
+  its card listed every message ever sent to `all` as not yet acted on: a call to stop for a restart long done,
+  a rule for one day three weeks after the day. A ticket that starts is now shown the last 24 hours of them; a
+  message to the ticket itself is on its card whatever its age, and a builder at work gets every message as it
+  is sent, as before. `swairm msg all` says how far it reaches and that a rule for every later builder goes in
+  `brief_common`. If a rule of yours lives only in an old message to everyone, put it there
+  ([decision 0086](decisions/0086-a-message-to-everyone-reaches-tickets-that-start-within-a-day.md)).
+- **A message shows its date when it was not sent today**: `MSG main>all 12-13 13:26: ...`. A card showed weeks
+  of messages with only a time each.
+
+### Fixed
+
+- **A new card no longer lists every red gate run.** The gate tells everyone when the base turns red, and every
+  new card carried all of those notices since the repository began, 18 on each card in one repository, fix
+  tickets long landed. A card now carries only the gate's newest notice, and only while the base is red
+  ([decision 0085](decisions/0085-a-card-carries-only-the-gates-newest-notice.md)).
+
 ## 0.18.1 (2026-12-22)
 
 ### Fixed
