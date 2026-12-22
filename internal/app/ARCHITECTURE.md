@@ -369,7 +369,8 @@ locks, the daemon's record and log, and `usage-limit.json`, when each Claude acc
 
 The tests in this folder drive real git repositories in temporary directories. One more test,
 [nonames_test.go](../../cmd/swairm/nonames_test.go), fails on any tracked file that names a registered repository or a
-path on this machine. Timing checks only warn.
+path on this machine. A repository whose folder is called by a word the last release already uses (`build`) is
+looked for by its path only (decision 0089). Timing checks only warn.
 
 ## Building and shipping
 

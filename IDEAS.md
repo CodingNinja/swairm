@@ -53,9 +53,13 @@ evidence each. Build one only when it shows up again.
 - Oldest waiter first for a freed file: `wait free:<file>` goes to whoever polls first, not who waited longest.
   One builder waited 18 min for a file, another landed, and a third took the lock first (2026-11-29 23:58). The
   records in waits/*.json have Since.
-- Hand over earlier than 150k context: 7 builder runs reached WRAP UP (pf-08, pf-10, pf-10b, pf-11, fp-40c, bg-04,
-  e10-25) and read about 43M tokens, 9% of all builder tokens. Unmeasured: what a lower max_context costs in
-  handovers.
+- Hand over earlier or later than 150k context. Measured 2026-12-22 over a week of builder runs (1,437): a third
+  of the runs on the larger model reach the limit, every day and on two versions of it (204 of 620, 45 of 137).
+  Priced from the runs' own usage, the next builder cost less than carrying on would have on the older version,
+  which needed about 40 calls for what was left ($412 against $472 to $612), and the same on the newer, which
+  needs about 12 ($43 against $40 to $55). With four times the room (decision 0080) none of the newer version's
+  41 next builders reached its limit again. So 150k stays. Unmeasured: what a lower max_context costs in
+  hand-overs. Look again when the price of reading the cache or the calls a run takes change.
 - The rest of a builder's start: its two main instruction files are now shared (decision 0084). Still stored by
   every builder: the instruction files left to Claude Code (rules, `.claude/CLAUDE.md`, a file that pulls in
   another, a folder above the repository), about 1.5k tokens of working-directory and account notes, and the card.

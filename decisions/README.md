@@ -16,6 +16,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0003 State is JSON files in the git common dir](0003-state-is-json-files-in-the-git-common-dir.md)
 - [0004 One daemon per machine, nothing installed into a repository](0004-one-daemon-per-machine.md)
 - [0018 Swairm embeds nothing from one project or machine](0018-swairm-embeds-nothing-from-one-project-or-machine.md)
+- [0089 The name guard leaves words the last release uses](0089-the-name-guard-leaves-words-the-last-release-uses.md)
 - [0023 macOS first](0023-macos-first.md)
 - [0024 Every limit is a setting](0024-every-limit-is-a-setting.md)
 - [0072 A remote agent commands swairm over MCP](0072-a-remote-agent-commands-swairm-over-mcp.md)

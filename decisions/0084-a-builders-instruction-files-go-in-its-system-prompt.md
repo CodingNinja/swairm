@@ -58,10 +58,10 @@ words are the same for every builder.
 - On real builders the same day, in two repositories: all 117 started in the four hours after the change had
   the files in their system prompt and none had them loaded a second time. Of the 112 that were not the first of
   their repository and model, 110 read their start from the cache and stored a median 4.8k tokens at the first
-  call, where builders of those repositories stored 7.6k and 17.9k before. In one repository they landed or
-  submitted as often as before. In the other more handed over at their context limit (39% of those on the
-  largest model, 27% to 32% before): that rise began two hours earlier, with a new Claude Code and model that
-  works in a third as many calls, and none of them read the instruction file again.
+  call, where builders of those repositories stored 7.6k and 17.9k before. They landed or submitted as often as
+  before, and reached their context limit as often: 35 of 112 runs on the larger model after the change, 214 of
+  645 in the week before, a third each (30% to 47% from day to day). None of them read the instruction file
+  again.
 - Every builder of one model in a repository shares that start, whatever its worktree and also side by side, as
   long as one of them made a call in the last hour. Nothing about how a ticket is found, resumed or landed
   changes: its worktree keeps its name.

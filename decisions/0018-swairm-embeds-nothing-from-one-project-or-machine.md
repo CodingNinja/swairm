@@ -22,7 +22,8 @@ committed: not in a commit message and not in any committed file.
 ## Consequences
 
 - A test fails on any tracked file that names a registered repository or a path on this machine
-  ([nonames_test.go](../cmd/swairm/nonames_test.go)).
+  ([nonames_test.go](../cmd/swairm/nonames_test.go)). A name the last release uses as a word of its own is not
+  looked for ([ADR-0089](0089-the-name-guard-leaves-words-the-last-release-uses.md)).
 - A repository that relied on a built-in word has to say it in its own `swairm.json`.
 - Examples in the documents and tests use made-up projects and commands.
 
