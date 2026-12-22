@@ -97,6 +97,18 @@ type supervisor struct {
 	handedOver  map[int]time.Time
 	reviewAt    time.Time
 	heldSince   map[string]time.Time // "<blocker><<held ticket>": when hurry first saw an unstarted ticket held up
+	// Claimed tickets whose worktree_reset runs now, in a goroutine of its own: each one's builder is started when
+	// its reset ends (resetsEnded), and counts towards the lanes until then. A reset can take minutes; run inside
+	// the pass, it held up the repository's reaping, context limits and lane changes for as long.
+	resetting map[string]bool
+	resetDone chan resetEnd
+}
+
+// resetEnd is a worktree_reset that has ended: the ticket, its builder's task with the reset's result first, and
+// whether it starts in a lane lent to it.
+type resetEnd struct {
+	id, task string
+	lent     bool
 }
 
 // conduct.on in the state dir turns the machine daemon's supervisor on for this repository.
@@ -214,7 +226,7 @@ func cmdConduct(e *Env, r *Repo, args []string) int {
 	for {
 		stopping := fileExists(r.p("conduct.stop")) || !deadline.IsZero() && time.Now().After(deadline)
 		launched := s.tick(stopping)
-		if (stopping || untilIdle && !launched && !s.pending()) && len(s.agents) == 0 {
+		if (stopping || untilIdle && !launched && !s.pending()) && s.idle() {
 			e.say("STOPPED")
 			return 0
 		}
@@ -230,7 +242,7 @@ func newSupervisor(r *Repo, e *Env, lanes int) (*supervisor, error) {
 	writeJSON(r.p("conduct.json"), map[string]any{"pid": os.Getpid(), "lanes": lanes, "started": time.Now()})
 	e.say("CONDUCTING %s with %d lanes (agent %q, wrap-up at %dk context)", r.Name(), lanes, r.Cfg.Agent, r.Cfg.MaxContext/1000)
 	s := &supervisor{r: r, e: e, lanes: lanes, agents: map[string]*running{}, pauseFor: time.Duration(r.Cfg.PauseMinutes) * time.Minute,
-		answerFails: map[int]int{}, handedOver: map[int]time.Time{}}
+		answerFails: map[int]int{}, handedOver: map[int]time.Time{}, resetting: map[string]bool{}, resetDone: make(chan resetEnd)}
 	s.adopt()
 	s.recount()
 	r.seedWindows()
@@ -240,10 +252,10 @@ func newSupervisor(r *Repo, e *Env, lanes int) (*supervisor, error) {
 // tick is one pass: collect ended agents, start what is missing (unless stopping), enforce context limits.
 func (s *supervisor) tick(stopping bool) bool {
 	s.reap()
-	launched := false
+	launched := s.resetsEnded(false)
 	can := !stopping && !s.limited() && time.Now().After(s.pauseUntil) && s.online()
-	if can {
-		launched = s.fill()
+	if can && s.fill() {
+		launched = true
 	}
 	s.watch()
 	if time.Since(s.lastRing) > 30*time.Second {
@@ -373,12 +385,55 @@ func (r *Repo) agentBin() error {
 
 func (s *supervisor) count(role string) int {
 	n := 0
+	if role == "builder" {
+		n = len(s.resetting) // claimed, its builder starts once its worktree_reset ends
+	}
 	for _, x := range s.agents {
 		if x.a.Role == role {
 			n++
 		}
 	}
 	return n
+}
+
+// idle: no agent runs and no claimed ticket waits for its worktree_reset to end.
+func (s *supervisor) idle() bool { return len(s.agents) == 0 && len(s.resetting) == 0 }
+
+// startReset runs the repository's worktree_reset in a claimed ticket's worktree in a goroutine of its own, so the
+// pass goes on; the builder starts when it ends (resetsEnded). The goroutine has its own copy of the repository:
+// the pass reads swairm.json again meanwhile.
+func (s *supervisor) startReset(id, task string, lent bool) {
+	s.resetting[id] = true
+	s.e.say("RESETTING %s: worktree_reset runs in its worktree; its builder starts when it ends", id)
+	r := *s.r
+	go func() {
+		s.resetDone <- resetEnd{id: id, task: r.resetWorktree(id) + "\n\n" + task, lent: lent}
+	}()
+}
+
+// resetsEnded starts the builder of each claimed ticket whose worktree_reset has ended. wait: wait for every one
+// still running (a restart: no ticket is left half started, and no reset runs on beside the next daemon's).
+func (s *supervisor) resetsEnded(wait bool) bool {
+	launched := false
+	for len(s.resetting) > 0 {
+		var x resetEnd
+		if wait {
+			x = <-s.resetDone
+		} else {
+			select {
+			case x = <-s.resetDone:
+			default:
+				return launched
+			}
+		}
+		delete(s.resetting, x.id)
+		s.launch("builder", x.id, s.r.WorktreePath(x.id), roleText("builder"), x.task, "")
+		if x.lent {
+			s.r.event("LANE %s starts beside the %d full lanes: a builder waiting on it lends its lane", x.id, s.lanes)
+		}
+		launched = true
+	}
+	return launched
 }
 
 // pending reports whether anything is left for an agent to do (used by --until-idle).
@@ -429,14 +484,15 @@ fill:
 		id := strings.TrimSuffix(f[1], ":")
 		task := "Your ticket is claimed and its worktree is ready: work only there. " +
 			"Do not run swairm start again. This is its card:\n\n" + out
-		if reset := s.r.resetWorktree(id); reset != "" {
-			task = reset + "\n\n" + task
+		launched = true
+		if s.r.Cfg.WorktreeReset != "" {
+			s.startReset(id, task, lent)
+			continue
 		}
 		s.launch("builder", id, s.r.WorktreePath(id), roleText("builder"), task, "")
 		if lent {
 			s.r.event("LANE %s starts beside the %d full lanes: a builder waiting on it lends its lane", id, s.lanes)
 		}
-		launched = true
 	}
 	ts := s.r.all()
 	if key := reviewKey(ts); key != "" && s.count("reviewer") == 0 && (key != s.lastReview || time.Since(s.reviewAt) > time.Duration(s.r.Cfg.ReviewEvery)*time.Minute) {

@@ -202,15 +202,18 @@ every start: over 16 KB together they are one finding, with about how many token
 
 ### The supervisor
 
-[conduct.go](conduct.go) is the loop the daemon runs for each repository, with no model. It fills the builder
-lanes (three by default). When they are full, a builder waiting on a ticket that has not landed lends its lane, and
+[conduct.go](conduct.go) is the loop the daemon runs for each repository, with no model, each in a goroutine of
+its own ([daemon.go](daemon.go)'s `daemonSup.run`), so one repository's slow pass never holds up another's
+(decision 0083). It fills the builder lanes (three by default); a ticket's `worktree_reset` runs beside the pass
+and its builder starts when the reset ends, counting towards the lanes meanwhile (`startReset`, `resetsEnded`). When they are full, a builder waiting on a ticket that has not landed lends its lane, and
 the ticket it waits on starts beside them (decision 0048). It starts a reviewer when the review queue has work,
 an answerer for each question to the conductor, and starts a coordinator shift only when there are messages or
 other questions for the conductor, and never while a conductor
 session of the owner's is active.
 
 Each agent writes its stream to a log file, so it outlives a daemon restart and the next daemon adopts it. On
-SIGTERM (a deploy) the daemon finishes its tick before it exits; a ticket whose start was cut off anyway (see
+SIGTERM (a deploy) each supervisor finishes its pass and starts the builders whose reset still runs before the
+daemon exits; a ticket whose start was cut off anyway (see
 `starting/<id>`) counts as never heard from and is started again in the next free lane. The loop reads each log as
 it grows: below the agent's limit it sends `TOKENS` at every `max_context` (be token efficient; a builder: file
 follow-ups), at the limit (`max_context`, or its ticket's own, grown by hand-overs: [limits.go](limits.go)) it

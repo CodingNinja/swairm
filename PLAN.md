@@ -228,7 +228,8 @@ every project's findings, each named with its project, and Check now checks them
 
 **Running the swarm without a long-lived coordinator:** the daemon's per-repository supervisor (also
 `swairm conduct --until-idle` in the foreground) is a plain loop (no model,
-no tokens). It keeps N builder lanes full (claiming each ticket and passing its card in the prompt), starts a
+no tokens), one per repository, each on its own, with `worktree_reset` run beside it
+([decision 0083](decisions/0083-each-repositorys-supervisor-runs-apart.md)). It keeps N builder lanes full (claiming each ticket and passing its card in the prompt), starts a
 reviewer when the review queue has work, starts an answerer agent (Opus unless `agent_models.answerer` says
 otherwise) for each question to the conductor, which answers it and ends once the asker confirms
 ([decision 0049](decisions/0049-a-question-to-the-conductor-gets-its-own-answerer.md)), and starts a coordinator

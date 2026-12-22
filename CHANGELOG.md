@@ -2,6 +2,18 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.18.1 (2026-12-22)
+
+### Fixed
+
+- **One repository never holds up another.** The daemon ran every repository's supervisor in one loop, one pass
+  after another, and a pass ran `worktree_reset` before each builder it started. A repository whose reset takes
+  minutes, filling many lanes after a restart, kept every other repository from starting or reaping a builder or
+  taking up a lane change for as long, and its own agents' context limits went unchecked meanwhile. Each
+  repository's supervisor now runs on its own, its startup included, and `worktree_reset` runs beside the pass:
+  the builder starts when the reset ends and counts towards the lanes meanwhile. A restart waits for the resets
+  still running ([decision 0083](decisions/0083-each-repositorys-supervisor-runs-apart.md)).
+
 ## 0.18.0 (2026-12-22)
 
 ### Added

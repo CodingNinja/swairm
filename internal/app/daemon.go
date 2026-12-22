@@ -365,48 +365,45 @@ func runDaemon(e *Env, port int, stop chan struct{}) int {
 	go netLoop(stop)
 	go quotaLoop(stop)
 	go healthLoop(stop)
+	// Each repository's supervisor runs in a goroutine of its own (daemonSup.run): one repository's slow pass
+	// never holds up another's launches, reaping, context limits or lane changes. This loop starts them and
+	// forgets the ones that ended.
 	sups := map[string]*daemonSup{}
-	stopped := false
+	var stopped atomic.Bool
 	for {
 		if quitting.Load() {
+			for _, d := range sups {
+				<-d.done // its pass ends, and the builders whose worktree_reset still runs are started
+			}
 			e.say("%s DAEMON %s pid %d exits for a restart", time.Now().Format(time.RFC3339), Version, os.Getpid())
 			return 0
 		}
 		select {
 		case <-stop:
-			stopped = true
+			stopped.Store(true)
 		default:
 		}
+		for dir, d := range sups {
+			select {
+			case <-d.done:
+				delete(sups, dir)
+			default:
+			}
+		}
 		for dir := range registeredRepos() {
-			if sups[dir] == nil && !stopped {
+			if sups[dir] == nil && !stopped.Load() {
 				if r, err := openRepoQuiet(dir); err == nil {
 					if f, on := r.conductFlag(); on {
 						if l, ok := tryLock(r.p("conduct.lock")); ok {
-							if s, err := newSupervisor(r, e, f.Lanes); err == nil {
-								sups[dir] = &daemonSup{s: s, lock: l}
-							} else {
-								l.Close()
-							}
+							d := &daemonSup{lock: l, done: make(chan struct{})}
+							sups[dir] = d
+							go d.run(r, e, f.Lanes, &stopped)
 						}
 					}
 				}
 			}
 		}
-		for dir, d := range sups {
-			d.s.r.freshConfig()
-			f, on := d.s.r.conductFlag()
-			if on {
-				d.s.lanes = f.Lanes
-			}
-			on = on && !stopped
-			d.s.tick(!on)
-			if !on && len(d.s.agents) == 0 {
-				os.Remove(d.s.r.p("conduct.json"))
-				d.lock.Close()
-				delete(sups, dir)
-			}
-		}
-		if stopped && len(sups) == 0 {
+		if stopped.Load() && len(sups) == 0 {
 			return 0
 		}
 		time.Sleep(time.Second)
@@ -416,6 +413,39 @@ func runDaemon(e *Env, port int, stop chan struct{}) int {
 type daemonSup struct {
 	s    *supervisor
 	lock *os.File
+	done chan struct{} // closed when its loop has ended
+}
+
+// run is one repository's supervisor: it starts it (adopting the agents a previous daemon left, which reads every
+// agent record and takes a while in a big repository), then makes a pass a second until its agents are turned off
+// and none is left, or the daemon exits for a restart. One that cannot start ends, and the next round tries again.
+func (d *daemonSup) run(r *Repo, e *Env, lanes int, stopped *atomic.Bool) {
+	defer close(d.done)
+	s, err := newSupervisor(r, e, lanes)
+	if err != nil {
+		d.lock.Close()
+		return
+	}
+	d.s = s
+	for !quitting.Load() {
+		d.s.r.freshConfig()
+		f, on := d.s.r.conductFlag()
+		if on {
+			d.s.lanes = f.Lanes
+		}
+		on = on && !stopped.Load()
+		d.s.tick(!on)
+		if !on && d.s.idle() {
+			os.Remove(d.s.r.p("conduct.json"))
+			d.lock.Close()
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	if len(d.s.resetting) > 0 {
+		d.s.e.say("WAITING for the worktree_reset of %d ticket(s) in %s before the restart", len(d.s.resetting), d.s.r.Name())
+	}
+	d.s.resetsEnded(true)
 }
 
 // openRepoQuiet opens a registered repository, or fails if it has gone.
