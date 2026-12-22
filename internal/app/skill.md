@@ -21,7 +21,7 @@ owner can decide reaches them as a notification and on the board.
 - **Does a ticket exist?** `swairm ticket search <words>` lists the tickets about those words, best first, in any
   state (landed and cancelled too). Run it before adding work, so nothing is planned twice.
 - **Status:** `swairm status` (one screen) or `swairm board` (a web page; the owner answers questions there).
-- **Jobs:** `swairm jobs` lists running jobs (how long, CPU, memory) and who holds the machine's heavy slots;
+- **Jobs:** `swairm jobs` lists running jobs (how long, CPU, memory) and who holds the heavy slots its jobs take (the machine's, or the repository's own with `heavy_own`);
   `--all` lists every repository's. The board's Jobs button shows the same. Perf tests and benchmarks:
   `swairm run --quiet -- <cmd>` runs only on a quiet machine, else prints `SKIPPED` and exits 0.
   `--desc "markdown"` says what a job is for (what it serves, its URLs); the board shows it under the job.

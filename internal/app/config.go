@@ -34,13 +34,16 @@ gate_rerun     how a red gate's fix ticket reruns only the failed tests, one rul
                "pytest": {"run": "pytest {tests}", "match": "^FAILED (\\S+?)(?: - |$)"}
                match: a pattern with one group, applied to each gate log line (colours stripped); run: {tests} is
                replaced by the quoted tests it found
-heavy_checks   words that make a check heavy, so it waits for one of the machine's heavy slots
+heavy_checks   words that make a check heavy, so it waits for a heavy slot
 heavy_alone    words: jobs and checks whose command has the same one are heavy and run one at a time here (for a
                command that works on data outside its worktree, so two copies would share it); never a server
                (a job whose name stuck.servers matches)
 light_checks   words that keep a command light: a check, gate or job command with one of them is never heavy or
                run alone because of a heavy_checks or heavy_alone word, such as a flag that only lists tests (the
                --heavy marker still makes it heavy; the word covers the whole command)
+heavy_own      heavy slots of this repository's own: its heavy jobs take one of these, whatever other
+               repositories run, and no other repository's job takes one (default none: its heavy jobs take
+               one of the machine's heavy_slots, shared with every repository that sets none)
 stale_minutes  a builder not heard from this long can be taken over (default 20)
 worktree_reset shell command the daemon runs in a ticket's worktree just before its builder starts (a worktree
                can be a landed ticket's, moved: redo what its tools made there, such as an environment); the
@@ -96,7 +99,8 @@ know_cmd       how builders find things in this repository, shown on the card
 areas          {"ui": ["web/**"], ...}: tags tickets on the board by where their scope lies
 
 Machine settings, in ~/.swarm/config.json, shared by every repository on the machine:
-heavy_slots    heavy jobs (builds, test suites) that run on the machine at once (default 3)
+heavy_slots    heavy jobs (builds, test suites) that run on the machine at once, shared by every repository that
+               has no heavy_own (default 3)
 board_port     the board's port (default 8770; the development binary swairm-dev uses the one above it); the
                daemon moves to it when it next restarts
 board_name     the name the daemon gives the board with berth when it starts, if berth is installed: https://<name>.<the
@@ -120,6 +124,7 @@ type Config struct {
 	HeavyChecks   []string             `json:"heavy_checks"`   // words that make a ticket's check heavy (it waits for a heavy slot); the repo's own, none built in
 	HeavyAlone    []string             `json:"heavy_alone"`    // words: jobs whose command has the same one are heavy and never run together in this repository
 	LightChecks   []string             `json:"light_checks"`   // words that keep a command light whatever heavy_checks or heavy_alone words it has
+	HeavyOwn      int                  `json:"heavy_own"`      // heavy slots of this repository's own; 0: it shares the machine's (slotPool)
 	StaleMinutes  int                  `json:"stale_minutes"`  // a builder not heard from for this long can be taken over (default 20)
 	WorktreeReset string               `json:"worktree_reset"` // run in a ticket's worktree just before the daemon starts its builder (spare.go)
 	Stuck         StuckCfg             `json:"stuck"`          // the watcher's limits (see stuck.go)

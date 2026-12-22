@@ -890,7 +890,7 @@ func (r *Repo) boardState() boardState {
 	}
 	f, on := r.conductFlag()
 	st.Conduct, st.Lanes, st.MaxCtx, st.StopCtx, st.TokWarn = on, f.Lanes, r.Cfg.MaxContext, r.Cfg.StopContext, r.Cfg.TokenWarn
-	st.Jobs, st.Machine = r.boardJobs(), machineNow()
+	st.Jobs, st.Machine = r.boardJobs(), slotsNow(r)
 	st.Health, st.HealthRan = r.boardHealth()
 	byTicket := map[string]boardAgent{}
 	worked := map[string][]string{}

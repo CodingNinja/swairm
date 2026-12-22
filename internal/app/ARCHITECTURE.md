@@ -106,6 +106,8 @@ agents' `rate_limit_event`, during which no repository launches (decision 0076).
 [job.go](job.go) runs a command detached, with its output in a log, so it outlives the agent's tool call.
 `--heavy` takes one of the machine-wide slots (three unless the machine's `heavy_slots` says otherwise). Slots are
 file locks, so a dead job frees its slot, and a free slot goes to the waiting repository that holds the fewest.
+A repository that sets `heavy_own` has that many slots of its own, in a folder of their own, and its jobs take
+those (`slotPool`, decision 0088); `heavyUse` lists one folder's holders, `heavyEverywhere` all of them.
 
 - **Stopping.** `run --stop`, the board's Stop and Restart use `stopJobProcess` in `jobstop_*.go`. Unix captures
   descendants and their process groups before signalling, tracks process identities through reparenting, and

@@ -39,7 +39,7 @@ Each area has a page on the website with all its features, commands, settings an
 | [Plan & tickets](https://codingninja.github.io/swairm/features/planning.html) | ask for a plan in plain words; tickets that own their files and prove themselves with checks; search, features, labels, a model and effort level per ticket; tickets scheduled to start at a time, after a merge or when your usage limit resets |
 | [Builders & lanes](https://codingninja.github.io/swairm/features/builders.html) | a builder per ready ticket in its own worktree, lanes kept full by a loop with no model, fresh contexts at 150k or a ticket's own limit, growing at each hand-over, no early exits; builders read their instruction files from the prompt cache; work waits for a usage limit to reset and restarts by itself |
 | [Files & landing](https://codingninja.github.io/swairm/features/landing.html) | one building ticket per file, checks in a clean environment, landing under one lock that never undoes a commit made meanwhile, your merge strategy, conflicts that name who changed the files and conflict fixes checked against them |
-| [Jobs & heavy slots](https://codingninja.github.io/swairm/features/jobs.html) | detached jobs with logs, three heavy slots per machine shared fairly, `QUEUED` runs, Run now, one-at-a-time jobs, commands kept light |
+| [Jobs & heavy slots](https://codingninja.github.io/swairm/features/jobs.html) | detached jobs with logs, three heavy slots per machine shared fairly or a repository's own, `QUEUED` runs, Run now, one-at-a-time jobs, commands kept light |
 | [Waiting & hurry](https://codingninja.github.io/swairm/features/waiting.html) | `swairm wait` blocks in the binary, deadlocks reported, lane lending, `HURRY` and follow-ups |
 | [Questions & notifications](https://codingninja.github.io/swairm/features/talk.html) | message a running agent, questions that don't block, answers from a Herald notification, Quiet, Standard or Verbose; a message to everyone is news for a day |
 | [The gate](https://codingninja.github.io/swairm/features/gate.html) | your full suite on the base on a schedule, when idle, every N landings or on request; a fix ticket when it turns red; a daily health check of the setup |
@@ -281,6 +281,7 @@ settings go in `swairm.json` at the repository root (commit it); the common ones
 | `lanes`, `agent_models`, `max_context` | builders at once, a model per role, the context size at which an agent wraps up |
 | `type_context` | `max_context` for the tickets of a type, such as `{"review": 300000}`. A ticket's own comes first: `swairm ticket set <id> max_context=300k`. A raised limit holds up to three quarters of the model's context window |
 | `heavy_checks` | words that make a check heavy, so it waits for a heavy slot |
+| `heavy_own` | heavy slots of this repository's own; unset, its heavy jobs share the machine's `heavy_slots` |
 | `heavy_alone` | words: jobs and checks whose command has the same one run one at a time (for a command that works on data outside its worktree); never a server, a job whose name `stuck.servers` matches |
 | `light_checks` | words that keep a command light, such as a flag that only lists tests: a check, gate or job command with one is never heavy or run alone because of a `heavy_checks` or `heavy_alone` word; the `--heavy` marker still makes it heavy |
 | `worktree_reset` | shell command the daemon runs in a ticket's worktree just before its builder starts; the builder is told the result and the end of its log. A worktree can be a landed ticket's, reused: redo what its tools made there that records its path, such as a virtualenv. None set: nothing runs |
@@ -292,7 +293,8 @@ The limits the daemon acts on are settings too: `stop_context`, `handover_grow`,
 `review_every`, `review_batch`, `answerers`, `conductor_away`, `dir_lock_at`, `hurry_after` and
 `stuck.investigators`.
 
-At most three heavy jobs (builds, test suites) run on the machine at once, across every repository. That number
+At most three heavy jobs (builds, test suites) run on the machine at once, across every repository that has no heavy
+slots of its own (`swairm config heavy_own=2` in a repository gives it two, apart from everyone else's). That number
 (`heavy_slots`), the board's port (`board_port`) and its berth name (`board_name`: the daemon registers the board with berth when it starts; `""` turns it off) are machine settings, kept in `~/.swarm/config.json`:
 `swairm config heavy_slots=4` works from any folder. A job you want now without waiting for a slot: Run now on the
 board's Jobs, or `swairm run --now <name>` from your own session. It starts at once and holds no slot, so the

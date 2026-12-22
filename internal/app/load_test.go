@@ -98,6 +98,10 @@ func TestJobsListsRunningJobsAndSlots(t *testing.T) {
 	out, _ := sw(t, d, "", "run", "--bg", "--heavy", "--name", "long", "--", "sleep 5")
 	must(t, "STARTED job:long", out, 0)
 	defer sw(t, d, "", "run", "--stop", "long")
+	r0, _ := openRepo(d)
+	if !reached(func() bool { j, _ := r0.job("long"); return !j.Ran.IsZero() }) { // its runner is another process
+		t.Fatal("the job never took its heavy slot")
+	}
 	out, c := sw(t, d, "", "jobs")
 	must(t, "JOBS ", out, c)
 	must(t, "long main", out, c)
@@ -123,7 +127,7 @@ func TestJobsShowUsageAcrossRepositories(t *testing.T) {
 	must(t, "STARTED job:serve", out, 0)
 	defer sw(t, b, "", "run", "--stop", "serve")
 	for i := 0; i < 500; i++ { // the job takes its heavy slot a moment after it starts
-		if held, _ := heavyUse(); len(held) == 1 {
+		if held, _ := heavyUse(machineSlots()); len(held) == 1 {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -361,7 +365,7 @@ func TestOwnerRunsAWaitingJobNow(t *testing.T) {
 	if j, _ := r.job("late"); !j.Now || j.Exit != 0 {
 		t.Fatalf("the job ran without a slot: %+v", j)
 	}
-	if held, _ := heavyUse(); len(held) != 1 || held[0].Job != "hog" {
+	if held, _ := heavyUse(machineSlots()); len(held) != 1 || held[0].Job != "hog" {
 		t.Fatalf("the slot stays with hog: %+v", held)
 	}
 	must(t, "RAN NOW job:late by the owner", readFile(r.p("events.log")), 0)
@@ -402,7 +406,7 @@ func TestRunThatMustQueueReturnsAtOnce(t *testing.T) {
 	must(t, "STARTED job:hog", out, 0)
 	defer sw(t, d, "", "run", "--stop", "hog")
 	for i := 0; i < 200; i++ {
-		if held, _ := heavyUse(); len(held) == 1 {
+		if held, _ := heavyUse(machineSlots()); len(held) == 1 {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)

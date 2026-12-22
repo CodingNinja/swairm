@@ -337,7 +337,8 @@ deliberately few.</p>
   <div class="card">
     <h3>Jobs and heavy slots <span class="tag">job.go</span> <span class="tag">load.go</span></h3>
     <p><code>run -- cmd</code> starts a detached process with its output in a log, so it survives the agent's tool call.
-    <code>--heavy</code> takes one of three machine-wide slots, whatever the load, so ten builds don't thrash the machine.
+    <code>--heavy</code> takes one of three machine-wide slots, whatever the load, so ten builds don't thrash the machine;
+    a repository that sets <code>heavy_own</code> has slots of its own instead.
     Slots are file locks (a dead job frees its slot) and are shared fairly: a free slot goes to the waiting repo holding
     the fewest, then to a red base's fix, then to the longest wait. A repo's <code>heavy_alone</code> words name commands
     that work on data outside their worktree: jobs whose command has the same word run one at a time, the later one standing

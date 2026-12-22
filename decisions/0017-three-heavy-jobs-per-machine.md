@@ -4,7 +4,7 @@ date: 2026-11-30
 
 # Three heavy jobs per machine, whatever the load
 
-Status: Accepted
+Status: Accepted. Its rule that no repository has a heavy slots setting of its own is superseded by ADR-0088.
 
 ## Context
 

@@ -1800,7 +1800,7 @@ function renderJobs(){
     <div title="100% is one full core"><div class="k">CPU</div><div class="big">${cpu}%</div><div class="sub">of ${cores*100}% (${cores} cores)</div></div>
     <div><div class="k">Memory</div><div class="big">${fmtMB(mem)}</div><div class="sub">${mc.mem_mb?'of '+fmtMB(mc.mem_mb):'resident'}</div></div>
     ${mc.net?`<div title="Network the running jobs sent and received since they started, as nettop counts it"><div class="k">Network</div><div class="big">${fmtKB(jnet)}</div><div class="sub">in and out so far</div></div>`:''}
-    <div title="Heavy jobs (builds, test suites) that may run on this machine at once, across every project"><div class="k">Heavy slots</div><div class="big">${mc.held||0}<small>/ ${mc.slots||0}</small></div><div class="sub">in use on this machine${mc.queued?` · <b>${mc.queued}</b> waiting`:''}</div></div>
+    <div title="${mc.own?'Heavy jobs (builds, test suites) of this project that may run at once: it has heavy slots of its own (heavy_own), apart from the machine’s':'Heavy jobs (builds, test suites) that may run on this machine at once, across every project without slots of its own'}"><div class="k">Heavy slots</div><div class="big">${mc.held||0}<small>/ ${mc.slots||0}</small></div><div class="sub">in use ${mc.own?'of this project’s own':'on this machine'}${mc.queued?` · <b>${mc.queued}</b> waiting`:''}</div></div>
     ${mc.l1?`<div title="The machine’s 1-minute load average; at ${cores} every core is busy"><div class="k">Load</div><div class="big">${mc.l1.toFixed(1)}</div><div class="sub">on ${cores} cores</div></div>`:''}</div>`;
   const gone=jhi&&!J.some(j=>jkey(j)===jhi)?`<div class="jgone">Job <b class="mono">${esc(jsplit(jhi)[1])}</b> is not running now: it has finished or was stopped.</div>`:'';
   const msg=gone+(jmsg?`<div class="jmsg muted" aria-live="polite">${esc(jmsg)}</div>`:'');
@@ -1814,7 +1814,7 @@ function renderJobs(){
   const cards=shownJ.map(j=>{const k=jkey(j);
     const tid=(j.repo?j.repo+'/':'')+(j.owner||''), t=by.get(tid);
     const who=t?`<a class="link" data-board="${esc(tid)}" title="${esc(plain(t.title))}">${esc(j.owner)}</a>`:esc(j.owner||'—');
-    const state=j.slot?`<span class="pill acc" title="It holds one of the machine’s ${mc.slots||''} heavy slots">heavy slot · <span data-since="${esc(j.slot)}"></span></span>`
+    const state=j.slot?`<span class="pill acc" title="It holds one of ${mc.own?'this project’s own':'the machine’s'} ${mc.slots||''} heavy slots">heavy slot · <span data-since="${esc(j.slot)}"></span></span>`
       :j.now?`<span class="pill acc" title="You started it at once: it runs beside the ${mc.slots||''} heavy slots, holding none">started now · no slot</span>`
       :j.queued?`<span class="pill warn" title="${esc(j.queued)}">waiting for a heavy slot</span>`:'';
     const w=j.waiters||[];

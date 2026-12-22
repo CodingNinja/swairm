@@ -2,6 +2,19 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.20.0 (2026-12-22)
+
+### Added
+
+- **Heavy slots of a repository's own.** Heavy jobs (builds, test suites) took one of the machine's heavy slots,
+  three by default, shared by every repository: one number for a repository whose builds fill the machine's
+  memory and for one whose suites take minutes, and the second queued behind the first's long jobs. A
+  repository can now have its own: `swairm config heavy_own=2`, or the board's settings. Its heavy jobs and
+  checks take one of those, whatever other repositories run, and nobody else's job takes one. A repository
+  without it shares the machine's `heavy_slots` as before, so nothing changes until you set it. `swairm jobs`
+  and the board's Jobs view show the slots that repository's jobs take
+  ([decision 0088](decisions/0088-a-repository-can-have-heavy-slots-of-its-own.md)).
+
 ## 0.19.1 (2026-12-22)
 
 ### Fixed

@@ -68,9 +68,9 @@ func machineLoad() (loadAvg, bool) {
 
 func (l loadAvg) String() string { return fmt.Sprintf("load %.0f on %d cores", l.L5, l.Cores) }
 
-// heavyUse lists who holds the machine's heavy slots now, by repository ("repo-a 2, repo-b 1").
-func heavyUse() (held []slotInfo, queued []slotInfo) {
-	dir := filepath.Join(machineHome(), "slots")
+// heavyUse lists who holds and who waits for the heavy slots in dir now: the machine's folder, or a repository's
+// own (slotPool).
+func heavyUse(dir string) (held []slotInfo, queued []slotInfo) {
 	withLock(filepath.Join(dir, "queue.lock"), func() error {
 		for i := 0; ; i++ {
 			f := filepath.Join(dir, fmt.Sprintf("slot-%d", i))
@@ -98,6 +98,18 @@ func heavyUse() (held []slotInfo, queued []slotInfo) {
 	return held, queued
 }
 
+// heavyEverywhere is heavyUse over the machine's slots and every repository's own.
+func heavyEverywhere() (held []slotInfo, queued []slotInfo) {
+	dirs, _ := filepath.Glob(filepath.Join(machineSlots(), "own", "*"))
+	for _, dir := range append([]string{machineSlots()}, dirs...) {
+		h, q := heavyUse(dir)
+		held, queued = append(held, h...), append(queued, q...)
+	}
+	sort.Slice(held, func(i, j int) bool { return held[i].Since.Before(held[j].Since) })
+	sort.Slice(queued, func(i, j int) bool { return queued[i].Since.Before(queued[j].Since) })
+	return held, queued
+}
+
 func byRepo(ss []slotInfo) string {
 	n := map[string]int{}
 	for _, s := range ss {
@@ -118,7 +130,7 @@ func quietMachine() (bool, string) {
 		return true, ""
 	}
 	why := fmt.Sprintf("1-minute load %.1f on %d cores", l.L1, l.Cores)
-	if held, _ := heavyUse(); len(held) > 0 {
+	if held, _ := heavyEverywhere(); len(held) > 0 {
 		why += "; heavy jobs: " + byRepo(held)
 	}
 	return false, why
@@ -162,7 +174,8 @@ func (r *Repo) boardJobs() []boardJob {
 			continue
 		}
 		if held == nil && j.Heavy {
-			held, _ = heavyUse()
+			dir, _ := slotPool(r)
+			held, _ = heavyUse(dir)
 		}
 		b := boardJob{Name: j.Name, Owner: j.Owner, Started: j.Started, Heavy: j.Heavy, Queued: j.Queued, Now: j.Now, Cmd: strings.Join(j.Argv, " "), Desc: j.Desc}
 		if len(j.Argv) == 3 && j.Argv[0] == "bash" {
@@ -247,7 +260,11 @@ func cmdJobs(e *Env, r *Repo, args []string) int {
 	if all {
 		mine, where = machineJobs(), "all repositories"
 	}
-	held, queued := heavyUse()
+	dir, _ := slotPool(r)
+	held, queued := heavyUse(dir)
+	if all {
+		held, queued = heavyEverywhere()
+	}
 	e.say("JOBS %s: %d running", where, len(mine))
 	for _, j := range mine {
 		e.say("%s", j.line())
@@ -325,7 +342,8 @@ func machineProcs(since time.Time) *procTable {
 
 // machineState is the machine as the board's Jobs view shows it: its heavy slots, load and memory.
 type machineState struct {
-	Slots  int     `json:"slots"` // heavy jobs that may run at once
+	Slots  int     `json:"slots"`         // heavy jobs that may run at once
+	Own    bool    `json:"own,omitempty"` // they are the repository's own slots (heavy_own), not the machine's
 	Held   int     `json:"held"`
 	Queued int     `json:"queued,omitempty"`
 	L1     float64 `json:"l1,omitempty"` // 1-minute load
@@ -334,9 +352,13 @@ type machineState struct {
 	Net    bool    `json:"net,omitempty"`    // network use is measured (netsample.go)
 }
 
-func machineNow() machineState {
-	held, queued := heavyUse()
-	m := machineState{Slots: machineConfig().HeavySlots, Held: len(held), Queued: len(queued), Cores: runtime.NumCPU(), MemMB: machineMemMB(), Net: netShown()}
+func machineNow() machineState { return slotsNow(nil) }
+
+// slotsNow is the machine as r's board shows it: with the slots r's heavy jobs take, its own when it has some.
+func slotsNow(r *Repo) machineState {
+	dir, n := slotPool(r)
+	held, queued := heavyUse(dir)
+	m := machineState{Slots: n, Own: dir != machineSlots(), Held: len(held), Queued: len(queued), Cores: runtime.NumCPU(), MemMB: machineMemMB(), Net: netShown()}
 	if l, ok := machineLoad(); ok {
 		m.L1 = l.L1
 	}

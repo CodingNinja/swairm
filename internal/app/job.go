@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -341,7 +342,9 @@ func cmdJobChild(args []string) int {
 	if j.Now {
 		fmt.Println("swairm: started now by the owner, without a heavy slot")
 	} else if j.Heavy {
-		slot := takeSlot(machineConfig().HeavySlots, j.Repo, j.Name, j.Alone, j.First, func(q string) {
+		r, _ := openRepoQuiet(j.Dir) // nil: the job's folder is in no repository, so it takes the machine's
+		dir, n := slotPool(r)
+		slot := takeSlot(dir, n, j.Repo, j.Name, j.Alone, j.First, func(q string) {
 			j.Queued = q
 			saveJob(f, &j)
 			if q != "" {
@@ -386,9 +389,11 @@ func cmdJobChild(args []string) int {
 	return 0
 }
 
-// Heavy slots are machine-wide and shared fairly between repositories: a free slot goes to the waiting repository
-// that holds the fewest, then to fixes, focused or awaited work, then to whoever has waited longest. No slot is kept for a
-// repository that is not waiting: with three slots that left one idle while another repository's jobs queued.
+// The machine's heavy slots are shared fairly between the repositories that have none of their own: a free slot
+// goes to the waiting repository that holds the fewest, then to fixes, focused or awaited work, then to whoever has
+// waited longest. No slot is kept for a repository that is not waiting: with three slots that left one idle while
+// another repository's jobs queued. A repository that sets heavy_own has that many slots of its own, in a folder
+// apart: its jobs wait only for each other (decision 0088).
 //
 // A slot is a file lock, so a job that dies frees its slot.
 type slotInfo struct {
@@ -400,9 +405,22 @@ type slotInfo struct {
 	Alone string    `json:"alone,omitempty"` // its repository's heavy_alone word, if its command has one
 }
 
-// takeSlot blocks until this job may have one of n slots; note is called when its place in line changes.
-func takeSlot(n int, repo, job, alone string, first bool, note func(string)) *os.File {
-	dir := filepath.Join(machineHome(), "slots")
+// machineSlots is the folder of the machine's heavy slots.
+func machineSlots() string { return filepath.Join(machineHome(), "slots") }
+
+// slotPool is where a repository's heavy jobs take their slot and how many slots there are: its own heavy_own, in
+// a folder of its own under the machine's, else the machine's heavy_slots. r is nil for a job with no repository.
+func slotPool(r *Repo) (dir string, n int) {
+	if r != nil && r.Cfg.HeavyOwn > 0 {
+		h := fnv.New32a()
+		h.Write([]byte(r.Main))
+		return filepath.Join(machineSlots(), "own", fmt.Sprintf("%s-%08x", notAlnum.ReplaceAllString(r.Name(), "-"), h.Sum32())), r.Cfg.HeavyOwn
+	}
+	return machineSlots(), machineConfig().HeavySlots
+}
+
+// takeSlot blocks until this job may have one of the n slots in dir; note is called when its place in line changes.
+func takeSlot(dir string, n int, repo, job, alone string, first bool, note func(string)) *os.File {
 	os.MkdirAll(filepath.Join(dir, "queue"), 0o755)
 	me := slotInfo{Repo: repo, Job: job, Pid: os.Getpid(), Since: time.Now(), First: first, Alone: alone}
 	ticket := filepath.Join(dir, "queue", fmt.Sprintf("%020d-%d.json", me.Since.UnixNano(), me.Pid))
