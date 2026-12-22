@@ -36,7 +36,7 @@ Each area has a page on the website with all its features, commands, settings an
 
 | Area | What you get |
 | --- | --- |
-| [Plan & tickets](https://codingninja.github.io/swairm/features/planning.html) | ask for a plan in plain words; tickets that own their files and prove themselves with checks; search, features, labels, a model per ticket |
+| [Plan & tickets](https://codingninja.github.io/swairm/features/planning.html) | ask for a plan in plain words; tickets that own their files and prove themselves with checks; search, features, labels, a model and effort level per ticket |
 | [Builders & lanes](https://codingninja.github.io/swairm/features/builders.html) | a builder per ready ticket in its own worktree, lanes kept full by a loop with no model, fresh contexts at 150k or a ticket's own limit, no early exits |
 | [Files & landing](https://codingninja.github.io/swairm/features/landing.html) | one building ticket per file, checks in a clean environment, landing under one lock, your merge strategy, conflicts that name who changed the files |
 | [Jobs & heavy slots](https://codingninja.github.io/swairm/features/jobs.html) | detached jobs with logs, three heavy slots per machine shared fairly, `QUEUED` runs, Run now, one-at-a-time jobs |

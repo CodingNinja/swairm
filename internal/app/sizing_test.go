@@ -42,3 +42,32 @@ func TestEffortAndWeight(t *testing.T) {
 		t.Errorf("ticket show leaves them out:\n%s", out)
 	}
 }
+
+// A ticket's effort level is one of Claude Code's, given with ticket new, set or an import and written in lower
+// case; any other word is refused, and a level given as the time guess points to effort_level.
+func TestEffortLevel(t *testing.T) {
+	d := newRepo(t, "")
+	r, _ := openRepo(d)
+	sw(t, d, "", "ticket", "new", "--id", "a", "--title", "a", "--effort-level", "XHigh")
+	if tk, _ := r.load("a"); tk.EffortLevel != "xhigh" {
+		t.Fatalf("effort_level %q", tk.EffortLevel)
+	}
+	sw(t, d, "", "ticket", "set", "a", "effort_level=low")
+	if tk, _ := r.load("a"); tk.EffortLevel != "low" {
+		t.Fatalf("set: effort_level %q", tk.EffortLevel)
+	}
+	sw(t, d, "", "ticket", "set", "a", "effort_level=")
+	if tk, _ := r.load("a"); tk.EffortLevel != "" {
+		t.Fatalf("cleared: effort_level %q", tk.EffortLevel)
+	}
+	out, c := sw(t, d, "", "ticket", "set", "a", "effort_level=hgih")
+	must(t, "REFUSED effort_level", out, c)
+	out, c = sw(t, d, "", "ticket", "new", "--id", "b", "--title", "b", "--effort", "high")
+	must(t, "effort_level", out, c)
+	f := filepath.Join(t.TempDir(), "t.json")
+	os.WriteFile(f, []byte(`[{"id": "c", "title": "c", "effort_level": "max", "effort": "20m"}]`), 0o644)
+	sw(t, d, "", "ticket", "import", f)
+	if tk, _ := r.load("c"); tk.EffortLevel != "max" || tk.Effort != "20m" {
+		t.Fatalf("import: effort_level %q effort %q", tk.EffortLevel, tk.Effort)
+	}
+}

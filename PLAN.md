@@ -56,7 +56,9 @@ library only. State is plain JSON files under `<git common dir>/swarm/`, shared 
 every worktree, never committed, so it never conflicts or dirties the main checkout.
 
 **Tickets** (`tickets/<id>.json`: `id, title, milestone, epic, priority, deps,
-scope, accept[{text, run}], brief, review, effort, weight, max_context, undoes`). `effort` (how long it should take: `20m`, `2h`) and
+scope, accept[{text, run}], brief, review, model, effort_level, effort, weight, max_context, undoes`). `model` and
+`effort_level` (`low` to `max`) are what its agent runs with, passed to the agent command as `--model` and, for
+Claude Code, `--effort` ([decision 0082](decisions/0082-a-ticket-sets-its-agents-effort-level.md)). `effort` (how long it should take: `20m`, `2h`) and
 `weight` (its load on the machine: `light`, `medium`, `heavy`) are the planner's optional guesses; nothing schedules
 by them yet ([decision 0058](decisions/0058-a-ticket-carries-a-guess-at-its-effort-and-weight.md)). `max_context` is a ticket's own
 context limit (`300k`), for one that must hold more at once than the repository's, such as a review of a whole group

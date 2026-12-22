@@ -8,8 +8,9 @@ import (
 	"testing"
 )
 
-// agentArgs launches one agent with a fake command of the given file name and returns the arguments it got.
-func agentArgs(t *testing.T, name, cfg string) []string {
+// agentArgs launches one agent with a fake command of the given file name and returns the arguments it got. tk are
+// more flags for its ticket's ticket new.
+func agentArgs(t *testing.T, name, cfg string, tk ...string) []string {
 	t.Helper()
 	dir := t.TempDir()
 	argsFile := filepath.Join(dir, "args")
@@ -20,7 +21,7 @@ echo '{"type":"result","total_cost_usd":0,"result":"BLOCKED a1: test"}'
 `)
 	os.Chmod(fake, 0o755)
 	d := newRepo(t, `{"agent": "`+fake+`", "lanes": 1`+cfg+`}`)
-	sw(t, d, "", "ticket", "new", "--id", "a1", "--title", "args")
+	sw(t, d, "", append([]string{"ticket", "new", "--id", "a1", "--title", "args"}, tk...)...)
 	sw(t, d, "conductor", "msg", "a1", "WRAP UP: test")
 	sw(t, d, "", "conduct", "--here", "--until-idle", "--for", "0.05")
 	b, err := os.ReadFile(argsFile)
@@ -74,9 +75,18 @@ func TestAgentArgs(t *testing.T) {
 		t.Fatalf("--strict-mcp-config with agent_mcp true: %q", args)
 	}
 
-	// Another agent command gets neither flag.
-	args = agentArgs(t, "other-agent", "")
-	for _, f := range []string{"--tools", "--strict-mcp-config"} {
+	// A ticket's effort level reaches Claude Code as --effort; none passes nothing.
+	if _, ok := argAfter(args, "--effort"); ok {
+		t.Fatalf("--effort with no effort_level: %q", args)
+	}
+	args = agentArgs(t, "claude", "", "--effort-level", "High")
+	if v, _ := argAfter(args, "--effort"); v != "high" {
+		t.Fatalf("--effort = %q in %q", v, args)
+	}
+
+	// Another agent command gets none of these flags.
+	args = agentArgs(t, "other-agent", "", "--effort-level", "high")
+	for _, f := range []string{"--tools", "--strict-mcp-config", "--effort"} {
 		if _, ok := argAfter(args, f); ok {
 			t.Fatalf("%s given to a command not named claude: %q", f, args)
 		}

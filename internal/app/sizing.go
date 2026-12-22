@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +47,9 @@ func parseEffort(s string) (time.Duration, error) {
 	}
 	d, err := time.ParseDuration(s)
 	if err != nil || d <= 0 {
+		if slices.Contains(effortLevels, s) {
+			return 0, fmt.Errorf("REFUSED effort %q: how hard its agent thinks is effort_level (--effort-level %s); effort is how long it takes to build, such as 20m", s, s)
+		}
 		return 0, fmt.Errorf("REFUSED effort %q: how long it should take to build, such as 20m or 2h", s)
 	}
 	return d, nil
@@ -53,12 +57,20 @@ func parseEffort(s string) (time.Duration, error) {
 
 var weights = []string{"light", "medium", "heavy"}
 
-// tidySizing checks a ticket's effort, weight and own context limit and writes them one way: effort as a duration,
-// weight in lower case, the limit as a number of tokens.
+// effortLevels are Claude Code's effort levels, a ticket's effort_level. Claude Code ignores any other word with
+// only a warning in its log, so the agent would run at its default unseen: swairm refuses it instead.
+var effortLevels = []string{"low", "medium", "high", "xhigh", "max"}
+
+// tidySizing checks a ticket's effort, effort level, weight and own context limit and writes them one way: effort
+// as a duration, the effort level and weight in lower case, the limit as a number of tokens.
 func tidySizing(t *Ticket) error {
 	d, err := parseEffort(string(t.Effort))
 	if err != nil {
 		return err
+	}
+	t.EffortLevel = strings.ToLower(strings.TrimSpace(t.EffortLevel))
+	if t.EffortLevel != "" && !slices.Contains(effortLevels, t.EffortLevel) {
+		return fmt.Errorf("REFUSED effort_level %q: %s (how hard its agent thinks)", t.EffortLevel, strings.Join(effortLevels, ", "))
 	}
 	t.Effort = ""
 	if d > 0 {

@@ -84,6 +84,7 @@ type boardTicket struct {
 	HoldWhy    string    `json:"hold_reason,omitempty"`
 	Results    []Result  `json:"results,omitempty"`
 	Model      string    `json:"model,omitempty"`
+	Effort     string    `json:"effort_level,omitempty"`
 	MaxContext int       `json:"max_context,omitempty"` // its own context limit, as set on the ticket
 	// Its limits where they are not the repository's (limits.go): where its agent wraps up and is stopped, its token
 	// budget, and the limit it asks for with its model's window when the window cut it.
@@ -951,7 +952,7 @@ func (r *Repo) boardState() boardState {
 	for _, t := range ts {
 		bt := boardTicket{ID: t.ID, Title: t.Title, Milestone: t.Milestone, Epic: t.Epic, Labels: t.Labels, Areas: areasOf(t, areas), Type: t.Type, State: shown(t, idx),
 			Priority: prio(t), Deps: t.Deps, Cost: t.Cost, LandedAt: t.LandedAt, Updated: t.Updated, Bounces: t.Bounces,
-			Bounce: t.Bounce, Watch: bool(t.Watch), HoldWhy: t.HoldReason, Results: t.Results, FailRuns: len(checkFails(t)), Model: t.Model, Attempts: t.Attempts}
+			Bounce: t.Bounce, Watch: bool(t.Watch), HoldWhy: t.HoldReason, Results: t.Results, FailRuns: len(checkFails(t)), Model: t.Model, Effort: t.EffortLevel, Attempts: t.Attempts}
 		if bt.State == Building {
 			h := r.heard(t.ID)
 			bt.Heard, bt.Stale, bt.Cut = ago(h), h >= r.stale(), r.startCut(t.ID)
@@ -1028,7 +1029,7 @@ func pace(ts []*Ticket) (float64, int) {
 // finished work is history. Each refusal says what to do instead.
 var (
 	editAnytime     = map[string]bool{"title": true, "priority": true, "milestone": true, "epic": true, "type": true, "labels": true, "max_context": true}
-	editBeforeStart = map[string]bool{"brief": true, "scope": true, "read": true, "deps": true, "model": true}
+	editBeforeStart = map[string]bool{"brief": true, "scope": true, "read": true, "deps": true, "model": true, "effort_level": true}
 )
 
 func (r *Repo) boardEdit(id string, set map[string]string) (string, int) {

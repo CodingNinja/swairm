@@ -160,8 +160,11 @@ type Ticket struct {
 	Brief     string `json:"brief,omitempty"`
 	Review    Flag   `json:"review,omitempty"`
 	Model     string `json:"model,omitempty"`
-	Effort    Effort `json:"effort,omitempty"` // a guess at how long it takes to build ("20m", "2h"): a guide, never required
-	Weight    string `json:"weight,omitempty"` // a guess at the load it puts on the machine: light, medium or heavy
+	// EffortLevel is how hard its agent thinks, passed to Claude Code as --effort (effortLevels). None: Claude
+	// Code's default. Not Effort, the guess at how long it takes to build.
+	EffortLevel string `json:"effort_level,omitempty"`
+	Effort      Effort `json:"effort,omitempty"` // a guess at how long it takes to build ("20m", "2h"): a guide, never required
+	Weight      string `json:"weight,omitempty"` // a guess at the load it puts on the machine: light, medium or heavy
 	// MaxContext is its own context limit, for a ticket that must hold more at once than the repository's max_context
 	// allows (limits.go). None: its type's (type_context), else the repository's.
 	MaxContext Size `json:"max_context,omitempty"`
@@ -705,7 +708,7 @@ func plainJSON(b []byte) []byte {
 // ticketUsage is each ticket command's usage line: shown on a wrong call and by `ticket <command> --help`. An agent
 // about to write a ticket asks for help first; when that named no key it read existing tickets for their format.
 var ticketUsage = map[string]string{
-	"new":    `ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--undoes f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M] [--max-context N] [--follow-up [--takes a3,a4]] [--<any other key> V]   (or: ticket new - < ticket.json; every key: swairm ticket schema)`,
+	"new":    `ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--undoes f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M] [--effort-level low|medium|high|xhigh|max] [--max-context N] [--follow-up [--takes a3,a4]] [--<any other key> V]   (or: ticket new - < ticket.json; every key: swairm ticket schema)`,
 	"import": `ticket import [--replace] <file.json|dir|->...   (- reads stdin; a file holds one ticket, a list, or a plan with "tasks"; every key: swairm ticket schema)`,
 	"export": "ticket export <dir>   (writes one <id>.json per ticket, with live state)",
 	"list":   "ticket list [--state ready|waiting|building|review|landed|hold|cancelled] [--milestone M] [--epic E] [--label L] [--type T] [--all]",
@@ -808,6 +811,8 @@ func ticketNew(e *Env, r *Repo, args []string) int {
 			t.Brief = v
 		case "--model":
 			t.Model = v
+		case "--effort-level", "--effort_level":
+			t.EffortLevel = v
 		case "--effort":
 			t.Effort = Effort(v)
 		case "--weight":
@@ -1208,6 +1213,8 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 				t.Watch = Flag(v == "true" || v == "yes" || v == "1")
 			case "model":
 				t.Model = v
+			case "effort_level":
+				t.EffortLevel = v
 			case "effort":
 				t.Effort = Effort(v)
 			case "weight":

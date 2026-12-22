@@ -1361,7 +1361,7 @@ function renderTicket(){
     (x?'':'<div class="muted">Loading the rest…</div>')+
     sec('Brief',t.brief?`<div class="md">${md(t.brief)}</div>`:'')+
     sec('Acceptance',(t.accept||[]).length?`<ul class="tk-acc">${t.accept.map(a=>{const r=res[a.id];return `<li><span class="tk-r ${r?(r.pass?'ok':'bad'):''}" title="${r?(r.pass?'Passed':'Failed'):'Not run yet'}">${r?(r.pass?'✓':'✗'):'○'}</span><div><span class="mono muted">${esc(a.id)}</span> ${mdInline(a.text)}${a.run?`<code>${esc(a.run)}</code>`:'<code class="rv">a reviewer checks it</code>'}</div></li>`}).join('')}</ul>`:'')+
-    sec('Details',`<dl class="tk-dl">${dd('Feature',t.epic?`<a class="link" data-fboard="${esc(t.epic)}">${esc(epicName(t.epic))}</a>`:'')}${dd('Milestone',esc(t.milestone||''))}${dd('Type',esc(t.type||''))}${dd('Labels',chips(t.labels))}${dd('Areas',chips(t.areas))}${dd('Depends on',(t.deps||[]).map(link).join(', '))}${dd('Needed by',needed)}${dd('Scope',paths(t.scope))}${dd('Read first',paths(t.read))}${dd('Model',t.model?`<span class="mono">${esc(t.model)}</span>`:'')}${dd('Context limit',t.max_context?`<span class="mono">${Math.round(t.max_context/1000)}k</span>`:'')}${dd('Review',t.review?'A reviewer must pass it':'')}${dd('Spent',[t.cost?`$${t.cost.toFixed(2)}`:'',t.tokens?`${fmtTok(t.tokens)} tokens`:'',t.attempts?`${t.attempts} run${t.attempts===1?'':'s'} that did not land`:''].filter(Boolean).join(' · '))}</dl>`)+
+    sec('Details',`<dl class="tk-dl">${dd('Feature',t.epic?`<a class="link" data-fboard="${esc(t.epic)}">${esc(epicName(t.epic))}</a>`:'')}${dd('Milestone',esc(t.milestone||''))}${dd('Type',esc(t.type||''))}${dd('Labels',chips(t.labels))}${dd('Areas',chips(t.areas))}${dd('Depends on',(t.deps||[]).map(link).join(', '))}${dd('Needed by',needed)}${dd('Scope',paths(t.scope))}${dd('Read first',paths(t.read))}${dd('Model',t.model?`<span class="mono">${esc(t.model)}</span>`:'')}${dd('Effort level',t.effort_level?`<span class="mono">${esc(t.effort_level)}</span>`:'')}${dd('Context limit',t.max_context?`<span class="mono">${Math.round(t.max_context/1000)}k</span>`:'')}${dd('Review',t.review?'A reviewer must pass it':'')}${dd('Spent',[t.cost?`$${t.cost.toFixed(2)}`:'',t.tokens?`${fmtTok(t.tokens)} tokens`:'',t.attempts?`${t.attempts} run${t.attempts===1?'':'s'} that did not land`:''].filter(Boolean).join(' · '))}</dl>`)+
     sec('Agents',(t.runs||[]).length?`<ol class="runs">${t.runs.map(r=>`<li><a class="link" data-agent="${esc(r.name)}">${esc(r.name)}</a> · ${esc(runHow(r))} · ${esc(tkWhen(r.started))}${r.tokens?` · ${fmtTok(r.tokens)} tokens`:''}</li>`).join('')}</ol>`:'')+
     sec('Dates',(t.dates||[]).length?`<ul class="tk-log">${t.dates.slice().reverse().map(([at,w,n,by])=>`<li><span class="muted">${esc(tlWhen(at))}</span> ${esc(TLW[w]||w)}${by?` <span class="muted">(${esc(tlBy(by))})</span>`:''}${n?': '+mdInline(n):''}</li>`).join('')}</ul>`:'')+
     sec('Log',(t.log||[]).length?`<ul class="tk-log">${t.log.slice().reverse().map(l=>`<li><span class="muted">${esc(tkWhen(l.at))}</span> ${mdInline(l.text)}</li>`).join('')}</ul>`:'')+
@@ -1390,13 +1390,14 @@ function tkForm(t){
   <label class="tk-f"><span>Scope</span><textarea name="scope" class="mono" rows="3" placeholder="One path or pattern a line: the files it may change"${dis}>${esc((t.scope||[]).join('\n'))}</textarea></label>
   <label class="tk-f"><span>Read first</span><textarea name="read" class="mono" rows="2" placeholder="One path a line"${dis}>${esc((t.read||[]).join('\n'))}</textarea></label>
   <label class="tk-f"><span>Model</span><input name="model" class="mono" value="${esc(t.model||'')}" placeholder="The project’s default"${dis}></label>
+  <label class="tk-f" title="How hard its agent thinks: Claude Code’s effort level"><span>Effort level</span><select name="effort_level"${dis}><option value="">Claude Code’s default</option>${['low','medium','high','xhigh','max'].map(l=>`<option${t.effort_level===l?' selected':''}>${l}</option>`).join('')}</select></label>
   </form>`;
 }
 // What the form changed, as ticket set's keys: lists compared item by item, the brief without trailing space.
 function tkChanges(t){
   const f=$('#tkForm'), set={};if(!f||!t)return set;
   const list=v=>v.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean).join(','), trim=v=>v.replace(/\s+$/,'');
-  const was={title:t.title,priority:String(t.priority),epic:t.epic||'',milestone:t.milestone||'',type:t.type||'',labels:(t.labels||[]).join(','),brief:trim(t.brief||''),deps:(t.deps||[]).join(','),scope:(t.scope||[]).join(','),read:(t.read||[]).join(','),model:t.model||'',max_context:String(t.max_context||'')};
+  const was={title:t.title,priority:String(t.priority),epic:t.epic||'',milestone:t.milestone||'',type:t.type||'',labels:(t.labels||[]).join(','),brief:trim(t.brief||''),deps:(t.deps||[]).join(','),scope:(t.scope||[]).join(','),read:(t.read||[]).join(','),model:t.model||'',effort_level:t.effort_level||'',max_context:String(t.max_context||'')};
   for(const el of f.elements){const k=el.name;if(!k||el.disabled)continue;
     const v=['labels','deps','scope','read'].includes(k)?list(el.value):k==='brief'?trim(el.value):el.value.trim();
     if(k.startsWith('accept.')){const [,id,part]=k.split('.'),a=(t.accept||[]).find(a=>a.id===id);if(v!==(a?(part==='run'?a.run||'':a.text):''))set[k]=v;continue}
@@ -1612,7 +1613,7 @@ function mapSide(m,inMap){
     const t=m.by.get(sel),F=m.F,deps=t.deps||[],kids=m.kids.get(sel)||[],w=m.why.get(sel)||(t.state==='hold'&&!m.o.hold?'on hold':'');
     side.html=`<h2>${esc(sel)}</h2><div><b>${mdInline(t.title)}</b></div>
       <dl class="kv"><dt>State</dt><dd><span class="pill" style="color:${SC[t.state]}">${esc(t.state)}</span>${m.crit.has(sel)?' <span class="pill warn">critical path</span>':''}</dd>${t.state==='hold'?`<dt>On hold</dt><dd>${mdText(t.hold_reason||'no reason given')}</dd>`:''}
-      <dt>Milestone</dt><dd>${esc(t.milestone||'—')}${t.epic?' · '+esc(epicName(t.epic)):''}</dd><dt>Model</dt><dd>${esc(t.model||'default')}${t.size?' · ~'+t.size+' lines':''}</dd>
+      <dt>Milestone</dt><dd>${esc(t.milestone||'—')}${t.epic?' · '+esc(epicName(t.epic)):''}</dd><dt>Model</dt><dd>${esc(t.model||'default')}${t.effort_level?' · '+esc(t.effort_level)+' effort':''}${t.size?' · ~'+t.size+' lines':''}</dd>
       <dt>Forecast</dt><dd>${w?`<span class="pill bad">won't start: ${mdInline(w)}</span>`:F.start.has(sel)?`starts ${when(m.now,F.start.get(sel))}, lands ${when(m.now,F.end.get(sel))}<div class="muted">with ${m.o.lanes} lanes</div>`:'—'}</dd>
       <dt>Unblocks</dt><dd>${m.down.get(sel).size} tickets</dd></dl>
       ${deps.length?`<h2>Waits on</h2><div class="chips">${deps.map(d=>chip(m,d)).join('')}</div><br>`:''}

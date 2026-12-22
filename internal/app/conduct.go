@@ -545,9 +545,9 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 		name = fmt.Sprintf("%s-%s-%d", role, ticket, n)
 	}
 	a := &Agent{Name: name, Role: role, Ticket: ticket, Started: time.Now(), Exit: -1, Log: s.r.p("agents", name+".log"), Account: claudeAccount()}
-	model := s.r.Cfg.Models[role]
-	if t, err := s.r.load(ticket); err == nil && t.Model != "" {
-		model = t.Model
+	model, effort := s.r.Cfg.Models[role], ""
+	if t, err := s.r.load(ticket); err == nil {
+		model, effort = cmp.Or(t.Model, model), t.EffortLevel
 	}
 	who := as
 	if who == "" {
@@ -581,6 +581,9 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 			extra = append(extra, "--strict-mcp-config")
 		}
 		prompt, extra = task, append(extra, "--append-system-prompt", sys)
+		if effort != "" {
+			extra = append(extra, "--effort", effort) // Claude Code's flag: another agent command is not given it
+		}
 		if fetchesTask(role) && os.WriteFile(s.r.taskFile(name), []byte(task), 0o644) == nil {
 			prompt = taskPrompt // the same for every agent of the role, so its start is read from cache
 		}
