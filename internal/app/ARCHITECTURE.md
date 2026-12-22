@@ -231,6 +231,11 @@ seconds, and a short investigator agent only for a ticket that trips one.
 the task the daemon wrote to `agents/<name>.task` when it started the agent: their start is the same every time, so
 it is read from the prompt cache.
 
+[instructions.go](instructions.go) gives a builder its instruction files where builders can share them: the user's
+`CLAUDE.md` and the one at the worktree's root go at the end of its system prompt (`builderInstructions`, called by
+`launch`), and its settings tell Claude Code to leave both out (`claudeMdExcludes`, written by `hookSettings`). A
+file that is empty, over 64 KB or pulls in another with `@path` is left for Claude Code to load as before.
+
 ### The daemon and the install
 
 [daemon.go](daemon.go) is the machine daemon: a launchd agent on macOS, a detached process on Linux.

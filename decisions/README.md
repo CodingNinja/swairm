@@ -37,7 +37,8 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0070 A hand-over keeps the ticket's files and its turn](0070-a-hand-over-keeps-the-tickets-files-and-its-turn.md)
 - [0019 Agents load only the tools they use](0019-agents-load-only-the-tools-they-use.md)
 - [0034 The Week meter reads Claude Code's own login](0034-the-week-meter-reads-claude-codes-login.md)
-- [0066 An answerer and an investigator fetch their task](0066-an-answerer-and-an-investigator-fetch-their-task.md)
+- [0066 An answerer and an investigator fetch their task](0066-an-answerer-and-an-investigator-fetch-their-task.md), builders' start superseded by 0084
+- [0084 A builder's instruction files go in its system prompt](0084-a-builders-instruction-files-go-in-its-system-prompt.md)
 - [0036 CPU and memory are measured as Activity Monitor measures them](0036-cpu-and-memory-are-measured-as-activity-monitor-measures-them.md)
 
 ## Building and landing a ticket

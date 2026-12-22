@@ -593,7 +593,8 @@ func roleText(role string) string {
 // agentRule and the hook rule) as an addition to its system prompt: there it outranks loose instructions from the
 // machine, and it survives a compaction that summarises the first user message. Another agent command gets both
 // as its prompt. An investigator gets one tool and no hook: it reads no messages and edits nothing. An answerer and
-// an investigator get one fixed first message and fetch the task (task.go). nil: not started.
+// an investigator get one fixed first message and fetch the task (task.go). A builder gets its instruction files
+// at the end of its system prompt, and Claude Code is told to leave them out (instructions.go). nil: not started.
 func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 	n, _ := s.r.next("agent")
 	name := fmt.Sprintf("%s-%d", role, n)
@@ -625,12 +626,21 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 				model = "sonnet" // a short, narrow look: not the model the builders need
 			}
 		}
+		builds := role == "builder" && ticket != ""
+		var files string
+		var exclude []string
+		if builds {
+			files, exclude = builderInstructions(dir)
+		}
 		if who != "" && !look {
 			sys += "\n\n" + hookRule
-			extra, hook = []string{"--settings", hookSettings(dir, who, name, role == "builder" && ticket != "")}, "1"
+			extra, hook = []string{"--settings", hookSettings(dir, who, name, builds, exclude...)}, "1"
 		} else {
 			b, _ := json.Marshal(map[string]any{"env": agentShellEnv})
 			extra = []string{"--settings", string(b)}
+		}
+		if files != "" {
+			sys += "\n\n" + files // last: the same words for every builder, whatever its worktree
 		}
 		extra = append(extra, "--tools", strings.Join(tools, ","))
 		if !s.r.Cfg.AgentMCP {

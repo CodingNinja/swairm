@@ -56,14 +56,10 @@ evidence each. Build one only when it shows up again.
 - Hand over earlier than 150k context: 7 builder runs reached WRAP UP (pf-08, pf-10, pf-10b, pf-11, fp-40c, bg-04,
   e10-25) and read about 43M tokens, 9% of all builder tokens. Unmeasured: what a lower max_context costs in
   handovers.
-- Share a builder's start: answerers and investigators now read theirs from the cache (decision 0066), and a long
-  instruction file is a health finding (decision 0067). Builders are left: measured 2026-12-06, each of 817 stored
-  about 16k tokens new at its start and read only the 5.6k of the tools and the fixed system prompt, at twice the
-  price of input, about a tenth of what a builder costs. Two starts are shared only when they are the same up to
-  the end of the first message, and a builder's differ early: the instruction file is named by its path in the
-  ticket's own worktree. To try in a scratch repository: worktrees with a few reused names instead of one per
-  ticket, with the card fetched by a command as in 0066, and `--exclude-dynamic-system-prompt-sections` again.
-  Earlier findings: `--disable-slash-commands` made the start bigger (43k), `--bare` drops the login.
+- The rest of a builder's start: its two main instruction files are now shared (decision 0084). Still stored by
+  every builder: the instruction files left to Claude Code (rules, `.claude/CLAUDE.md`, a file that pulls in
+  another, a folder above the repository), about 1.5k tokens of working-directory and account notes, and the card.
+  Revisit when a repository keeps most of its instructions in files swairm leaves alone.
 - Warn before the disk fills: when free space is under some GB, tell the owner and pause launching. 21 agent runs
   hit ENOSPC on 2026-11-30 05:17-05:33. stall-02 removes landed worktrees; nothing warns.
 - The board's lanes control logs every click: 71 LANES events in one repository, 13 in one minute

@@ -41,8 +41,9 @@ const agentRule = "You are an unattended agent in a swairm build. Nobody reads w
 	"cuts the command off, and starting it again costs a whole turn."
 
 // hookSettings is the --settings JSON that installs the hook for agent name working in dir as who. stop adds the
-// Stop hook that keeps a builder working until its ticket is finished (cmdHookStop).
-func hookSettings(dir, who, name string, stop bool) string {
+// Stop hook that keeps a builder working until its ticket is finished (cmdHookStop). exclude names the instruction
+// files Claude Code must not load, because the agent has them in its system prompt (instructions.go).
+func hookSettings(dir, who, name string, stop bool, exclude ...string) string {
 	cmd := "cd " + shq(dir) + " && " + shq(selfPath()) + " _hook "
 	hooks := map[string]any{"PostToolUse": []any{map[string]any{"matcher": "*", "hooks": []any{
 		map[string]any{"type": "command", "command": cmd + shq(who) + " " + shq(name), "timeout": 10}}}}}
@@ -50,7 +51,11 @@ func hookSettings(dir, who, name string, stop bool) string {
 		hooks["Stop"] = []any{map[string]any{"hooks": []any{
 			map[string]any{"type": "command", "command": cmd + "stop " + shq(who) + " " + shq(name), "timeout": 10}}}}
 	}
-	b, _ := json.Marshal(map[string]any{"hooks": hooks, "env": agentShellEnv})
+	m := map[string]any{"hooks": hooks, "env": agentShellEnv}
+	if len(exclude) > 0 {
+		m["claudeMdExcludes"] = exclude
+	}
+	b, _ := json.Marshal(m)
 	return string(b)
 }
 

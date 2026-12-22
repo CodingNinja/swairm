@@ -258,6 +258,11 @@ became about 8k. Left (about 9k): the system prompt, CLAUDE.md files, the skills
 An answerer and an investigator get one fixed first message and fetch their task with `swairm task` (it prints the
 task of the agent that runs it), so each one after the first of an hour reads its whole start from the prompt cache
 and stores only its task ([decision 0066](decisions/0066-an-answerer-and-an-investigator-fetch-their-task.md)).
+A builder works in its own worktree, and Claude Code names that folder in its first message, so builders shared
+nothing after the system prompt. A builder therefore gets the user's `CLAUDE.md` and the one at its worktree's root
+at the end of its system prompt, the same words for every builder, and Claude Code is told to leave both out
+(`claudeMdExcludes`): each builder after the first of an hour reads them from the cache and stores only its card
+([decision 0084](decisions/0084-a-builders-instruction-files-go-in-its-system-prompt.md)).
 
 **Roles:** four short cards (`role builder | reviewer | conductor | planner`), each about 2 KB or less. The architect,
 PM, senior, git and QA roles fold into the conductor and reviewer; conflicts are resolved by the builder whose

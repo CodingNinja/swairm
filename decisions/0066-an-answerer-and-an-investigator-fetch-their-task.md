@@ -4,7 +4,7 @@ date: 2026-12-06
 
 # An answerer and an investigator fetch their task
 
-Status: Accepted
+Status: Accepted. Its rule that builders start as before is superseded by ADR-0084.
 
 ## Context
 

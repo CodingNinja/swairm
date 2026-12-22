@@ -20,8 +20,9 @@ import (
 const taskPrompt = "Run `swairm task` now: it prints your task. Do what it says."
 
 // fetchesTask: the roles that fetch their task. They run in the main checkout with a fixed role prompt, so only the
-// task differed between two of them. A builder's folder is its own and is named in its system prompt, so its start
-// is never shared and a fetch would only cost it a call; a reviewer's and a coordinator's task is fixed already.
+// task differed between two of them. A builder's folder is its own, and Claude Code names it right after the first
+// message: a fetch would share nothing and cost it a call, so what builders have in common goes in their system
+// prompt instead (instructions.go). A reviewer's and a coordinator's task is fixed already.
 func fetchesTask(role string) bool { return role == "answerer" || role == "investigator" }
 
 func (r *Repo) taskFile(agent string) string { return r.p("agents", agent+".task") }
