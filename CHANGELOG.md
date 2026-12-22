@@ -2,6 +2,92 @@
 
 What changed in each release of swairm. Newest first.
 
+## 0.18.0 (2026-12-22)
+
+### Added
+
+- **A model and an effort level per ticket.** A ticket could already name its model; it now also says how hard its
+  agent thinks: `effort_level` (`low`, `medium`, `high`, `xhigh` or `max`), set with `ticket new --effort-level`,
+  `swairm ticket set <id> effort_level=xhigh`, an imported file, or the ticket's form on the board before it
+  starts. Its agent starts with Claude Code's `--effort`. Any other word is refused when the ticket is written,
+  since Claude Code ignores one with only a warning, and `effort=high` (the time guess) points to `effort_level`
+  ([decision 0082](decisions/0082-a-ticket-sets-its-agents-effort-level.md)).
+- **Scheduled tickets, and work that waits for the usage limit to reset.** An agent refused for the Claude plan's
+  usage limit puts its ticket back with no try counted, and no agent starts until that account's limit resets
+  (`LIMITED`, then `RESUMED`); log in with another account and work goes on. `swairm schedule
+  <reset|landed:ID|03:00|2h|2026-12-24T09:00> <terms>` puts the matching open tickets on hold, and the daemon
+  starts them when the time comes: at the usage reset, once a ticket lands, or at a time. `swairm schedule` lists
+  what is scheduled, `schedule off` drops every schedule and leaves its tickets on hold, and `schedule reset-at T`
+  says when the usage resets. A ticket on hold or being built is taken only when a term names it by `id:`
+  ([decision 0076](decisions/0076-work-waits-for-the-usage-reset-and-a-schedule-releases-held-tickets.md)).
+- **A remote agent commands the machine's projects over MCP.** `swairm mcp` turns on a small MCP server in the
+  daemon, two ports above the board (8772), on 127.0.0.1 only and at a secret address (`/mcp/<token>`, or a
+  Bearer header); `--new` changes it and `off` turns it off. Its tools: `projects`; `swairm`, which runs one of
+  the owner's commands in a project (status, tickets, features, focus, schedules, messages and answers, jobs, the
+  gate, doctor, config read only), with stdin so a whole plan imports in one call, and `run --now` or `run --stop`
+  on a job the project already has; and `image`, which lists a project's pictures by words or folder, newest
+  first, and returns one. Each command is stopped after two minutes
+  ([0072](decisions/0072-a-remote-agent-commands-swairm-over-mcp.md),
+  [0073](decisions/0073-a-remote-agent-sees-a-projects-images-over-mcp.md),
+  [0074](decisions/0074-a-remote-agent-finds-older-images-by-words-folder-and-page.md),
+  [0075](decisions/0075-a-remote-agent-starts-a-queued-job-now-or-stops-one.md)).
+- **A builder can move an acceptance line to its follow-up.** `swairm ticket new --follow-up --takes a3` moves the
+  line to the follow-up, which must pass it there. The builder's ticket lands on the lines it keeps (at least
+  one), and the move is recorded on both tickets and in the reviewer's packet
+  ([decision 0081](decisions/0081-a-builder-may-move-an-acceptance-line-to-its-follow-up.md)).
+- **`light_checks`.** Words that keep a check, gate or job command light whatever `heavy_checks` or `heavy_alone`
+  words it has, such as a flag that only lists a suite's tests. `--heavy` still makes a command heavy
+  ([decision 0071](decisions/0071-a-light-word-keeps-a-command-light.md)).
+- **`swairm help <command>`** prints that command's lines, as `<command> --help` does.
+
+### Changed
+
+- **A hand-over grows the ticket's limits.** Each time a ticket's agent hands over at its limit, the ticket's
+  context limit and token budget are multiplied by `handover_grow` (default 4), the limit up to three quarters of
+  the model's context window: 150k, then 600k, then 750k on a million-token model. Below its limit an agent is
+  told at every `max_context` that it carries a lot (`TOKENS`): read only what it needs, and a builder files what
+  is left as follow-up tickets. `handover_grow=1` keeps the old behaviour
+  ([decision 0080](decisions/0080-a-hand-over-grows-the-tickets-limits.md), superseding 0010).
+- **A ticket whose builder ended waiting waits for the same thing.** A builder that ended `BLOCKED` in a `swairm
+  wait` cost its ticket a try and a back-off, then restarted only to wait again in a lane. Its `landed:`, `free:`,
+  `answer:` and `job:` conditions now go on the ticket: no try, no back-off, `start --next` skips it until one
+  holds, and it still counts as waiting for status, the board, the start order and deadlocks
+  ([decision 0077](decisions/0077-a-ticket-whose-builder-ended-waiting-waits-for-the-same-thing.md)).
+- **Help lines stay within 120 characters**, in groups, with `schedule` on a line of its own, so a cut-off read
+  never hides a command.
+- **The board is lighter on the browser.** A refresh changes only what changed on the page, and looping
+  animations move only transform and opacity, so an open board on a busy build no longer keeps repainting.
+- **The daemon decodes a record again only when its file changes.** With thousands of tickets it no longer sits
+  near a full core.
+- **The token log records the plan's weekly use to a tenth of a percent**, where the usage reply has it.
+
+### Fixed
+
+- **A landing never undoes a commit made on the base while it lands.** Landing read the base branch by name twice,
+  and a commit made between the two reads was silently reverted by a squash or merge landing (and failed a
+  rebase landing with a message blaming the main checkout). Each try now builds on the base it read once, moves
+  the base only from that commit, and builds the landing again if the base moved, up to five times. A landing
+  commit that would change a path the ticket's own commits do not is refused
+  ([decision 0078](decisions/0078-a-landing-changes-only-what-the-ticket-changed.md)).
+- **Each conflict resolution is checked.** A builder that resolved a conflict by keeping only its own side dropped
+  the lines the base had added, and the result passed as its own work. Swairm now records the ticket's head when
+  it reports a conflict, and the next `swairm done` compares the resolved patch with it in the files that
+  conflicted: a base line taken out, or a removed line brought back, stops it with `NOT DONE`, naming the file,
+  the lines and the base commits. `swairm done --undoes <file>`, or the ticket's `undoes` key, records that losing
+  them is meant ([decision 0079](decisions/0079-a-conflict-resolution-is-checked-against-the-builders-own-patch.md)).
+- **The gate's fix ticket is the one it filed.** When an imported plan already had the gate's next `fix-N`, filing
+  failed silently while the gate announced the ticket, and status took the old landed ticket for the red base's
+  fix. A numbered ticket (the gate's `fix-N`, `ticket new`'s `t-N`) now skips a number already taken, the fix
+  ticket carries the gate run that filed it (`gate_run`), and only the ticket with that mark is the fix. A filing
+  that fails is announced as failed and tried again on the next run.
+- **A review that fails to land bounces with the real reason**, not always "conflict".
+- **Scopes are compared a directory at a time**, so a glob is no longer read as the prefix before its first
+  wildcard: `src/*_test.go` no longer overlaps `src/tide/`.
+- **The board appears once its port is free.** A daemon whose board port was taken when it started ran with no
+  board until its next restart. It now tries the port every 10 seconds and serves the board as soon as it is free;
+  `swairm doctor` warns and names the process on the port, and the development binary uses the port above
+  `board_port`.
+
 ## 0.17.1 (2026-12-07)
 
 ### Fixed

@@ -82,6 +82,9 @@ evidence each. Build one only when it shows up again.
 - Check a ticket's `model` before an agent starts: of 1,577 tickets, 1,532 name a model and 15 carried a word that
   is not one (standard, easy, extreme). The value goes to the agent command as it is, and an agent that dies at
   once pauses launching. All 15 were cancelled before they started. Revisit when an agent dies on a bad model name.
+- A default effort level per kind of agent (`agent_efforts`, beside `agent_models`): left out when a ticket got its
+  own `effort_level`, which the owner wanted direct (decision 0082). Revisit when a repository wants every builder
+  at one level. A setting's name is at most 14 characters: `swairm help config`'s table is read by column.
 - Refuse a question to a role nobody plays: 1 of 99 questions went to "architect" and nobody was told
   (2026-11-30). `swairm ask` takes any name.
 

@@ -36,17 +36,17 @@ Each area has a page on the website with all its features, commands, settings an
 
 | Area | What you get |
 | --- | --- |
-| [Plan & tickets](https://codingninja.github.io/swairm/features/planning.html) | ask for a plan in plain words; tickets that own their files and prove themselves with checks; search, features, labels, a model and effort level per ticket |
-| [Builders & lanes](https://codingninja.github.io/swairm/features/builders.html) | a builder per ready ticket in its own worktree, lanes kept full by a loop with no model, fresh contexts at 150k or a ticket's own limit, no early exits |
-| [Files & landing](https://codingninja.github.io/swairm/features/landing.html) | one building ticket per file, checks in a clean environment, landing under one lock, your merge strategy, conflicts that name who changed the files |
-| [Jobs & heavy slots](https://codingninja.github.io/swairm/features/jobs.html) | detached jobs with logs, three heavy slots per machine shared fairly, `QUEUED` runs, Run now, one-at-a-time jobs |
+| [Plan & tickets](https://codingninja.github.io/swairm/features/planning.html) | ask for a plan in plain words; tickets that own their files and prove themselves with checks; search, features, labels, a model and effort level per ticket; tickets scheduled to start at a time, after a merge or when your usage limit resets |
+| [Builders & lanes](https://codingninja.github.io/swairm/features/builders.html) | a builder per ready ticket in its own worktree, lanes kept full by a loop with no model, fresh contexts at 150k or a ticket's own limit, growing at each hand-over, no early exits; work waits for a usage limit to reset and restarts by itself |
+| [Files & landing](https://codingninja.github.io/swairm/features/landing.html) | one building ticket per file, checks in a clean environment, landing under one lock that never undoes a commit made meanwhile, your merge strategy, conflicts that name who changed the files and conflict fixes checked against them |
+| [Jobs & heavy slots](https://codingninja.github.io/swairm/features/jobs.html) | detached jobs with logs, three heavy slots per machine shared fairly, `QUEUED` runs, Run now, one-at-a-time jobs, commands kept light |
 | [Waiting & hurry](https://codingninja.github.io/swairm/features/waiting.html) | `swairm wait` blocks in the binary, deadlocks reported, lane lending, `HURRY` and follow-ups |
 | [Questions & notifications](https://codingninja.github.io/swairm/features/talk.html) | message a running agent, questions that don't block, answers from a Herald notification, Quiet, Standard or Verbose |
 | [The gate](https://codingninja.github.io/swairm/features/gate.html) | your full suite on the base on a schedule, when idle, every N landings or on request; a fix ticket when it turns red; a daily health check of the setup |
 | [Stuck work](https://codingninja.github.io/swairm/features/stuck.html) | three plain rules every 30 seconds, then a short investigator agent; you hear what it could not fix |
 | [Focus](https://codingninja.github.io/swairm/features/focus.html) | build a feature, label, filter or single ticket first |
 | [The board](https://codingninja.github.io/swairm/features/board.html) | Build, Board, Features, Map, Timeline, Insights and Jobs for every repository; live agent transcripts; All projects |
-| [Settings](https://codingninja.github.io/swairm/features/settings.html) | every limit is a setting: `swairm config`, `swairm.json`, or one window on the board |
+| [Settings](https://codingninja.github.io/swairm/features/settings.html) | every limit is a setting: `swairm config`, `swairm.json`, or one window on the board; a remote agent can command your projects over MCP (`swairm mcp`) |
 
 ## Install
 
