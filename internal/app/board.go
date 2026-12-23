@@ -201,6 +201,7 @@ type boardState struct {
 	Away      string         `json:"away,omitempty"`      // the machine that builds the project, when it is not this one (away.go)
 	AwayErr   string         `json:"away_err,omitempty"`  // why that machine's state of it is not shown, or not fresh
 	AwayAsOf  time.Time      `json:"away_as_of,omitzero"` // with AwayErr: when that machine last gave the state shown
+	Init      string         `json:"init,omitempty"`      // the project arrived here and its init has not passed: "running", or why it failed (init.go)
 	Guest     string         `json:"guest,omitempty"`     // the machine the project is built here for
 	Machines  []boardMachine `json:"machines,omitempty"`  // the machines this one is paired with, and whether each answers
 }
@@ -913,7 +914,7 @@ func (r *Repo) boardState() boardState {
 	f, on := r.conductFlag()
 	st.Conduct, st.Lanes, st.MaxCtx, st.StopCtx, st.TokWarn = on, f.Lanes, r.Cfg.MaxContext, r.Cfg.StopContext, r.Cfg.TokenWarn
 	st.Jobs, st.Machine = r.boardJobs(), slotsNow(r)
-	st.Guest, st.Machines = r.guestOf(), boardMachines()
+	st.Guest, st.Machines, st.Init = r.guestOf(), boardMachines(), r.initShown()
 	st.Health, st.HealthRan = r.boardHealth()
 	byTicket := map[string]boardAgent{}
 	worked := map[string][]string{}

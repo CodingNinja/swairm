@@ -339,6 +339,15 @@ other request about it on. `followAway`, the daemon's pass every 15 seconds, loo
 fast-forward, a push, or a rebase and then a push) and tells the owner what the project's agents kept for them:
 `outbox` on the machine that builds it as a guest, `tellFrom` here, and `answerOwner` takes an answer back.
 
+[init.go](init.go) is a project's `init` (decision 0092), the command in its `swairm.json` that sets a machine up
+with everything it needs. `sendTo` refuses a project without one. `promoteMove` calls `arrived`, which marks the
+init as due and starts it: `swairm init` (`cmdInit`) runs it as a job named `init` in the main checkout, waits
+for it and records how it ended (`settleInit`, in `init.json`). While it is due the supervisor starts no agent
+(`initWaits`, in `tick`). A run that failed tells the owner the end of what it printed, once; `status` and the
+board show it (`initShown`). The daemon's pass records a run whose own process went away (`settleInits`).
+What swairm itself needs on that machine travels with the project: when its git knows no author, `promoteMove`
+sets the one the sender commits as, for that repository alone (`takeAuthor`), and warns when there is none.
+
 ### Settings
 
 [config.go](config.go) reads a repository's optional `swairm.json` and the machine's `config.json` (in the machine
@@ -389,6 +398,7 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `away.json`, `away-sync.json` | the machine that builds this project in place of this one, and how far this checkout has followed it |
 | `guest.json`, `outbox/` | the machine this project is built here for, and the notifications kept for it |
 | `moving.json`, `incoming/` | a move to another machine in progress, and a project staged here that is not live yet |
+| `init.json` | how the project's `init` stands on this machine: due since it arrived, passed, or why it failed |
 | `land.lock`, `seq/` | the one-at-a-time landing lock; counters for ids |
 
 Each ticket's worktree is `<repo>/.worktrees/<id>` on the branch `swarm/<id>`. It is kept when a builder stops,

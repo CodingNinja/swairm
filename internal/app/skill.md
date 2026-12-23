@@ -48,7 +48,10 @@ owner can decide reaches them as a notification and on the board.
 - **Another machine** (only when the owner asks): `swairm machines` lists the machines this one is paired with
   (`swairm pair` pairs two). `swairm send <machine>` moves this whole project there to be built, `swairm send
   here` brings it back. In a project built elsewhere (`AWAY` in `swairm status`) swairm's commands act on that
-  machine by themselves, and nothing is built in this checkout.
+  machine by themselves, and nothing is built in this checkout. A project needs `init` in its `swairm.json` to be
+  sent: the command that installs everything it needs on a machine and, for what only the owner can do, prints
+  it last and exits non-zero. It runs on arrival; `INIT FAILED` in the output or in `swairm status` is for the
+  owner: pass its lines on, and `swairm init` runs it again once they are done.
 - Run the swarm by hand only if the owner asks you to: `swairm role conductor`.
 - If your prompt gave you a ticket card, you are a builder: follow it (`swairm role builder` explains).
 

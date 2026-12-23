@@ -866,6 +866,7 @@ func followAway(e *Env) {
 		}
 	}
 	settleIncoming(e)
+	settleInits()
 }
 
 // synced records how a round of following went. The owner is told once of what only they can settle (commits

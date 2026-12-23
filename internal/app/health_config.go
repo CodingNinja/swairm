@@ -162,8 +162,13 @@ func checkCommands(r *Repo) []Finding {
 			Message: "swairm.json has no gate, so nothing runs the full tests on " + r.Cfg.Base,
 			Fix:     `swairm config gate="<the command that runs all of this repository's tests>"`})
 	}
+	if strings.TrimSpace(r.Cfg.Init) == "" && len(peers()) > 0 { // only where there is a machine to send it to
+		out = append(out, Finding{ID: "no-init",
+			Message: "swairm.json has no init, so the project cannot be sent to another machine: nothing says how to set one up for it",
+			Fix:     `swairm config init="<the command that installs everything this project needs>"`})
+	}
 	for _, c := range []struct{ key, word string }{
-		{"gate", firstWord(r.Cfg.Gate)}, {"worktree_reset", firstWord(r.Cfg.WorktreeReset)},
+		{"gate", firstWord(r.Cfg.Gate)}, {"worktree_reset", firstWord(r.Cfg.WorktreeReset)}, {"init", firstWord(r.Cfg.Init)},
 		{"know_cmd", firstWord(r.Cfg.Know)}, {"agent", strings.TrimSpace(r.Cfg.Agent)},
 	} {
 		if c.word == "" || r.commandFound(c.word) {

@@ -61,6 +61,13 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 	if g := r.guestOf(); g != "" && os.Getenv("SWAIRM_FORWARDED") == "" {
 		e.say("GUEST built here for %s: its board and its owner's notifications are there", g)
 	}
+	switch in := r.initShown(); in {
+	case "":
+	case "running":
+		e.say("INIT runs on %s: nothing is built there until it has passed", machineName())
+	default:
+		e.say("INIT FAILED on %s, so nothing is built there: %s. When that is done: swairm init", machineName(), in)
+	}
 	if aw := r.awaitedSet(ts); len(aw) > 0 {
 		e.say("AWAITED %s: someone waits on them, they start first", strings.Join(sortedKeys(aw), " "))
 	}

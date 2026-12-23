@@ -206,6 +206,13 @@ here, a question answered from its notification. A project is built on one machi
 and each machine goes on with what it holds while the other is off: the board's header shows each paired machine
 and whether it answers. `swairm machines` lists them with what each builds
 ([decision 0090](decisions/0090-a-project-is-built-on-another-machine.md)).
+A project says how a machine is set up for it: `init` in its `swairm.json` is the command that installs everything
+it needs, and `swairm send` refuses a project without one. It runs in the main checkout when the project arrives
+on a machine, and no agent starts there until it has passed. What only the owner can do (a login, a licence, a
+password) it prints on its last lines and exits non-zero: the owner is told those lines on the machine that sent
+the project, `swairm status` and the board say the same, and `swairm init` runs it again. A machine whose git knows
+no author takes the one the sender commits as, for that project alone, so its builders can commit
+([decision 0092](decisions/0092-a-project-says-how-a-machine-is-set-up-for-it.md)).
 
 **Keeping the base healthy:** `gate` runs the full test command on the base on request (`swairm gate`, the board's
 button) and by itself in the repository's `gate_mode`, which the supervisor checks on its loop; in every mode only
@@ -296,7 +303,7 @@ optional): `base`, `merge_strategy` (`squash`, `rebase` or `merge`), `gate` (com
 each line `match` fits is one failed test, its one group's text, once each in order; the fix ticket's check is `run`
 with `{tests}` replaced by the quoted tests, one check per rule that found any, rules in name order; a plain string
 value has no `match` and is ignored, status says so; one line per test in the log), `heavy_checks`, `heavy_alone`,
-`stale_minutes`, `stuck` (`{"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "<pattern>"}`, minutes, -1
+`stale_minutes`, `init` (the command that sets a machine up for the project; needed to send it to one), `stuck` (`{"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "<pattern>"}`, minutes, -1
 turns a rule off; `investigators`, 3 at once, and `investigator_minutes`, 15), `dir_lock_at` (6), `max_context`,
 `stop_context`, `type_context` (`{"review": 300000}`), `max_tries`, `stop_blocks` (2, how often the Stop hook sends a builder back), `pause_minutes`,
 `review_every` (15 minutes), `review_batch` (10 tickets), `conductor_away` (10 minutes), `agent_tools` (list; the tools a claude agent loads, default Bash, Read, Edit, Write), `agent_mcp`

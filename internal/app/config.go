@@ -48,6 +48,12 @@ stale_minutes  a builder not heard from this long can be taken over (default 20)
 worktree_reset shell command the daemon runs in a ticket's worktree just before its builder starts (a worktree
                can be a landed ticket's, moved: redo what its tools made there, such as an environment); the
                builder is told its result and the end of its log. None: nothing runs
+init           the command that sets a machine up with everything this project needs (its runtimes, tools and
+               dependencies). It installs what it can; what only you can do (a login, a licence, a password) it
+               says on its last lines and exits non-zero, and swairm tells you those lines. It runs in the main
+               checkout when the project arrives on a machine (swairm send, which refuses a project without
+               one) and by swairm init, and must be safe to run again; nothing is built on a machine a project
+               arrived on until it has passed there
 stuck          when the daemon takes a building ticket for stuck, in minutes (-1: never):
                {"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "^(preview|dev-.*)$",
                "investigators": 3, "investigator_minutes": 15}
@@ -128,6 +134,7 @@ type Config struct {
 	HeavyOwn      int                  `json:"heavy_own"`      // heavy slots of this repository's own; 0: it shares the machine's (slotPool)
 	StaleMinutes  int                  `json:"stale_minutes"`  // a builder not heard from for this long can be taken over (default 20)
 	WorktreeReset string               `json:"worktree_reset"` // run in a ticket's worktree just before the daemon starts its builder (spare.go)
+	Init          string               `json:"init"`           // sets a machine up with everything the project needs: run when it arrives on one (init.go)
 	Stuck         StuckCfg             `json:"stuck"`          // the watcher's limits (see stuck.go)
 	Notify        string               `json:"notify"`         // command run for a question, message or alert for the human, instead of Herald; $TITLE $MESSAGE $URL set
 	NotifyTags    []string             `json:"notify_tags"`    // the notifications sent: kinds and priorities ticked (see notify.go, sends)

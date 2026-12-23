@@ -27,6 +27,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0091 A limit reset used by hand ends the usage wait](0091-a-limit-reset-used-by-hand-ends-the-usage-wait.md)
 - [0077 A ticket whose builder ended waiting waits for the same thing](0077-a-ticket-whose-builder-ended-waiting-waits-for-the-same-thing.md)
 - [0090 A project is built on another machine](0090-a-project-is-built-on-another-machine.md)
+- [0092 A project says how a machine is set up for it](0092-a-project-says-how-a-machine-is-set-up-for-it.md)
 
 ## Spending few tokens
 

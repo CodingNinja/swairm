@@ -55,7 +55,9 @@ func newRepo(t *testing.T, cfg string) string {
 	t.Helper()
 	d := t.TempDir()
 	d, _ = filepath.EvalSymlinks(d)
-	for _, c := range [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "init"}} {
+	// An author of the repository's own: a check runs without the test's git variables, and a machine whose git
+	// can work out no author from its host's name failed every test whose check commits.
+	for _, c := range [][]string{{"init", "-q", "-b", "main"}, {"config", "user.name", "t"}, {"config", "user.email", "t@t"}, {"commit", "-q", "--allow-empty", "-m", "init"}} {
 		if _, err := git(d, c...); err != nil {
 			t.Fatal(err)
 		}

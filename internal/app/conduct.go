@@ -259,7 +259,7 @@ func newSupervisor(r *Repo, e *Env, lanes int) (*supervisor, error) {
 func (s *supervisor) tick(stopping bool) bool {
 	s.reap()
 	launched := s.resetsEnded(false)
-	can := !stopping && !s.limited() && time.Now().After(s.pauseUntil) && s.online()
+	can := !stopping && !s.limited() && time.Now().After(s.pauseUntil) && s.online() && !s.r.initWaits() // nothing is built before a project that arrived is set up (init.go)
 	if can && s.fill() {
 		launched = true
 	}

@@ -109,7 +109,9 @@ func namedRepo(t *testing.T, name, cfg string) string {
 	top, _ := filepath.EvalSymlinks(t.TempDir())
 	d := filepath.Join(top, name)
 	os.MkdirAll(d, 0o755)
-	for _, c := range [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "init"}} {
+	// An author of the repository's own: a check runs without the test's git variables, and a machine whose git
+	// can work out no author from its host's name failed every test whose check commits.
+	for _, c := range [][]string{{"init", "-q", "-b", "main"}, {"config", "user.name", "t"}, {"config", "user.email", "t@t"}, {"commit", "-q", "--allow-empty", "-m", "init"}} {
 		if _, err := git(d, c...); err != nil {
 			t.Fatal(err)
 		}
@@ -139,7 +141,7 @@ func commitFile(t *testing.T, dir, name, text string) {
 // and the base follows both ways; then it is brought back.
 func TestProjectIsSentToAnotherMachineAndBroughtBack(t *testing.T) {
 	m := pairedMachine(t, "mini-a")
-	d := namedRepo(t, "moveproj", `{"conduct": false}`)
+	d := namedRepo(t, "moveproj", `{"conduct": false, "init": "echo set up > .machine-ready; echo READY tools are here"}`)
 	out, c := sw(t, d, "", "ticket", "new", "--id", "a", "--title", "file a", "--scope", "a.txt", "--accept", "a exists :: test -f a.txt")
 	must(t, "NEW a", out, c)
 	out, c = sw(t, d, "", "ticket", "new", "--id", "b", "--title", "file b", "--brief", "Long brief of b")
@@ -159,6 +161,8 @@ func TestProjectIsSentToAnotherMachineAndBroughtBack(t *testing.T) {
 	must(t, "OK mini-a", out, c)
 	out, c = sw(t, d, "", "send", "mini")
 	must(t, "SENT moveproj to mini-a: 2 tickets", out, c)
+	must(t, "READY tools are here", out, c) // its init ran there, and what it said came back
+	must(t, "INIT passed on mini-a", out, c)
 
 	// Here it is away: nothing is built or started, whatever the conduct flag says.
 	r, _ := openRepo(d)
@@ -187,6 +191,10 @@ func TestProjectIsSentToAnotherMachineAndBroughtBack(t *testing.T) {
 
 	// There it is whole: the builder's uncommitted work is on its ticket's branch, the ticket ready to be taken up.
 	there := filepath.Join(m.userHome, "swairm-projects", "moveproj")
+	var in initRec
+	if !fileExists(filepath.Join(there, ".machine-ready")) || readJSON(filepath.Join(there, ".git", "swarm", "init.json"), &in) != nil || !in.OK || in.Due {
+		t.Fatalf("its init should have run in the checkout there and passed: %+v", in)
+	}
 	if got, err := git(there, "show", "swarm/a:a.txt"); err != nil || got != "not committed yet" {
 		t.Fatalf("the builder's uncommitted work should have moved on its branch: %q %v", got, err)
 	}
@@ -297,6 +305,69 @@ func TestProjectIsSentToAnotherMachineAndBroughtBack(t *testing.T) {
 	}
 	out, c = sw(t, d, "", "send", "here")
 	must(t, "HERE moveproj is built on this machine", out, c)
+}
+
+// A project says how a machine is set up for it: swairm send refuses one that does not. On the machine it arrives
+// on, its init runs first; while it has not passed nothing is built there, and what it printed last (what only a
+// person can do) comes back to whoever sent it.
+func TestInitSetsTheMachineUpBeforeAnythingIsBuilt(t *testing.T) {
+	d := namedRepo(t, "noinit", `{"conduct": false}`)
+	out, c := sw(t, d, "", "send", "anywhere")
+	if c == 0 || !strings.Contains(out, "REFUSED noinit has no init in swairm.json") {
+		t.Fatalf("a project that does not say how to set a machine up is not sent: %s", out)
+	}
+	out, c = sw(t, d, "", "init")
+	if c == 0 || !strings.Contains(out, "NO INIT") {
+		t.Fatalf("swairm init without one says how to set it: %s", out)
+	}
+
+	m := pairedMachine(t, "mini-c")
+	d = namedRepo(t, "needsyou", `{"init": "echo installing what it can; echo NEEDS YOU: log in to the build service; exit 1"}`)
+	out, c = sw(t, d, "", "ticket", "new", "--id", "a", "--title", "file a")
+	must(t, "NEW a", out, c)
+	out, c = sw(t, d, "", "send", "mini-c")
+	if c == 0 || !strings.Contains(out, "SENT needsyou to mini-c") || !strings.Contains(out, "NEEDS YOU: log in to the build service") || !strings.Contains(out, "INIT FAILED on mini-c") {
+		t.Fatalf("a failed init says what the script asked for, to whoever sent the project: %s", out)
+	}
+	there := filepath.Join(m.userHome, "swairm-projects", "needsyou")
+	rr, err := openRepo(there)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rr.initWaits() || !strings.Contains(rr.initShown(), "NEEDS YOU: log in to the build service") {
+		t.Fatalf("until its init passes nothing is built there: %+v", rr.initState())
+	}
+	if f, on := rr.conductFlag(); !on || f.Lanes == 0 {
+		t.Fatal("its agents are on there, as they were here: only the init holds them")
+	}
+	time.Sleep(2500 * time.Millisecond) // the supervisor there has made its passes by now
+	if n := len(rr.allAgents()); n != 0 {
+		t.Fatalf("no agent starts before the init has passed, %d did", n)
+	}
+	out, c = sw(t, d, "", "status")
+	must(t, "INIT FAILED on mini-c", out, c)
+	var told []outNote
+	for _, f := range listJSON(filepath.Join(there, ".git", "swarm", "outbox")) {
+		var n outNote
+		if readJSON(f, &n) == nil && n.Kind == "alert" {
+			told = append(told, n)
+		}
+	}
+	if len(told) != 1 || !strings.Contains(told[0].Title, "needsyou needs you on mini-c") || !strings.Contains(told[0].Message, "NEEDS YOU: log in to the build service") {
+		t.Fatalf("the owner is told once, where they sit, what only they can do: %+v", told)
+	}
+	// Done what it asked: the init passes when it is run again, and the project is built.
+	out, c = sw(t, d, "", "conduct", "off") // this test starts no agents
+	must(t, "OFF", out, c)
+	out, c = sw(t, d, "", "config", "init=echo READY")
+	if c != 0 {
+		t.Fatalf("config: %s", out)
+	}
+	out, c = sw(t, d, "", "init")
+	must(t, "INIT passed on mini-c", out, c)
+	if rr.initWaits() || rr.initShown() != "" {
+		t.Fatalf("passed, nothing waits on it: %+v", rr.initState())
+	}
 }
 
 // A wrong code pairs nothing, and five of them close the code.
@@ -471,6 +542,36 @@ func TestBoardKeepsTheLastStateOfAMachineThatDoesNotAnswer(t *testing.T) {
 		t.Fatalf("another stay's state must not be shown: %+v", st)
 	}
 	os.Remove(r.p("away.json"))
+}
+
+// Every builder commits. A machine whose git knows no author takes the one the project's sender commits as, for
+// that project alone; with none to take, the owner is told.
+func TestProjectBringsItsAuthorToAMachineThatHasNone(t *testing.T) {
+	d := namedRepo(t, "authorless", "")
+	r, _ := openRepo(d)
+	for _, c := range [][]string{{"config", "--unset", "user.name"}, {"config", "--unset", "user.email"}, {"config", "user.useConfigOnly", "true"}} {
+		git(d, c...) // git may not guess an author from the host's name: this machine has none
+	}
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
+	if w := r.takeAuthor("", ""); !strings.Contains(w, "git knows no author") {
+		t.Fatalf("with no author on either machine the owner is told: %q", w)
+	}
+	if w := r.takeAuthor("The Owner", "owner@example.test"); w != "" {
+		t.Fatalf("the sender's author should be taken: %q", w)
+	}
+	if got := mustGit(d, "config", "--local", "user.email"); got != "owner@example.test" {
+		t.Fatalf("the author is set for this repository: %q", got)
+	}
+	if _, err := git(d, "commit", "-q", "--allow-empty", "-m", "a builder's commit"); err != nil {
+		t.Fatalf("git can commit now: %v", err)
+	}
+	git(d, "config", "user.email", "its-own@example.test")
+	if w := r.takeAuthor("Someone Else", "else@example.test"); w != "" || mustGit(d, "config", "user.email") != "its-own@example.test" {
+		t.Fatalf("a machine that has an author keeps it: %q", w)
+	}
 }
 
 func TestMachineNamesAndCodes(t *testing.T) {

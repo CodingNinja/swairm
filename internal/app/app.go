@@ -65,6 +65,7 @@ Agents   conduct on [--lanes N] | off: the daemon runs builders, reviewers, answ
          (on by itself once tickets exist)
 Machine  install · uninstall · daemon [--status|--stop] · board [--open] · mcp [--new|off] (for a remote agent)
          pair [CODE [ADDRESS]] · machines [forget NAME] · send <machine>|here (another machine builds this project)
+         init (runs swairm.json's init here: it sets this machine up for the project; send runs it on arrival)
 Upkeep   gate · doctor [--fix | --ignore <id> | --ignored] · config [key[=value]...] (settings in effect; set one)
          help config (what each setting means) · help <command> (that command's lines)
 The owner's session needs no --as: it is a front end and never waits. <to> is a ticket, a role, all, or human.`
@@ -272,6 +273,8 @@ func Run(e *Env, args []string) int {
 		return cmdConfig(e, r, args)
 	case "send":
 		return cmdSend(e, r, args)
+	case "init":
+		return cmdInit(e, r, who, args)
 	}
 	e.say("unknown command %q\n%s", cmd, help)
 	return 2

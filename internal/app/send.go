@@ -86,6 +86,10 @@ type moveMeta struct {
 	Lanes   int               `json:"lanes"`
 	Guest   bool              `json:"guest"` // the receiver builds it for the sender, who is told what its agents need
 	Tickets int               `json:"tickets"`
+	// GitName, GitEmail: who commits in the sender's checkout, as git is told there. A receiver whose git knows
+	// no author takes them for this project, so its builders can commit.
+	GitName  string `json:"git_name,omitempty"`
+	GitEmail string `json:"git_email,omitempty"`
 }
 
 // incoming is a project staged on this machine, not live yet.
@@ -251,6 +255,7 @@ func (r *Repo) pack(to string, guest bool, have []string) (meta moveMeta, file s
 		return meta, "", err
 	}
 	meta.Refs[base] = rev(r.Main, "refs/heads/"+base)
+	meta.GitName, meta.GitEmail = mustGit(r.Main, "config", "user.name"), mustGit(r.Main, "config", "user.email")
 	for _, t := range r.all() {
 		meta.Tickets++
 		if t.State == Landed || t.State == Cancelled {
@@ -686,6 +691,7 @@ type startedReply struct {
 	Tickets int    `json:"tickets"`
 	Lanes   int    `json:"lanes"` // builder lanes its agents run with here, 0 when they are off
 	Warn    string `json:"warn,omitempty"`
+	Init    bool   `json:"init,omitempty"` // its init runs here now: nothing is built until it has passed
 }
 
 // promoteMove makes a staged project live here: its tickets' branches, its state in place of this machine's old
@@ -770,14 +776,36 @@ func promoteMove(move string) (out startedReply, err error) {
 		} else {
 			r.conductOff()
 		}
+		if w := r.takeAuthor(meta.GitName, meta.GitEmail); w != "" {
+			out.Warn = strings.TrimSpace(out.Warn + "\n" + w)
+		}
 		out.Name, out.Tickets = r.Name(), meta.Tickets
 		r.event("RECEIVED from %s: %d tickets; it is built here now", rec.From, meta.Tickets)
+		out.Init = r.arrived() // its init sets this machine up first (init.go)
 		if cached, _, err := repoByName(r.Name()); err == nil {
 			forget(cached)
 		}
 		return nil
 	})
 	return out, err
+}
+
+// takeAuthor makes sure git can commit in this checkout, as every builder must: when git knows no author here, the
+// one the project's sender commits as is set for this repository alone. It is what to tell the owner when neither
+// machine has one, "" otherwise.
+func (r *Repo) takeAuthor(name, email string) string {
+	if _, err := git(r.Main, "var", "GIT_AUTHOR_IDENT"); err == nil {
+		return ""
+	}
+	if name != "" && email != "" {
+		git(r.Main, "config", "--local", "user.name", name)
+		git(r.Main, "config", "--local", "user.email", email)
+		if _, err := git(r.Main, "var", "GIT_AUTHOR_IDENT"); err == nil {
+			r.event("AUTHOR git knew none on %s: %s commits here as on the machine that sent the project", machineName(), r.Name())
+			return ""
+		}
+	}
+	return fmt.Sprintf("git knows no author on %s, and none came with the project, so its builders cannot commit there: git config --global user.name \"...\" and user.email \"...\" on either machine", machineName())
 }
 
 // settleIncoming finishes or drops each project staged here whose move stopped half way: the sender says whether
@@ -974,6 +1002,10 @@ func sendTo(e *Env, r *Repo, target string) int {
 		e.say("AWAY %s is built on %s. Bring it back first: swairm send here", r.Name(), a.On)
 		return 1
 	}
+	if strings.TrimSpace(r.Cfg.Init) == "" {
+		e.say("REFUSED %s has no init in swairm.json: the command that sets a machine up with everything the project needs. It runs on the machine the project is sent to, before anything is built there. Set it (swairm help config says what it must do): swairm config init='<command>'", r.Name())
+		return 1
+	}
 	p, err := peerNamed(target)
 	if err != nil {
 		return e.fail(err)
@@ -1050,6 +1082,10 @@ func sendTo(e *Env, r *Repo, target string) int {
 	e.say("SENT %s to %s: %d tickets, %s; %s. %s", r.Name(), p.Name, meta.Tickets, sizeOf(file), agents, follows)
 	if st.Warn != "" {
 		e.say("WARN %s", st.Warn)
+	}
+	if a, ok := r.away(); ok && st.Init { // its init sets that machine up now: how it went, while it is quick
+		e.say("INIT runs on %s: nothing is built there until it has passed", p.Name)
+		return e.forward(r, a, "init", []string{"--for", "3"})
 	}
 	return 0
 }
@@ -1128,6 +1164,10 @@ func sendHere(e *Env, r *Repo, lost bool) int {
 	e.say("HERE %s is back from %s: %d tickets; %s", r.Name(), p.Name, st.Tickets, agents)
 	if st.Warn != "" {
 		e.say("WARN %s", st.Warn)
+	}
+	if st.Init {
+		e.say("INIT runs here: nothing is built until it has passed")
+		return cmdInit(e, r, "main", []string{"--for", "3"})
 	}
 	return 0
 }

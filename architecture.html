@@ -381,7 +381,10 @@ deliberately few.</p>
     there: its state and the commits that machine lacks. It builds the project with its own daemon, lanes and heavy
     slots, and the checkout left behind follows: its commands run there, the board shows that machine's state of it,
     the base stays in step and questions are told here. <code>swairm send here</code> brings it back. A project is
-    built on one machine at a time, and each machine goes on alone while the other is off.</p>
+    built on one machine at a time, and each machine goes on alone while the other is off. A project's <code>init</code>
+    in <code>swairm.json</code> sets a machine up with what it needs: <code>send</code> refuses a project without one, it
+    runs when the project arrives, and no agent starts there until it has passed; what only the owner can do it
+    prints last, and the owner is told.</p>
   </div>
 </div>
 
@@ -452,11 +455,12 @@ a reader never sees half a record. It lives in the git common dir, so every work
   <tr><td><code>away.json</code>, <code>away-sync.json</code></td><td>the machine that builds this project in place of this one, and how far this checkout has followed it</td><td>send, the daemon</td></tr>
   <tr><td><code>guest.json</code>, <code>outbox/</code></td><td>the machine this project is built here for, and the notifications kept for it</td><td>send, notifications</td></tr>
   <tr><td><code>moving.json</code>, <code>incoming/</code></td><td>a move to another machine in progress, and a project staged here that is not live yet</td><td>send</td></tr>
+  <tr><td><code>init.json</code></td><td>how the project's <code>init</code> stands on this machine: due since it arrived, passed, or why it failed</td><td>send, init</td></tr>
 </table>
 </div>
 <p class="small" style="margin-top:8px">Settings are optional, in <code>swairm.json</code> in the main checkout (committed by the team):
 <code>base</code>, <code>merge_strategy</code>, <code>gate</code>, <code>gate_mode</code>, <code>gate_at</code>, <code>gate_load</code>, <code>gate_every</code>, <code>gate_rerun</code>, <code>heavy_checks</code>, <code>heavy_alone</code>,
-<code>stale_minutes</code>, <code>stuck</code>, <code>notify</code>, <code>notify_tags</code>, <code>shared</code>, <code>dir_lock_at</code>, <code>agent</code>,
+<code>stale_minutes</code>, <code>init</code>, <code>stuck</code>, <code>notify</code>, <code>notify_tags</code>, <code>shared</code>, <code>dir_lock_at</code>, <code>agent</code>,
 <code>lanes</code>, <code>max_context</code>, <code>stop_context</code>, <code>max_tries</code>, <code>stop_blocks</code>,
 <code>hurry_after</code>, <code>pause_minutes</code>, <code>review_every</code>, <code>review_batch</code>, <code>conductor_away</code>,
 <code>token_warn</code>, <code>agent_models</code>, <code>conduct</code>,
@@ -527,7 +531,7 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
   <tr><td><code>summary.go</code> + <code>summarize.swift</code></td><td class="n">315 + 48</td><td>one-line task descriptions for the Build view, from the Mac's on-device model</td></tr>
   <tr><td><code>daemon.go</code></td><td class="n">343</td><td>the launchd agent, start on demand, restart on a newer binary, the daemon's clean environment</td></tr>
   <tr><td><code>search.go</code></td><td class="n">340</td><td><code>ticket search</code>: the tickets about some words, in any state, ranked</td></tr>
-  <tr><td><code>peer.go</code> + <code>send.go</code> + <code>away.go</code></td><td class="n">1,081 + 1,113 + 904</td><td>other machines: pairing and the link between two, moving a project to one, and following a project that is built on one</td></tr>
+  <tr><td><code>peer.go</code> + <code>send.go</code> + <code>away.go</code> + <code>init.go</code></td><td class="n">1,081 + 1,147 + 926 + 160</td><td>other machines: pairing and the link between two, moving a project to one, following a project that is built on one, and the project's init that sets a machine up for it</td></tr>
   <tr><td><code>store.go</code></td><td class="n">246</td><td>finding the repo and state dir, atomic JSON, sequences, heartbeats, the machine registry</td></tr>
   <tr><td><code>allrepos.go</code></td><td class="n">220</td><td>the board's All projects view: one board over every registered repository</td></tr>
   <tr><td><code>app.go</code></td><td class="n">218</td><td>the command table, identity, the help text</td></tr>
