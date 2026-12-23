@@ -310,10 +310,36 @@ in sessions of their own and the next daemon adopts them, so the restart stops n
 at its next `tools/list` (no sessions). Check it: `daemon.json` in the machine's home names the new version, and a
 `tools/call` of the changed tool answers the new way.
 
+### Other machines
+
+[peer.go](peer.go) is what one machine knows of another (decision 0090): its own key and self-signed certificate
+(`machineIdentity`), the machines it is paired with, pairing by a code (`cmdPair`, `servePair`: a proof over both
+certificates under a key stretched from the code), finding a machine with a UDP broadcast (`findMachines`,
+`answerFinds`), the client that talks only to the certificate it was paired with (`peerHTTP`, `Peer.reach`), and
+the listener the daemon opens once its machine is pairing or paired, four ports above the board's (`peerLoop`,
+`peerHandler`: only `/pair` answers a machine that is not paired). `swairm machines` lists them.
+
+[send.go](send.go) moves a project (`swairm send`). `pack` stops the project's agents and the jobs they
+started (`stopWork`; the owner's own jobs in the checkout run on),
+commits what its builders had not saved, and writes the state that moves (`moveDirs`, `moveFiles`) with a git
+bundle of the commits the receiver lacks. `stageMove` unpacks it beside the receiver's live state and moves its
+base forward. `release` marks the sender's checkout away, and `promoteMove` puts the staged state in place and
+turns the agents on. A move not released in 15 minutes is given up, and `settleIncoming` finishes or drops a
+staged project whose move was cut off, as its sender says.
+
+[away.go](away.go) is a project that is built on another machine. `awayRoute`, called by `Run`, sends the
+swarm's commands there (`forward`, `serveRun`) and keeps a checkout's own here (`send`, a job and the wait for
+it). `conductFlag` is off for a project that is away or on its way, so nothing starts here. `cachedBoard` takes
+the board's state of it from that machine (`awayBoard`), and `awayProxy`, around the board's API, passes every
+other request about it on. `followAway`, the daemon's pass every 15 seconds, looks at each paired machine
+(`boardMachines` is what the header shows of them), brings each away checkout's base in step (`followBase`: a
+fast-forward, a push, or a rebase and then a push) and tells the owner what the project's agents kept for them:
+`outbox` on the machine that builds it as a guest, `tellFrom` here, and `answerOwner` takes an answer back.
+
 ### Settings
 
 [config.go](config.go) reads a repository's optional `swairm.json` and the machine's `config.json` (in the machine
-home: `heavy_slots`, `board_port`, `board_name`), holds `swairm help config`, which explains every key, and `swairm config`,
+home: `heavy_slots`, `board_port`, `board_name`, `machine_name`), holds `swairm help config`, which explains every key, and `swairm config`,
 which lists the values in effect and writes `key=value` to the right file after checking its type. Its keys are
 listed in `configHelp`'s order and found by reflection over `Config` and `MachineConfig`, so a new field needs
 only its help line (a test checks). The daemon rereads `swairm.json` when it changes (`freshConfig`).
@@ -357,13 +383,17 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `tokens.csv` | one row per running agent at each reading of the plan's usage, and one as a run ends (`swairm tokens`) |
 | `windows.json` | each model's context window, as the agent command last reported it at the end of a run |
 | `conduct.on`, `conduct.off` | whether the daemon runs agents for this repository |
+| `away.json`, `away-sync.json` | the machine that builds this project in place of this one, and how far this checkout has followed it |
+| `guest.json`, `outbox/` | the machine this project is built here for, and the notifications kept for it |
+| `moving.json`, `incoming/` | a move to another machine in progress, and a project staged here that is not live yet |
 | `land.lock`, `seq/` | the one-at-a-time landing lock; counters for ids |
 
 Each ticket's worktree is `<repo>/.worktrees/<id>` on the branch `swarm/<id>`. It is kept when a builder stops,
 so the next one resumes. Once the ticket lands, a clean worktree becomes a spare, `.worktrees/_spare-<id>`, up to
 one per lane, and the next ticket takes it (`spare.go`, decision 0052). `retireWorktree` waits, for every caller,
 while a job whose folder is inside the worktree or a live agent on the ticket still runs. The machine's part is in `~/.swarm/`: the registry of repositories, the heavy-slot
-locks, the daemon's record and log, and `usage-limit.json`, when each Claude account's usage limit resets.
+locks, the daemon's record and log, `usage-limit.json`, when each Claude account's usage limit resets, and `machines/`: this
+machine's key and certificate, the machines it is paired with, a pairing in progress and the moves staged here.
 
 ## Tests
 

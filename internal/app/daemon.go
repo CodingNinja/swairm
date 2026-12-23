@@ -365,6 +365,7 @@ func runDaemon(e *Env, port int, stop chan struct{}) int {
 	go netLoop(stop)
 	go quotaLoop(stop)
 	go healthLoop(stop)
+	go peerLoop(e, stop) // other machines: listening for them, and the projects they build (peer.go)
 	// Each repository's supervisor runs in a goroutine of its own (daemonSup.run): one repository's slow pass
 	// never holds up another's launches, reaping, context limits or lane changes. This loop starts them and
 	// forgets the ones that ended.

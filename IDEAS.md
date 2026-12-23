@@ -109,16 +109,17 @@ evidence each. Build one only when it shows up again.
   back and forth until either side ends it. The owner can also open a chat with any agent working on a ticket,
   unasked, for questions too big for one line. Asked for 2026-12-04; look again when a one-line answer is not
   enough for a real question.
-- A farm: a second machine lends builder lanes to the first. One machine stays the hub (tickets, board, questions,
-  landing, the base branch); a worker has its own clone, worktrees, builders, jobs and heavy slots, and its builder
-  commands (`start`, `save`, `done`, `ask`, `wait`) call the hub's daemon over plain HTTP with a join token. `save`
-  also pushes the ticket's branch to the hub, so a ticket resumes on either machine; `done` checks on the worker and
-  the hub lands under its one lock. Each machine has its own lane count and an optional filter (feature, label or
-  epic), by default none. Not WebRTC (decision 0001; machines on one network already reach each other by name). Open
-  before building: whether the Claude plan's weekly limit, not the machine, is what holds throughput back, since
-  two machines on one login share it; and each repository's tools and untracked files must exist on both machines.
-  Asked for 2026-12-06.
-- Run jobs on a second machine, as a first step towards the farm or instead of it: agents, tickets and landing
+- One project on two machines at once: a second machine lends builder lanes to a project the first keeps. A whole
+  project moves to a paired machine since decision 0090, which this would build on: the pairing, the link, the
+  commands passed on and the board's view are there. The first machine would stay the hub (tickets, board,
+  questions, landing, the base branch); a worker would have its own clone, worktrees, builders, jobs and heavy
+  slots, and its builder commands (`start`, `save`, `done`, `ask`, `wait`) would act on the hub's state. `save`
+  would also send the ticket's branch to the hub, so a ticket resumes on either machine; `done` would check on
+  the worker and the hub land under its one lock. Each machine has its own lane count and an optional filter
+  (feature, label or epic), by default none. Against it: a hub that sleeps stops every builder, where a whole
+  project goes on alone. Asked for 2026-12-06; the owner chose whole projects on 2026-12-23. Revisit when one
+  project needs more lanes than one machine runs.
+- Run jobs on a paired machine (decision 0090 has the pairing and the link): agents, tickets and landing
   stay where they are, and a job whose result is only its exit code and log (a ticket's checks, a builder's test
   run) runs on another machine's daemon. A repository opts in with words in its `swairm.json`, as `heavy_checks`
   does; every other job stays local, since what a job writes does not come back. The other machine keeps a
@@ -127,6 +128,10 @@ evidence each. Build one only when it shows up again.
   (`worktree_reset` sets them up). The log streams back, `swairm wait job:` and the board work as now, and a
   machine that cannot be reached means the job runs locally. Adds no agents, so no plan usage. A ticket's checks
   are the first slice: they already run against a commit. Asked for 2026-12-06.
+- Update a paired machine's swairm from this one: `swairm machines update <name>` would send this binary to a
+  paired machine of the same kind and restart its daemon. Seen 2026-12-23: after two machines were paired, a
+  deploy on one left the other on the older build, and two whose builds speak different versions of the link
+  cannot move a project (decision 0090). Revisit when a second build has had to be copied over by hand.
 
 ## Open questions
 

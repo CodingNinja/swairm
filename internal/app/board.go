@@ -167,37 +167,41 @@ type boardAgent struct {
 }
 
 type boardState struct {
-	Pace      float64       `json:"pace,omitempty"` // median minutes from claim to landing, recent tickets
-	PaceN     int           `json:"pace_n,omitempty"`
-	Repo      string        `json:"repo"`
-	Repos     []string      `json:"repos"`
-	Base      string        `json:"base"`
-	Gate      GateState     `json:"gate"`
-	GateOn    bool          `json:"gate_on"`
-	GateMode  *GateMode     `json:"gate_mode,omitempty"` // when the gate runs by itself; under All "mixed" when projects differ
-	GateWhen  string        `json:"gate_when,omitempty"` // the same in a few words
-	Conduct   bool          `json:"conduct"`
-	Lanes     int           `json:"lanes"`
-	On        int           `json:"on,omitempty"` // All projects only: how many of its Of projects have agents on
-	Of        int           `json:"of,omitempty"`
-	MaxCtx    int           `json:"max_context"`
-	StopCtx   int           `json:"stop_context"`
-	TokWarn   int           `json:"token_warn"`
-	Agents    []boardAgent  `json:"agents"`
-	Focus     []boardFocus  `json:"focus,omitempty"`     // the owner's focus; under All, each project's
-	ForFocus  []string      `json:"for_focus,omitempty"` // the tickets a focus starts first: those it matches and their deps
-	NextUp    []string      `json:"next_up,omitempty"`   // the ready tickets in the order they start (work.go's startOrder)
-	Recent    []boardAgent  `json:"recent,omitempty"`    // the last agents that ended
-	Tickets   []boardTicket `json:"tickets"`
-	Epics     []Epic        `json:"epics,omitempty"`
-	Questions []Question    `json:"questions"`
-	Events    []string      `json:"events"`
-	Cost      float64       `json:"cost"`
-	Jobs      []boardJob    `json:"jobs,omitempty"`      // this repository's running jobs; All projects: every repository's
-	Health    []Finding     `json:"health,omitempty"`    // the repository's health findings the owner does not ignore (health.go)
-	HealthRan time.Time     `json:"health_ran,omitzero"` // when the health checks last ran; zero: never
-	Machine   machineState  `json:"machine"`
-	Now       time.Time     `json:"now"`
+	Pace      float64        `json:"pace,omitempty"` // median minutes from claim to landing, recent tickets
+	PaceN     int            `json:"pace_n,omitempty"`
+	Repo      string         `json:"repo"`
+	Repos     []string       `json:"repos"`
+	Base      string         `json:"base"`
+	Gate      GateState      `json:"gate"`
+	GateOn    bool           `json:"gate_on"`
+	GateMode  *GateMode      `json:"gate_mode,omitempty"` // when the gate runs by itself; under All "mixed" when projects differ
+	GateWhen  string         `json:"gate_when,omitempty"` // the same in a few words
+	Conduct   bool           `json:"conduct"`
+	Lanes     int            `json:"lanes"`
+	On        int            `json:"on,omitempty"` // All projects only: how many of its Of projects have agents on
+	Of        int            `json:"of,omitempty"`
+	MaxCtx    int            `json:"max_context"`
+	StopCtx   int            `json:"stop_context"`
+	TokWarn   int            `json:"token_warn"`
+	Agents    []boardAgent   `json:"agents"`
+	Focus     []boardFocus   `json:"focus,omitempty"`     // the owner's focus; under All, each project's
+	ForFocus  []string       `json:"for_focus,omitempty"` // the tickets a focus starts first: those it matches and their deps
+	NextUp    []string       `json:"next_up,omitempty"`   // the ready tickets in the order they start (work.go's startOrder)
+	Recent    []boardAgent   `json:"recent,omitempty"`    // the last agents that ended
+	Tickets   []boardTicket  `json:"tickets"`
+	Epics     []Epic         `json:"epics,omitempty"`
+	Questions []Question     `json:"questions"`
+	Events    []string       `json:"events"`
+	Cost      float64        `json:"cost"`
+	Jobs      []boardJob     `json:"jobs,omitempty"`      // this repository's running jobs; All projects: every repository's
+	Health    []Finding      `json:"health,omitempty"`    // the repository's health findings the owner does not ignore (health.go)
+	HealthRan time.Time      `json:"health_ran,omitzero"` // when the health checks last ran; zero: never
+	Machine   machineState   `json:"machine"`
+	Now       time.Time      `json:"now"`
+	Away      string         `json:"away,omitempty"`     // the machine that builds the project, when it is not this one (away.go)
+	AwayErr   string         `json:"away_err,omitempty"` // why that machine's state of it is not shown
+	Guest     string         `json:"guest,omitempty"`    // the machine the project is built here for
+	Machines  []boardMachine `json:"machines,omitempty"` // the machines this one is paired with, and whether each answers
 }
 
 // boardFocus is one group of a focus as the board shows it: its terms, how many tickets it starts first, whose
@@ -292,7 +296,7 @@ func boardHandler() http.Handler {
 		case want == allRepos && len(names) > 0:
 			b = allBoard(names)
 		case err != nil:
-			json.NewEncoder(w).Encode(boardState{Repos: names, Now: time.Now()})
+			json.NewEncoder(w).Encode(boardState{Repos: names, Machines: boardMachines(), Now: time.Now()})
 			return
 		default:
 			_, b = r.cachedBoard(names)
@@ -552,6 +556,13 @@ func boardHandler() http.Handler {
 		var errs []string
 		for _, n := range targets {
 			r, _, err := repoByName(n)
+			if a, away := awayOf(r, err); away { // built on another machine: its lanes are set there
+				if err := r.awayAct(a, "/api/lanes", map[string]any{"lanes": in.Lanes}); err != nil {
+					errs = append(errs, n+": "+err.Error())
+				}
+				forget(r)
+				continue
+			}
 			if err == nil {
 				if in.Lanes == 0 {
 					r.conductOff()
@@ -777,6 +788,11 @@ func boardHandler() http.Handler {
 				errs = append(errs, n+": "+err.Error())
 				continue
 			}
+			if a, away := r.away(); away { // built on another machine: its gate runs there
+				r.awayAct(a, "/api/gate/mode", map[string]any{"mode": in.Mode, "at": in.At, "load": in.Load, "every": in.Every})
+				forget(r)
+				continue
+			}
 			if r.Cfg.Gate == "" {
 				if in.Repo != allRepos {
 					http.Error(w, `no gate: set "gate" in swairm.json first`, http.StatusBadRequest)
@@ -803,8 +819,8 @@ func boardHandler() http.Handler {
 	// Health from the board: ignore a finding (doctor --ignore) and run the checks now (doctor), for one repository.
 	mux.HandleFunc("POST /api/health/ignore", func(w http.ResponseWriter, req *http.Request) { boardHealthAct(w, req, "ignore") })
 	mux.HandleFunc("POST /api/health/check", func(w http.ResponseWriter, req *http.Request) { boardHealthAct(w, req, "check") })
-	settingsRoutes(mux) // the Settings window: every setting, and saving some as swairm config does
-	return mux
+	settingsRoutes(mux)   // the Settings window: every setting, and saving some as swairm config does
+	return awayProxy(mux) // a project built on another machine is answered by that machine (away.go)
 }
 
 // boardHealthAct is the two health buttons: the same as swairm doctor --ignore <id> and swairm doctor, as the owner
@@ -829,6 +845,11 @@ func boardHealthAct(w http.ResponseWriter, req *http.Request, act string) {
 		n := 0
 		for _, name := range names {
 			if r, _, err := repoByName(name); err == nil {
+				if a, away := r.away(); away { // built on another machine: checked there
+					r.awayAct(a, "/api/health/check", map[string]any{})
+					forget(r)
+					continue
+				}
 				shown, _ := r.runHealth(false) // the owner is looking: nobody is told
 				n += len(shown)
 				forget(r)
@@ -891,6 +912,7 @@ func (r *Repo) boardState() boardState {
 	f, on := r.conductFlag()
 	st.Conduct, st.Lanes, st.MaxCtx, st.StopCtx, st.TokWarn = on, f.Lanes, r.Cfg.MaxContext, r.Cfg.StopContext, r.Cfg.TokenWarn
 	st.Jobs, st.Machine = r.boardJobs(), slotsNow(r)
+	st.Guest, st.Machines = r.guestOf(), boardMachines()
 	st.Health, st.HealthRan = r.boardHealth()
 	byTicket := map[string]boardAgent{}
 	worked := map[string][]string{}

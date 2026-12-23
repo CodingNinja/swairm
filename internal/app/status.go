@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -57,6 +58,9 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 		}
 	}
 	e.say("%s · %s", r.Name(), base)
+	if g := r.guestOf(); g != "" && os.Getenv("SWAIRM_FORWARDED") == "" {
+		e.say("GUEST built here for %s: its board and its owner's notifications are there", g)
+	}
 	if aw := r.awaitedSet(ts); len(aw) > 0 {
 		e.say("AWAITED %s: someone waits on them, they start first", strings.Join(sortedKeys(aw), " "))
 	}

@@ -64,6 +64,7 @@ See      status · board · role builder|reviewer|conductor|planner
 Agents   conduct on [--lanes N] | off: the daemon runs builders, reviewers, answerers and a coordinator
          (on by itself once tickets exist)
 Machine  install · uninstall · daemon [--status|--stop] · board [--open] · mcp [--new|off] (for a remote agent)
+         pair [CODE [ADDRESS]] · machines [forget NAME] · send <machine>|here (another machine builds this project)
 Upkeep   gate · doctor [--fix | --ignore <id> | --ignored] · config [key[=value]...] (settings in effect; set one)
          help config (what each setting means) · help <command> (that command's lines)
 The owner's session needs no --as: it is a front end and never waits. <to> is a ticket, a role, all, or human.`
@@ -167,6 +168,10 @@ func Run(e *Env, args []string) int {
 		return cmdUninstall(e, args)
 	case "mcp":
 		return cmdMCP(e, args)
+	case "pair":
+		return cmdPair(e, args)
+	case "machines":
+		return cmdMachines(e, args)
 	}
 	r, err := openRepo(e.Cwd)
 	if err != nil {
@@ -189,6 +194,17 @@ func Run(e *Env, args []string) int {
 	}
 	r.register()
 	ensureDaemon()
+	awayHere := false
+	if a, ok := r.away(); ok { // built on another machine: the swarm's commands run there (away.go)
+		if code, done := e.awayRoute(r, a, cmd, args); done {
+			return code
+		}
+		awayHere = true
+	}
+	if m, ok := r.moving(); ok && cmd != "status" && cmd != "send" { // what it changed now would be left behind
+		e.say("MOVING %s is on its way to %s: run this again in a minute", r.Name(), m.To)
+		return 1
+	}
 	who := e.identity(r)
 	r.By = cmp.Or(e.By, actorName(who))
 	r.conductorSeen(who)
@@ -198,7 +214,7 @@ func Run(e *Env, args []string) int {
 	// Unread messages first, so nobody misses coordination. wait and inbox print their own.
 	// An anonymous session in the main checkout ("main") is the owner's front end: it has no inbox, so it never
 	// eats anyone's messages, and it only hears how many questions wait for the owner.
-	if cmd != "wait" && cmd != "inbox" {
+	if cmd != "wait" && cmd != "inbox" && !awayHere { // an away checkout holds no messages: they are where it is built
 		if who == "main" {
 			r.ownerBanner(e)
 		} else {
@@ -254,6 +270,8 @@ func Run(e *Env, args []string) int {
 		return cmdConduct(e, r, args)
 	case "config":
 		return cmdConfig(e, r, args)
+	case "send":
+		return cmdSend(e, r, args)
 	}
 	e.say("unknown command %q\n%s", cmd, help)
 	return 2

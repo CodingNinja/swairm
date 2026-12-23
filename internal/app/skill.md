@@ -44,6 +44,10 @@ owner can decide reaches them as a notification and on the board.
 - **Settings:** `swairm config` lists them with the values in effect; `swairm config key=value` sets one
   (`key=` for the default); `swairm help config` explains each.
 - **Stop or pause agents for this repository:** `swairm conduct off` (`swairm conduct on --lanes N` to resume).
+- **Another machine** (only when the owner asks): `swairm machines` lists the machines this one is paired with
+  (`swairm pair` pairs two). `swairm send <machine>` moves this whole project there to be built, `swairm send
+  here` brings it back. In a project built elsewhere (`AWAY` in `swairm status`) swairm's commands act on that
+  machine by themselves, and nothing is built in this checkout.
 - Run the swarm by hand only if the owner asks you to: `swairm role conductor`.
 - If your prompt gave you a ticket card, you are a builder: follow it (`swairm role builder` explains).
 

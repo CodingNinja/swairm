@@ -124,6 +124,9 @@ func conductIsOn(r *Repo) bool {
 
 func (r *Repo) conductFlag() (conductFlag, bool) {
 	var f conductFlag
+	if r.paused() { // built on another machine, or on its way to one: nothing starts here (away.go)
+		return f, false
+	}
 	if readJSON(r.p("conduct.on"), &f) != nil {
 		return f, false
 	}
@@ -153,6 +156,9 @@ func (r *Repo) conductOff() {
 
 // autoConduct turns agents on when a repository gets tickets, unless it said no (conduct off, or "conduct": false).
 func (e *Env) autoConduct(r *Repo) {
+	if r.paused() {
+		return
+	}
 	if _, on := r.conductFlag(); on || fileExists(r.p("conduct.off")) || r.Cfg.Conduct != nil && !*r.Cfg.Conduct {
 		return
 	}
@@ -224,7 +230,7 @@ func cmdConduct(e *Env, r *Repo, args []string) int {
 		deadline = time.Now().Add(time.Duration(forMin * float64(time.Minute)))
 	}
 	for {
-		stopping := fileExists(r.p("conduct.stop")) || !deadline.IsZero() && time.Now().After(deadline)
+		stopping := fileExists(r.p("conduct.stop")) || r.paused() || !deadline.IsZero() && time.Now().After(deadline)
 		launched := s.tick(stopping)
 		if (stopping || untilIdle && !launched && !s.pending()) && s.idle() {
 			e.say("STOPPED")

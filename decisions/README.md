@@ -25,6 +25,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0075 A remote agent starts a queued job now or stops one](0075-a-remote-agent-starts-a-queued-job-now-or-stops-one.md)
 - [0076 Work waits for the usage reset, and a schedule releases held tickets](0076-work-waits-for-the-usage-reset-and-a-schedule-releases-held-tickets.md)
 - [0077 A ticket whose builder ended waiting waits for the same thing](0077-a-ticket-whose-builder-ended-waiting-waits-for-the-same-thing.md)
+- [0090 A project is built on another machine](0090-a-project-is-built-on-another-machine.md)
 
 ## Spending few tokens
 

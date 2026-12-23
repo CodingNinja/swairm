@@ -69,6 +69,9 @@ func cachedState(key string, build func() boardState) (boardState, []byte) {
 
 func (r *Repo) cachedBoard(names []string) (boardState, []byte) {
 	return cachedState(r.Main, func() boardState {
+		if a, ok := r.away(); ok { // built on another machine: that machine's state of it (away.go)
+			return r.awayBoard(a, names)
+		}
 		st := r.boardState()
 		st.Repos = names
 		return st
@@ -78,7 +81,7 @@ func (r *Repo) cachedBoard(names []string) (boardState, []byte) {
 // allBoard merges every repository's state into one.
 func allBoard(names []string) []byte {
 	_, b := cachedState(allRepos, func() boardState {
-		st := boardState{Repo: allRepos, Repos: names, Base: "base", Machine: machineNow(), Now: time.Now()}
+		st := boardState{Repo: allRepos, Repos: names, Base: "base", Machine: machineNow(), Machines: boardMachines(), Now: time.Now()}
 		var events []string
 		paceSum := 0.0
 		for _, n := range names {
@@ -194,6 +197,7 @@ type project struct {
 	Total     int    `json:"total"`
 	Questions int    `json:"questions"`
 	Gate      string `json:"gate,omitempty"`
+	Machine   string `json:"machine,omitempty"` // the machine that builds it, when it is not this one
 }
 
 func projects(names []string) []project {
@@ -204,7 +208,7 @@ func projects(names []string) []project {
 			continue
 		}
 		s, _ := r.cachedBoard(names)
-		pr := project{Name: n, Conduct: s.Conduct, Lanes: s.Lanes, Total: len(s.Tickets), Questions: len(s.Questions)}
+		pr := project{Name: n, Conduct: s.Conduct, Lanes: s.Lanes, Total: len(s.Tickets), Questions: len(s.Questions), Machine: s.Away}
 		if s.GateOn {
 			pr.Gate = s.Gate.State
 		}

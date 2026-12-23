@@ -194,6 +194,19 @@ The address carries a random token, and nothing answers until it exists; `--new`
 local: the owner puts a tunnel in front of the port to reach it from the cloud
 ([decision 0072](decisions/0072-a-remote-agent-commands-swairm-over-mcp.md)).
 
+**Building on another machine:** two machines on one network are paired once: `swairm pair` on one shows a code,
+`swairm pair CODE` on the other finds it with a broadcast, or is given its address. From then on they talk over
+TLS, each accepting only the other's certificate. `swairm send <machine>`, in a project's folder, moves the whole
+project there: its tickets, messages, questions and the branches of its unfinished tickets, with what its builders
+had not committed. That machine builds it from then on with its own daemon, lanes, jobs, heavy slots and Claude
+login, and `swairm send here` brings it back. Meanwhile the checkout here follows it: the swarm's commands run in
+it act there, the board shows the project as that machine has it, with the machine's name beside the project's,
+the base takes what lands there and gives the commits made here, and what its agents need of the owner is told
+here, a question answered from its notification. A project is built on one machine at a time, never part of one,
+and each machine goes on with what it holds while the other is off: the board's header shows each paired machine
+and whether it answers. `swairm machines` lists them with what each builds
+([decision 0090](decisions/0090-a-project-is-built-on-another-machine.md)).
+
 **Keeping the base healthy:** `gate` runs the full test command on the base on request (`swairm gate`, the board's
 button) and by itself in the repository's `gate_mode`, which the supervisor checks on its loop; in every mode only
 when tickets have landed since the last run
@@ -277,7 +290,7 @@ landing hit them, by rebasing (never merging the base in); the `CONFLICT` names 
 sets one part), checks its type and says when a value cannot be used. The board's cog opens the same settings in
 one window, each with its help and an editor for its type; saving runs `swairm config` with what changed. A limit swairm acts on is a setting, not a
 constant ([decision 0024](decisions/0024-every-limit-is-a-setting.md)). Machine settings, in `~/.swarm/config.json`,
-shared by every repository: `heavy_slots` (3; a repository that sets `heavy_own` has that many heavy slots of its own instead, [decision 0088](decisions/0088-a-repository-can-have-heavy-slots-of-its-own.md)), `board_port` (8770) and `board_name` (`swairm`: the daemon registers the board with berth under it, "" or `off` for none). Repository settings (`swairm.json`, all
+shared by every repository: `heavy_slots` (3; a repository that sets `heavy_own` has that many heavy slots of its own instead, [decision 0088](decisions/0088-a-repository-can-have-heavy-slots-of-its-own.md)), `board_port` (8770), `board_name` (`swairm`: the daemon registers the board with berth under it, "" or `off` for none) and `machine_name` (what other machines call this one; the host's name unless set). Repository settings (`swairm.json`, all
 optional): `base`, `merge_strategy` (`squash`, `rebase` or `merge`), `gate` (command), `gate_mode`, `gate_at`, `gate_load`, `gate_every`, `gate_rerun`
 (rules by a name you pick: `{"unit": {"match": "^FAILED (\\S+)", "run": "runtests {tests}"}}`; on the gate log, colours stripped,
 each line `match` fits is one failed test, its one group's text, once each in order; the fix ticket's check is `run`

@@ -242,7 +242,7 @@ var dateNotes = map[string]struct {
 // announceOn tells the owner of one event about id, a ticket or a role, that its dates do not hold: a job, a wait.
 // open is the page a click opens; "" is id's (linkFor).
 func (r *Repo) announceOn(id, what, note, open string) {
-	if heraldPath() == "" || os.Getenv("SWAIRM_NO_NOTIFY") != "" || id == "" {
+	if heraldPath() == "" && r.guestOf() == "" || os.Getenv("SWAIRM_NO_NOTIFY") != "" || id == "" {
 		return
 	}
 	t := &Ticket{ID: id}
@@ -257,8 +257,8 @@ func (r *Repo) announceOn(id, what, note, open string) {
 func (r *Repo) announce(t *Ticket, events []Dated) { r.announceAt(t, events, "") }
 
 func (r *Repo) announceAt(t *Ticket, events []Dated, open string) {
-	h := heraldPath()
-	if h == "" || len(events) == 0 || os.Getenv("SWAIRM_NO_NOTIFY") != "" {
+	h, guest := heraldPath(), r.guestOf() != ""
+	if h == "" && !guest || len(events) == 0 || os.Getenv("SWAIRM_NO_NOTIFY") != "" {
 		return
 	}
 	for _, d := range events {
@@ -278,8 +278,14 @@ func (r *Repo) announceAt(t *Ticket, events []Dated, open string) {
 			k.Level = "active"
 		}
 		thread, sub := r.about(t.ID, t)
-		r.herald(h, heraldNote{Title: t.ID + " · " + k.Say, Subtitle: sub, Message: msg, Thread: thread,
-			Level: k.Level, Relevance: k.Rel, Open: cmp.Or(open, r.linkFor(t.ID)), Quiet: quiet})
+		n := heraldNote{Title: t.ID + " · " + k.Say, Subtitle: sub, Message: msg, Thread: thread,
+			Level: k.Level, Relevance: k.Rel, Open: cmp.Or(open, r.linkFor(t.ID)), Quiet: quiet}
+		if guest { // built here for another machine: kept for it to tell the owner there (away.go)
+			n.Open = strings.TrimPrefix(n.Open, r.boardURL())
+			r.outbox(outNote{Note: &n})
+			continue
+		}
+		r.herald(h, n)
 	}
 }
 
@@ -325,6 +331,16 @@ func (r *Repo) tellOwner(kind, id, title, message string, q *Question) bool {
 	if os.Getenv("SWAIRM_NO_NOTIFY") != "" || !r.sends(kind, id, nil) {
 		return false
 	}
+	if r.guestOf() != "" { // built here for another machine: kept for it to tell the owner there (away.go)
+		r.outbox(outNote{Kind: kind, ID: id, Title: title, Message: message, Q: q})
+		return true
+	}
+	return r.tellNow(kind, id, title, message, q)
+}
+
+// tellNow tells the owner on this machine, through the repository's notify command or Herald; it is whether
+// Herald told them.
+func (r *Repo) tellNow(kind, id, title, message string, q *Question) bool {
 	link := r.linkFor(id)
 	if q != nil {
 		link = r.questionLink(q.N)
@@ -514,7 +530,7 @@ func cmdNotifyReply(e *Env, r *Repo, args []string) int {
 			}
 			out, err := exec.Command(h, r.questionArgs(q, why, left, again)...).Output()
 			if text, ok := heraldAnswer(out, q); ok {
-				if _, err := r.answer(n, "human", text, false); err == nil {
+				if err := r.answerOwner(n, text); err == nil {
 					e.say("ANSWERED Q%d from the notification", n)
 				}
 				return nil
@@ -573,6 +589,12 @@ func (r *Repo) withdrawQuestion(n int) { r.stopReply(n, false) }
 // stopReply stops the process that shows question n, or waits its turn to, and removes its notification; wait:
 // before returning, so that a new one can take its place.
 func (r *Repo) stopReply(n int, wait bool) {
+	if r.guestOf() != "" { // its notification is on the machine the project is built for (away.go)
+		if os.Getenv("SWAIRM_NO_NOTIFY") == "" {
+			r.outbox(outNote{Withdraw: n})
+		}
+		return
+	}
 	pidf := r.p("notify", fmt.Sprintf("q%d.pid", n))
 	if b, err := os.ReadFile(pidf); err == nil {
 		if pid, _ := strconv.Atoi(strings.TrimSpace(string(b))); pid > 1 && pid != os.Getpid() && alive(pid) {

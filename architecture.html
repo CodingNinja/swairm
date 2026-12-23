@@ -374,6 +374,15 @@ deliberately few.</p>
     checks the type and writes it to the right file. The board's cog edits the same settings through the same checks,
     and the daemon rereads <code>swairm.json</code> when it changes.</p>
   </div>
+  <div class="card">
+    <h3>Other machines <span class="tag">peer.go</span> <span class="tag">send.go</span> <span class="tag">away.go</span></h3>
+    <p>Two machines on one network are paired with a code one shows and the other is given. From then on they talk
+    over TLS, each accepting only the other's certificate. <code>swairm send &lt;machine&gt;</code> moves a whole project
+    there: its state and the commits that machine lacks. It builds the project with its own daemon, lanes and heavy
+    slots, and the checkout left behind follows: its commands run there, the board shows that machine's state of it,
+    the base stays in step and questions are told here. <code>swairm send here</code> brings it back. A project is
+    built on one machine at a time, and each machine goes on alone while the other is off.</p>
+  </div>
 </div>
 
 <h3 style="margin-top:24px">The supervisor: a loop, not a manager <span class="tag ok">conduct.go</span></h3>
@@ -440,6 +449,9 @@ a reader never sees half a record. It lives in the git common dir, so every work
   <tr><td><code>tokens.csv</code></td><td>one row per running agent at each reading of the Claude plan's usage: the plan's percent, the tickets building, the run's tokens, turns and context so far, and its ticket; a last row as a run ends</td><td>the daemon's plan reading, supervisor; <code>swairm tokens</code> prints it</td></tr>
   <tr><td><code>conduct.on</code> / <code>conduct.off</code>, <code>bin/</code></td><td>whether the daemon runs agents here; this binary first on the agents' PATH, so they never run another version</td><td>conduct</td></tr>
   <tr><td><code>seq/</code>, <code>land.lock</code></td><td>counters for ids; the one-at-a-time landing lock</td><td>internal</td></tr>
+  <tr><td><code>away.json</code>, <code>away-sync.json</code></td><td>the machine that builds this project in place of this one, and how far this checkout has followed it</td><td>send, the daemon</td></tr>
+  <tr><td><code>guest.json</code>, <code>outbox/</code></td><td>the machine this project is built here for, and the notifications kept for it</td><td>send, notifications</td></tr>
+  <tr><td><code>moving.json</code>, <code>incoming/</code></td><td>a move to another machine in progress, and a project staged here that is not live yet</td><td>send</td></tr>
 </table>
 </div>
 <p class="small" style="margin-top:8px">Settings are optional, in <code>swairm.json</code> in the main checkout (committed by the team):
@@ -449,7 +461,7 @@ a reader never sees half a record. It lives in the git common dir, so every work
 <code>hurry_after</code>, <code>pause_minutes</code>, <code>review_every</code>, <code>review_batch</code>, <code>conductor_away</code>,
 <code>token_warn</code>, <code>agent_models</code>, <code>conduct</code>,
 <code>agent_tools</code>, <code>agent_mcp</code>, <code>env</code>, <code>brief_common</code>, <code>know_cmd</code>, <code>areas</code>.
-The machine's own, in <code>~/.swarm/config.json</code>: <code>heavy_slots</code>, <code>board_port</code>.
+The machine's own, in <code>~/.swarm/config.json</code>: <code>heavy_slots</code>, <code>board_port</code>, <code>board_name</code>, <code>machine_name</code>.
 <code>swairm config</code> lists them with the values in effect and sets one (<code>key=value</code>);
 <code>swairm help config</code> says what each does.</p>
 
@@ -515,6 +527,7 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
   <tr><td><code>summary.go</code> + <code>summarize.swift</code></td><td class="n">315 + 48</td><td>one-line task descriptions for the Build view, from the Mac's on-device model</td></tr>
   <tr><td><code>daemon.go</code></td><td class="n">343</td><td>the launchd agent, start on demand, restart on a newer binary, the daemon's clean environment</td></tr>
   <tr><td><code>search.go</code></td><td class="n">340</td><td><code>ticket search</code>: the tickets about some words, in any state, ranked</td></tr>
+  <tr><td><code>peer.go</code> + <code>send.go</code> + <code>away.go</code></td><td class="n">1,081 + 1,113 + 904</td><td>other machines: pairing and the link between two, moving a project to one, and following a project that is built on one</td></tr>
   <tr><td><code>store.go</code></td><td class="n">246</td><td>finding the repo and state dir, atomic JSON, sequences, heartbeats, the machine registry</td></tr>
   <tr><td><code>allrepos.go</code></td><td class="n">220</td><td>the board's All projects view: one board over every registered repository</td></tr>
   <tr><td><code>app.go</code></td><td class="n">218</td><td>the command table, identity, the help text</td></tr>

@@ -105,7 +105,8 @@ board_port     the board's port (default 8770; the development binary swairm-dev
                daemon moves to it when it next restarts
 board_name     the name the daemon gives the board with berth when it starts, if berth is installed: https://<name>.<the
                machine's berth domain> (default swairm; the development binary swairm-dev uses swairm-dev, and adds
-               -dev to a name you set; "" or off: do not register; applies at the daemon's next restart)`
+               -dev to a name you set; "" or off: do not register; applies at the daemon's next restart)
+machine_name   what other machines call this one (default: the host's name); swairm pair and machines show it`
 
 // Config is swairm.json in the main checkout. Every key is optional; unknown keys are ignored.
 type Config struct {
@@ -172,6 +173,8 @@ type MachineConfig struct {
 	BoardPort  int `json:"board_port"`  // the board's port (default 8770)
 	// BoardName is the berth name of the board: nil is the default, "" or "off" registers nothing.
 	BoardName *string `json:"board_name"`
+	// MachineName is what other machines call this one (peer.go); "" is the host's name.
+	MachineName string `json:"machine_name"`
 }
 
 // RerunRule says how to find a repository's failed tests in the gate log and how to run them again.

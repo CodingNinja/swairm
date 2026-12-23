@@ -273,10 +273,10 @@ func (h *searchHit) whyParts(worth []float64) (string, string) {
 
 // searchResult is one ticket the board's search lists: its key ("repo/id" under All projects) and why's parts.
 type searchResult struct {
-	ID    string `json:"id"`
-	Field string `json:"field,omitempty"`
-	Text  string `json:"text,omitempty"`
-	score float64
+	ID    string  `json:"id"`
+	Field string  `json:"field,omitempty"`
+	Text  string  `json:"text,omitempty"`
+	Score float64 `json:"score,omitempty"` // how well it matches: All projects merges every project's list by it
 }
 
 // serveSearch is ticket search for the board: the tickets about q, best first, at most 50 and how many more. Under
@@ -289,7 +289,7 @@ func serveSearch(w http.ResponseWriter, req *http.Request) {
 		hits, worth := searchTickets(r.all(), q)
 		for _, h := range hits {
 			f, t := h.whyParts(worth)
-			out = append(out, searchResult{ID: key + h.t.ID, Field: f, Text: t, score: h.score})
+			out = append(out, searchResult{ID: key + h.t.ID, Field: f, Text: t, Score: h.score})
 		}
 	}
 	r, names, err := repoByName(want)
@@ -297,10 +297,14 @@ func serveSearch(w http.ResponseWriter, req *http.Request) {
 	case want == allRepos:
 		for _, n := range names {
 			if r, _, err := repoByName(n); err == nil {
+				if a, away := r.away(); away { // built on another machine: its tickets are there
+					out = append(out, r.awaySearch(a, q, n+"/")...)
+					continue
+				}
 				add(r, n+"/")
 			}
 		}
-		sort.SliceStable(out, func(i, j int) bool { return out[i].score > out[j].score })
+		sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
 	case err == nil:
 		add(r, "")
 	}

@@ -222,7 +222,7 @@ func summarizeLoop(e *Env, stop chan struct{}) {
 		}
 		for dir := range registeredRepos() {
 			r, err := openRepoQuiet(dir)
-			if err != nil {
+			if err != nil || awayDir(dir) { // one built on another machine is described there
 				continue
 			}
 			todo, feats := r.needSummary(summaryBatch), r.needFeatureBrief(featureBatch)

@@ -167,6 +167,9 @@ func healthDue(h HealthState, gateRan, now time.Time) bool {
 // findings.
 func healthPass(now time.Time) {
 	for dir := range registeredRepos() {
+		if awayDir(dir) { // built on another machine, which checks it
+			continue
+		}
 		if r, err := openRepoQuiet(dir); err == nil && healthDue(r.healthState(), r.gateState().Ran, now) {
 			r.runHealth(true)
 		}

@@ -37,8 +37,9 @@ func TestMain(m *testing.M) {
 	os.WriteFile(filepath.Join(fake, "berth"), []byte("#!/bin/sh\necho https://board.test\n"), 0o755)
 	os.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
 	os.Setenv("SWAIRM_NO_DAEMON", "1")
-	os.Setenv("SWAIRM_NO_SUMMARY", "1")    // never compile or run the on-device model helper
-	os.Setenv("SWAIRM_AGENT_CMD", "false") // tests never start a real agent
+	os.Setenv("SWAIRM_LISTEN", "127.0.0.1") // a daemon a test starts answers other machines on this one only
+	os.Setenv("SWAIRM_NO_SUMMARY", "1")     // never compile or run the on-device model helper
+	os.Setenv("SWAIRM_AGENT_CMD", "false")  // tests never start a real agent
 	os.Setenv("SWAIRM_AS", "")
 	os.Setenv("SWAIRM_HOOK", "")    // a builder's own shell has it set: these commands are not a hooked agent's
 	os.Setenv("SWAIRM_LOAD", "0 0") // a quiet machine unless a test says otherwise: never the real load

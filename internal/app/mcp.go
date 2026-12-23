@@ -319,7 +319,7 @@ func mcpRun(ctx context.Context, project string, args []string, input string) (s
 	if r == nil {
 		return msg, true
 	}
-	if run { // a job that exists, by its exact name: one path element, so nothing outside the project's jobs
+	if _, away := r.away(); run && !away { // a job that exists, by its exact name: one path element, so nothing outside the project's jobs (one built on another machine has its jobs there, which checks)
 		name := args[2]
 		_, err := r.job(name)
 		if name == "" || name != nameRe.Replace(name) || strings.Contains(name, "..") || err != nil {
