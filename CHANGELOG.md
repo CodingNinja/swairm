@@ -3,6 +3,35 @@
 What changed in each release of swairm. Newest first. The main new things in each release, with pictures, are
 on the website's [What's new](https://codingninja.github.io/swairm/whats-new.html) page.
 
+## Unreleased
+
+### Added
+
+- **A project says how a machine is set up for it.** A project sent to another machine arrived with its code and
+  tickets, not its tools: on a machine without them its builders would have started and failed their checks. A
+  project now has `init` in its `swairm.json`: the command that installs everything it needs (runtimes, tools,
+  dependencies). It installs what it can. What only you can do (a login, a licence, a password) it prints on its
+  last lines and exits non-zero. It must be safe to run again
+  ([decision 0092](decisions/0092-a-project-says-how-a-machine-is-set-up-for-it.md)).
+  - It runs when the project arrives on a machine, in the project's folder, as a job named `init`. Until it has
+    passed, no agent starts for the project on that machine.
+  - `swairm send` prints how it went: `INIT passed on <machine>`, or `INIT FAILED on <machine>` under the
+    command's last lines. A run that fails also tells you once, on the machine you sent from, and `swairm status`
+    and the board say the same. When you have done what it asked, `swairm init` runs it again, from either
+    machine.
+  - On a machine that is paired, a repository without `init` is a health finding (`commands:no-init`).
+  - Not covered: swairm cannot tell whether an `init` is complete, and a changed `init` is not run by itself on
+    the machine the project is already on (`swairm init` runs it).
+- **git's author travels with a project.** Every builder commits, and a machine whose git knew no author could
+  not. Such a machine now takes the author you commit as on the machine you sent from, for that project's folder
+  alone. With none on either machine, `swairm send` warns.
+
+### Changed
+
+- **`swairm send <machine>` refuses a project without `init`.** 0.21.0 sent any project. Set one first:
+  `swairm config init='<command>'`. A project that is already built on another machine is not affected, and comes
+  back as it is.
+
 ## 0.21.0 (2026-12-23)
 
 The main new things in this release, with pictures: <https://codingninja.github.io/swairm/whats-new.html#v0.21>
