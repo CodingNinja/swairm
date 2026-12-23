@@ -12,7 +12,7 @@ you talk to) write tickets. The daemon starts a fresh builder agent for each tic
 worktree. A ticket's work lands on your base branch only after its checks pass, and a live board in your browser
 shows all of it.
 
-[Website](https://codingninja.github.io/swairm/) · [Releases](https://github.com/CodingNinja/swairm/releases/latest) · [Changelog](CHANGELOG.md) · [CI](https://github.com/CodingNinja/swairm/actions)
+[Website](https://codingninja.github.io/swairm/) · [What's new](https://codingninja.github.io/swairm/whats-new.html) · [Releases](https://github.com/CodingNinja/swairm/releases/latest) · [Changelog](CHANGELOG.md) · [CI](https://github.com/CodingNinja/swairm/actions)
 
 ## Why
 
@@ -46,6 +46,7 @@ Each area has a page on the website with all its features, commands, settings an
 | [Stuck work](https://codingninja.github.io/swairm/features/stuck.html) | three plain rules every 30 seconds, then a short investigator agent; you hear what it could not fix |
 | [Focus](https://codingninja.github.io/swairm/features/focus.html) | build a feature, label, filter or single ticket first |
 | [The board](https://codingninja.github.io/swairm/features/board.html) | Build, Board, Features, Map, Timeline, Insights and Jobs for every repository; live agent transcripts; All projects |
+| [More machines](https://codingninja.github.io/swairm/features/machines.html) | pair a second machine on your network with one code, send it a whole project, and keep watching and steering from the machine you sit at |
 | [Settings](https://codingninja.github.io/swairm/features/settings.html) | every limit is a setting: `swairm config`, `swairm.json`, or one window on the board; a remote agent can command your projects over MCP (`swairm mcp`); a second machine on your network builds whole projects (`swairm pair`, `swairm send`) |
 
 ## Install

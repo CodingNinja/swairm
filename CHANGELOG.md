@@ -1,6 +1,71 @@
 # Changelog
 
-What changed in each release of swairm. Newest first.
+What changed in each release of swairm. Newest first. The main new things in each release, with pictures, are
+on the website's [What's new](https://codingninja.github.io/swairm/whats-new.html) page.
+
+## 0.21.0 (2026-12-23)
+
+The main new things in this release, with pictures: <https://codingninja.github.io/swairm/whats-new.html#v0.21>
+
+### Added
+
+- **A project is built on another machine.** A second machine on your network takes whole projects off the
+  first, with its own cores, memory, heavy slots and Claude login, while you watch and steer from the machine you
+  sit at ([decision 0090](decisions/0090-a-project-is-built-on-another-machine.md)).
+  - **Pairing.** `swairm pair` on one machine shows an eight-character code for ten minutes. `swairm pair CODE`
+    on the other finds that machine with a broadcast on the same network, or is given its address (`swairm pair
+    CODE ADDRESS`). From then on every call between the two is TLS both ways, each side accepting only the
+    other's certificate. A machine listens for others, four ports above the board's (8774), only once it is
+    pairing or paired. `swairm machines` lists the paired machines with what each builds: `OK`, `UNREACHABLE`,
+    or `OLD` when its build speaks another version of the link. `swairm machines forget NAME` unpairs one. The
+    new machine setting `machine_name` is what other machines call this one (default: the host's name).
+  - **Moving.** `swairm send <machine>`, in the project's folder, moves the project there: its tickets,
+    features, messages, questions, locks, focus, schedules, the gate's state and its logs, with the commits the
+    other machine lacks. The project's agents and the jobs they started are stopped; a job your own session runs
+    in the checkout runs on. What a builder had not committed travels on its ticket's branch, and that ticket
+    starts first on the other machine. The project is built there with the lanes it had, or with its agents off
+    if they were off. A move that fails leaves it built here as before. `swairm send here` brings it back, and
+    `swairm send here --lost` takes it back as it was when sent, for a machine that is gone. Only the owner
+    sends a project: an agent is refused.
+  - **Following.** The checkout you sent from stays and follows the other machine's base every 15 seconds, both
+    ways: what lands there arrives here, and commits made here go there, rebased first when both moved. An alert
+    says when the two cannot be brought in step. swairm's commands in that checkout (tickets, focus, schedule,
+    answers, review, the gate, conduct, config, jobs, wait) act on the machine that builds the project, and
+    `swairm status` begins `AWAY built on <machine>`; `start`, `save` and `done` are refused there. The board
+    shows that machine's state of the project, tagged `on <machine>`, and passes every action on; All projects
+    includes it. Its questions, messages, alerts and ticked events are told on the machine that sent it, where
+    a question is answered from its notification. With that machine off they are kept and delivered when it is
+    back.
+  - **Apart.** Neither machine waits for the other. The board's header lists each paired machine with how many
+    of this machine's projects it builds, in red with `down` when it does not answer. The board then keeps the
+    project's last state, with a note saying how old it is, and the commands say `UNREACHABLE`.
+  - Not covered: one project on two machines at once, or only some of a project's tickets. Machines that are
+    not on one network. Files git does not track, except `swairm.json`: the other machine needs git, the agent
+    command logged in and the project's own tools. Check logs, job logs and transcripts from before the move,
+    which stay on the machine that made them. `swairm activity`, `swairm tokens` and the MCP `image` tool, which
+    in a checkout built elsewhere read this machine's older copy. git LFS and submodules, which were not tried.
+    Both machines must run releases that speak the same version of the link. It was run between two Macs; Linux
+    and Windows compile.
+- **A limit reset you use ends the wait for the usage limit, and you are told when the limit stops building.**
+  After an agent was refused for the Claude plan's usage limit, every repository waited until the reset time the
+  refusal gave, days for the weekly limit, even if you had used one of the limit resets Anthropic sometimes
+  gives (Claude's Settings, then Usage). Now, while an account waits, swairm reads the plan's usage every minute.
+  When the usage falls before its window resets, launching starts again within a minute (`RESUMED usage limit
+  reset early`), and tickets parked with `swairm schedule reset` start too. When building stops for the limit
+  you get one notification for the machine, "Swarm: usage limit reached", which says until when and opens
+  Claude's usage settings when clicked. It goes away when building starts again. Turn it off with the new
+  `usage-limit` box in `notify_tags`. swairm never uses a reset for you and cannot tell whether you have one; to
+  keep building past the limit with nobody at the machine, turn on Claude's extra usage or use an API key. Not
+  seen: a reset used before the daemon has any earlier reading of that account, and a fall of less than one
+  point ([decision 0091](decisions/0091-a-limit-reset-used-by-hand-ends-the-usage-wait.md)).
+
+### Docs
+
+- **A What's new page on the website.** The main new things in every release since 0.1.0, newest first, each
+  with a few lines and a picture or a terminal example where there is one, a filter by feature area, and a link
+  to the page that explains it in full. The home page shows the last three releases, and each feature page
+  lists what is new in it.
+- **A feature page for More machines**, with pictures of the board while a project is built elsewhere.
 
 ## 0.20.0 (2026-12-22)
 

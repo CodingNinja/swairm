@@ -1,4 +1,4 @@
-// swairm website: copy buttons, install tabs, the feature showcase, the header menu and the screenshot lightbox.
+// swairm website: copy buttons, install tabs, the feature showcase, the header menu, the What's new page and the screenshot lightbox.
 (function () {
   'use strict';
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -81,6 +81,56 @@
     document.addEventListener('click', function (e) { if (d.open && !d.contains(e.target)) d.open = false; });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && d.open) { d.open = false; d.querySelector('summary').focus(); } });
   });
+
+  // What's new: the release chips follow the scroll, and the area filter shows one area's news.
+  (function () {
+    var chips = Array.prototype.slice.call(document.querySelectorAll('.vchips a'));
+    if (!chips.length) return;
+    var rels = Array.prototype.slice.call(document.querySelectorAll('section.rel'));
+    var sel = document.getElementById('wn-area'), note = document.getElementById('wn-note');
+    function mark(id) {
+      chips.forEach(function (c) {
+        var on = c.getAttribute('href') === '#' + id;
+        c.classList.toggle('on', on);
+        if (on) { var box = c.parentNode; box.scrollTo({ left: c.offsetLeft - box.clientWidth / 2 + c.offsetWidth / 2, behavior: reduce ? 'auto' : 'smooth' }); }
+      });
+    }
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) mark(e.target.id); });
+      }, { rootMargin: '-30% 0px -60% 0px' });
+      rels.forEach(function (r) { io.observe(r); });
+    }
+    function filter(area) {
+      var shown = 0, inRel = 0;
+      rels.forEach(function (r, n) {
+        var any = false;
+        r.querySelectorAll('.nf').forEach(function (f) {
+          var hide = !!area && f.dataset.area !== area;
+          f.hidden = hide; if (!hide) { any = true; shown++; }
+        });
+        r.querySelectorAll('.nfgrid').forEach(function (g) { g.hidden = !g.querySelector('.nf:not([hidden])'); });
+        r.querySelectorAll('.also').forEach(function (a) { a.hidden = !!area; });
+        r.hidden = !any; chips[n].hidden = !any;
+        if (any) inRel++;
+      });
+      if (!area) { note.hidden = true; return; }
+      var name = sel.options[sel.selectedIndex].text;
+      note.textContent = shown + (shown === 1 ? ' new thing' : ' new things') + ' in ' + name + ', across ' + inRel + (inRel === 1 ? ' release. ' : ' releases. ');
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Show everything';
+      b.addEventListener('click', function () { sel.value = ''; go(''); });
+      note.appendChild(b); note.hidden = false;
+    }
+    function go(area) {
+      filter(area);
+      var u = new URL(location.href);
+      if (area) u.searchParams.set('area', area); else u.searchParams.delete('area');
+      history.replaceState(null, '', u);
+    }
+    sel.addEventListener('change', function () { go(sel.value); window.scrollTo({ top: document.querySelector('.vbar').offsetTop - 62, behavior: 'auto' }); });
+    var want = new URLSearchParams(location.search).get('area');
+    if (want && sel.querySelector('option[value="' + want.replace(/[^a-z]/g, '') + '"]')) { sel.value = want; filter(want); }
+  })();
 
   // Lightbox for every screenshot.
   var lb = document.querySelector('dialog.lb');
