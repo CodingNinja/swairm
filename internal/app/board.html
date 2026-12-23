@@ -1064,13 +1064,17 @@ function mnode(x,y){
 // inStep: every looping animation counts from the page's time zero, so the live dots and beats pulse together however
 // late their element came. Their lengths all divide 4 s.
 function inStep(){for(const a of document.getAnimations())if(a.startTime!==0&&a.effect?.getTiming().iterations===Infinity)a.startTime=0}
+// awayGone: what an empty board says of a project whose machine does not answer, in place of "no tickets yet".
+const awayGone=()=>`${esc(st.repo)} is built on ${esc(st.away)}, which does not answer. Its tickets are there, not lost: it goes on being built if that machine is on, and shows here again when it answers.`;
 function renderHead(){
   setH($('#pjb'),`<span class="pdot${st.repo==='*'?' all':st.conduct?' on':''}"></span><span class="nm">${st.repo==='*'?'All projects':esc(st.repo||'No project')}</span>${st.away?`<span class="onm${st.away_err?' bad':''}" title="Built on ${esc(st.away)}: its tickets, agents and jobs are there, and this is that machine’s board of it. This machine’s checkout follows what lands. To bring it back: swairm send here, in its folder.">on ${esc(st.away)}</span>`:st.guest?`<span class="onm" title="Built here for ${esc(st.guest)}, which sent it: its owner is told there of what its agents need.">for ${esc(st.guest)}</span>`:''}<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>`);
   const T=st.tickets||[], c={};for(const [k] of FS)c[k]=T.filter(t=>t.state===k).length;
   const n=FS.reduce((a,[k])=>a+c[k],0), ct=(k,v,l)=>`<span class="ct"><i class="s-${k}"></i><span><b>${v}</b> ${l}</span></span>`;
   $('#moden').textContent=c.building+c.review||'';
   const J=st.jobs||[], nd=J.filter(j=>j.type==='daemon').length, no=J.length-nd;setH($('#jobsb'),`<span class="mv"><span><b>${nd}</b> ${nd===1?'daemon':'daemons'}</span><span><b>${no}</b> ${no===1?'job':'jobs'}</span></span>`);
-  setH($('#stats'),st.away_err?`<span class="pill bad" title="${esc(st.away_err)}">${esc(st.repo)} is built on ${esc(st.away)}, which does not answer. It goes on being built there if that machine is on, and shows here again when it answers.</span>`:`<span class="prog">${n?segBar(c,n,false,`${c.landed} of ${T.length} tickets landed`):''}<span><b>${c.landed}</b>/${T.length} landed</span></span>${ct('review',c.review,'review')}${ct('building',c.building,'building')}${ct('ready',c.ready,'ready')}${ct('waiting',c.waiting+c.hold,'backlog')}<span class="spend"><b>$${(st.cost||0).toFixed(2)}</b> spent</span>${staleSt()?`<span class="pill warn" title="The daemon is rebuilding this project's state; this is what it was then">as of ${ago(st.now)} ago · refreshing…</span>`:''}`);
+  // A machine that does not answer: its last state stays on the board, marked with its age; with none to show, one line says where the tickets are.
+  const asof=st.away_as_of?`<span class="pill bad" title="${esc(st.away_err)}. This is ${esc(st.repo)} as ${esc(st.away)} last showed it; it goes on being built there if that machine is on.">${esc(st.away)} does not answer · as of ${ago(st.away_as_of)} ago</span>`:'';
+  setH($('#stats'),st.away_err&&!st.away_as_of?`<span class="pill bad" title="${esc(st.away_err)}">${awayGone()}</span>`:asof+`<span class="prog">${n?segBar(c,n,false,`${c.landed} of ${T.length} tickets landed`):''}<span><b>${c.landed}</b>/${T.length} landed</span></span>${ct('review',c.review,'review')}${ct('building',c.building,'building')}${ct('ready',c.ready,'ready')}${ct('waiting',c.waiting+c.hold,'backlog')}<span class="spend"><b>$${(st.cost||0).toFixed(2)}</b> spent</span>${staleSt()?`<span class="pill warn" title="The daemon is rebuilding this project's state; this is what it was then">as of ${ago(st.now)} ago · refreshing…</span>`:''}`);
   renderHealth();
   const gh=gateHTML();$('#gate').hidden=!gh;setH($('#gate'),gh);if(MU.repo===repo)renderMach();
   const builders=(st.agents||[]).filter(a=>a.role==='builder').length, on=st.conduct, lanes=pendingLanes??st.lanes, all=st.repo==='*', over=builders-lanes;
@@ -1165,7 +1169,7 @@ function renderFilters(){
   const ft=filterTerms();
   if(ft.length&&st.repo!=='*')h+=isFocus(st.repo,ft)?`<button class="ghost on" data-unfocus="${esc(st.repo)}" data-uterms="${esc(JSON.stringify(ft))}" title="Stop focusing on these; the rest of the focus stays">Focused · stop</button>`
     :`<button class="ghost" data-focus="${esc(JSON.stringify(ft))}" data-frepo="${esc(st.repo)}" title="Add the tickets these filters show, and what they wait for, to the focus: they start before other ready work. Other work fills a lane only when none of them is ready">Focus on these</button>`;
-  el.html=h||'<span class="muted" title="Agents add them when they write tickets; by hand: swairm ticket set &lt;id&gt; epic=… labels=…">No epics, types or labels yet</span>';
+  el.html=h||(st.away_err?'':'<span class="muted" title="Agents add them when they write tickets; by hand: swairm ticket set &lt;id&gt; epic=… labels=…">No epics, types or labels yet</span>');
   if(FD){if(document.querySelector(`[data-fdd="${FD.g}"]`)){fdList();fdPlace()}else fdShow(null)}
 }
 function fdShow(g){const m=$('#fmenu');
@@ -1264,7 +1268,7 @@ Written on this Mac by Apple’s on-device model from the feature’s name and i
       ${brief}
       <div><div class="fnums"><b>${Math.round(100*r.pct)}%</b><span>${r.c.landed} of ${r.n} landed</span></div>${segBar(r.c,r.n,r.live,`${r.k?epicName(r.k):'No feature'}: ${r.c.landed} of ${r.n} landed`)}<div class="fsub">${nums}</div></div>
       <div class="ffoot"><div class="feta">${eta}</div><div class="fsp"><div class="k">${r.week?`${r.week} landed this week`:'Last 14 days'}</div>${spark(r.all,now)}</div></div></article>`};
-  el.html=(T.length?head:'')+(shown.length?`<div class="fgal">${shown.map(t=>card(t)).join('')}</div>`:`<div class="empty">${T.length?'Every feature is finished. Tick “Show finished” to see them.':(st.tickets||[]).length?'No tickets match these filters.':'No tickets yet.'}</div>`)+
+  el.html=(T.length?head:'')+(shown.length?`<div class="fgal">${shown.map(t=>card(t)).join('')}</div>`:`<div class="empty">${T.length?'Every feature is finished. Tick “Show finished” to see them.':(st.tickets||[]).length?'No tickets match these filters.':st.away_err?awayGone():'No tickets yet.'}</div>`)+
     (!showFin&&fin&&shown.length?`<div class="muted" style="padding:10px 2px">${fin} finished feature${fin===1?'':'s'} hidden. <a class="link" id="fshowfin">Show them</a></div>`:'');
   el.querySelectorAll('.fcard').forEach(c=>c.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===c){e.preventDefault();c.click()}});
   $('#fshowfin')&&($('#fshowfin').onclick=()=>{$('#showfin').checked=true;LS.set('swairm.showfin','1');renderFeatures()});
@@ -1438,7 +1442,7 @@ function renderBoard(){
     return `<div class="ms ${isCol?'collapsed':''}" data-m="${esc(m)}"><div class="head"><span>${isCol?'▸':'▾'}</span><span class="name" title="${esc(tip)}">${name}</span>
       <div class="bar"><i style="width:${pct}%"></i></div><span class="muted">${dn}/${all.length} done${complete?' · complete':''}${hidden?` · ${hidden} older done hidden`:''}</span></div>
       <div class="cols">${COLS.map(([k,l])=>{const cs=vis.filter(t=>colOf(t.state)===k);
-        return `<div class="col ${k}"${k==='done'&&DMH.has(m)?` style="min-height:${DMH.get(m)}px"`:''}><h3>${l} ${cs.length}</h3><div class="cards">${cs.map(t=>card(t)).join('')}</div></div>`}).join('')}</div></div>`}).join('')||(T0.length?'<div class="empty">No tickets match these filters. <a class="link" data-fclear>Clear filters</a></div>':'<div class="empty">No tickets yet. Ask an agent to plan the work: it writes tickets with swairm ticket import.</div>');
+        return `<div class="col ${k}"${k==='done'&&DMH.has(m)?` style="min-height:${DMH.get(m)}px"`:''}><h3>${l} ${cs.length}</h3><div class="cards">${cs.map(t=>card(t)).join('')}</div></div>`}).join('')}</div></div>`}).join('')||(T0.length?'<div class="empty">No tickets match these filters. <a class="link" data-fclear>Clear filters</a></div>':`<div class="empty">${st.away_err?awayGone():'No tickets yet. Ask an agent to plan the work: it writes tickets with swairm ticket import.'}</div>`);
   document.querySelectorAll('#board .ms').forEach(m=>{const c=m.querySelector('.col.done'),k=c?.querySelector('.cards');if(!k||!k.firstChild)return;
     const v=Math.round(Math.min(300,k.getBoundingClientRect().top-c.getBoundingClientRect().top+k.scrollHeight));
     if(DMH.get(m.dataset.m)!==v){DMH.set(m.dataset.m,v);c.setAttribute('style',`min-height:${v}px`)}const sc=dsc.get(m.dataset.m)||0;if(k.scrollTop!==sc)k.scrollTop=sc});

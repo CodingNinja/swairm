@@ -449,6 +449,30 @@ func TestGuestProjectKeepsNotificationsForItsSender(t *testing.T) {
 	}
 }
 
+// While the machine that builds a project does not answer, the board goes on showing the state it last gave,
+// with why and since when: an empty board would read as the tickets being gone.
+func TestBoardKeepsTheLastStateOfAMachineThatDoesNotAnswer(t *testing.T) {
+	d := namedRepo(t, "awaydown", `{"conduct": false}`)
+	r, _ := openRepo(d)
+	a := awayMark{On: "not-there", Since: time.Now(), Move: "m1"}
+	writeJSON(r.p("away.json"), a)
+	st := r.awayBoard(a, []string{"awaydown"})
+	if st.AwayErr == "" || !st.AwayAsOf.IsZero() || len(st.Tickets) != 0 || st.Away != "not-there" {
+		t.Fatalf("with nothing seen yet the board says only that the machine does not answer: %+v", st)
+	}
+	seen := time.Now().Add(-3 * time.Minute)
+	awayLast.Store(r.Main, awaySeen{move: "m1", at: seen, st: boardState{Repo: "awaydown", Tickets: make([]boardTicket, 2), Now: seen}})
+	st = r.awayBoard(a, []string{"awaydown"})
+	if st.AwayErr == "" || len(st.Tickets) != 2 || !st.AwayAsOf.Equal(seen) || time.Since(st.Now) > time.Minute {
+		t.Fatalf("the last state it gave stays, with when it was given: err %q, %d tickets, as of %v", st.AwayErr, len(st.Tickets), st.AwayAsOf)
+	}
+	a.Move = "m2" // sent there again since: the earlier stay's state is not this one's
+	if st = r.awayBoard(a, []string{"awaydown"}); len(st.Tickets) != 0 || !st.AwayAsOf.IsZero() {
+		t.Fatalf("another stay's state must not be shown: %+v", st)
+	}
+	os.Remove(r.p("away.json"))
+}
+
 func TestMachineNamesAndCodes(t *testing.T) {
 	for in, want := range map[string]string{"Davids Mac-mini": "davids-mac-mini", " Studio_2 ": "studio-2", "--x--": "x", "": ""} {
 		if got := cleanName(in); got != want {

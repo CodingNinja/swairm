@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -264,30 +265,48 @@ func serveRun(w http.ResponseWriter, req *http.Request) {
 
 // ---- the board ----
 
-// awayBoard is the board's state of a project built on another machine: that machine's own, or, when it does not
-// answer, an empty one that says so.
+// awaySeen is the last state of an away project its machine gave the board, and when: what the board goes on
+// showing, marked as old, while that machine does not answer.
+type awaySeen struct {
+	move string // the stay it is from: a project sent again starts with none
+	at   time.Time
+	st   boardState
+}
+
+var awayLast sync.Map // a project's main checkout -> awaySeen
+
+// awayBoard is the board's state of a project built on another machine: that machine's own. When it does not
+// answer, it is the last state it gave, with why and since when: an empty project would read as its tickets
+// being gone. With none to show (the daemon started since), an empty one that says so.
 func (r *Repo) awayBoard(a awayMark, names []string) boardState {
 	st := boardState{Repo: r.Name(), Repos: names, Base: r.Cfg.Base, Away: a.On, Machine: machineNow(), Machines: boardMachines(), Now: time.Now(),
 		Agents: []boardAgent{}, Tickets: []boardTicket{}, Questions: []Question{}, Events: []string{}}
+	down := func(why string) boardState {
+		if v, ok := awayLast.Load(r.Main); ok && v.(awaySeen).move == a.Move {
+			last := v.(awaySeen)
+			st = last.st
+			st.Now, st.AwayAsOf, st.Machine = time.Now(), last.at, machineNow()
+		}
+		st.Repos, st.Away, st.AwayErr, st.Machines = names, a.On, why, boardMachines()
+		return st
+	}
 	p, ok := peers()[a.On]
 	if !ok {
-		st.AwayErr = a.On + " is not paired with this machine any more"
-		return st
+		return down(a.On + " is not paired with this machine any more")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	resp, err := p.do(ctx, http.MethodGet, "/board/api/state?repo="+url.QueryEscape(r.Name()), nil, "")
 	if err != nil {
-		st.AwayErr = err.Error()
-		return st
+		return down(err.Error())
 	}
 	defer resp.Body.Close()
 	var got boardState
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&got) != nil || got.Repo != r.Name() {
-		st.AwayErr = a.On + " does not have " + r.Name() + " (swairm machines)"
-		return st
+		return down(a.On + " does not have " + r.Name() + " (swairm machines)")
 	}
 	got.Repos, got.Away, got.Guest, got.Machines = names, a.On, "", st.Machines // this machine's own view of the machines
+	awayLast.Store(r.Main, awaySeen{move: a.Move, at: time.Now(), st: got})
 	return got
 }
 

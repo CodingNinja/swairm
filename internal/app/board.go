@@ -198,10 +198,11 @@ type boardState struct {
 	HealthRan time.Time      `json:"health_ran,omitzero"` // when the health checks last ran; zero: never
 	Machine   machineState   `json:"machine"`
 	Now       time.Time      `json:"now"`
-	Away      string         `json:"away,omitempty"`     // the machine that builds the project, when it is not this one (away.go)
-	AwayErr   string         `json:"away_err,omitempty"` // why that machine's state of it is not shown
-	Guest     string         `json:"guest,omitempty"`    // the machine the project is built here for
-	Machines  []boardMachine `json:"machines,omitempty"` // the machines this one is paired with, and whether each answers
+	Away      string         `json:"away,omitempty"`      // the machine that builds the project, when it is not this one (away.go)
+	AwayErr   string         `json:"away_err,omitempty"`  // why that machine's state of it is not shown, or not fresh
+	AwayAsOf  time.Time      `json:"away_as_of,omitzero"` // with AwayErr: when that machine last gave the state shown
+	Guest     string         `json:"guest,omitempty"`     // the machine the project is built here for
+	Machines  []boardMachine `json:"machines,omitempty"`  // the machines this one is paired with, and whether each answers
 }
 
 // boardFocus is one group of a focus as the board shows it: its terms, how many tickets it starts first, whose
