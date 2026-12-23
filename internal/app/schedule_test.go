@@ -135,3 +135,88 @@ func TestScheduleReleasesHolds(t *testing.T) {
 		t.Fatal("an unknown time is refused")
 	}
 }
+
+// A limit reset used by hand ends the wait: the daemon's reading shows the usage fell before its window's reset, so
+// launching starts again and schedules on reset are released, and the refused agent's log read again does not bring
+// the wait back. A figure that only rounded, or a window that reset at its time, is no early reset (decision 0091).
+func TestLimitResetEndsWait(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	real := claudeAccount
+	defer func() { claudeAccount = real }()
+	claudeAccount = func() string { return "acct-a" }
+	now := time.Now()
+	week, session := now.Add(72*time.Hour), now.Add(3*time.Hour)
+	reading := func(at time.Time, w, s float64) planQuota { // s < 0: no five-hour window
+		q := planQuota{Week: &quotaWindow{Used: w, Resets: week}, At: at}
+		if s >= 0 {
+			q.Session = &quotaWindow{Used: s, Resets: session}
+		}
+		return q
+	}
+	started := now.Add(-10 * time.Minute)
+	noteLimit("acct-a", started, true, session, "five_hour")
+	if l := readLimit("acct-a"); !l.Until.Equal(session.Add(limitMargin)) || l.Since.IsZero() {
+		t.Fatalf("the refusal sets the wait: %+v", l)
+	}
+	d := newRepo(t, "")
+	sw(t, d, "", "ticket", "new", "--id", "n", "--title", "night")
+	out, c := sw(t, d, "", "schedule", "reset", "id:n")
+	must(t, "SCHEDULED 1 on hold", out, c)
+	r, _ := openRepo(d)
+	var o strings.Builder
+	s, err := newSupervisor(r, &Env{Out: &o}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.limited() {
+		t.Fatal("refused: launching waits")
+	}
+
+	noteReading("acct-a", reading(time.Now(), 40, 100)) // the first reading: nothing to compare it with
+	noteReading("acct-a", reading(time.Now(), 40.6, 100))
+	r.runSchedules(time.Now())
+	if !s.limited() || !readLimit("acct-a").Early.IsZero() {
+		t.Fatal("usage that grows is no reset")
+	}
+	if tk, _ := r.load("n"); tk.State != Hold {
+		t.Fatal("released before the reset")
+	}
+
+	noteReading("acct-a", reading(time.Now(), 0, -1)) // a limit reset used: no usage left
+	if s.limited() {
+		t.Fatal("the reset was used: launching starts again")
+	}
+	must(t, "RESUMED usage limit reset early (a limit reset was used)", o.String(), 0)
+	r.runSchedules(time.Now())
+	if tk, _ := r.load("n"); tk.State != Open {
+		t.Fatalf("the schedule on reset is due once the limit reset early: %s", tk.State)
+	}
+
+	// The refused agent's log, read again by a new supervisor, does not bring the wait back; a new agent's refusal does.
+	noteLimit("acct-a", started, true, session, "five_hour")
+	if l := readLimit("acct-a"); !l.Until.IsZero() {
+		t.Fatalf("an old refusal brought the wait back: %+v", l)
+	}
+	noteLimit("acct-a", time.Now(), true, session, "five_hour")
+	if l := readLimit("acct-a"); !l.Until.Equal(session.Add(limitMargin)) {
+		t.Fatalf("a new refusal waits again: %+v", l)
+	}
+
+	a := reading(now, 67.7, 50)
+	for _, x := range []struct {
+		why  string
+		b    planQuota
+		want bool
+	}{
+		{"the session reset early", reading(now.Add(time.Minute), 67.7, -1), true},
+		{"the week fell early", reading(now.Add(time.Minute), 3, 50), true},
+		{"the limit was raised", reading(now.Add(time.Minute), 34, 25), true},
+		{"a figure that only rounded", reading(now.Add(time.Minute), 67, 50), false},
+		{"the session ended at its time", reading(session.Add(time.Minute), 67.7, -1), false},
+		{"the week reset at its time", planQuota{Week: &quotaWindow{Used: 1, Resets: week.AddDate(0, 0, 7)}, At: week.Add(time.Minute)}, false},
+	} {
+		if got := fellEarly(a, x.b); got != x.want {
+			t.Errorf("%s: fellEarly %v, want %v", x.why, got, x.want)
+		}
+	}
+}

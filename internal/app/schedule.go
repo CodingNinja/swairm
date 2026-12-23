@@ -17,12 +17,18 @@ import (
 // machine that runs agents under that account waits for it (decision 0076). Claude Code's stream says so in a
 // rate_limit_event: status "rejected" when a request was refused, with resetsAt in Unix seconds; "allowed_warning"
 // near the limit, with the same reset time. The record is kept per account, so a switch to another login (or, later,
-// agents run under several) waits only for the account that is spent.
+// agents run under several) waits only for the account that is spent. A wait also ends when the daemon's reading of
+// the plan's usage shows it fell before its window's reset: a limit reset was used, or the limit raised (decision
+// 0091, noteReading).
 type usageLimit struct {
-	Until      time.Time `json:"until,omitzero"`  // launching waits till then: an agent was refused
-	Kind       string    `json:"kind,omitempty"`  // which window, e.g. five_hour, seven_day
-	Resets     time.Time `json:"resets,omitzero"` // when the window nearest its limit resets: a warning or the owner said
-	ResetsKind string    `json:"resets_kind,omitempty"`
+	Until      time.Time  `json:"until,omitzero"`  // launching waits till then: an agent was refused
+	Kind       string     `json:"kind,omitempty"`  // which window, e.g. five_hour, seven_day
+	Since      time.Time  `json:"since,omitzero"`  // when the refusal that set Until was seen
+	Resets     time.Time  `json:"resets,omitzero"` // when the window nearest its limit resets: a warning or the owner said
+	ResetsKind string     `json:"resets_kind,omitempty"`
+	Early      time.Time  `json:"early_reset,omitzero"` // the reading that showed the usage fall before its window's reset
+	Seen       *planQuota `json:"seen,omitempty"`       // the account's latest reading, which the next one is compared with
+	Told       time.Time  `json:"told,omitzero"`        // the Until the owner was told of, so once for the machine (tellLimit)
 }
 
 // limitMargin: wait a minute past the reset Claude Code gives, so the first launch is not refused again.
@@ -72,16 +78,19 @@ func setLimit(acct string, fn func(l *usageLimit) bool) {
 }
 
 // noteLimit records, for the account an agent ran under, a refusal (refused) or a warning's reset time. Times past
-// are ignored, so re-reading an old log changes nothing; a later refusal wins.
-func noteLimit(acct string, refused bool, at time.Time, kind string) {
+// are ignored, so re-reading an old log changes nothing; a later refusal wins. So is the refusal of an agent started
+// before the limit was seen reset early: its log, read again by a new supervisor, tells of the limit before the reset.
+func noteLimit(acct string, started time.Time, refused bool, at time.Time, kind string) {
 	if !at.After(time.Now()) {
 		return
 	}
 	at = at.Add(limitMargin)
 	setLimit(acct, func(l *usageLimit) bool {
 		switch {
+		case refused && started.Before(l.Early):
+			return false
 		case refused && at.After(l.Until):
-			l.Until, l.Kind = at, kind
+			l.Until, l.Kind, l.Since = at, kind, time.Now()
 		case !refused && !at.Equal(l.Resets):
 			l.Resets, l.ResetsKind = at, kind
 		default:
@@ -91,23 +100,72 @@ func noteLimit(acct string, refused bool, at time.Time, kind string) {
 	})
 }
 
+// fallPoints: a window's usage must fall by this many points to count as reset early, more than the rounding
+// between the reply's whole and precise figures.
+const fallPoints = 1
+
+// noteReading keeps the daemon's reading q of the plan's usage as account acct's latest. Within a window the usage
+// only grows, so a window whose usage fell since the last reading, before that window's reset, was reset early (a
+// limit reset the owner used) or its limit raised: the account's wait ends, limited says so, and its schedules on
+// reset are due (runSchedules).
+func noteReading(acct string, q planQuota) {
+	setLimit(acct, func(l *usageLimit) bool {
+		last := l.Seen
+		l.Seen = &planQuota{Week: q.Week, Session: q.Session, At: q.At}
+		if last != nil && fellEarly(*last, q) {
+			l.Early = q.At
+			if q.At.Before(l.Until) {
+				l.Until = time.Time{}
+			}
+		}
+		return true
+	})
+}
+
+// fellEarly is whether a window's usage fell from reading a to reading b before a's reset of that window. A window
+// b no longer has (the five-hour one between sessions) has no usage.
+func fellEarly(a, b planQuota) bool {
+	for _, w := range [][2]*quotaWindow{{a.Week, b.Week}, {a.Session, b.Session}} {
+		was, now := w[0], w[1]
+		if was == nil || !b.At.Before(was.Resets) {
+			continue
+		}
+		used := 0.0
+		if now != nil {
+			used = now.Used
+		}
+		if used <= was.Used-fallPoints {
+			return true
+		}
+	}
+	return false
+}
+
 // limited is whether launching waits for the usage limit of the account new agents would run under; it says so
-// once when it starts waiting and when it ends.
+// once when it starts waiting and when it ends. The owner is told once for the machine (tellLimit), and the
+// notification is taken away when launching starts again.
 func (s *supervisor) limited() bool {
-	l := readLimit(claudeAccount())
+	acct := claudeAccount()
+	l := readLimit(acct)
 	if time.Now().Before(l.Until) {
 		if !l.Until.Equal(s.limitSaid) {
 			s.limitSaid = l.Until
 			s.e.say("LIMITED usage limit (%s) reached: launching waits until %s", l.Kind, l.Until.Local().Format("Mon 15:04"))
 			s.r.event("LIMITED usage limit (%s) reached: launching waits until %s", l.Kind, l.Until.Local().Format("Mon 15:04"))
+			s.r.tellLimit(acct, l.Until)
 		}
 		return true
 	}
 	if !s.limitSaid.IsZero() {
 		s.limitSaid, s.pauseUntil = time.Time{}, time.Time{}
 		s.pauseFor = time.Duration(s.r.Cfg.PauseMinutes) * time.Minute
-		s.e.say("RESUMED usage limit reset or another account: launching starts again")
-		s.r.event("RESUMED usage limit reset or another account: launching starts again")
+		why := "reset or another account"
+		if l.Until.IsZero() && l.Early.After(l.Since) {
+			why = "reset early (a limit reset was used)"
+		}
+		s.e.say("RESUMED usage limit %s: launching starts again", why)
+		s.r.event("RESUMED usage limit %s: launching starts again", why)
+		withdrawLimitNote()
 	}
 	return false
 }
@@ -331,6 +389,9 @@ func (r *Repo) runSchedules(now time.Time) {
 				}
 			}
 			ok := !x.At.IsZero() && !now.Before(x.At)
+			if x.When == "reset" && ls[x.Account].Early.After(x.Since) {
+				ok = true // the limit was reset early (a limit reset used) or raised: its reset has come
+			}
 			if id, is := strings.CutPrefix(x.When, "landed:"); is {
 				t, _ := r.load(id)
 				ok = t == nil || t.State == Landed

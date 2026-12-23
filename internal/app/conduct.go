@@ -781,13 +781,13 @@ func (x *running) readLog() {
 				if l.Status == "rejected" {
 					x.limit = at
 				}
-				noteLimit(a.Account, l.Status == "rejected", at, l.Kind)
+				noteLimit(a.Account, a.Started, l.Status == "rejected", at, l.Kind)
 			}
 		case "result":
 			a.Cost, a.Result = ev.Cost, lastLines(ev.Result, 1)
 			if at := limitFromResult(ev.Result); !at.IsZero() && a.Name != "" {
 				x.limit = at
-				noteLimit(a.Account, true, at, "")
+				noteLimit(a.Account, a.Started, true, at, "")
 			}
 			if w := windowOf(ev.Usage, a.Model); w > 0 {
 				a.Window = w

@@ -68,7 +68,9 @@ multiplied with its token budget by `handover_grow` for each hand-over of the ti
 [focus.go](focus.go) is the owner's focus: the tickets some filter terms match, and their deps, start first.
 [schedule.go](schedule.go) holds tickets the same terms match until an event (the usage reset, a time, a ticket
 landing) and releases them from the daemon's 30-second pass; it also keeps the machine's usage limit, read from the
-agents' `rate_limit_event`, during which no repository launches (decision 0076).
+agents' `rate_limit_event`, during which no repository launches (decision 0076). A reading of the plan's usage that
+falls before its window's reset, as when the owner uses a limit reset, ends the wait early, and the owner is told
+once for the machine when a wait starts, with a click that opens Claude's usage settings (decision 0091).
 [ticketset.go](ticketset.go) finds unfinished tickets and their dependencies. Other ready work fills free lanes.
 [work.go](work.go)'s `startOrder` is the one place that ranks what starts next.
 
@@ -280,9 +282,10 @@ directory is inside the repository's folder, with what that started (read with o
 share in the latest sample (one row per agent, job or program, each process counted once, an agent's detached
 jobs in its row); the last ten minutes
 are kept in memory only.
-[quota.go](quota.go) reads how much of the Claude plan's weekly limit is used every 10 minutes, with Claude Code's
-own login (never refreshed here), for the same pill (decision 0034), and has the token log written after each
-reading.
+[quota.go](quota.go) reads how much of the Claude plan's weekly limit is used every 10 minutes (every minute while
+the account waits for its usage limit), with Claude Code's own login (never refreshed here), for the same pill
+(decision 0034). It keeps each reading as the account's latest, to see the usage fall early (schedule.go,
+decision 0091), and has the token log written after a reading, at most every 10 minutes.
 [status.go](status.go) is the same picture as one screen in the terminal.
 [activity.go](activity.go) is the activity log: a row in `activity.csv` for each agent run, job, slot wait, wait,
 check, ticket state, question, gate run, reset and event, written where each ends, and `swairm activity`, which

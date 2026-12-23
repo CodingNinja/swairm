@@ -51,6 +51,7 @@ var notifyTags = []notifyTag{
 	{"question", "For you", "An agent asks you something only you can decide; answer from the notification", true},
 	{"message", "For you", "An agent sends you a message", true},
 	{"alert", "For you", "Something needs your look: a ticket waits for an answer (answer from the notification), an investigator could not fix it, an agent was stopped or used twice its token budget", true},
+	{"usage-limit", "For you", "The Claude plan's usage limit stopped new agents: the notification opens Claude's usage settings, where a limit reset, if you have one, starts them again", true},
 	{"p1", "Ticket priority", "About priority 1 tickets", true},
 	{"p2", "Ticket priority", "About priority 2 tickets and tickets with no priority", true},
 	{"p3", "Ticket priority", "About priority 3 tickets", true},
@@ -618,4 +619,57 @@ func (r *Repo) stopReply(n int, wait bool) {
 // notifierName is the notifier in use for doctor: the repository's command, herald, or "".
 func notifierName(cfgNotify string) string {
 	return cmp.Or(map[bool]string{true: "notify command"}[cfgNotify != ""], map[bool]string{true: "herald"}[heraldPath() != ""])
+}
+
+// usageSettings is the page of Claude's settings where the owner uses a limit reset (decision 0091).
+const (
+	usageSettings = "https://claude.ai/settings/usage"
+	limitNoteID   = "swairm-usage-limit"
+)
+
+// tellLimit tells the owner that account acct's usage limit stopped launching until until, once for the machine:
+// the first repository's supervisor to see the wait tells (usageLimit.Told). A click opens Claude's usage settings;
+// a limit reset used there ends the wait at the daemon's next reading (noteReading). A repository's own notify
+// command is told instead of Herald, with the settings page as $URL.
+func (r *Repo) tellLimit(acct string, until time.Time) {
+	h := heraldPath()
+	if os.Getenv("SWAIRM_NO_NOTIFY") != "" || h == "" && r.Cfg.Notify == "" || !r.sends("usage-limit", "", nil) {
+		return
+	}
+	first := false
+	setLimit(acct, func(l *usageLimit) bool {
+		first = !l.Told.Equal(until)
+		l.Told = until
+		return first
+	})
+	if !first {
+		return
+	}
+	title := "Swarm: usage limit reached"
+	msg := fmt.Sprintf("Building waits until %s. Have a limit reset? Click to use it and building carries on.", until.Local().Format("Mon 15:04"))
+	var c *exec.Cmd
+	if r.Cfg.Notify != "" {
+		c = exec.Command("sh", "-c", r.Cfg.Notify)
+		c.Env = append(os.Environ(), "TITLE="+title, "MESSAGE="+msg, "URL="+usageSettings)
+	} else {
+		c = exec.Command(h, append(r.heraldArgs(heraldNote{Title: title, Subtitle: "Claude usage limit", Message: msg,
+			Thread: "swairm", Level: "timeSensitive", Relevance: .8, Open: usageSettings}), "--id", limitNoteID)...)
+	}
+	detach(c)
+	if c.Start() == nil {
+		go c.Wait()
+	}
+}
+
+// withdrawLimitNote takes the usage-limit notification away: launching has started again.
+func withdrawLimitNote() {
+	h := heraldPath()
+	if h == "" || os.Getenv("SWAIRM_NO_NOTIFY") != "" {
+		return
+	}
+	c := exec.Command(h, "remove", "--id", limitNoteID)
+	detach(c)
+	if c.Start() == nil {
+		go c.Wait()
+	}
 }

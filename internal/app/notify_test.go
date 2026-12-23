@@ -355,3 +355,38 @@ func TestWatchedTicket(t *testing.T) {
 		t.Fatal("an unwatched ticket still has every event sent")
 	}
 }
+
+// The usage limit is told once for the machine, by the first repository that sends it, with a click that opens
+// Claude's usage settings; it is taken away when launching starts again. A repository's own notify command gets the
+// settings page as $URL (decision 0091).
+func TestUsageLimitNotice(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	_, calls, seen := heraldStub(t)
+	until := time.Now().Add(3 * time.Hour)
+	off, _ := openRepo(newRepo(t, `{"conduct": false, "notify_tags": ["question"]}`))
+	off.tellLimit("acct-a", until) // it sends no usage-limit notice, so it leaves the telling to one that does
+	a, _ := openRepo(newRepo(t, `{"conduct": false}`))
+	b, _ := openRepo(newRepo(t, `{"conduct": false}`))
+	a.tellLimit("acct-a", until)
+	l := seen("Swarm: usage limit reached", "--id "+limitNoteID)
+	for _, w := range []string{"--on-click open:" + usageSettings, "--level timeSensitive", "Building waits until " + until.Local().Format("Mon 15:04")} {
+		if !strings.Contains(l, w) {
+			t.Fatalf("the usage-limit notification lacks %q: %s", w, l)
+		}
+	}
+	b.tellLimit("acct-a", until) // another repository sees the same wait
+	withdrawLimitNote()
+	seen("remove --id " + limitNoteID)
+	if got, _ := os.ReadFile(calls); strings.Count(string(got), "usage limit reached") != 1 {
+		t.Fatalf("want the wait told once for the machine:\n%s", got)
+	}
+
+	told := filepath.Join(t.TempDir(), "told")
+	own, _ := openRepo(newRepo(t, `{"conduct": false, "notify": "echo \"$TITLE|$URL\" > `+told+`"}`))
+	own.tellLimit("acct-a", until.Add(time.Hour)) // a later wait
+	for end := time.Now().Add(5 * time.Second); readFile(told) == "" && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+	}
+	if got := readFile(told); got != "Swarm: usage limit reached|"+usageSettings+"\n" {
+		t.Fatalf("the notify command was told %q", got)
+	}
+}

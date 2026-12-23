@@ -36,10 +36,11 @@ type planQuota struct {
 }
 
 var (
-	quotaEvery = 10 * time.Minute
-	quotaURL   = "https://api.anthropic.com/api/oauth/usage"
-	quotaMu    sync.Mutex
-	quotaNow   *planQuota
+	quotaEvery   = 10 * time.Minute
+	limitedEvery = time.Minute // while the account logged in waits for its usage limit (quotaLoop)
+	quotaURL     = "https://api.anthropic.com/api/oauth/usage"
+	quotaMu      sync.Mutex
+	quotaNow     *planQuota
 
 	errNoLogin = errors.New("no Claude login")
 )
@@ -70,17 +71,31 @@ var claudeLogin = func() (string, time.Time) {
 	return c.OAuth.Token, time.UnixMilli(c.OAuth.ExpiresAt)
 }
 
-// quotaLoop reads the plan's limits until stop is closed, and after each reading writes every repository's rows
-// of the token log (tokenlog.go).
+// quotaLoop reads the plan's limits until stop is closed, keeps each reading as the account's latest (noteReading),
+// and writes every repository's rows of the token log (tokenlog.go) after a reading, at most every quotaEvery.
+// While the account logged in waits for its usage limit it reads every limitedEvery, so that a limit reset the owner
+// uses ends the wait within a minute (decision 0091).
 func quotaLoop(stop chan struct{}) {
+	var logged time.Time
 	for {
 		now := time.Now()
 		readQuota(now)
-		logTokens(now)
+		acct := claudeAccount()
+		if q := quotaView(); q != nil && q.Err == "" && q.At.Equal(now) {
+			noteReading(acct, *q)
+		}
+		if now.Sub(logged) >= quotaEvery {
+			logTokens(now)
+			logged = now
+		}
+		wait := quotaEvery
+		if now.Before(readLimit(acct).Until) {
+			wait = min(wait, limitedEvery)
+		}
 		select {
 		case <-stop:
 			return
-		case <-time.After(quotaEvery):
+		case <-time.After(wait):
 		}
 		if quitting.Load() {
 			return
