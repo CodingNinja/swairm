@@ -40,8 +40,13 @@ func TestMain(m *testing.M) {
 	os.Setenv("SWAIRM_LISTEN", "127.0.0.1") // a daemon a test starts answers other machines on this one only
 	os.Setenv("SWAIRM_NO_SUMMARY", "1")     // never compile or run the on-device model helper
 	os.Setenv("SWAIRM_AGENT_CMD", "false")  // tests never start a real agent
+	// A builder's own shell has the first three set, and a run or a check it starts the last two: the tests'
+	// commands are the owner's, from a plain shell, unless a test says otherwise.
 	os.Setenv("SWAIRM_AS", "")
-	os.Setenv("SWAIRM_HOOK", "")    // a builder's own shell has it set: these commands are not a hooked agent's
+	os.Setenv("SWAIRM_AGENT", "")
+	os.Setenv("SWAIRM_HOOK", "")
+	os.Setenv("SWAIRM_JOB", "")
+	os.Setenv("SWAIRM_CHECK", "")
 	os.Setenv("SWAIRM_LOAD", "0 0") // a quiet machine unless a test says otherwise: never the real load
 	for k, v := range map[string]string{"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": "/dev/null"} {
 		os.Setenv(k, v)
