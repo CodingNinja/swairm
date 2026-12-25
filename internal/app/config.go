@@ -112,7 +112,14 @@ board_port     the board's port (default 8770; the development binary swairm-dev
 board_name     the name the daemon gives the board with berth when it starts, if berth is installed: https://<name>.<the
                machine's berth domain> (default swairm; the development binary swairm-dev uses swairm-dev, and adds
                -dev to a name you set; "" or off: do not register; applies at the daemon's next restart)
-machine_name   what other machines call this one (default: the host's name); swairm pair and machines show it`
+machine_name   what other machines call this one (default: the host's name); swairm pair and machines show it
+rc             true: control swairm from claude.ai or the Claude app: the daemon keeps a Claude Code Remote
+               Control server running on this machine (swairm rc on turns it on and does the first-time setup;
+               default false). Agents cannot set the rc settings
+rc_after       minutes: a question, message or alert for you that nobody has dealt with after this long is told
+               to the Remote Control session, which can push it to your phone (default 2, -1 never)
+rc_awake       true: while the Remote Control server runs, a Mac on mains power does not go to sleep by itself
+               (default true)`
 
 // Config is swairm.json in the main checkout. Every key is optional; unknown keys are ignored.
 type Config struct {
@@ -182,6 +189,11 @@ type MachineConfig struct {
 	BoardName *string `json:"board_name"`
 	// MachineName is what other machines call this one (peer.go); "" is the host's name.
 	MachineName string `json:"machine_name"`
+	// Remote Control (rcstate.go): on or off, minutes before the owner is told of what waits for them (default 2,
+	// -1 never), and whether a Mac on mains power is kept awake meanwhile (nil is the default, true).
+	RC      bool  `json:"rc"`
+	RCAfter int   `json:"rc_after"`
+	RCAwake *bool `json:"rc_awake"`
 }
 
 // RerunRule says how to find a repository's failed tests in the gate log and how to run them again.
@@ -227,6 +239,7 @@ const (
 	defaultGateAt    = "03:00"
 	defaultGateLoad  = 50
 	defaultGateEvery = 5
+	defaultRCAfter   = 2
 )
 
 func loadConfig(main string) Config {
@@ -320,6 +333,13 @@ func machineConfig() MachineConfig {
 	}
 	if m.BoardPort <= 0 || m.BoardPort > 65535 {
 		m.BoardPort = 8770
+	}
+	if m.RCAfter == 0 {
+		m.RCAfter = defaultRCAfter
+	}
+	if m.RCAwake == nil {
+		awake := true
+		m.RCAwake = &awake
 	}
 	return m
 }
@@ -588,6 +608,11 @@ func contains(xs []string, x string) bool {
 // setConfig writes key=value pairs: each to its own file (swairm.json or the machine's), each file once, and only
 // when every pair is good. A value is JSON, or else text (a list: words separated by commas).
 func setConfig(e *Env, r *Repo, sets []string) int {
+	// Remote Control opens this machine to claude.ai: an agent the daemon started may not change how.
+	if os.Getenv("SWAIRM_AGENT") != "" && slices.ContainsFunc(sets, func(a string) bool { return strings.HasPrefix(a, "rc") }) {
+		e.say("REFUSED rc settings are the owner's")
+		return 2
+	}
 	known := map[string]setting{}
 	for _, s := range settings() {
 		known[s.key] = s
