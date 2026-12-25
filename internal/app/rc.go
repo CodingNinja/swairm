@@ -90,6 +90,11 @@ func rcStatus(st rcState) string {
 	}
 	if !watched && machineConfig().RCAfter >= 0 {
 		next = rcHello
+		if q := rcQuestionsWaiting(); q == 1 {
+			next += " (1 question waits)"
+		} else if q > 1 {
+			next += fmt.Sprintf(" (%d questions wait)", q)
+		}
 	}
 	n := fmt.Sprintf("%d sessions", len(sessions))
 	if len(sessions) == 1 {

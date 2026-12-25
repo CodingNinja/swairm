@@ -148,8 +148,13 @@ and keeps Claude Code's command timeouts long enough for it.
 [talk.go](talk.go) holds `msg`, `ask`, `answer` and `inbox`; [answerer.go](answerer.go) holds `confirm`,
 `followup` and the answerer agent. Messages are numbered files with a read cursor for
 each reader. A question to `human` notifies the owner. [notify.go](notify.go) tells the owner through Herald, or
-through the repository's own `notify` command when it sets one; with neither, nothing is sent (decision 0037).
+through the repository's own `notify` command when it sets one; with neither, no notification is sent (decision 0037).
 
+- **Where the owner is told.** Every question, message and alert for them passes through `tellNow`, on their
+  machine, also for a project built elsewhere (`tellFrom`). Whatever notifier runs, or none, it first queues the
+  event for the Remote Control session (`rcTell`, when `rc` is on), which hears of it only after `rc_after` minutes.
+  An answer takes the event back (`rcWithdraw`, from `stopReply`). `asked`, ticket events, jobs and the usage limit
+  (the session runs on the same plan) are not queued (decision 0094).
 - **Answering.** A question is a notification the owner answers from, and so is every notification about an open
   question: the "Asked" one when an agent asks another, and the alert when a ticket waits too long for an answer
   (decision 0047).

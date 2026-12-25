@@ -201,7 +201,9 @@ neither address nor token: it starts `swairm mcp --stdio` and gets the same tool
 on the machine, so the owner commands every project from claude.ai or the Claude app: what is building, answers,
 new tickets, reviews, lanes. Its session has swairm's tools and no shell, cannot change files, and asks the owner
 before it changes a setting. A question, message or alert nobody has dealt with after `rc_after` minutes is told
-to the session, which can push it to the phone. The first time, Claude Code asks two questions in the terminal, which
+to the session, which can push it to the phone: the other notifications come first and are unchanged, a `notify`
+command or no Herald makes no difference, and an answer given anywhere takes a question back. A question no session
+watches for stays queued, and `swairm rc` says how many wait. The first time, Claude Code asks two questions in the terminal, which
 only the owner answers. `swairm rc` shows the link, how many sessions there are, or what the server waits for;
 `swairm rc off` ends it. It takes a claude.ai plan and only outgoing HTTPS: no port, no tunnel. No agent can turn it
 on or off ([decision 0094](decisions/0094-the-owner-controls-swairm-from-claude-ai.md)).

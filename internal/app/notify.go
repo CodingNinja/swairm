@@ -340,8 +340,16 @@ func (r *Repo) tellOwner(kind, id, title, message string, q *Question) bool {
 }
 
 // tellNow tells the owner on this machine, through the repository's notify command or Herald; it is whether
-// Herald told them.
+// Herald told them. A question, message or alert is also queued for the Remote Control session (rcTell), whether
+// or not there is a notifier.
 func (r *Repo) tellNow(kind, id, title, message string, q *Question) bool {
+	if kind == "question" || kind == "message" || kind == "alert" {
+		ev := rcEvent{Project: r.Name(), Kind: kind, Who: id, Text: message}
+		if q != nil {
+			ev.N = q.N
+		}
+		rcTell(ev)
+	}
 	link := r.linkFor(id)
 	if q != nil {
 		link = r.questionLink(q.N)
@@ -584,12 +592,16 @@ func (r *Repo) stillShown(h string, n int) bool {
 }
 
 // withdrawQuestion takes question n's notification away once it is answered: the process waiting on it stops, and
-// Herald removes it from Notification Center.
+// Herald removes it from Notification Center. Its event for the Remote Control session is taken back too.
 func (r *Repo) withdrawQuestion(n int) { r.stopReply(n, false) }
 
 // stopReply stops the process that shows question n, or waits its turn to, and removes its notification; wait:
-// before returning, so that a new one can take its place.
+// before returning, so that a new one can take its place. Without wait the question is answered, here or on the
+// machine that builds its project (tellFrom), so its Remote Control event goes too.
 func (r *Repo) stopReply(n int, wait bool) {
+	if !wait {
+		rcWithdraw(r.Name(), n)
+	}
 	if r.guestOf() != "" { // its notification is on the machine the project is built for (away.go)
 		if os.Getenv("SWAIRM_NO_NOTIFY") == "" {
 			r.outbox(outNote{Withdraw: n})

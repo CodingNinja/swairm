@@ -76,6 +76,40 @@ func rcTell(ev rcEvent) {
 	})
 }
 
+// rcWithdraw takes back the event of project's question n, which was answered.
+func rcWithdraw(project string, n int) {
+	if !machineConfig().RC { // nothing is told while it is off, and the watcher drops an answered one later
+		return
+	}
+	dir := rcEventDir()
+	_ = withLock(rcEventLock(), func() error {
+		for _, f := range listJSON(dir) {
+			var ev rcEvent
+			if readJSON(f, &ev) == nil && ev.N == n && ev.Project == project {
+				_ = os.Remove(f)
+			}
+		}
+		return nil
+	})
+}
+
+// rcQuestionsWaiting is how many open questions are queued for a session to be told of.
+func rcQuestionsWaiting() (n int) {
+	_ = withLock(rcEventLock(), func() error {
+		for _, f := range listJSON(rcEventDir()) {
+			var ev rcEvent
+			if readJSON(f, &ev) != nil || ev.N == 0 {
+				continue
+			}
+			if _, state := rcLine(ev); state != rcDrop {
+				n++
+			}
+		}
+		return nil
+	})
+	return n
+}
+
 // cmdRCHook is swairm _rc <what>, run by a session's hooks. It prints nothing and exits 0 whatever happens, but for
 // the watcher's 2: Claude Code takes a 2 from any other hook as a refusal of the owner's prompt, and a Go program
 // that panics exits with 2.
