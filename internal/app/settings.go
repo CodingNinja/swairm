@@ -204,6 +204,10 @@ func settingsRoutes(mux *http.ServeMux) {
 				http.Error(w, "each change is key=value: "+s, http.StatusBadRequest)
 				return
 			}
+			if callerOf(req).Name != "" && strings.HasPrefix(k, "rc") { // Remote Control is each machine's own to set
+				http.Error(w, "forbidden: a machine sets its own "+k, http.StatusForbidden)
+				return
+			}
 			keys = append(keys, k)
 		}
 		var r, own *Repo

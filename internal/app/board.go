@@ -204,6 +204,7 @@ type boardState struct {
 	Init      string         `json:"init,omitempty"`      // the project arrived here and its init has not passed: "running", or why it failed (init.go)
 	Guest     string         `json:"guest,omitempty"`     // the machine the project is built here for
 	Machines  []boardMachine `json:"machines,omitempty"`  // the machines this one is paired with, and whether each answers
+	RC        boardRC        `json:"rc"`                  // this machine's Remote Control (boardrc.go)
 }
 
 // boardFocus is one group of a focus as the board shows it: its terms, how many tickets it starts first, whose
@@ -298,7 +299,7 @@ func boardHandler() http.Handler {
 		case want == allRepos && len(names) > 0:
 			b = allBoard(names)
 		case err != nil:
-			json.NewEncoder(w).Encode(boardState{Repos: names, Machines: boardMachines(), Now: time.Now()})
+			json.NewEncoder(w).Encode(boardState{Repos: names, Machines: boardMachines(), RC: rcBoard(), Now: time.Now()})
 			return
 		default:
 			_, b = r.cachedBoard(names)
@@ -822,6 +823,7 @@ func boardHandler() http.Handler {
 	mux.HandleFunc("POST /api/health/ignore", func(w http.ResponseWriter, req *http.Request) { boardHealthAct(w, req, "ignore") })
 	mux.HandleFunc("POST /api/health/check", func(w http.ResponseWriter, req *http.Request) { boardHealthAct(w, req, "check") })
 	settingsRoutes(mux)   // the Settings window: every setting, and saving some as swairm config does
+	rcRoutes(mux)         // the header's Phone control: Remote Control (boardrc.go)
 	return awayProxy(mux) // a project built on another machine is answered by that machine (away.go)
 }
 
@@ -915,6 +917,7 @@ func (r *Repo) boardState() boardState {
 	st.Conduct, st.Lanes, st.MaxCtx, st.StopCtx, st.TokWarn = on, f.Lanes, r.Cfg.MaxContext, r.Cfg.StopContext, r.Cfg.TokenWarn
 	st.Jobs, st.Machine = r.boardJobs(), slotsNow(r)
 	st.Guest, st.Machines, st.Init = r.guestOf(), boardMachines(), r.initShown()
+	st.RC = rcBoard()
 	st.Health, st.HealthRan = r.boardHealth()
 	byTicket := map[string]boardAgent{}
 	worked := map[string][]string{}

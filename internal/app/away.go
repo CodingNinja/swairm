@@ -279,7 +279,7 @@ var awayLast sync.Map // a project's main checkout -> awaySeen
 // answer, it is the last state it gave, with why and since when: an empty project would read as its tickets
 // being gone. With none to show (the daemon started since), an empty one that says so.
 func (r *Repo) awayBoard(a awayMark, names []string) boardState {
-	st := boardState{Repo: r.Name(), Repos: names, Base: r.Cfg.Base, Away: a.On, Machine: machineNow(), Machines: boardMachines(), Now: time.Now(),
+	st := boardState{Repo: r.Name(), Repos: names, Base: r.Cfg.Base, Away: a.On, Machine: machineNow(), Machines: boardMachines(), RC: rcBoard(), Now: time.Now(),
 		Agents: []boardAgent{}, Tickets: []boardTicket{}, Questions: []Question{}, Events: []string{}}
 	down := func(why string) boardState {
 		if v, ok := awayLast.Load(r.Main); ok && v.(awaySeen).move == a.Move {
@@ -287,7 +287,7 @@ func (r *Repo) awayBoard(a awayMark, names []string) boardState {
 			st = last.st
 			st.Now, st.AwayAsOf, st.Machine = time.Now(), last.at, machineNow()
 		}
-		st.Repos, st.Away, st.AwayErr, st.Machines = names, a.On, why, boardMachines()
+		st.Repos, st.Away, st.AwayErr, st.Machines, st.RC = names, a.On, why, boardMachines(), rcBoard()
 		return st
 	}
 	p, ok := peers()[a.On]
@@ -306,6 +306,7 @@ func (r *Repo) awayBoard(a awayMark, names []string) boardState {
 		return down(a.On + " does not have " + r.Name() + " (swairm machines)")
 	}
 	got.Repos, got.Away, got.Guest, got.Machines = names, a.On, "", st.Machines // this machine's own view of the machines
+	got.RC = st.RC                                                              // and its own Remote Control
 	awayLast.Store(r.Main, awaySeen{move: a.Move, at: time.Now(), st: got})
 	return got
 }

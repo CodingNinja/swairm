@@ -81,7 +81,7 @@ func (r *Repo) cachedBoard(names []string) (boardState, []byte) {
 // allBoard merges every repository's state into one.
 func allBoard(names []string) []byte {
 	_, b := cachedState(allRepos, func() boardState {
-		st := boardState{Repo: allRepos, Repos: names, Base: "base", Machine: machineNow(), Machines: boardMachines(), Now: time.Now()}
+		st := boardState{Repo: allRepos, Repos: names, Base: "base", Machine: machineNow(), Machines: boardMachines(), RC: rcBoard(), Now: time.Now()}
 		var events []string
 		paceSum := 0.0
 		for _, n := range names {

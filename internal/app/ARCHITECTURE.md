@@ -265,6 +265,10 @@ The macOS package runs it for the logged-in user ([postinstall](../../packaging/
 registered repository, on port 8770 by default. [allrepos.go](allrepos.go) is its All projects view. A card opens
 its ticket in a side sheet; its editor posts to `POST /api/ticket/edit`, where `boardEdit` runs `ticket set` as the
 owner and refuses what a started ticket's builder works from (decision 0035).
+[boardrc.go](boardrc.go) is Remote Control on the board, the header's Phone control: `GET /api/rc` gives the server's
+phase, link, reason and sessions, `POST /api/rc` is `swairm rc on|off` without a terminal, or a retry, and every
+board state carries the little of it the header shows, this machine's own even for a project built elsewhere. A
+paired machine may read it, never change it, nor set the `rc` settings (settings.go).
 [transcript.go](transcript.go) reads an agent's transcript from Claude Code's session file; `GET /api/agent/image`
 serves an image of a tool result from it, by the call's id, and only as PNG, JPEG, GIF or WebP.
 [summary.go](summary.go) writes a one-line description of each ticket in the Build view with the
