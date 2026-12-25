@@ -402,12 +402,18 @@ func TestRunThatMustQueueReturnsAtOnce(t *testing.T) {
 	load(t, 0.1, 0.1)
 	d := newRepo(t, `{"conduct": false}`)
 	sw(t, d, "", "config", "heavy_slots=1")
-	out, _ := sw(t, d, "", "run", "--bg", "--heavy", "--name", "hog", "--", "sleep 2")
+	// The hog holds the slot until the test releases it, however slow the machine (and ends by itself in the end).
+	release := filepath.Join(t.TempDir(), "release")
+	out, _ := sw(t, d, "", "run", "--bg", "--heavy", "--name", "hog", "--",
+		"i=0; while [ ! -e '"+release+"' ] && [ $i -lt 1200 ]; do sleep 0.1; i=$((i+1)); done")
 	must(t, "STARTED job:hog", out, 0)
 	defer sw(t, d, "", "run", "--stop", "hog")
-	for i := 0; i < 200; i++ {
+	for i := 0; ; i++ {
 		if held, _ := heavyUse(machineSlots()); len(held) == 1 {
 			break
+		}
+		if i == 3000 {
+			t.Fatal("the hog never took the heavy slot")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -417,6 +423,9 @@ func TestRunThatMustQueueReturnsAtOnce(t *testing.T) {
 	must(t, "Wait: swairm wait job:next", out, c)
 	if time.Since(began) > 5*time.Second {
 		t.Fatalf("a queued run must return at once, took %s", time.Since(began))
+	}
+	if err := os.WriteFile(release, nil, 0o644); err != nil {
+		t.Fatal(err)
 	}
 	out, _ = sw(t, d, "b1", "wait", "--for", "0.2", "job:next")
 	must(t, "ran-next", out, 0)
