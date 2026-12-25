@@ -38,6 +38,7 @@ func newRCFake(t *testing.T) *rcFake {
 	signal.Notify(sig, os.Interrupt)
 	t.Cleanup(func() { signal.Stop(sig) })
 	f.script("claude", `if [ "$1" = --version ]; then cat "$D/version"; exit; fi
+if [ "$1" = auth ]; then cat "$D/auth"; exit 1; fi
 echo "$$" >> "$D/pids"
 { pwd -P; printf '%s\n' "$@"; } > "$D/args"
 env > "$D/env"

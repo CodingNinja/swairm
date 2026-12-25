@@ -23,6 +23,20 @@ import (
 // rcOldest is the first Claude Code whose remote-control takes --settings.
 var rcOldest = [3]int{2, 1, 321}
 
+const (
+	rcNoClaude    = "the claude command is not on this machine's PATH"
+	rcNoClaudeFix = "install Claude Code, then swairm rc on"
+	rcAskFix      = "swairm rc on" // of Claude Code's two first questions alone: rcAsks knows them by it
+)
+
+// rcTooOld is why a version of Claude Code cannot run the server; "" when it can, or when it is not known.
+func rcTooOld(version string) string {
+	if v, ok := parseVersion(version); !ok || slices.Compare(v[:], rcOldest[:]) >= 0 {
+		return ""
+	}
+	return fmt.Sprintf("Claude Code %s is too old for this: it takes %d.%d.%d or later", version, rcOldest[0], rcOldest[1], rcOldest[2])
+}
+
 // rcServer keeps the server as the machine's settings want it. tick is called from one goroutine.
 type rcServer struct {
 	settings func() (string, error) // writes what a session loads and returns its --settings file
@@ -135,7 +149,7 @@ func (s *rcServer) gone() {
 func (s *rcServer) start(st rcState) {
 	exe, err := exec.LookPath(s.command)
 	if err != nil {
-		s.needsYou("the claude command is not on this machine's PATH", "install Claude Code, then swairm rc on")
+		s.needsYou(rcNoClaude, rcNoClaudeFix)
 		return
 	}
 	if s.version == nil {
@@ -154,8 +168,8 @@ func (s *rcServer) start(st rcState) {
 	default:
 		return
 	}
-	if v, ok := parseVersion(version); ok && slices.Compare(v[:], rcOldest[:]) < 0 {
-		s.needsYou(fmt.Sprintf("Claude Code %s is too old for this: it takes %d.%d.%d or later", version, rcOldest[0], rcOldest[1], rcOldest[2]), "claude update")
+	if why := rcTooOld(version); why != "" {
+		s.needsYou(why, "claude update")
 		return
 	}
 	file, err := s.settings()
@@ -170,9 +184,8 @@ func (s *rcServer) start(st rcState) {
 		return
 	}
 	defer log.Close() // the server has its own copy
-	c := exec.Command(exe, "remote-control", "--name", rcName(), "--spawn", "same-dir",
-		"--permission-mode", "default", "--settings", file, "--no-chrome")
-	c.Dir, c.Env, c.Stdout, c.Stderr = rcHome(), rcEnv(daemonEnv()), log, log // no Stdin: /dev/null
+	c := rcCommand(exe, file)
+	c.Stdout, c.Stderr = log, log // no Stdin: /dev/null
 	detach(c)
 	if err := c.Start(); err != nil {
 		s.waits(st, "it could not be started: "+oneLine(err.Error(), 160))
@@ -183,6 +196,14 @@ func (s *rcServer) start(st rcState) {
 		Name: rcName(), Phase: rcStarting, Told: st.Told, Tries: st.Tries}
 	s.logSize, s.looked = 0, time.Time{}
 	_ = updateRC(func(r *rcState) { *r = s.run }) // if it fails, the next tick writes it again
+}
+
+// rcCommand is the server's command, with the settings in file.
+func rcCommand(exe, file string) *exec.Cmd {
+	c := exec.Command(exe, "remote-control", "--name", rcName(), "--spawn", "same-dir",
+		"--permission-mode", "default", "--settings", file, "--no-chrome")
+	c.Dir, c.Env = rcHome(), rcEnv(daemonEnv())
+	return c
 }
 
 // rcEnv is env as the server's: with any of these three Remote Control refuses to start.
@@ -346,7 +367,7 @@ var rcReasons = []struct {
 	why, fix string
 }{
 	{any: []string{"not trusted", "got no answer"},
-		why: "Claude Code asks two questions before its first start, which only you can answer, in a terminal", fix: "swairm rc on"},
+		why: "Claude Code asks two questions before its first start, which only you can answer, in a terminal", fix: rcAskFix},
 	{any: []string{"organization's policy"}, and: "disableremotecontrol",
 		why: "disableRemoteControl in Claude Code's settings turns Remote Control off", fix: "take disableRemoteControl out of Claude Code's settings (managed settings: ask who manages them)"},
 	{any: []string{"disabled by your organization's policy", "turned off by your organization's policy"},

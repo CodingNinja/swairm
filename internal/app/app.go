@@ -64,6 +64,7 @@ See      status · board · role builder|reviewer|conductor|planner
 Agents   conduct on [--lanes N] | off: the daemon runs builders, reviewers, answerers and a coordinator
          (on by itself once tickets exist)
 Machine  install · uninstall · daemon [--status|--stop] · board [--open] · mcp [--new|off|--stdio] (for a remote agent)
+         rc [on|off] (control swairm from claude.ai or the Claude app)
          pair [CODE [ADDRESS]] · machines [forget NAME] · send <machine>|here (another machine builds this project)
          init (runs swairm.json's init here: it sets this machine up for the project; send runs it on arrival)
 Upkeep   gate · doctor [--fix | --ignore <id> | --ignored] · config [key[=value]...] (settings in effect; set one)
@@ -169,6 +170,10 @@ func Run(e *Env, args []string) int {
 		return cmdUninstall(e, args)
 	case "mcp":
 		return cmdMCP(e, args)
+	case "rc":
+		return cmdRC(e, args)
+	case "_rc": // a hook of a Remote Control session: it prints nothing, and starts no daemon
+		return cmdRCHook(e, args)
 	case "pair":
 		return cmdPair(e, args)
 	case "machines":

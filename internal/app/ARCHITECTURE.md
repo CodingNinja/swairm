@@ -320,6 +320,32 @@ at its next `tools/list` (no sessions). Check it: `daemon.json` in the machine's
 `tools/call` of the changed tool answers the new way. A stdio server is its client's: it stays on the version it
 started with until the client starts it again, though the commands it runs are the installed binary's.
 
+### Remote Control
+
+One `claude remote-control` server per machine lets the owner command swairm from claude.ai or the Claude app
+(decision 0094).
+
+- [rc.go](rc.go) is `swairm rc`: `rcStatus` is each phase's line, `rcTurnOn` checks Claude Code and its login
+  (`rcReady`), sets `rc` and waits for the server, and `rcAnswer` runs it once in the owner's terminal for Claude
+  Code's two first questions. `rcLoop` is the daemon's part: each second one `tick` of the server, under
+  `start.lock`, which `rcAnswer` holds to keep the daemon off. `rcTellOwner` sends the machine's one notification
+  about it, and `rcUninstall` stops it and removes its folders. The development binary runs one only with a
+  `SWAIRM_HOME` of its own (`rcServes`).
+- [rcserver.go](rcserver.go) is that server: `tick` starts it, adopts the one a previous daemon left, interrupts it
+  when `rc` is off, and restarts it for new settings or a new swairm while no session is in use. `rcReason` sorts
+  the end of its log into what only the owner can put right (told once); anything else is tried again, later each
+  time. `keepAwake` runs `caffeinate` beside it (`rc_awake`).
+- [rcstate.go](rcstate.go) holds the paths and records the others share, changed under locks: the server
+  (`rcState`) and its sessions (`rcSession`).
+- [rcfiles.go](rcfiles.go) writes what a session loads: `rc/.mcp.json` (`swairm mcp --stdio`), `rc/CLAUDE.md`
+  ([rc.md](rc.md)) and, in `rc-state/`, `settings-<hash>.json`, what it may do, must ask and cannot do; a changed
+  setting is a new file, as Claude Code starts no more sessions once the file in use has changed.
+- [rcwake.go](rcwake.go) tells the owner's phone. `rcTell` queues what waits for the owner in `rc-state/events/`. The
+  sessions' hooks are `swairm _rc` (`cmdRCHook`): `start`, `busy`, `idle` and `end` keep a session's record (`end`
+  removes it, which ends its watcher), and `wake` is the watcher. One watcher speaks for the machine (`wake.lock`):
+  its exit code 2 wakes the session with what has waited `rc_after` minutes. `Run` starts no daemon and prints
+  nothing before a hook, as any other 2 would block the owner's prompt.
+
 ### Other machines
 
 [peer.go](peer.go) is what one machine knows of another (decision 0090): its own key and self-signed certificate
@@ -376,11 +402,6 @@ is `readJSON`: it keeps each record's decoded value and decodes the file again o
 changes, so the daemon's many reads of whole directories cost a stat per file; every caller gets its own deep copy. [git.go](git.go) runs
 git for every part, with no editor and no terminal prompt.
 [lock_unix.go](lock_unix.go) and [lock_windows.go](lock_windows.go) are the file locks.
-[rcstate.go](rcstate.go) holds what Remote Control shares in the machine's home, changed under locks: `rc/`, the folder its sessions
-run in, and beside it, out of their reach, `rc-state/` (mode 0700: `state.json` and `sessions/`).
-[rcfiles.go](rcfiles.go) writes what a Remote Control session loads: `rc/.mcp.json` (`swairm mcp --stdio`),
-`rc/CLAUDE.md` (rc.md) and, in `rc-state/`, `settings-<hash>.json`, what it may do, must ask and cannot do; a changed
-setting is a new file, as Claude Code starts no more sessions once the file in use has changed.
 
 ## What is on disk
 
@@ -420,6 +441,9 @@ one per lane, and the next ticket takes it (`spare.go`, decision 0052). `retireW
 while a job whose folder is inside the worktree or a live agent on the ticket still runs. The machine's part is in `~/.swarm/`: the registry of repositories, the heavy-slot
 locks, the daemon's record and log, `usage-limit.json`, when each Claude account's usage limit resets, and `machines/`: this
 machine's key and certificate, the machines it is paired with, a pairing in progress and the moves staged here.
+Remote Control has two folders there, both open to their owner alone: `rc/`, which its sessions work in, and
+`rc-state/`, which they cannot read: the server's record and log (`state.json`, `server.log`), its settings files,
+`sessions/` and `events/`.
 
 ## Tests
 

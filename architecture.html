@@ -178,7 +178,8 @@ being alive.</p>
     <div class="box disk"><b><code>&lt;repo&gt;/.worktrees/&lt;id&gt;</code></b><span>one worktree per ticket on branch <code>swarm/&lt;id&gt;</code>;
     kept when a builder stops, so the next one resumes. Hidden through <code>info/exclude</code>.</span></div>
     <div class="box disk"><b><code>~/.swarm/</code></b><span>the machine's part: the repo registry the board reads, heavy-slot locks,
-    the daemon's record and log.</span></div>
+    the daemon's record and log, and Remote Control's <code>rc/</code> (the folder its sessions work in) and
+    <code>rc-state/</code> (its record, log and settings, which they cannot read).</span></div>
   </div>
 </div>
 
@@ -375,6 +376,16 @@ deliberately few.</p>
     and the daemon rereads <code>swairm.json</code> when it changes.</p>
   </div>
   <div class="card">
+    <h3>Remote Control <span class="tag">rc.go</span> <span class="tag">rcserver.go</span> <span class="tag">rcstate.go</span> <span class="tag">rcfiles.go</span> <span class="tag">rcwake.go</span></h3>
+    <p><code>swairm rc on</code> has the daemon keep one <code>claude remote-control</code> server running per machine,
+    so the owner commands every project from claude.ai or the Claude app. The daemon looks after it every second: it
+    starts it, adopts the one the last daemon left, tries again when it ends, and tells the owner once what only they
+    can put right. Claude Code's two first questions are asked in the owner's terminal, and the daemon starts none
+    meanwhile. Its sessions have swairm's MCP tools (<code>swairm mcp --stdio</code>) and no shell, and cannot change
+    files. What has waited for the owner for <code>rc_after</code> minutes wakes one session, through a hook
+    (<code>swairm _rc wake</code>), to push it to their phone.</p>
+  </div>
+  <div class="card">
     <h3>Other machines <span class="tag">peer.go</span> <span class="tag">send.go</span> <span class="tag">away.go</span></h3>
     <p>Two machines on one network are paired with a code one shows and the other is given. From then on they talk
     over TLS, each accepting only the other's certificate. <code>swairm send &lt;machine&gt;</code> moves a whole project
@@ -465,7 +476,7 @@ a reader never sees half a record. It lives in the git common dir, so every work
 <code>hurry_after</code>, <code>pause_minutes</code>, <code>review_every</code>, <code>review_batch</code>, <code>conductor_away</code>,
 <code>token_warn</code>, <code>agent_models</code>, <code>conduct</code>,
 <code>agent_tools</code>, <code>agent_mcp</code>, <code>env</code>, <code>brief_common</code>, <code>know_cmd</code>, <code>areas</code>.
-The machine's own, in <code>~/.swarm/config.json</code>: <code>heavy_slots</code>, <code>board_port</code>, <code>board_name</code>, <code>machine_name</code>.
+The machine's own, in <code>~/.swarm/config.json</code>: <code>heavy_slots</code>, <code>board_port</code>, <code>board_name</code>, <code>machine_name</code>, <code>rc</code>, <code>rc_after</code>, <code>rc_awake</code>.
 <code>swairm config</code> lists them with the values in effect and sets one (<code>key=value</code>);
 <code>swairm help config</code> says what each does.</p>
 
@@ -530,6 +541,7 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
   <tr><td><code>focus.go</code></td><td class="n">363</td><td>the owner's focus: the tickets some filter terms match, and their deps, start first</td></tr>
   <tr><td><code>summary.go</code> + <code>summarize.swift</code></td><td class="n">315 + 48</td><td>one-line task descriptions for the Build view, from the Mac's on-device model</td></tr>
   <tr><td><code>daemon.go</code></td><td class="n">343</td><td>the launchd agent, start on demand, restart on a newer binary, the daemon's clean environment</td></tr>
+  <tr><td><code>rc.go</code> + <code>rcserver.go</code> + <code>rcstate.go</code> + <code>rcfiles.go</code> + <code>rcwake.go</code></td><td class="n">315 + 479 + 145 + 170 + 315</td><td>Remote Control: <code>swairm rc</code>, the one server the daemon keeps running, its records, what its sessions load, and waking one to reach the owner's phone</td></tr>
   <tr><td><code>search.go</code></td><td class="n">340</td><td><code>ticket search</code>: the tickets about some words, in any state, ranked</td></tr>
   <tr><td><code>peer.go</code> + <code>send.go</code> + <code>away.go</code> + <code>init.go</code></td><td class="n">1,081 + 1,147 + 926 + 160</td><td>other machines: pairing and the link between two, moving a project to one, following a project that is built on one, and the project's init that sets a machine up for it</td></tr>
   <tr><td><code>store.go</code></td><td class="n">246</td><td>finding the repo and state dir, atomic JSON, sequences, heartbeats, the machine registry</td></tr>

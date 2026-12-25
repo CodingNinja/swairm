@@ -197,6 +197,15 @@ neither address nor token: it starts `swairm mcp --stdio` and gets the same tool
 `swairm_confirm`, for what the owner agrees to with a tap (a changed setting, `rc off`)
 ([decision 0093](decisions/0093-a-claude-session-on-this-machine-speaks-mcp-over-stdio.md)).
 
+**Controlling it from your phone:** `swairm rc on` has the daemon keep one Claude Code Remote Control server running
+on the machine, so the owner commands every project from claude.ai or the Claude app: what is building, answers,
+new tickets, reviews, lanes. Its session has swairm's tools and no shell, cannot change files, and asks the owner
+before it changes a setting. A question, message or alert nobody has dealt with after `rc_after` minutes is told
+to the session, which can push it to the phone. The first time, Claude Code asks two questions in the terminal, which
+only the owner answers. `swairm rc` shows the link, how many sessions there are, or what the server waits for;
+`swairm rc off` ends it. It takes a claude.ai plan and only outgoing HTTPS: no port, no tunnel. No agent can turn it
+on or off ([decision 0094](decisions/0094-the-owner-controls-swairm-from-claude-ai.md)).
+
 **Building on another machine:** two machines on one network are paired once: `swairm pair` on one shows a code,
 `swairm pair CODE` on the other finds it with a broadcast, or is given its address. From then on they talk over
 TLS, each accepting only the other's certificate. `swairm send <machine>`, in a project's folder, moves the whole
@@ -300,7 +309,7 @@ landing hit them, by rebasing (never merging the base in); the `CONFLICT` names 
 sets one part), checks its type and says when a value cannot be used. The board's cog opens the same settings in
 one window, each with its help and an editor for its type; saving runs `swairm config` with what changed. A limit swairm acts on is a setting, not a
 constant ([decision 0024](decisions/0024-every-limit-is-a-setting.md)). Machine settings, in `~/.swarm/config.json`,
-shared by every repository: `heavy_slots` (3; a repository that sets `heavy_own` has that many heavy slots of its own instead, [decision 0088](decisions/0088-a-repository-can-have-heavy-slots-of-its-own.md)), `board_port` (8770), `board_name` (`swairm`: the daemon registers the board with berth under it, "" or `off` for none) and `machine_name` (what other machines call this one; the host's name unless set). Repository settings (`swairm.json`, all
+shared by every repository: `heavy_slots` (3; a repository that sets `heavy_own` has that many heavy slots of its own instead, [decision 0088](decisions/0088-a-repository-can-have-heavy-slots-of-its-own.md)), `board_port` (8770), `board_name` (`swairm`: the daemon registers the board with berth under it, "" or `off` for none), `machine_name` (what other machines call this one; the host's name unless set), and for Remote Control `rc` (false; `swairm rc on` sets it), `rc_after` (2 minutes until what waits for the owner is told to its session, -1 never) and `rc_awake` (true: a Mac on mains power stays awake while the server runs). Repository settings (`swairm.json`, all
 optional): `base`, `merge_strategy` (`squash`, `rebase` or `merge`), `gate` (command), `gate_mode`, `gate_at`, `gate_load`, `gate_every`, `gate_rerun`
 (rules by a name you pick: `{"unit": {"match": "^FAILED (\\S+)", "run": "runtests {tests}"}}`; on the gate log, colours stripped,
 each line `match` fits is one failed test, its one group's text, once each in order; the fix ticket's check is `run`

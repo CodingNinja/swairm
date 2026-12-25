@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"time"
 )
 
 //go:embed skill.md
@@ -57,6 +58,13 @@ func cmdInstall(e *Env, args []string) int {
 
 func cmdUninstall(e *Env, args []string) int {
 	cmdDaemon(e, []string{"--stop"})
+	var d daemonInfo
+	_ = readJSON(daemonFile(), &d)
+	for end := time.Now().Add(10 * time.Second); alive(d.Pid) && time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+	}
+	if err := rcUninstall(); err != nil {
+		e.say("WARN Remote Control: %v", err)
+	}
 	if runtime.GOOS == "darwin" {
 		os.Remove(filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", launchLabel()+".plist"))
 	}
