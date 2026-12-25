@@ -66,6 +66,9 @@ func nameGuard(root, home string, repos map[string]string) (hits, own []string, 
 	if b, err := desc.Output(); err == nil {
 		release = strings.TrimSpace(string(b))
 	}
+	if release == "" {
+		release = changelogRelease(root)
+	}
 
 	var words []*regexp.Regexp // whole-word names
 	var plain []string         // literal strings
@@ -119,6 +122,32 @@ func nameGuard(root, home string, repos map[string]string) (hits, own []string, 
 		}
 	}
 	return hits, own, nil
+}
+
+var releaseHeading = regexp.MustCompile(`(?m)^## \d+\.\d+\.\d+ \(`)
+
+// changelogRelease stands in for the last release's tag in a copy without tags: the commit that added the newest
+// numbered section of the committed CHANGELOG.md. It is empty when there is none, and in a shallow copy, whose
+// oldest commit seems to have added everything.
+func changelogRelease(root string) string {
+	git := func(args ...string) string {
+		c := exec.Command("git", args...)
+		c.Dir = root
+		out, err := c.Output()
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(out))
+	}
+	heading := releaseHeading.FindString(git("show", "HEAD:CHANGELOG.md"))
+	if heading == "" || git("rev-parse", "--is-shallow-repository") != "false" {
+		return ""
+	}
+	commits := strings.Fields(git("log", "--format=%H", "-S"+heading, "--", "CHANGELOG.md"))
+	if len(commits) == 0 {
+		return ""
+	}
+	return commits[len(commits)-1] // the oldest: a later one moved or repeated the heading
 }
 
 // releaseUses is whether a text file of the release has the name as a whole word.
@@ -194,4 +223,87 @@ func TestNameGuardLeavesTheReleasesOwnWords(t *testing.T) {
 	if want := []string{"more.md:2", "notes.md:2", "notes.md:3"}; !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v:\n%s", got, want, lines(hits))
 	}
+}
+
+// The guard in a copy without tags: the commit that added the changelog's newest numbered section is the release.
+func TestNameGuardReleaseWithoutTags(t *testing.T) {
+	home := filepath.Join(string(filepath.Separator)+"home", "someone")
+	repos := map[string]string{
+		filepath.Join(home, "work", "build"): "build",
+		filepath.Join(home, "work", "clone"): "clone",
+		filepath.Join(home, "shops", "acme"): "acme-shop",
+	}
+	var root string
+	git := func(args ...string) {
+		t.Helper()
+		c := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid",
+			"-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"}, args...)...)
+		c.Dir = root
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		git("add", name)
+	}
+	check := func(when string, wantOwn, want []string) {
+		t.Helper()
+		hits, own, err := nameGuard(root, home, repos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, h := range hits {
+			got = append(got, strings.SplitN(h, " ", 2)[0])
+		}
+		slices.Sort(got)
+		if !slices.Equal(own, wantOwn) || !slices.Equal(got, want) {
+			t.Fatalf("%s: got own %v, want %v; got hits %v, want %v:\n%s", when, own, wantOwn, got, want,
+				strings.Join(hits, "\n"))
+		}
+	}
+	const unreleased = "# Changelog\n\n## Unreleased\n\n"
+
+	root = t.TempDir()
+	git("init", "-q")
+	write("README.md", "make build makes the binary\n")
+	write("CHANGELOG.md", unreleased)
+	git("commit", "-q", "-m", "first")
+	check("only Unreleased", nil, []string{"README.md:1"})
+
+	const one = "## 1.0.0 (2026-01-01)\n\n- One.\n"
+	write("CHANGELOG.md", unreleased+one)
+	check("a numbered section not committed", nil, []string{"README.md:1"})
+	git("commit", "-q", "-m", "release 1.0.0")
+
+	// Later commits, one of which edits the released section.
+	write("notes.md", "make build again\na clone of it\nseen in acme-shop\nfiles under ~/work/ here\n")
+	write("CHANGELOG.md", unreleased+"- More.\n\n"+one+"- Two.\n")
+	git("commit", "-q", "-m", "second")
+	write("more.md", "the Build mode\nACME-SHOP again\n"+home+"/x\n") // not committed
+	later := []string{"more.md:2", "more.md:3", "notes.md:2", "notes.md:3", "notes.md:4"}
+	check("no tag", []string{"build"}, later)
+
+	// A shallow copy cannot tell which commit added the section.
+	full := root
+	root = t.TempDir()
+	git("clone", "-q", "--depth", "1", "file://"+full, ".")
+	check("shallow", nil, []string{"README.md:1", "notes.md:1", "notes.md:2", "notes.md:3", "notes.md:4"})
+	root = full
+
+	// A newer section moves the release on, to where clone is a word of its own.
+	const two = "## 1.1.0 (2026-02-01)\n\n- Two.\n\n"
+	write("CHANGELOG.md", unreleased+two+one)
+	git("rm", "-q", "--cached", "more.md")
+	git("commit", "-q", "-m", "release 1.1.0")
+	git("add", "more.md")
+	check("the newest section", []string{"acme-shop", "build", "clone"}, []string{"more.md:3", "notes.md:4"})
+
+	// With a tag as well, the tag is the release, though the section is newer.
+	git("tag", "-a", "v1.0.0", "-m", "one", "HEAD~2")
+	check("a tag wins", []string{"build"}, later)
 }

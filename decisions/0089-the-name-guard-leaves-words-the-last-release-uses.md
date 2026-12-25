@@ -4,7 +4,8 @@ date: 2026-12-22
 
 # The name guard leaves words the last release uses
 
-Status: Accepted
+Status: Accepted. What it does with no tag to be found is superseded by
+[ADR-0095](0095-the-changelog-stands-in-for-a-missing-release-tag.md).
 
 ## Context
 
@@ -30,6 +31,7 @@ which names it left, and it now reads every tracked file: `IDEAS.md` is no longe
 - A project's name that got into a release would no longer be looked for. That takes a check that was red and
   passed anyway, and then a release; the name is public by then.
 - With no tag to be found, as in a copy without tags, every name is looked for, as before.
+  Superseded by ADR-0095: the changelog stands in for the tag.
 - A word swairm starts to use after the last release, on a machine with a folder of that name, fails the check
   until the next release. Not seen yet.
 
