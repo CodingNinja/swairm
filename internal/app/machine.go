@@ -131,4 +131,5 @@ func machineChecks(e *Env, fix bool, report func(string, ...any)) {
 	if runtime.GOOS == "darwin" && heraldPath() == "" {
 		e.say("WARN herald is missing, so nothing notifies you and questions cannot be answered from a notification (brew install mdsakalu/tap/herald)")
 	}
+	rcChecks(e, fix, report)
 }
