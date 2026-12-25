@@ -350,6 +350,11 @@ func (r *Repo) tellNow(kind, id, title, message string, q *Question) bool {
 		}
 		rcTell(ev)
 	}
+	return r.showNow(kind, id, title, message, q)
+}
+
+// showNow is tellNow without the Remote Control session.
+func (r *Repo) showNow(kind, id, title, message string, q *Question) bool {
 	link := r.linkFor(id)
 	if q != nil {
 		link = r.questionLink(q.N)

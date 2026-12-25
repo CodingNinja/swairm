@@ -30,6 +30,8 @@ type boardRCFull struct {
 	Tells    bool      `json:"tells"`    // rc_after lets a session be told at all
 	Retry    time.Time `json:"retry,omitzero"`
 	Machine  string    `json:"machine"`
+
+	Also []rcMachine `json:"also,omitempty"` // the paired machines' own, as of the daemon's last look (rcpeer.go)
 }
 
 func rcBoard() boardRC {
@@ -80,7 +82,11 @@ func rcRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/rc", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		json.NewEncoder(w).Encode(rcBoardFull())
+		out := rcBoardFull()
+		if callerOf(req).Name == "" { // a paired machine asks each one itself
+			out.Also = rcPeersBoard()
+		}
+		json.NewEncoder(w).Encode(out)
 	})
 	// {"on": true|false} is swairm rc on|off without a terminal; {"retry": true} tries again now.
 	mux.HandleFunc("POST /api/rc", func(w http.ResponseWriter, req *http.Request) {

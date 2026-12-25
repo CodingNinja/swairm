@@ -140,6 +140,7 @@ html:has(dialog.pop[open],dialog.lbx[open]){overflow:hidden;scrollbar-gutter:sta
 .rcrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}.rcrow button,.rcrow a{height:30px;display:inline-flex;align-items:center;padding:0 13px;border-radius:8px;font-weight:500}
 .rcrow a{background:var(--accent);color:#fff;text-decoration:none}.rcrow a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .rccmd{display:flex;gap:6px;align-items:center;margin:0 0 10px}.rccmd code{flex:1;min-width:0;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font:12px var(--mono);overflow-wrap:anywhere;user-select:all}
+.rcalso{border-top:1px solid var(--line);margin:2px 0 0;padding-top:10px}#rcl .rca{display:flex;align-items:center;gap:8px;margin:0 0 6px}.rca b{min-width:0}.rca span{color:var(--muted)}.rca .on{color:var(--ok)}.rca .wait{color:var(--warn)}.rca .need{color:var(--bad)}.rca a{margin-left:auto;white-space:nowrap;color:var(--accent)}.rcalso code{font:12px var(--mono);user-select:all}
 #rcl .rcm{margin:0;min-height:17px;font-size:12px;color:var(--muted)}
 /* The gate's mode menu: one row per mode, the one in force marked, each with its one value. */
 #gmoded{--pw:430px}
@@ -1750,6 +1751,11 @@ function renderRC(){
   b.title=`Control swairm from your phone or another browser: ${w.toLowerCase()}${h.waiting?` · ${h.waiting} to tell it`:''}`;b.setAttribute('aria-label','Phone: '+w);
 }
 const rcCmd=c=>`<div class="rccmd" data-key="cmd"><code>${esc(c)}</code><button type="button" class="ghost" data-key="copycmd" data-rccopy="${esc(c)}">Copy</button></div>`;
+// A paired machine's own session: its link, or what it needs, which only it can be given.
+function rcAlso(m){
+  const [c,w]=RCS[m.phase]||RCS.off;
+  return `<div data-key="also-${esc(m.machine)}"><p class="rca"><b>${esc(m.machine)}</b><span class="${c}">${w}</span>${m.phase==='on'&&m.link?`<a href="${esc(m.link)}" target="_blank" rel="noopener" aria-label="Open the session on ${esc(m.machine)}">Open session</a>`:''}</p>${m.why?`<p class="muted">${esc(m.why)}${m.fix?`. On that machine: <code>${esc(m.fix)}</code>`:''}</p>`:''}</div>`;
+}
 function renderRCPop(){
   const d=RC;if(!d){setH($('#rcl'),'<p data-key="load">Loading…</p>');return}
   const off='<button type="button" class="ghost" data-key="off" data-rcon="0">Turn off</button>', again='<button type="button" data-key="again" data-rcretry>Try again</button>';
@@ -1769,6 +1775,7 @@ function renderRCPop(){
   else if(d.phase==='starting')h=`<p data-key="why">Starting. Its link shows in a few seconds.</p><div class="rcrow" data-key="row">${off}</div>`;
   else h=`<p data-key="what">Remote Control lets you control swairm from your phone or another browser, and only your own Claude account can open it.</p>
     <div class="rcrow" data-key="row"><button type="button" data-key="on" data-rcon="1" ${rcBusy?'disabled':''}>Turn on</button></div>`;
+  if(d.also)h+=`<div class="rcalso" data-key="also">${d.also.map(rcAlso).join('')}</div>`;
   setH($('#rcds'),esc(d.machine));
   setH($('#rcl'),h+`<p class="rcm" data-key="msg" aria-live="polite">${esc(rcMsg)}</p>`);
   if($('#rcd').open&&!$('#rcd').contains(document.activeElement))$('#rcl').querySelector('a,button')?.focus(); // the focused button went with its state

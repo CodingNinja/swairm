@@ -105,6 +105,7 @@ func TestBoardRC(t *testing.T) {
 	r, _ := openRepo(newRepo(t, `{"conduct": false}`))
 	r.register()
 	state("/api/state?repo=" + r.Name())
+	stateCache.Delete(allRepos) // another test's All projects may still be cached
 	state("/api/state?repo=" + allRepos)
 
 	pid := readRC().Pid

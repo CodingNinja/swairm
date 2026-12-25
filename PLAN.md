@@ -205,7 +205,10 @@ to the session, which can push it to the phone: the other notifications come fir
 command or no Herald makes no difference, and an answer given anywhere takes a question back. A question no session
 watches for stays queued, and `swairm rc` says how many wait. The first time, Claude Code asks two questions in the terminal, which
 only the owner answers. `swairm rc` shows the link, how many sessions there are, or what the server waits for;
-`swairm rc off` ends it. It takes a claude.ai plan and only outgoing HTTPS: no port, no tunnel. No agent can turn it
+`swairm rc off` ends it. With more than one machine each runs its own session, named after it and turned on there;
+`swairm rc` and the board's Phone menu list the others' under this one's. A machine that builds a project for
+another one tells its own session what the other has not fetched after `rc_after` minutes, so questions reach the
+phone while the owner's machine sleeps; that machine still shows them when it wakes. It takes a claude.ai plan and only outgoing HTTPS: no port, no tunnel. No agent can turn it
 on or off ([decision 0094](decisions/0094-the-owner-controls-swairm-from-claude-ai.md)).
 
 **Building on another machine:** two machines on one network are paired once: `swairm pair` on one shows a code,

@@ -267,8 +267,8 @@ its ticket in a side sheet; its editor posts to `POST /api/ticket/edit`, where `
 owner and refuses what a started ticket's builder works from (decision 0035).
 [boardrc.go](boardrc.go) is Remote Control on the board, the header's Phone control: `GET /api/rc` gives the server's
 phase, link, reason and sessions, `POST /api/rc` is `swairm rc on|off` without a terminal, or a retry, and every
-board state carries the little of it the header shows, this machine's own even for a project built elsewhere. A
-paired machine may read it, never change it, nor set the `rc` settings (settings.go).
+board state carries the little of it the header shows, this machine's own even for a project built elsewhere; the popover
+lists the paired machines' under it (rcpeer.go). A paired machine may read it, never change it, nor set the `rc` settings (settings.go).
 [transcript.go](transcript.go) reads an agent's transcript from Claude Code's session file; `GET /api/agent/image`
 serves an image of a tool result from it, by the call's id, and only as PNG, JPEG, GIF or WebP.
 [summary.go](summary.go) writes a one-line description of each ticket in the Build view with the
@@ -354,6 +354,14 @@ One `claude remote-control` server per machine lets the owner command swairm fro
   removes it, which ends its watcher), and `wake` is the watcher. One watcher speaks for the machine (`wake.lock`):
   its exit code 2 wakes the session with what has waited `rc_after` minutes. `Run` starts no daemon and prints
   nothing before a hook, as any other 2 would block the owner's prompt.
+- [rcpeer.go](rcpeer.go) is Remote Control with more than one machine. Each runs its own server, and none can turn
+  another's on (`setConfig` refuses a command another machine sent, `POST /api/rc` a paired machine). `rcMachines`
+  asks every paired machine for its `GET /api/rc` at once, 3 seconds at most: `swairm rc` lists the answers, and the
+  board shows the daemon's last look (`rcLookAtPeers`). On the machine that builds a project for another one,
+  `rcOutboxes` queues what that machine has not fetched after `rc_after` minutes as an event for the session here,
+  once; the notification stays in the outbox. `servePull` marks what it hands over (`rcFetched`, in `outbox/rc`):
+  that is never told here, and what the session here already told goes along as `Phoned`, which the other machine
+  shows without telling its own session.
 
 ### Other machines
 
@@ -378,9 +386,10 @@ swarm's commands there (`forward`, `serveRun`) and keeps a checkout's own here (
 it). `conductFlag` is off for a project that is away or on its way, so nothing starts here. `cachedBoard` takes
 the board's state of it from that machine (`awayBoard`), and `awayProxy`, around the board's API, passes every
 other request about it on. `followAway`, the daemon's pass every 15 seconds, looks at each paired machine
-(`boardMachines` is what the header shows of them), brings each away checkout's base in step (`followBase`: a
+(`boardMachines` is what the header shows of them) and its Remote Control (rcpeer.go), brings each away checkout's base in step (`followBase`: a
 fast-forward, a push, or a rebase and then a push) and tells the owner what the project's agents kept for them:
-`outbox` on the machine that builds it as a guest, `tellFrom` here, and `answerOwner` takes an answer back.
+`outbox` on the machine that builds it as a guest, `tellFrom` here, and `answerOwner` takes an answer back. What is
+not fetched in time is told to the building machine's own Remote Control session (`rcOutboxes`).
 
 [init.go](init.go) is a project's `init` (decision 0092), the command in its `swairm.json` that sets a machine up
 with everything it needs. `sendTo` refuses a project without one. `promoteMove` calls `arrived`, which marks the
@@ -439,7 +448,7 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `windows.json` | each model's context window, as the agent command last reported it at the end of a run |
 | `conduct.on`, `conduct.off` | whether the daemon runs agents for this repository |
 | `away.json`, `away-sync.json` | the machine that builds this project in place of this one, and how far this checkout has followed it |
-| `guest.json`, `outbox/` | the machine this project is built here for, and the notifications kept for it |
+| `guest.json`, `outbox/` | the machine this project is built here for, and the notifications kept for it (`outbox/rc`: how far they were fetched, and told to the session here) |
 | `moving.json`, `incoming/` | a move to another machine in progress, and a project staged here that is not live yet |
 | `init.json` | how the project's `init` stands on this machine: due since it arrived, passed, or why it failed |
 | `land.lock`, `seq/` | the one-at-a-time landing lock; counters for ids |

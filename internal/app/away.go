@@ -451,6 +451,7 @@ type outNote struct {
 	Message  string      `json:"message,omitempty"`
 	Q        *Question   `json:"q,omitempty"`
 	Withdraw int         `json:"withdraw,omitempty"`
+	Phoned   bool        `json:"phoned,omitempty"` // the session there told the owner's phone already (rcFetched)
 }
 
 // outbox keeps a notification for the machine the project is built for.
@@ -489,6 +490,10 @@ func (r *Repo) tellFrom(a awayMark, n outNote) {
 	if os.Getenv("SWAIRM_NO_NOTIFY") != "" {
 		return
 	}
+	tell := r.tellNow
+	if n.Phoned {
+		tell = r.showNow
+	}
 	switch {
 	case n.Withdraw > 0:
 		var q Question
@@ -501,7 +506,7 @@ func (r *Repo) tellFrom(a awayMark, n outNote) {
 		q := *n.Q
 		q.Answer = ""
 		writeJSON(r.questionFile(q.N), q)
-		r.tellNow(n.Kind, n.ID, n.Title, n.Message, &q)
+		tell(n.Kind, n.ID, n.Title, n.Message, &q)
 	case n.Note != nil:
 		if h := heraldPath(); h != "" {
 			x := *n.Note
@@ -509,7 +514,7 @@ func (r *Repo) tellFrom(a awayMark, n outNote) {
 			r.herald(h, x)
 		}
 	default:
-		r.tellNow(n.Kind, n.ID, n.Title, n.Message, nil)
+		tell(n.Kind, n.ID, n.Title, n.Message, nil)
 	}
 }
 
@@ -561,6 +566,7 @@ func servePull(w http.ResponseWriter, req *http.Request) {
 		out.Gone = a.On
 	} else if r.guestOf() == callerOf(req).Name {
 		out.Notes = r.outboxAfter(in.After)
+		r.rcFetched(in.After, out.Notes)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(out)
@@ -845,6 +851,8 @@ func followAway(e *Env) {
 	for _, p := range peers() {
 		p.lookAt()
 	}
+	rcLookAtPeers()
+	rcOutboxes()
 	for dir := range registeredRepos() {
 		st := filepath.Join(dir, ".git", "swarm")
 		isAway, isMoving := awayDir(dir), fileExists(filepath.Join(st, "moving.json"))

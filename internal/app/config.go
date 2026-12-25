@@ -609,9 +609,16 @@ func contains(xs []string, x string) bool {
 // when every pair is good. A value is JSON, or else text (a list: words separated by commas).
 func setConfig(e *Env, r *Repo, sets []string) int {
 	// Remote Control opens this machine to claude.ai: an agent the daemon started may not change how.
-	if os.Getenv("SWAIRM_AGENT") != "" && slices.ContainsFunc(sets, func(a string) bool { return strings.HasPrefix(a, "rc") }) {
-		e.say("REFUSED rc settings are the owner's")
-		return 2
+	// Each machine's is its own: a command that came from another one (serveRun) may not either.
+	if slices.ContainsFunc(sets, func(a string) bool { return strings.HasPrefix(a, "rc") }) {
+		if os.Getenv("SWAIRM_AGENT") != "" {
+			e.say("REFUSED rc settings are the owner's")
+			return 2
+		}
+		if os.Getenv("SWAIRM_FORWARDED") != "" {
+			e.say("REFUSED this folder's project is built on %s, whose rc settings are set there. For your own machine's: swairm config outside this folder", machineName())
+			return 2
+		}
 	}
 	known := map[string]setting{}
 	for _, s := range settings() {

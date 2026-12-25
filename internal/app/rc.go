@@ -35,6 +35,9 @@ func cmdRC(e *Env, args []string) int {
 			ensureDaemon()
 		}
 		e.say("%s", rcStatus(rcNow()))
+		for _, m := range rcMachines() {
+			e.say("%s", m.line())
+		}
 		return 0
 	case len(args) == 1 && args[0] == "on":
 		return rcTurnOn(e)
