@@ -7,6 +7,26 @@ on the website's [What's new](https://codingninja.github.io/swairm/whats-new.htm
 
 ### Added
 
+- **Control swairm from your phone.** The board and its notifications are on the machine that builds, and you are
+  often not. `swairm rc on` has the daemon keep one Claude Code Remote Control server running for every project on
+  the machine, so claude.ai and the Claude app hold a session that says what is building, answers your questions,
+  and plans, holds and prioritises tickets
+  ([decision 0094](decisions/0094-the-owner-controls-swairm-from-claude-ai.md)).
+  - The first `swairm rc on` is yours to run in a terminal: Claude Code asks you two questions, once. `swairm rc`
+    shows how it stands and its link, `swairm rc off` ends it, and the board has the same in its header. Agents
+    cannot turn it on or off.
+  - The session has no shell and cannot change files; a change of a setting asks you first. It speaks to swairm
+    through `swairm mcp --stdio`, which needs no address and no token
+    ([decision 0093](decisions/0093-a-claude-session-on-this-machine-speaks-mcp-over-stdio.md)).
+  - A question, message or alert nobody has dealt with after `rc_after` minutes (default 2, -1 never) is pushed to
+    your phone, once notifications are on in Claude Code's `/config`.
+  - `rc_awake` (default true) keeps a Mac on mains power awake while the server runs. `swairm doctor` says
+    beforehand what would stop it: a sign-in about to end, an old Claude Code, a setting that refuses it.
+  - Paired machines each have their own session, listed on the others. A machine that builds a project for another
+    one tells your phone itself what that one has not fetched in time, when Remote Control is on there.
+  - It needs a Claude plan sign-in, not an API key, and Anthropic stores the conversation.
+  - Not covered: Windows, and a closed laptop sleeps, whatever `rc_awake` says.
+
 - **A project says how a machine is set up for it.** A project sent to another machine arrived with its code and
   tickets, not its tools: on a machine without them its builders would have started and failed their checks. A
   project now has `init` in its `swairm.json`: the command that installs everything it needs (runtimes, tools,

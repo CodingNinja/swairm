@@ -301,6 +301,37 @@ slots of its own (`swairm config heavy_own=2` in a repository gives it two, apar
 board's Jobs, or `swairm run --now <name>` from your own session. It starts at once and holds no slot, so the
 machine runs one heavy job more until it ends. Agents cannot do this.
 
+## Control it from your phone
+
+Remote Control puts a Claude session that runs on your machine into claude.ai and the Claude app, and `swairm rc`
+keeps one running for all your projects ([decision 0094](decisions/0094-the-owner-controls-swairm-from-claude-ai.md)).
+
+1. **Turn it on:** run `swairm rc on` yourself, in a terminal. The first time, Claude Code asks two questions (trust
+   the folder, enable Remote Control): answer `y`, and press Ctrl+C when it shows the address. The daemon keeps it
+   running from then on. The board's Phone button shows the same link, and turns it off and on again.
+2. **Turn on phone notifications:** `/config` in any Claude Code session, then `Push when Claude decides` and
+   `Push when actions required`.
+3. **Find it:** in the Claude app, on the Code tab, under `swairm <your machine's name>`, or by the link that
+   `swairm rc` and the board show. Open it once and say hello: until then it cannot tell your phone about questions.
+
+- **What it can do:** say what is building and what waits for you, answer questions, plan and add tickets, hold,
+  prioritise and focus them, schedule, review, pause a project, start a queued job or stop one, and look at your
+  projects' files and pictures. A question, message or alert that you have not dealt with after `rc_after` minutes
+  (2 by default) is pushed to your phone.
+- **What asks you first:** changing a setting, and turning Remote Control off.
+- **What it cannot do:** it has no shell and cannot change files, so any work on a project is a ticket. It does not
+  answer a question for you.
+- **The machine must be awake.** With `rc_awake` (on by default) a Mac on mains power stays awake while the server
+  runs; on battery it sleeps, and so does a closed laptop.
+- **More than one machine:** each has its own session, under its own name, and `swairm rc` lists the others.
+- **Turn it off:** `swairm rc off`.
+
+**Security.** Your machine only makes outgoing connections: no port is opened and there is no tunnel. Whoever is
+signed in to your Claude account can use it; Trusted Devices, a setting on claude.ai, narrows that to your own
+devices. A ticket's checks are commands your machine runs, so whoever steers the session can make it run code
+through a ticket, as you can at the desk. Anthropic stores the conversation, as it does any Remote Control session.
+It needs a sign-in with a Claude plan, not an API key.
+
 ## Build from source
 
 - `make check` runs gofmt, vet, the tests, and Linux and Windows cross-builds.
