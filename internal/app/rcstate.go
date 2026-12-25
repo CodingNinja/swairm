@@ -23,16 +23,20 @@ const (
 
 // rcState is rcPrivate()/state.json: the machine's one Remote Control server.
 type rcState struct {
-	Pid     int       `json:"pid,omitempty"`
-	Started time.Time `json:"started,omitzero"`
-	Version string    `json:"version,omitempty"` // of Claude Code
-	Name    string    `json:"name,omitempty"`
-	Link    string    `json:"link,omitempty"`
-	Phase   string    `json:"phase"`
-	Why     string    `json:"why,omitempty"`  // one plain line
-	Fix     string    `json:"fix,omitempty"`  // the one command that puts it right
-	Retry   time.Time `json:"retry,omitzero"` // when it is tried again
-	Told    string    `json:"told,omitempty"` // the reason the owner was last told
+	Pid      int       `json:"pid,omitempty"`
+	Started  time.Time `json:"started,omitzero"`
+	Version  string    `json:"version,omitempty"`  // of Claude Code
+	Settings string    `json:"settings,omitempty"` // the settings file it was started with (rcFiles)
+	Name     string    `json:"name,omitempty"`
+	Link     string    `json:"link,omitempty"`
+	Phase    string    `json:"phase"`
+	Why      string    `json:"why,omitempty"`    // one plain line
+	Fix      string    `json:"fix,omitempty"`    // the one command that puts it right
+	Retry    time.Time `json:"retry,omitzero"`   // when it is tried again
+	Told     string    `json:"told,omitempty"`   // the reason the owner was last told
+	Swairm   string    `json:"swairm,omitempty"` // the swairm version that started it
+	Awake    int       `json:"awake,omitempty"`  // the process that keeps the machine awake beside it
+	Tries    int       `json:"tries,omitempty"`  // starts that ended early, in a row
 }
 
 // rcSession is rcPrivate()/sessions/<id>.json: one Claude Code session of the server.
