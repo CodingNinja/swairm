@@ -334,7 +334,8 @@ started (`stopWork`; the owner's own jobs in the checkout run on),
 commits what its builders had not saved, and writes the state that moves (`moveDirs`, `moveFiles`) with a git
 bundle of the commits the receiver lacks. `stageMove` unpacks it beside the receiver's live state and moves its
 base forward. `release` marks the sender's checkout away, and `promoteMove` puts the staged state in place and
-turns the agents on. A move not released in 15 minutes is given up, and `settleIncoming` finishes or drops a
+turns the agents on; the newest tag the base is built on comes along in the pack's description (`newestTag`,
+`takeTag`). A move not released in 15 minutes is given up, and `settleIncoming` finishes or drops a
 staged project whose move was cut off, as its sender says.
 
 [away.go](away.go) is a project that is built on another machine. `awayRoute`, called by `Run`, sends the

@@ -90,6 +90,16 @@ type moveMeta struct {
 	// no author takes them for this project, so its builders can commit.
 	GitName  string `json:"git_name,omitempty"`
 	GitEmail string `json:"git_email,omitempty"`
+	// Tag is the newest tag the base is built on, nil when there is none. It travels here and not in the bundle:
+	// there is no bundle when the receiver has every commit.
+	Tag *movedTag `json:"tag,omitempty"`
+}
+
+// movedTag is a tag that moves with the project. Its commit is one of the base's.
+type movedTag struct {
+	Name    string   `json:"name"`
+	SHA     string   `json:"sha"`               // what refs/tags/<name> points at
+	Objects [][]byte `json:"objects,omitempty"` // the tag objects from SHA down to the commit, none for a lightweight tag
 }
 
 // incoming is a project staged on this machine, not live yet.
@@ -256,6 +266,7 @@ func (r *Repo) pack(to string, guest bool, have []string) (meta moveMeta, file s
 	}
 	meta.Refs[base] = rev(r.Main, "refs/heads/"+base)
 	meta.GitName, meta.GitEmail = mustGit(r.Main, "config", "user.name"), mustGit(r.Main, "config", "user.email")
+	meta.Tag = r.newestTag(meta.Refs[base])
 	for _, t := range r.all() {
 		meta.Tickets++
 		if t.State == Landed || t.State == Cancelled {
@@ -267,6 +278,33 @@ func (r *Repo) pack(to string, guest bool, have []string) (meta moveMeta, file s
 	}
 	file, err = r.writePack(&meta, have)
 	return meta, file, err
+}
+
+// newestTag is the newest tag commit is built on, nil when there is none or it cannot be read.
+func (r *Repo) newestTag(commit string) *movedTag {
+	name := mustGit(r.Main, "describe", "--tags", "--abbrev=0", commit)
+	if name == "" {
+		return nil
+	}
+	tag := &movedTag{Name: name, SHA: rev(r.Main, "refs/tags/"+name)}
+	for sha := tag.SHA; ; {
+		switch mustGit(r.Main, "cat-file", "-t", sha) {
+		case "commit":
+			return tag
+		case "tag":
+		default:
+			return nil
+		}
+		c := exec.Command("git", "cat-file", "tag", sha) // not git(): its output is trimmed, and the object is its exact bytes
+		c.Dir = r.Main
+		b, err := c.Output()
+		if err != nil {
+			return nil
+		}
+		tag.Objects = append(tag.Objects, b)
+		first, _, _ := strings.Cut(string(b), "\n")
+		sha = strings.TrimPrefix(first, "object ")
+	}
 }
 
 // writePack writes the pack: meta.json, then repo.bundle when the receiver lacks commits, then the state's files
@@ -759,6 +797,7 @@ func promoteMove(move string) (out startedReply, err error) {
 		if meta.Guest {
 			writeJSON(r.p("guest.json"), guestMark{For: rec.From, Since: time.Now()})
 		}
+		r.takeTag(meta.Tag, stage) // before its init runs, which may read it
 		r.dropStaged(move)
 		r.cfgRead = false
 		r.freshConfig()
@@ -788,6 +827,34 @@ func promoteMove(move string) (out startedReply, err error) {
 		return nil
 	})
 	return out, err
+}
+
+// takeTag adds the tag that came with the project. A tag of that name here stays as it is, and one that cannot be
+// taken is left out: the project is built without it.
+func (r *Repo) takeTag(tag *movedTag, stage string) {
+	if tag == nil || tag.Name == "" || rev(r.Main, "refs/tags/"+tag.Name) != "" {
+		return
+	}
+	err := func() error {
+		f := filepath.Join(stage, "tag")
+		for _, b := range slices.Backward(tag.Objects) { // what a tag points at is there before the tag
+			if err := os.WriteFile(f, b, 0o644); err != nil {
+				return err
+			}
+			if _, err := git(r.Main, "hash-object", "-t", "tag", "-w", "--no-filters", f); err != nil {
+				return err
+			}
+		}
+		if !r.hasCommit(tag.SHA) {
+			return errors.New("its commit is not here")
+		}
+		// The zero hash: only when there is no such tag yet.
+		_, err := git(r.Main, "update-ref", "refs/tags/"+tag.Name, tag.SHA, strings.Repeat("0", len(tag.SHA)))
+		return err
+	}()
+	if err != nil {
+		r.event("TAG %s did not come along: %v", tag.Name, err)
+	}
 }
 
 // takeAuthor makes sure git can commit in this checkout, as every builder must: when git knows no author here, the
