@@ -306,12 +306,19 @@ of `run` it takes only `run --now NAME` and `run --stop NAME` on a job the proje
 `offset`, a hidden copy's same picture folded into the checkout's by `mcpImageCopyOf`) or returns one as image
 content: image files only, inside the project and under `mcpImageMax` (decisions 0073, 0074). `mcpRepo` finds a call's project.
 
-**Deploying a change to it.** The server is the daemon, so a change ships as any other: `make deploy` from the
+[mcpstdio.go](mcpstdio.go) serves the same tools to a session on this machine: `swairm mcp --stdio` reads one
+JSON-RPC message a line, runs each request through `mcpCall` on its own goroutine and writes the replies to stdout
+under one lock, until stdin closes (decision 0093). `mcpVia` tells `mcpCall` the transport: only over stdio is there
+`swairm_confirm` (`mcpConfirm`: `config key=value` and `rc off`), marked so that the client asks the owner first.
+`dropCaches` makes each `projects` there read afresh, since no daemon keeps that process's state current.
+
+**Deploying a change to it.** The HTTP server is the daemon, so a change ships as any other: `make deploy` from the
 landed base, whose `doctor --fix` restarts the daemon on the new binary. The address stays: the port follows
 `board_port` and the token file is kept, so never run `swairm mcp --new` or `off` for a deploy. Agents and jobs run
 in sessions of their own and the next daemon adopts them, so the restart stops none. A client sees the new tools
 at its next `tools/list` (no sessions). Check it: `daemon.json` in the machine's home names the new version, and a
-`tools/call` of the changed tool answers the new way.
+`tools/call` of the changed tool answers the new way. A stdio server is its client's: it stays on the version it
+started with until the client starts it again, though the commands it runs are the installed binary's.
 
 ### Other machines
 
@@ -351,7 +358,7 @@ sets the one the sender commits as, for that repository alone (`takeAuthor`), an
 ### Settings
 
 [config.go](config.go) reads a repository's optional `swairm.json` and the machine's `config.json` (in the machine
-home: `heavy_slots`, `board_port`, `board_name`, `machine_name`), holds `swairm help config`, which explains every key, and `swairm config`,
+home: `heavy_slots`, `board_port`, `board_name`, `machine_name`, and Remote Control's `rc`, `rc_after` and `rc_awake`, which no agent can set), holds `swairm help config`, which explains every key, and `swairm config`,
 which lists the values in effect and writes `key=value` to the right file after checking its type. Its keys are
 listed in `configHelp`'s order and found by reflection over `Config` and `MachineConfig`, so a new field needs
 only its help line (a test checks). The daemon rereads `swairm.json` when it changes (`freshConfig`).
@@ -368,6 +375,11 @@ is `readJSON`: it keeps each record's decoded value and decodes the file again o
 changes, so the daemon's many reads of whole directories cost a stat per file; every caller gets its own deep copy. [git.go](git.go) runs
 git for every part, with no editor and no terminal prompt.
 [lock_unix.go](lock_unix.go) and [lock_windows.go](lock_windows.go) are the file locks.
+[rcstate.go](rcstate.go) holds what Remote Control shares in the machine's home, changed under locks: `rc/`, the folder its sessions
+run in, and beside it, out of their reach, `rc-state/` (mode 0700: `state.json` and `sessions/`).
+[rcfiles.go](rcfiles.go) writes what a Remote Control session loads: `rc/.mcp.json` (`swairm mcp --stdio`),
+`rc/CLAUDE.md` (rc.md) and, in `rc-state/`, `settings-<hash>.json`, what it may do, must ask and cannot do; a changed
+setting is a new file, as Claude Code starts no more sessions once the file in use has changed.
 
 ## What is on disk
 

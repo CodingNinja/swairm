@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -25,7 +26,8 @@ import (
 // An MCP server (streamable HTTP, JSON replies, no sessions) on its own local port, so a remote agent such as
 // Claude Duet can command this machine's projects. It answers nobody until `swairm mcp` writes its token; the token
 // is in the address (/mcp/<token>) or a Bearer header. Its own port, not the board's: a tunnel to it exposes only
-// this, never the board's API (decision 0072).
+// this, never the board's API (decision 0072). A Claude session on this machine speaks to the same tools over stdio
+// (mcpstdio.go, decision 0093).
 
 // mcpVersions: the protocol versions it speaks; a client asking for another gets the newest.
 var mcpVersions = []string{"2025-03-26", "2025-06-18", "2025-11-25"}
@@ -98,10 +100,12 @@ func cmdMCP(e *Env, args []string) int {
 		os.Remove(f)
 		e.say("MCP OFF: it answers nobody. swairm mcp turns it on at a new address.")
 		return 0
+	case len(args) == 1 && args[0] == "--stdio":
+		return serveMCPStdio(e.in(), e.Out)
 	case len(args) == 1 && args[0] == "--new":
 		os.Remove(f)
 	case len(args) > 0:
-		e.say("usage: swairm mcp [--new | off]")
+		e.say("usage: swairm mcp [--new | off | --stdio]")
 		return 2
 	}
 	tok := mcpToken()
@@ -148,6 +152,13 @@ func mcpHandler() http.Handler {
 	return mux
 }
 
+// mcpMessage is one JSON-RPC message from a client; without an ID it is a notification, which gets no reply.
+type mcpMessage struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
+}
+
 type mcpError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
@@ -164,11 +175,7 @@ func serveMCP(w http.ResponseWriter, req *http.Request, given string) {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
 		return
 	}
-	var in struct {
-		ID     json.RawMessage `json:"id"`
-		Method string          `json:"method"`
-		Params json.RawMessage `json:"params"`
-	}
+	var in mcpMessage
 	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 1<<20)).Decode(&in); err != nil {
 		mcpReply(w, nil, nil, &mcpError{-32700, "one JSON-RPC message per request"})
 		return
@@ -177,18 +184,23 @@ func serveMCP(w http.ResponseWriter, req *http.Request, given string) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
-	res, rerr := mcpCall(req.Context(), in.Method, in.Params)
+	res, rerr := mcpCall(req.Context(), mcpHTTP, in.Method, in.Params)
 	mcpReply(w, in.ID, res, rerr)
 }
 
 func mcpReply(w http.ResponseWriter, id json.RawMessage, res any, rerr *mcpError) {
+	w.Header().Set("Content-Type", "application/json")
+	mcpWrite(w, id, res, rerr)
+}
+
+// mcpWrite writes one JSON-RPC reply as one line.
+func mcpWrite(w io.Writer, id json.RawMessage, res any, rerr *mcpError) {
 	out := map[string]any{"jsonrpc": "2.0", "id": id}
 	if rerr != nil {
 		out["error"] = rerr
 	} else {
 		out["result"] = res
 	}
-	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(out)
 }
 
@@ -197,6 +209,7 @@ var mcpTools = []map[string]any{
 		"name":        "projects",
 		"description": "The swairm projects on this machine: each one's name, builder lanes, ticket counts and open questions.",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+		"annotations": map[string]any{"readOnlyHint": true},
 	},
 	{
 		"name": "swairm",
@@ -233,10 +246,11 @@ var mcpTools = []map[string]any{
 				"offset":  map[string]any{"type": "integer", "description": "skip this many of the list, to see the next page"},
 			},
 		},
+		"annotations": map[string]any{"readOnlyHint": true},
 	},
 }
 
-func mcpCall(ctx context.Context, method string, params json.RawMessage) (any, *mcpError) {
+func mcpCall(ctx context.Context, via mcpVia, method string, params json.RawMessage) (any, *mcpError) {
 	switch method {
 	case "initialize":
 		var p struct {
@@ -257,7 +271,7 @@ func mcpCall(ctx context.Context, method string, params json.RawMessage) (any, *
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": mcpTools}, nil
+		return map[string]any{"tools": via.tools()}, nil
 	case "tools/call":
 		var p struct {
 			Name      string `json:"name"`
@@ -274,14 +288,19 @@ func mcpCall(ctx context.Context, method string, params json.RawMessage) (any, *
 		var out string
 		var failed bool
 		var content map[string]string // the reply when it is not out's text
-		switch p.Name {
-		case "projects":
+		switch {
+		case p.Name == "projects":
+			if via == mcpStdio {
+				dropCaches()
+			}
 			_, names, _ := repoByName("")
 			b, _ := json.Marshal(projects(names))
 			out = string(b)
-		case "swairm":
-			out, failed = mcpRun(ctx, p.Arguments.Project, p.Arguments.Args, p.Arguments.Input)
-		case "image":
+		case p.Name == "swairm":
+			out, failed = mcpRun(ctx, via, p.Arguments.Project, p.Arguments.Args, p.Arguments.Input)
+		case p.Name == mcpConfirmTool && via == mcpStdio:
+			out, failed = mcpConfirm(ctx, p.Arguments.Project, p.Arguments.Args)
+		case p.Name == "image":
 			content, out, failed = mcpImage(p.Arguments.Project, p.Arguments.mcpImageArgs)
 		default:
 			return nil, &mcpError{-32602, "no tool " + p.Name}
@@ -296,7 +315,7 @@ func mcpCall(ctx context.Context, method string, params json.RawMessage) (any, *
 
 // mcpRun runs one allowed swairm command in the project's main checkout as "human", as the board's actions do.
 // input is its stdin. The bool is true when it failed.
-func mcpRun(ctx context.Context, project string, args []string, input string) (string, bool) {
+func mcpRun(ctx context.Context, via mcpVia, project string, args []string, input string) (string, bool) {
 	if len(args) == 0 {
 		return `args is empty: ["help"] lists the commands`, true
 	}
@@ -312,6 +331,9 @@ func mcpRun(ctx context.Context, project string, args []string, input string) (s
 			return "NOT ALLOWED --as: commands run as the owner", true
 		}
 		if args[0] == "config" && strings.Contains(a, "=") {
+			if via == mcpStdio {
+				return "NOT ALLOWED config changes: config only reads here; " + mcpConfirmTool + " changes a setting, with the owner's agreement", true
+			}
 			return "NOT ALLOWED config changes: config only reads here", true
 		}
 	}
@@ -326,6 +348,11 @@ func mcpRun(ctx context.Context, project string, args []string, input string) (s
 			return fmt.Sprintf(`NO JOB %q in %s: ["jobs"] lists its jobs`, name, r.Name()), true
 		}
 	}
+	return mcpExec(ctx, r, args, input)
+}
+
+// mcpExec runs a command its caller has allowed.
+func mcpExec(ctx context.Context, r *Repo, args []string, input string) (string, bool) {
 	ctx, cancel := context.WithTimeout(ctx, mcpTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, selfPath(), args...)

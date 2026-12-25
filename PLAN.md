@@ -192,7 +192,10 @@ screenshot ([decision 0073](decisions/0073-a-remote-agent-sees-a-projects-images
 words or folder and pages ([decision 0074](decisions/0074-a-remote-agent-finds-older-images-by-words-folder-and-page.md)).
 The address carries a random token, and nothing answers until it exists; `--new` replaces it, `off` ends it. It is
 local: the owner puts a tunnel in front of the port to reach it from the cloud
-([decision 0072](decisions/0072-a-remote-agent-commands-swairm-over-mcp.md)).
+([decision 0072](decisions/0072-a-remote-agent-commands-swairm-over-mcp.md)). A Claude session on this machine needs
+neither address nor token: it starts `swairm mcp --stdio` and gets the same tools over the pipes, and one more,
+`swairm_confirm`, for what the owner agrees to with a tap (a changed setting, `rc off`)
+([decision 0093](decisions/0093-a-claude-session-on-this-machine-speaks-mcp-over-stdio.md)).
 
 **Building on another machine:** two machines on one network are paired once: `swairm pair` on one shows a code,
 `swairm pair CODE` on the other finds it with a broadcast, or is given its address. From then on they talk over

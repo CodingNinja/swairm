@@ -261,7 +261,7 @@ func TestMCPImageList(t *testing.T) {
 	}
 	// Over MCP: the arguments arrive, limit and offset as numbers or strings, and the description names them.
 	for _, args := range []string{`{"query":"run","offset":40,"limit":2}`, `{"query":"run","offset":"40","limit":"2"}`} {
-		res, e := mcpCall(context.Background(), "tools/call", json.RawMessage(`{"name":"image","arguments":`+args+`}`))
+		res, e := mcpCall(context.Background(), mcpHTTP, "tools/call", json.RawMessage(`{"name":"image","arguments":`+args+`}`))
 		b, _ := json.Marshal(res)
 		if e != nil || !strings.Contains(string(b), `IMAGES 45 matching \"run\", showing 41-42`) {
 			t.Fatalf("%s: %v %s", args, e, b)
@@ -305,7 +305,7 @@ func TestMCPJobControl(t *testing.T) {
 	before := jobs()
 	call := func(args ...string) (string, bool) {
 		t.Helper()
-		return mcpRun(context.Background(), r.Name(), args, "")
+		return mcpRun(context.Background(), mcpHTTP, r.Name(), args, "")
 	}
 	for _, args := range [][]string{
 		{"run", "--", "echo", "x"}, {"run", "echo", "x"}, {"run", "--bg", "--", "echo", "x"},

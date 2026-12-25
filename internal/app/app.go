@@ -63,7 +63,7 @@ See      status · board · role builder|reviewer|conductor|planner
          tokens [--since 7d] [--all] [--runs] (CSV of what each agent run used)
 Agents   conduct on [--lanes N] | off: the daemon runs builders, reviewers, answerers and a coordinator
          (on by itself once tickets exist)
-Machine  install · uninstall · daemon [--status|--stop] · board [--open] · mcp [--new|off] (for a remote agent)
+Machine  install · uninstall · daemon [--status|--stop] · board [--open] · mcp [--new|off|--stdio] (for a remote agent)
          pair [CODE [ADDRESS]] · machines [forget NAME] · send <machine>|here (another machine builds this project)
          init (runs swairm.json's init here: it sets this machine up for the project; send runs it on arrival)
 Upkeep   gate · doctor [--fix | --ignore <id> | --ignored] · config [key[=value]...] (settings in effect; set one)
