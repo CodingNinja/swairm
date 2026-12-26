@@ -1,6 +1,9 @@
 package app
 
 import (
+	"cmp"
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -193,6 +197,8 @@ type schedEntry struct {
 	By    string    `json:"by,omitempty"`
 	// Account: for reset, the account whose reset it waits for, the one logged in when it was made.
 	Account string `json:"account,omitempty"`
+	// Due: when it came due. It is kept after that for the tickets another machine builds, until they are released there.
+	Due time.Time `json:"due,omitzero"`
 }
 
 const schedPrefix = "scheduled: "
@@ -261,6 +267,10 @@ func cmdSchedule(e *Env, r *Repo, who string, args []string) int {
 			e.say("NONE nothing scheduled. Add: swairm schedule <reset|landed:<id>|03:00|2h|2026-12-24T09:00> <selectors>")
 		}
 		for _, x := range es {
+			if !x.Due.IsZero() {
+				e.say("DUE %s (%s): to release on the machine that builds them, once it answers: %s", strings.Join(x.Terms, " "), x.says(), strings.Join(x.IDs, " "))
+				continue
+			}
 			e.say("SCHEDULED %s start %s: %s", strings.Join(x.Terms, " "), x.says(), strings.Join(x.IDs, " "))
 		}
 		if l := readLimit(claudeAccount()); time.Now().Before(l.Until) {
@@ -372,16 +382,18 @@ func cmdSchedule(e *Env, r *Repo, who string, args []string) int {
 	return 0
 }
 
-// runSchedules releases the tickets of every schedule now due. The daemon calls it every 30 seconds.
+// runSchedules releases the tickets of every schedule now due. The daemon calls it every 30 seconds. A ticket that
+// is away is released on the machine that builds it (releaseThere), and its schedule is kept, still due, until then.
 func (r *Repo) runSchedules(now time.Time) {
 	if !fileExists(r.schedFile()) {
 		return
 	}
 	ls := readLimits()
 	var due []schedEntry
+	first := map[int]bool{} // by place in due: it came due on this pass
 	_ = r.editSchedules(func(es []schedEntry) []schedEntry {
-		var keep []schedEntry
-		for _, x := range es {
+		for i := range es {
+			x := &es[i]
 			if x.When == "reset" && x.At.IsZero() { // the reset time became known after it was scheduled
 				l := ls[x.Account]
 				if l.Until.After(x.Since) {
@@ -398,24 +410,144 @@ func (r *Repo) runSchedules(now time.Time) {
 				t, _ := r.load(id)
 				ok = t == nil || t.State == Landed
 			}
-			if ok {
-				due = append(due, x)
-			} else {
-				keep = append(keep, x)
+			if x.Due.IsZero() {
+				if !ok {
+					continue
+				}
+				x.Due, first[len(due)] = now, true
 			}
+			due = append(due, *x)
 		}
-		return keep
+		return es
 	})
 	quiet := &Env{Out: io.Discard, As: "swairm", By: "swairm"}
-	for _, x := range due {
-		var started []string
+	there := map[string][]schedEntry{} // by machine: the schedules with only their tickets there
+	for i, x := range due {
+		var started, done, away []string
+		on := map[string][]string{}
 		for _, id := range x.IDs {
-			if t, _ := r.load(id); t != nil && t.State == Hold && strings.HasPrefix(t.HoldReason, schedPrefix) {
+			t, _ := r.load(id)
+			if t != nil && t.State == Hold && strings.HasPrefix(t.HoldReason, schedPrefix) {
 				if ticketSet(quiet, r, []string{id, "state=open"}) == 0 {
 					started = append(started, id)
+				} else {
+					t, _ = r.load(id) // it may have been sent away this moment
 				}
 			}
+			// One that landed there waits only for its merge.
+			if t == nil || t.State != Away || t.There != nil && t.There.State == Landed {
+				done = append(done, id)
+				continue
+			}
+			away = append(away, id+" on "+t.On)
+			if m := r.outOn(t.On); m != "" { // not one still on its way there, or back
+				on[m] = append(on[m], id)
+			}
 		}
-		r.event("SCHEDULE due (%s): released %s", x.says(), strings.Join(started, " "))
+		r.schedDone(x, done)
+		if first[i] || len(started) > 0 {
+			line := fmt.Sprintf("SCHEDULE due (%s): released %s", x.says(), cmp.Or(strings.Join(started, " "), "none"))
+			if len(away) > 0 {
+				line += "; to release where it is built: " + strings.Join(away, ", ")
+			}
+			r.event("%s", line)
+		}
+		for m, ids := range on {
+			y := x
+			y.IDs = ids
+			there[m] = append(there[m], y)
+		}
 	}
+	for m, xs := range there {
+		key := r.Main + "\x00" + m
+		if _, busy := releasing.LoadOrStore(key, true); busy {
+			continue // it is still being asked since an earlier pass
+		}
+		own := *r // the caller goes on using r
+		go func() {
+			defer releasing.Delete(key)
+			own.releaseThere(m, xs)
+		}()
+	}
+}
+
+// releasing has the project and machine of each releaseThere that runs.
+var releasing sync.Map
+
+// releaseFor is how long a machine may take over one command that releases a ticket there.
+const releaseFor = time.Minute
+
+func (x schedEntry) same(y schedEntry) bool { return x.When == y.When && x.Since.Equal(y.Since) }
+
+// schedDone takes the tickets ids off the schedule x, which goes with its last one.
+func (r *Repo) schedDone(x schedEntry, ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+	_ = r.editSchedules(func(es []schedEntry) []schedEntry {
+		for i := range es {
+			if es[i].same(x) {
+				es[i].IDs = slices.DeleteFunc(es[i].IDs, func(id string) bool { return slices.Contains(ids, id) })
+			}
+		}
+		return slices.DeleteFunc(es, func(y schedEntry) bool { return y.same(x) && len(y.IDs) == 0 })
+	})
+}
+
+// releaseThere releases the tickets of the due schedules xs on the machine that builds them, apart from the
+// supervisor's pass, as that machine may be slow or off. What it does not get done a later pass tries again.
+func (r *Repo) releaseThere(machine string, xs []schedEntry) {
+	p, ok := peers()[machine]
+	if !ok {
+		return
+	}
+	for _, x := range xs {
+		var started []string
+		var err error
+		for _, id := range x.IDs {
+			if !slices.ContainsFunc(r.schedules(), x.same) || r.ticketOn(id) != machine {
+				continue // switched off, or the ticket is on its way back
+			}
+			var held, done bool
+			if held, done, err = r.releaseOn(p, id); err != nil {
+				break
+			}
+			if held {
+				started = append(started, id)
+			}
+			if done {
+				r.schedDone(x, []string{id})
+			}
+		}
+		if len(started) > 0 {
+			r.event("SCHEDULE due (%s): released on %s %s", x.says(), machine, strings.Join(started, " "))
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+// releaseOn releases ticket id on the machine p if a schedule holds it there (held). It is done when nothing is left
+// to release; an error is that p did not answer.
+func (r *Repo) releaseOn(p Peer, id string) (held, done bool, err error) {
+	run := func(args ...string) (out runReply, err error) {
+		ctx, cancel := context.WithTimeout(context.Background(), releaseFor)
+		defer cancel()
+		return out, p.call(ctx, "/run", runAsk{Project: r.Name(), Args: append([]string{"ticket"}, args...), As: "swairm"}, &out)
+	}
+	out, err := run("show", id)
+	if err != nil || out.Code != 0 {
+		return false, false, err
+	}
+	var t Ticket
+	if json.Unmarshal([]byte(out.Out), &t) != nil {
+		return false, false, nil
+	}
+	if t.State != Hold || !strings.HasPrefix(t.HoldReason, schedPrefix) {
+		return false, true, nil
+	}
+	out, err = run("set", id, "state=open")
+	ok := err == nil && out.Code == 0
+	return ok, ok, err
 }
