@@ -122,10 +122,10 @@ func TestSpreadPicksTheLargestFeature(t *testing.T) {
 	none("no spread", "names no machine")
 }
 
-// spreadPass is the supervisor's 30-second pass, and the send it started, if any, up to its end. No agent starts.
+// spreadPass is a pass of the supervisor, and the send it started, if any, up to its end. No agent starts.
 func spreadPass(t *testing.T, s *supervisor) {
 	t.Helper()
-	s.pauseUntil, s.lastRing = time.Now().Add(time.Hour), time.Time{}
+	s.pauseUntil = time.Now().Add(time.Hour)
 	s.tick(false)
 	s.spreadEnded(true)
 }
@@ -181,7 +181,7 @@ func TestSpreadSendsByItself(t *testing.T) {
 	if x := mustLoad(t, r, "d1"); x.State != Open || len(r.parts()) != 1 {
 		t.Fatalf("a second part went: %+v", r.parts())
 	}
-	if n := strings.Count(readFile(r.p("events.log")), "SPREAD f to spread-a: 3 tickets"); n != 1 {
+	if n := strings.Count(readFile(r.p("events.log")), "SPREAD feature f to spread-a: 3 tickets"); n != 1 {
 		t.Fatalf("%d events:\n%s", n, readFile(r.p("events.log")))
 	}
 	if !reached(func() bool { return readFile(told) != "" }) {
@@ -321,4 +321,107 @@ func TestSpreadSettings(t *testing.T) {
 	must(t, `spread names "shed", which is not paired`, out, 0)
 	writeJSON(r.p("guest.json"), guestMark{For: "desk"})
 	wantIDs(t, checkSpread(r)) // the machine it is built for spreads it
+}
+
+func TestPartAgentsFollowHome(t *testing.T) {
+	m := pairedMachine(t, "follow-a")
+	d := namedRepo(t, "followproj", `{"conduct": false, "lanes": 3, "init": "exit 1"}`)
+	r := mustRepo(t, d)
+	newTicket(t, d, "a", "--epic", "f")
+	send := func() (string, *Repo) {
+		t.Helper()
+		out, _ := sw(t, d, "", "send", "follow-a", "epic:f")
+		return out, mustRepo(t, m.checkout("followproj"))
+	}
+	out, rr := send()
+	must(t, "SENT part of followproj to follow-a: 1 tickets (epic:f); its agents are off there, as they are here. Back: swairm send here", out, 0)
+	if _, on := rr.conductFlag(); on || strings.Contains(out, "lanes") || len(rr.all()) != 1 {
+		t.Fatalf("its agents should be off there: on %v, %d tickets\n%s", on, len(rr.all()), out)
+	}
+	sendHereOK(t, d, "HOME part of followproj")
+
+	r.conductOn(2)
+	out, rr = send()
+	must(t, "(epic:f); it builds them on a line of its own with 3 lanes. Back: swairm send here", out, 0)
+	if f, on := rr.conductFlag(); !on || f.Lanes != 3 {
+		t.Fatalf("its agents should be on there: %+v %v", f, on)
+	}
+}
+
+func TestSpreadPartIsNamedAfterItsFeature(t *testing.T) {
+	m := pairedMachine(t, "named-a")
+	r, s, _ := spreadRepo(t, m, "nameproj")
+	spreadPass(t, s)
+	must(t, "SENT part of nameproj to named-a: 3 tickets (feature f); it builds them", s.e.Out.(*bytes.Buffer).String(), 0)
+	if p := partOf(t, r, "named-a"); p.What != "feature f" {
+		t.Fatalf("its record: %+v", p)
+	}
+	for _, e := range []string{"SENT part to named-a: 3 tickets (feature f)", "SPREAD feature f to named-a: 3 tickets"} {
+		if eventCount(r, e) != 1 {
+			t.Fatalf("no event %q:\n%s", e, readFile(r.p("events.log")))
+		}
+	}
+	there := m.checkout("nameproj")
+	if rr := mustRepo(t, there); eventCount(rr, "3 tickets (feature f); they are built here") != 1 {
+		t.Fatalf("there:\n%s", readFile(rr.p("events.log")))
+	}
+	out, _ := sw(t, r.Main, "", "status")
+	must(t, "PART on named-a (feature f) since ", out, 0)
+	out, _ = sw(t, r.Main, "", "send", "named-a", "id:free")
+	must(t, "is on named-a already (feature f)", out, 0)
+
+	buildIn(t, there, "a", onMachine(t, m), "a.txt", "a\n")
+	sendHereOK(t, r.Main, "HOME part of nameproj")
+	if got := mustLoad(t, r, "merge-1").Title; got != "Merge feature f built on named-a: 1 ticket" {
+		t.Fatalf("its merge ticket: %s", got)
+	}
+}
+
+// A feature on hold is released while two lanes are free and the other machine is too.
+func TestSpreadTakesAFeatureBeforeTheLanes(t *testing.T) {
+	m := pairedMachine(t, "first-a")
+	fake := filepath.Join(t.TempDir(), "fake-agent")
+	write(t, fake, "#!/bin/bash\nsleep 2\necho '{\"type\":\"result\",\"total_cost_usd\":0,\"result\":\"done\"}'\n")
+	os.Chmod(fake, 0o755)
+	d := namedRepo(t, "firstproj", `{"conduct": false, "agent": "`+fake+`", "init": "exit 1", "spread": {"first-a": 6}, "spread_min": 3}`)
+	r := mustRepo(t, d)
+	newTicket(t, d, "a", "--epic", "f")
+	newTicket(t, d, "b", "--epic", "f", "--deps", "a")
+	newTicket(t, d, "c", "--epic", "f")
+	newTicket(t, d, "wanted", "--epic", "f")
+	newTicket(t, d, "after", "--epic", "f", "--deps", "wanted")
+	feature := []string{"a", "b", "c", "wanted", "after"}
+	for _, id := range feature {
+		r.update(id, func(t *Ticket) error { t.State = Hold; return nil })
+	}
+	r.writeFocus([][]string{{"id:wanted"}})
+	s, err := newSupervisor(r, &Env{Out: &bytes.Buffer{}}, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peers()[m.name].lookAt()
+	s.lastRing = time.Now() // not its 30-second pass
+	if s.tick(false); s.spreading != nil || !s.idle() {
+		t.Fatal("nothing can start or go yet")
+	}
+	for _, id := range feature {
+		r.update(id, func(t *Ticket) error { t.State = Open; return nil })
+	}
+	newTicket(t, d, "free")
+
+	s.tick(false)
+	if s.spreading == nil {
+		t.Fatal("the feature should be on its way on the next pass")
+	}
+	var built []string
+	for _, x := range s.agents {
+		built = append(built, x.a.Ticket)
+	}
+	if slices.Sort(built); !slices.Equal(built, []string{"free", "wanted"}) {
+		t.Fatalf("the lanes take what stays, and none of what goes: %v", built)
+	}
+	s.spreadEnded(true)
+	if p, ok := r.part("first-a"); !ok || p.State != partOut || !slices.Equal(p.Tickets, []string{"a", "b", "c"}) || p.Was["a"] != Open || p.Was["c"] != Open {
+		t.Fatalf("it goes whole, less the ticket in the focus and what waits for it: %+v\n%s", p, s.e.Out)
+	}
 }

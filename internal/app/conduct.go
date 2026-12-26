@@ -104,6 +104,7 @@ type supervisor struct {
 	resetDone chan resetEnd
 	merging   map[string]bool // claimed merge tickets a job lands without an agent (merge.go); each counts as a lane
 	spreading chan string     // a feature is on its way to another machine by itself (spread.go); nil: none is
+	leaving   map[string]bool // that feature's tickets: no lane here starts one
 }
 
 // resetEnd is a worktree_reset that has ended: the ticket, its builder's task with the reset's result first, and
@@ -264,6 +265,9 @@ func (s *supervisor) tick(stopping bool) bool {
 	launched := s.resetsEnded(false)
 	s.mergesEnded()
 	s.spreadEnded(false)
+	if !stopping {
+		s.spread() // before the lanes: a feature that can just start goes whole
+	}
 	can := !stopping && !s.limited() && time.Now().After(s.pauseUntil) && s.online() && !s.r.initWaits() // nothing is built before a project that arrived is set up (init.go)
 	if can && s.fill() {
 		launched = true
@@ -276,9 +280,6 @@ func (s *supervisor) tick(stopping bool) bool {
 		s.watchStuck(time.Now(), can)
 		s.removeLandedWorktrees()
 		s.r.gateByMode()
-		if !stopping {
-			s.spread()
-		}
 		s.r.runSchedules(time.Now())
 	}
 	return launched
@@ -493,7 +494,7 @@ fill:
 		if quitting.Load() {
 			break // a restart is waiting: start nothing more (the next daemon carries on)
 		}
-		Run(&Env{Out: &b, Cwd: s.r.Main, As: "main", By: "swairm", holdStart: true, lent: lent}, []string{"start", "--next"})
+		Run(&Env{Out: &b, Cwd: s.r.Main, As: "main", By: "swairm", holdStart: true, lent: lent, leave: s.leaving}, []string{"start", "--next"})
 		// The card starts at the result line; a banner line may come before it.
 		out, f := b.String(), []string(nil)
 		for i, l := range strings.SplitAfter(out, "\n") {

@@ -428,7 +428,7 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 	}
 	if next {
 		var err error
-		if id, err = r.claimNext(e.lent); err != nil {
+		if id, err = r.claimNext(e.lent, e.leave); err != nil {
 			e.say("%v", err)
 			return 2
 		}
@@ -550,7 +550,7 @@ func resumeWhy(r *Repo, t *Ticket) string {
 
 // claimNext picks the first ready ticket and marks it building, atomically. lent: only a ticket a waiting
 // builder lends its lane to (lentTo).
-func (r *Repo) claimNext(lent bool) (string, error) {
+func (r *Repo) claimNext(lent bool, leave map[string]bool) (string, error) {
 	var id string
 	err := withLock(r.p("claim.lock"), func() error {
 		ts := r.all()
@@ -568,7 +568,7 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 			if time.Now().Before(t.NotBefore) {
 				continue
 			}
-			if lent && !to[t.ID] {
+			if lent && !to[t.ID] || leave[t.ID] {
 				continue
 			}
 			switch shown(t, idx) {

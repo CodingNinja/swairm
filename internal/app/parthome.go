@@ -631,11 +631,11 @@ func (r *Repo) mergeOf(m partMark, tip string) (*Ticket, error) {
 		}
 	}
 	slices.SortStableFunc(theirs, func(a, b *Ticket) int { return a.LandedAt.Compare(b.LandedAt) })
-	return r.fileMerge(mergeAsk{Line: tip, Fork: m.Fork, From: m.On, What: r.termWords(m.Terms), Theirs: theirs})
+	return r.fileMerge(mergeAsk{Line: tip, Fork: m.Fork, From: m.On, What: cmp.Or(m.What, r.termWords(m.Terms)), Theirs: theirs})
 }
 
 // termWords says what the terms of a part pick: a feature by its title. Tickets named one by one that are all of one
-// feature, as spread sends them, are said as that feature.
+// feature are said as that feature.
 func (r *Repo) termWords(terms []string) string {
 	feature := ""
 	for i, w := range terms {

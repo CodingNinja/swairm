@@ -116,16 +116,23 @@ type boardMachine struct {
 	Parts []machinePart `json:"parts,omitempty"` // the parts of this machine's projects it builds
 }
 
+// peerUp: the machine answered at the daemon's last look. It asks nobody.
+func peerUp(name string) bool {
+	v, ok := peerAt.Load(name)
+	if !ok {
+		return false
+	}
+	x := v.(peerSeen)
+	return x.err == nil && time.Since(x.at) < 3*awayEvery
+}
+
 // boardMachines are the machines this one is paired with, for the board: the daemon looks at each on every pass
 // of followAway, so nothing here waits for a machine that is off.
 func boardMachines() []boardMachine {
 	var out []boardMachine
 	for _, n := range peerNames() {
 		m := boardMachine{Name: n}
-		if v, ok := peerAt.Load(n); ok {
-			x := v.(peerSeen)
-			m.Up = x.err == nil && time.Since(x.at) < 3*awayEvery
-		}
+		m.Up = peerUp(n)
 		m.Builds, m.For = projectsWith(n)
 		m.Parts = partsOn(n)
 		out = append(out, m)

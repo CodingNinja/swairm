@@ -43,6 +43,8 @@ runs on the model the repository sets. Below, "home" is the machine that keeps t
 - At home each ticket of the part is in a new state, `away`, with the machine's name (`on`) and its state there as
   last seen (`there`). An away ticket owns no file, is never started or taken over, and a ticket that waits for it
   keeps waiting. Its worktree is retired and its locks are dropped.
+- A part has a name, which the send's line, the events, `status` and its merge ticket's title use: `feature <id>` for
+  one the supervisor spread, its terms for one sent by hand.
 - A machine builds one part of a project at a time. A second send to it is refused until the first is merged, and
   so is moving the whole project while a part is out.
 - **Numbers.** Tickets, questions and messages made on the machine that builds the part are numbered from a block
@@ -55,7 +57,7 @@ runs on the model the repository sets. Below, "home" is the machine that keeps t
   worktrees, file locks, jobs, heavy slots, gate and Claude login. The project is a guest there (0090): what its
   agents need of the owner is kept for home and told there, and an answer goes back. It runs `init` first. Its
   lanes are the `spread` value for that machine, else what that machine last ran the project with, else the
-  repository's `lanes`.
+  repository's `lanes`. Its agents are on or off there as they were at home when the part was sent.
 - Home goes on building every other ticket on the base.
 - Every 15 seconds home asks that machine for its line's tip, its notifications and its tickets as they are. Home
   keeps the line's commits (`refs/swairm/part/<machine>`), so a merge can start while that machine is off, and
@@ -108,10 +110,12 @@ runs on the model the repository sets. Below, "home" is the machine that keeps t
 
 - `spread` in `swairm.json` names the machines the project's features may be built on, each with its builder
   lanes there: `{"<machine>": 6}`. `spread_min` (default 5) is the fewest tickets worth sending.
-- On its pass the supervisor looks at each machine named that is paired, answers and builds no part of the project,
-  none waiting for its merge either. It takes each feature's tickets that are ready or waiting with nobody waiting
-  for them, drops every one that waits for an unfinished ticket outside that set, and sends the largest set left
-  when it has at least `spread_min` tickets. It says so in the events and tells the owner.
+- On every pass, before it fills the lanes at home, the supervisor looks at each machine named that is paired,
+  answers and builds no part of the project, none waiting for its merge either. So a feature that has just become
+  startable goes whole; while it is being sent, no lane at home starts one of its tickets.
+- It takes each feature's tickets that are ready or waiting, leaves out those that someone waits for and those the
+  owner's focus puts first (the owner wants them landed first, and a part lands only with its merge), drops
+  every one that waits for an unfinished ticket outside that set, and sends the largest set left when it has at least `spread_min` tickets. It says so in the events and tells the owner.
 - That choice is a plain rule, not a judgement of which feature gains most. The owner sends another part with
   `swairm send`.
 

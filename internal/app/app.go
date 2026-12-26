@@ -22,6 +22,8 @@ type Env struct {
 	holdStart bool
 	// lent: start --next takes only a ticket a waiting builder lends its lane to (wait.go's lentTo), beside full lanes.
 	lent bool
+	// leave: start --next takes none of these tickets: they are on their way to another machine (spread.go).
+	leave map[string]bool
 }
 
 func (e *Env) in() io.Reader {

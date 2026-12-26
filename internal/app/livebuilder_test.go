@@ -38,7 +38,7 @@ func TestLiveBuilderKeepsItsTicket(t *testing.T) {
 	}
 
 	r.update("x", func(tk *Ticket) error { tk.State = Open; return nil })
-	if id, err := r.claimNext(false); err == nil {
+	if id, err := r.claimNext(false, nil); err == nil {
 		t.Fatalf("a second builder was given %s while its builder still runs", id)
 	}
 }

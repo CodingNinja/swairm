@@ -377,11 +377,15 @@ func (r *Repo) answerThere(on string, n int, by, text string, replace bool) (run
 
 // partLine is a part in status.
 func (r *Repo) partLine(p partMark, ts []*Ticket) string {
+	name := oneLine(partName(p.What, p.Terms), 80)
+	if name != "" {
+		name = " (" + name + ")"
+	}
 	switch p.State {
 	case partSending:
-		return "PART on its way to " + p.On
+		return "PART on its way to " + p.On + name
 	case partHome:
-		return fmt.Sprintf("PART from %s is home: waits for %s", p.On, cmp.Or(p.Merge, "its merge ticket"))
+		return fmt.Sprintf("PART from %s is home%s: waits for %s", p.On, name, cmp.Or(p.Merge, "its merge ticket"))
 	}
 	count := map[string]int{}
 	n := 0
@@ -399,7 +403,7 @@ func (r *Repo) partLine(p partMark, ts []*Ticket) string {
 			by = append(by, fmt.Sprintf("%d %s", count[s], s))
 		}
 	}
-	line := fmt.Sprintf("PART on %s since %s: %d tickets", p.On, p.Since.Local().Format("Jan 2 15:04"), n)
+	line := fmt.Sprintf("PART on %s%s since %s: %d tickets", p.On, name, p.Since.Local().Format("Jan 2 15:04"), n)
 	if len(by) > 0 {
 		line += " (" + strings.Join(by, ", ") + " there)"
 	}

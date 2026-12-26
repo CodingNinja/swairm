@@ -258,6 +258,7 @@ func TestPartCanBeSentAgainAfterItsMerge(t *testing.T) {
 	out, c = sw(t, r.WorktreePath("merge-1"), "", "done", "clean")
 	must(t, "LANDED merge-1", out, c)
 	commitFile(t, d, "more.txt", "more")
+	r.conductOn(3)
 	out, c = sw(t, d, "", "send", "home-d", "epic:g")
 	must(t, "SENT part of homeagain to home-d: 1 tickets (epic:g); it builds them on a line of its own with 2 lanes", out, c)
 	if rev(there, "main") != rev(d, "main") || len(rr.all()) != 1 || mustLoad(t, rr, "b").State != Open {

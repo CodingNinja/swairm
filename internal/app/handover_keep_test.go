@@ -46,7 +46,7 @@ func TestHandOverKeepsFilesAndStartsFirst(t *testing.T) {
 	out, _ := sw(t, d, "", "status")
 	must(t, "ready, waiting for files: thief for big (src/a.go)", out, 0)
 	// It starts before the priority-1 tickets, and starting it ends the hand-over.
-	if id, err := r.claimNext(false); err != nil || id != "big" {
+	if id, err := r.claimNext(false, nil); err != nil || id != "big" {
 		t.Fatalf("the next ticket to start is %q (%v), want big", id, err)
 	}
 	if b := mustLoad(t, r, "big"); b.State != Building || !b.HandedOver.IsZero() {

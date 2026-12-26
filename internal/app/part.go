@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -24,6 +25,7 @@ type partMark struct {
 	Since   time.Time         `json:"since,omitzero"`
 	Move    string            `json:"move,omitempty"` // the move that took it there
 	Terms   []string          `json:"terms,omitempty"`
+	What    string            `json:"what,omitempty"` // its name when the supervisor spread it, "feature <id>"; one sent by hand goes by its terms
 	Tickets []string          `json:"tickets,omitempty"`
 	Was     map[string]string `json:"was,omitempty"`   // each ticket's state before it went away, to give a send up
 	Fork    string            `json:"fork,omitempty"`  // the base's commit its line left at
@@ -38,6 +40,9 @@ type partMark struct {
 	Err     string            `json:"err,omitempty"`   // why it did not answer the last time it was asked
 	Idle    time.Time         `json:"idle,omitzero"`   // since when nothing is left to do there
 }
+
+// partName is what a part is called wherever it is named: what it was given, or its terms.
+func partName(what string, terms []string) string { return cmp.Or(what, strings.Join(terms, " ")) }
 
 // parts are the project's parts that other machines build or that wait for their merge, sorted by machine.
 func (r *Repo) parts() []partMark {

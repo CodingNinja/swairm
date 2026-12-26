@@ -440,8 +440,9 @@ the rest is built here, and merged back by a merge ticket.
   a machine that is gone for good. A return cut off is finished by either daemon (`settleIncoming`, `settleEnded`).
 - [spread.go](spread.go) sends by itself, for a repository that sets `spread`. `spreadNow` chooses and changes
   nothing: the first machine by name that is paired, answers and has no part, and the feature with the most
-  tickets that are not started, that nobody waits for right now and that wait for nothing unfinished outside it, at
-  least `spread_min`. The supervisor sends in a goroutine of its own. A refusal is kept in `spread.json`, shown by
+  tickets that are not started, that nobody waits for right now, that are not in the
+  focus and that wait for nothing unfinished outside it, at least `spread_min`. The supervisor asks on every pass, before it fills the lanes, and sends in a
+  goroutine of its own; until that ends `fill` starts none of the tickets it takes (`leaving`). A refusal is kept in `spread.json`, shown by
   `status` (`SPREAD to <machine> waits`), and tried again after ten minutes.
 - [boardpart.go](boardpart.go) is the board's side: each away ticket with its state there, the agents there as
   `name@machine`, how the part stands (`partView`), and `servePart`, which has a request about one of them

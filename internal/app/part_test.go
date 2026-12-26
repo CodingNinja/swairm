@@ -51,7 +51,7 @@ func TestAwayTicketIsLeftAlone(t *testing.T) {
 	}
 	out, c = sw(t, d, "", "start", "--next")
 	must(t, "NONE ready (1 waiting on deps, 0 on files a building ticket owns, 0 building)", out, c)
-	if id, err := r.claimNext(true); err == nil { // a waiting builder's lane is lent to nothing of it
+	if id, err := r.claimNext(true, nil); err == nil { // a waiting builder's lane is lent to nothing of it
 		t.Fatal("lent a lane to " + id)
 	}
 	if a := mustLoad(t, r, "gone"); holding(a) || live(a) {

@@ -35,7 +35,7 @@ func TestABuilderThatEndsWaitingLeavesItsTicketWaiting(t *testing.T) {
 		t.Fatalf("the reopening does not say why: %+v", n[len(n)-1])
 	}
 	r.touch("holder")
-	if id, err := r.claimNext(false); err == nil || !strings.Contains(err.Error(), "1 on what their last builder waited for") {
+	if id, err := r.claimNext(false, nil); err == nil || !strings.Contains(err.Error(), "1 on what their last builder waited for") {
 		t.Fatalf("claimed %q (%v) while w's file is still held", id, err)
 	}
 	out, code = sw(t, d, "", "start", "w")
@@ -44,7 +44,7 @@ func TestABuilderThatEndsWaitingLeavesItsTicketWaiting(t *testing.T) {
 	must(t, "w on free:src/shared.go (holder)", out, code)
 	must(t, "AWAITED holder", out, code)
 	r.update("holder", func(t *Ticket) error { t.State = Landed; return nil })
-	if id, err := r.claimNext(false); err != nil || id != "w" {
+	if id, err := r.claimNext(false, nil); err != nil || id != "w" {
 		t.Fatalf("once the file is free the next ticket is %q (%v), want w", id, err)
 	}
 	if w := mustLoad(t, r, "w"); w.Awaits != nil {

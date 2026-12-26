@@ -79,7 +79,7 @@ func TestPartLifeOnTwoMachines(t *testing.T) {
 	if p.State != partOut || !slices.Equal(p.Tickets, []string{"a", "b", "c"}) || p.Fork != fork || p.Block != 10000 || p.Lanes != 3 {
 		t.Fatalf("the feature should be out: %+v\n%s", p, s.e.Out)
 	}
-	if eventCount(r, "SPREAD f to life-a: 3 tickets") != 1 || st("ours").State != Open {
+	if eventCount(r, "SPREAD feature f to life-a: 3 tickets") != 1 || st("ours").State != Open {
 		t.Fatalf("spread says so once, and a ticket of no feature stays:\n%s", readFile(r.p("events.log")))
 	}
 	rr := mustRepo(t, there)
@@ -176,7 +176,7 @@ func TestPartLifeOnTwoMachines(t *testing.T) {
 	for _, want := range []string{`a "ticket a": why a is so`, `t-10001 "found there": why t-10001 is so`, `ours "ticket ours": why ours is so`, "Files both sides changed (1): shared.txt"} {
 		must(t, want, mt.Brief, 0)
 	}
-	if mt.Merges != line || mt.Priority != 1 || mt.Model != mergerModel || mt.Title != `Merge epic "The feature" built on life-a: 4 tickets` {
+	if mt.Merges != line || mt.Priority != 1 || mt.Model != mergerModel || mt.Title != `Merge feature f built on life-a: 4 tickets` {
 		t.Fatalf("merge-1 %q: %+v", mt.Title, mt)
 	}
 	homePass() // a pass more changes nothing

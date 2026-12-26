@@ -45,6 +45,7 @@ func TestPartIsSent(t *testing.T) {
 	// Its init fails there, so no agent starts: what is sent is looked at as it arrived.
 	d := namedRepo(t, "partproj", `{"conduct": false, "lanes": 3, "init": "echo NEEDS YOU; exit 1"}`)
 	r := mustRepo(t, d)
+	r.conductOn(3)
 	out, c := sw(t, d, "", "epic", "new", "f", "--title", "The feature", "--brief", "What it is")
 	must(t, "f", out, c)
 	newTicket(t, d, "done")
@@ -264,7 +265,7 @@ func TestPartSendRefused(t *testing.T) {
 
 	writeJSON(r.p("moving.json"), movingMark{Move: "x", To: "part-c", At: time.Now()})
 	refused(d, "MOVING partno", "part-c", "epic:f")
-	if _, err := r.sendPart(&Env{Out: &bytes.Buffer{}}, "part-c", []string{"epic:f"}); err == nil || !strings.HasPrefix(err.Error(), "MOVING partno is on its way to part-c") {
+	if _, err := r.sendPart(&Env{Out: &bytes.Buffer{}}, "part-c", partPick{terms: []string{"epic:f"}}); err == nil || !strings.HasPrefix(err.Error(), "MOVING partno is on its way to part-c") {
 		t.Fatal(err)
 	}
 	os.Remove(r.p("moving.json"))
@@ -351,7 +352,7 @@ func TestPartSendCutOff(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		meta, file, err := r.packPart(p.Name, terms, have)
+		meta, file, err := r.packPart(p.Name, partPick{terms: terms, on: true}, have)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -77,8 +77,9 @@ lanes          builders at once (default 3)
 spread         paired machines that are sent features of this project by themselves, each with its builder lanes
                there (0: as many as it last built the project with): {"<machine>": 6}; one machine:
                spread.<machine>=6, spread.<machine>= removes it. A machine that builds no part of the project is
-               sent the feature with the most tickets that are ready or waiting, less those that wait for an
-               unfinished ticket outside them. That is a plain rule: it does not judge which feature gains most
+               sent the feature with the most tickets that are ready or waiting, less those that someone waits for,
+               those in the focus and those that wait for an unfinished ticket outside them, before the lanes here
+               start one of them. That is a plain rule: it does not judge which feature gains most
                (swairm send <machine> <terms> sends one you pick). Needs init (default none)
 spread_min     spread: the fewest tickets worth sending (default 5)
 max_context    an agent is told to wrap up at this context size (default 150000)

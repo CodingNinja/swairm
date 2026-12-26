@@ -27,6 +27,7 @@ import (
 // partMeta says in a pack that only a part of the project comes, and which.
 type partMeta struct {
 	Terms   []string `json:"terms"`
+	What    string   `json:"what,omitempty"` // the mark's
 	Tickets []string `json:"tickets"`
 	History []string `json:"history,omitempty"` // landed tickets the part's wait for: to read
 	Block   int      `json:"block"`
@@ -40,7 +41,8 @@ func partLanes(r *Repo, machine string) int { return max(0, r.Cfg.Spread[machine
 
 // sendPartTo is `swairm send <machine> <terms>`.
 func sendPartTo(e *Env, r *Repo, target string, terms []string) int {
-	init, err := r.sendPart(e, target, terms)
+	_, on := r.conductFlag()
+	init, err := r.sendPart(e, target, partPick{terms: terms, on: on})
 	if err != nil {
 		e.say("%v", err)
 		return 1
@@ -53,16 +55,25 @@ func sendPartTo(e *Env, r *Repo, target string, terms []string) int {
 	return e.forward(r, awayMark{On: p.Name, Since: time.Now()}, "init", []string{"--for", "3"})
 }
 
+// partPick is a part to send: the terms that pick it, its name when it goes by another than those (partMark.What),
+// and whether its agents are on there, as they are here.
+type partPick struct {
+	terms []string
+	what  string
+	on    bool
+}
+
 // sendPart sends the tickets the terms pick, and the unfinished ones they wait for, to the machine. An error says
 // why in the words to show, its keyword first; nothing has changed then, or it was put back. init is whether the
 // project's init runs there now.
-func (r *Repo) sendPart(e *Env, machine string, terms []string) (init bool, err error) {
-	p, terms, have, err := r.mayPart(machine, terms)
+func (r *Repo) sendPart(e *Env, machine string, ask partPick) (init bool, err error) {
+	p, terms, have, err := r.mayPart(machine, ask.terms)
 	if err != nil {
 		return false, err
 	}
+	ask.terms = terms
 	e.say("SENDING part of %s to %s: the agents on its tickets stop and their work is saved", r.Name(), p.Name)
-	meta, file, err := r.packPart(p.Name, terms, have)
+	meta, file, err := r.packPart(p.Name, ask, have)
 	if err != nil {
 		return false, fmt.Errorf("NOT SENT %v", err)
 	}
@@ -75,7 +86,7 @@ func (r *Repo) sendPart(e *Env, machine string, terms []string) (init bool, err 
 		r.givePartUp(meta.Move)
 		return false, fmt.Errorf("NOT SENT %v", err)
 	}
-	n, words := len(meta.Part.Tickets), strings.Join(terms, " ")
+	n, words := len(meta.Part.Tickets), partName(ask.what, terms)
 	r.event("SENT part to %s: %d tickets (%s)", p.Name, n, words)
 	st, err := p.startMove(meta.Move)
 	r.leftHere(meta.Part.Tickets)
@@ -83,7 +94,11 @@ func (r *Repo) sendPart(e *Env, machine string, terms []string) (init bool, err 
 		e.say("SENT part of %s to %s: %d tickets (%s), not started there yet: %v\n%s starts it by itself once it reaches this machine. Back: swairm send here", r.Name(), p.Name, n, words, err, p.Name)
 		return false, nil
 	}
-	e.say("SENT part of %s to %s: %d tickets (%s); it builds them on a line of its own with %d lanes. Back: swairm send here", r.Name(), p.Name, n, words, st.Lanes)
+	agents := "its agents are off there, as they are here"
+	if ask.on {
+		agents = fmt.Sprintf("it builds them on a line of its own with %d lanes", st.Lanes)
+	}
+	e.say("SENT part of %s to %s: %d tickets (%s); %s. Back: swairm send here", r.Name(), p.Name, n, words, agents)
 	if st.Warn != "" {
 		e.say("WARN %s", st.Warn)
 	}
@@ -154,7 +169,7 @@ func (p partMark) taken(project string) string {
 	case partHome:
 		return fmt.Sprintf("REFUSED the part of %s that %s built is back, and its merge has not landed yet: send the next one after that", project, p.On)
 	}
-	return fmt.Sprintf("REFUSED a part of %s is on %s already (%s): a machine builds one at a time. swairm send here brings it back", project, p.On, strings.Join(p.Terms, " "))
+	return fmt.Sprintf("REFUSED a part of %s is on %s already (%s): a machine builds one at a time. swairm send here brings it back", project, p.On, partName(p.What, p.Terms))
 }
 
 // mayTake is mayReceive, for a part of the project too: a part never goes to a machine whose checkout follows the
@@ -172,8 +187,8 @@ func mayTake(r *Repo, from string, part bool) string {
 
 // packPart takes the part's tickets out of what is built here and writes what the machine to needs into one file.
 // From here the part is sending; an error gives it up.
-func (r *Repo) packPart(to string, terms, have []string) (meta moveMeta, file string, err error) {
-	mark, err := r.markPart(to, terms)
+func (r *Repo) packPart(to string, ask partPick, have []string) (meta moveMeta, file string, err error) {
+	mark, err := r.markPart(to, ask)
 	if err != nil {
 		r.givePartUp(mark.Move)
 		return meta, "", err
@@ -192,9 +207,9 @@ func (r *Repo) packPart(to string, terms, have []string) (meta moveMeta, file st
 		return meta, "", fmt.Errorf("the base branch %s does not exist", base)
 	}
 	meta = moveMeta{Move: mark.Move, Proto: peerProto, Version: Version, From: machineName(), Name: r.Name(), Root: r.root(),
-		Rel: homeRel(r.Main), Base: base, Refs: map[string]string{base: tip}, Conduct: true, Guest: true, Tickets: len(mark.Tickets),
+		Rel: homeRel(r.Main), Base: base, Refs: map[string]string{base: tip}, Conduct: ask.on, Guest: true, Tickets: len(mark.Tickets),
 		GitName: mustGit(r.Main, "config", "user.name"), GitEmail: mustGit(r.Main, "config", "user.email"), Tag: r.newestTag(tip)}
-	meta.Part = &partMeta{Terms: terms, Tickets: mark.Tickets, Block: mark.Block, Lanes: partLanes(r, to)}
+	meta.Part = &partMeta{Terms: ask.terms, What: ask.what, Tickets: mark.Tickets, Block: mark.Block, Lanes: partLanes(r, to)}
 	for _, id := range mark.Tickets {
 		if sha := rev(r.Main, "refs/heads/"+r.Branch(id)); sha != "" {
 			meta.Refs[r.Branch(id)] = sha
@@ -209,10 +224,10 @@ func (r *Repo) packPart(to string, terms, have []string) (meta moveMeta, file st
 
 // markPart makes the terms' tickets away and records them as a part on its way to the machine to. It holds the
 // claim lock, so no builder claims one of them meanwhile. After an error the mark it returns is given up.
-func (r *Repo) markPart(to string, terms []string) (mark partMark, err error) {
+func (r *Repo) markPart(to string, ask partPick) (mark partMark, err error) {
 	err = withLock(r.p("claim.lock"), func() error {
 		ts := r.all()
-		ids, err := partSet(ts, terms, loadConfig(r.Main).Areas)
+		ids, err := partSet(ts, ask.terms, loadConfig(r.Main).Areas)
 		if err != nil {
 			return err
 		}
@@ -228,7 +243,7 @@ func (r *Repo) markPart(to string, terms []string) (mark partMark, err error) {
 			if p.State != "" {
 				return errors.New(p.taken(r.Name()))
 			}
-			*p = partMark{Since: time.Now(), Move: newMoveID(), Terms: terms, Tickets: ids, Was: was, Block: block, Lanes: partLanes(r, to), State: partSending}
+			*p = partMark{Since: time.Now(), Move: newMoveID(), Terms: ask.terms, What: ask.what, Tickets: ids, Was: was, Block: block, Lanes: partLanes(r, to), State: partSending}
 			mark = *p
 			mark.On = to
 			return nil

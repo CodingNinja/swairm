@@ -898,7 +898,7 @@ func promoteMove(move string) (out startedReply, err error) {
 		}
 		out.Name, out.Tickets = r.Name(), meta.Tickets
 		if meta.Part != nil {
-			r.event("RECEIVED part from %s: %d tickets (%s); they are built here on a line of their own", rec.From, meta.Tickets, strings.Join(meta.Part.Terms, " "))
+			r.event("RECEIVED part from %s: %d tickets (%s); they are built here on a line of their own", rec.From, meta.Tickets, partName(meta.Part.What, meta.Part.Terms))
 		} else {
 			r.event("RECEIVED from %s: %d tickets; it is built here now", rec.From, meta.Tickets)
 		}

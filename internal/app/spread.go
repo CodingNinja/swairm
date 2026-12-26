@@ -43,18 +43,21 @@ func (r *Repo) spreadNow(ts []*Ticket) (machine string, ids []string, why string
 	if machine, why = r.spreadMachine(); machine == "" {
 		return "", nil, why
 	}
-	if ids, why = spreadSet(ts, r.awaitedSet(ts), r.Cfg.SpreadMin); ids == nil {
+	// The owner's focus lands first, and a part lands only with its merge: what is in it stays, as what someone waits for.
+	_, stay := r.focus(ts)
+	for id := range r.awaitedSet(ts) {
+		stay[id] = true
+	}
+	if ids, why = spreadSet(ts, stay, r.Cfg.SpreadMin); ids == nil {
 		return "", nil, why
 	}
 	return machine, ids, ""
 }
 
-// spreadMachine is the first machine of spread, by name, that can be sent a part now, or why none can.
+// spreadMachine is the first machine of spread, by name, that can be sent a part now, or why none can. The supervisor
+// asks on every pass: it reads a few small files and asks no machine anything.
 func (r *Repo) spreadMachine() (name, why string) {
-	up := map[string]bool{}
-	for _, m := range boardMachines() {
-		up[m.Name] = m.Up
-	}
+	paired := peers()
 	var names, whys []string
 	for n := range r.Cfg.Spread {
 		names = append(names, n)
@@ -62,14 +65,14 @@ func (r *Repo) spreadMachine() (name, why string) {
 	slices.Sort(names)
 	waits := r.spreadWaits()
 	for _, n := range names {
-		answers, paired := up[n]
+		_, known := paired[n]
 		_, busy := r.part(n)
 		switch {
-		case !paired:
+		case !known:
 			whys = append(whys, n+" is not paired")
 		case busy:
 			whys = append(whys, n+" has a part already")
-		case !answers:
+		case !peerUp(n):
 			whys = append(whys, n+" does not answer")
 		case time.Since(waits[n].At) < spreadRetry:
 			whys = append(whys, n+" was asked less than "+ago(spreadRetry)+" ago")
@@ -80,13 +83,13 @@ func (r *Repo) spreadMachine() (name, why string) {
 	return "", strings.Join(whys, ", ")
 }
 
-// spreadSet is the largest set of one feature's tickets that can leave: ready or waiting, with nobody waiting for
-// them and no unfinished ticket outside the set that they wait for. Sets of one size: the first feature by id.
-// Fewer than least tickets are none.
-func spreadSet(ts []*Ticket, awaited map[string]bool, least int) (ids []string, why string) {
+// spreadSet is the largest set of one feature's tickets that can leave: ready or waiting, less those that
+// stay (awaited, or in the focus) and those that wait for an unfinished ticket outside the set. Sets of one size: the
+// first feature by id. Fewer than least tickets are none.
+func spreadSet(ts []*Ticket, stay map[string]bool, least int) (ids []string, why string) {
 	idx, sets := byID(ts), map[string]map[string]bool{}
 	for _, t := range ts {
-		if f := strings.ToLower(t.Epic); f != "" && t.State == Open && !awaited[t.ID] {
+		if f := strings.ToLower(t.Epic); f != "" && t.State == Open && !stay[t.ID] {
 			if sets[f] == nil {
 				sets[f] = map[string]bool{}
 			}
@@ -122,7 +125,8 @@ func spreadSet(ts []*Ticket, awaited map[string]bool, least int) (ids []string, 
 }
 
 // spread sends a feature to a machine when there is one to send. It is sent in a goroutine of its own, with its own
-// copy of the repository, as a worktree_reset runs: a send can take minutes, and the passes go on.
+// copy of the repository, as a worktree_reset runs: a send can take minutes, and the passes go on. Until it has ended
+// the lanes here start none of its tickets.
 func (s *supervisor) spread() {
 	if len(s.r.Cfg.Spread) == 0 || s.spreading != nil {
 		return
@@ -132,7 +136,10 @@ func (s *supervisor) spread() {
 		return
 	}
 	r, said := *s.r, make(chan string, 1)
-	s.spreading = said
+	s.spreading, s.leaving = said, map[string]bool{}
+	for _, id := range ids {
+		s.leaving[id] = true
+	}
 	go func() { said <- r.spreadTo(machine, ids) }()
 }
 
@@ -152,7 +159,7 @@ func (s *supervisor) spreadEnded(wait bool) {
 			return
 		}
 	}
-	s.spreading = nil
+	s.spreading, s.leaving = nil, nil
 	s.e.say("%s", said)
 }
 
@@ -169,12 +176,12 @@ func (r *Repo) spreadTo(machine string, ids []string) string {
 			id, name = ep.ID, cmp.Or(ep.Title, ep.ID)
 		}
 	}
-	terms := make([]string, len(ids))
+	ask := partPick{terms: make([]string, len(ids)), what: "feature " + id, on: true} // only a project whose agents are on spreads
 	for i, x := range ids {
-		terms[i] = "id:" + x
+		ask.terms[i] = "id:" + x
 	}
 	var out bytes.Buffer
-	_, err := r.sendPart(&Env{Out: &out, Cwd: r.Main, As: "swairm"}, machine, terms)
+	_, err := r.sendPart(&Env{Out: &out, Cwd: r.Main, As: "swairm"}, machine, ask)
 	waits := r.spreadWaits()
 	if err != nil {
 		w := spreadWait{Why: oneLine(err.Error(), 300), At: time.Now()}
@@ -186,7 +193,7 @@ func (r *Repo) spreadTo(machine string, ids []string) string {
 		delete(waits, machine)
 		writeJSON(r.p("spread.json"), waits)
 	}
-	r.event("SPREAD %s to %s: %d tickets", id, machine, len(ids))
+	r.event("SPREAD %s to %s: %d tickets", ask.what, machine, len(ids))
 	r.notify("message", "", "Swarm: "+name+" goes to "+machine,
 		fmt.Sprintf("%d tickets of %s are built on %s now, and merged back when they are done", len(ids), name, machine))
 	return strings.TrimSpace(out.String())
