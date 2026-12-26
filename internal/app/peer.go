@@ -464,6 +464,7 @@ type helloInfo struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	Proto   int    `json:"proto"`
+	Parts   bool   `json:"parts,omitempty"` // it builds a part of a project (decision 0097)
 }
 
 func (p Peer) info() (helloInfo, error) {
@@ -983,7 +984,7 @@ func peerHandler() http.Handler {
 	mux.HandleFunc("POST /pair", servePair)
 	mux.HandleFunc("GET /hello", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(helloInfo{Name: machineName(), Version: Version, Proto: peerProto})
+		json.NewEncoder(w).Encode(helloInfo{Name: machineName(), Version: Version, Proto: peerProto, Parts: true})
 	})
 	mux.HandleFunc("POST /run", serveRun)       // one swairm command in a project that is built here (away.go)
 	mux.HandleFunc("POST /pull", servePull)     // what a machine that follows a project needs: its base, its notifications

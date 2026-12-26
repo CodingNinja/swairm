@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -88,8 +89,9 @@ type moveMeta struct {
 	Tickets int               `json:"tickets"`
 	// GitName, GitEmail: who commits in the sender's checkout, as git is told there. A receiver whose git knows
 	// no author takes them for this project, so its builders can commit.
-	GitName  string `json:"git_name,omitempty"`
-	GitEmail string `json:"git_email,omitempty"`
+	GitName  string    `json:"git_name,omitempty"`
+	GitEmail string    `json:"git_email,omitempty"`
+	Part     *partMeta `json:"part,omitempty"` // only a part of the project is sent, to be built on a line of its own (partsend.go)
 	// Tag is the newest tag the base is built on, nil when there is none. It travels here and not in the bundle:
 	// there is no bundle when the receiver has every commit.
 	Tag *movedTag `json:"tag,omitempty"`
@@ -208,16 +210,8 @@ func (r *Repo) stopWork(to string) error {
 		if t.State != Building && t.State != Open && t.State != Hold { // a ticket in review is what its builder submitted
 			continue
 		}
-		if wt := r.WorktreePath(t.ID); fileExists(filepath.Join(wt, ".git")) {
-			if mustGit(wt, "symbolic-ref", "--quiet", "--short", "HEAD") == "" {
-				git(wt, "rebase", "--abort") // a rebase left half done: back on the branch as it was before it
-			}
-			git(wt, "add", "-A")
-			if mustGit(wt, "diff", "--cached", "--name-only") != "" {
-				if _, err := git(wt, "commit", "--quiet", "--no-verify", "-m", t.ID+": work in progress, saved as the project moved to "+to); err != nil {
-					return fmt.Errorf("%s: its uncommitted work could not be saved: %v", t.ID, err)
-				}
-			}
+		if err := r.keepWork(t.ID, "the project moved to "+to); err != nil {
+			return err
 		}
 		if t.State != Building {
 			continue
@@ -229,6 +223,25 @@ func (r *Repo) stopWork(to string) error {
 		})
 		os.Remove(r.p("alive", t.ID))
 		r.unmarkStart(t.ID)
+	}
+	return nil
+}
+
+// keepWork commits what the ticket's worktree holds uncommitted on its branch; when says when that was.
+func (r *Repo) keepWork(id, when string) error {
+	wt := r.WorktreePath(id)
+	if !fileExists(filepath.Join(wt, ".git")) {
+		return nil
+	}
+	if mustGit(wt, "symbolic-ref", "--quiet", "--short", "HEAD") == "" {
+		git(wt, "rebase", "--abort") // a rebase left half done: back on the branch as it was before it
+	}
+	git(wt, "add", "-A")
+	if mustGit(wt, "diff", "--cached", "--name-only") == "" {
+		return nil
+	}
+	if _, err := git(wt, "commit", "--quiet", "--no-verify", "-m", id+": work in progress, saved as "+when); err != nil {
+		return fmt.Errorf("%s: its uncommitted work could not be saved: %v", id, err)
 	}
 	return nil
 }
@@ -261,6 +274,9 @@ func (r *Repo) pack(to string, guest bool, have []string) (meta moveMeta, file s
 			r.resume(meta.Move)
 		}
 	}()
+	if ps := r.parts(); len(ps) > 0 { // looked at once it is moving: a part sent meanwhile sees that, or is seen here
+		return meta, "", fmt.Errorf("a part of %s is on %s: swairm send here first", r.Name(), ps[0].On)
+	}
 	if err = r.stopWork(to); err != nil {
 		return meta, "", err
 	}
@@ -369,7 +385,16 @@ func (r *Repo) writePack(meta *moveMeta, have []string) (string, error) {
 				return err
 			}
 		}
-		for _, d := range moveDirs {
+		dirs, files := moveDirs, moveFiles
+		if meta.Part != nil { // only what belongs to its tickets
+			dirs, files = nil, nil
+			for _, n := range slices.Sorted(maps.Keys(meta.Part.files)) {
+				if err := add("state/"+n, meta.Part.files[n]); err != nil {
+					return err
+				}
+			}
+		}
+		for _, d := range dirs {
 			err := filepath.WalkDir(r.p(d), func(p string, e fs.DirEntry, err error) error {
 				if err != nil || !e.Type().IsRegular() {
 					return nil // a folder, or a file that went meanwhile
@@ -392,7 +417,7 @@ func (r *Repo) writePack(meta *moveMeta, have []string) (string, error) {
 				return err
 			}
 		}
-		for _, n := range moveFiles {
+		for _, n := range files {
 			b, err := os.ReadFile(r.p(n))
 			if err != nil {
 				continue
@@ -544,6 +569,7 @@ type offerAsk struct {
 	Root string `json:"root"`
 	Rel  string `json:"rel"`
 	Base string `json:"base"`
+	Part bool   `json:"part,omitempty"` // only a part of it is to come
 }
 
 type offerReply struct {
@@ -558,7 +584,7 @@ type offerReply struct {
 func offer(in offerAsk, from string) offerReply {
 	dir, r, why := receiveDir(in.Name, in.Rel, in.Root)
 	if why == "" && r != nil {
-		why = mayReceive(r, from)
+		why = mayTake(r, from, in.Part)
 	}
 	if why != "" {
 		return offerReply{Why: why}
@@ -587,9 +613,12 @@ func stageMove(from string, body io.Reader) (meta moveMeta, err error) {
 	if meta.Move == "" || meta.Move != filepath.Base(meta.Move) || meta.Refs[meta.Base] == "" {
 		return meta, errors.New("what arrived is not a project")
 	}
+	if p := meta.Part; p != nil && (p.Block <= 0 || p.Block%blockSize != 0) {
+		return meta, fmt.Errorf("the part came with no numbers of its own (%d)", p.Block)
+	}
 	dir, r, why := receiveDir(meta.Name, meta.Rel, meta.Root)
 	if why == "" && r != nil {
-		why = mayReceive(r, from)
+		why = mayTake(r, from, meta.Part != nil)
 	}
 	if why != "" {
 		return meta, errors.New(why)
@@ -717,7 +746,8 @@ func (r *Repo) takeBase(base, tip string) error {
 
 // dropStaged removes a move that was staged here and never started.
 func (r *Repo) dropStaged(move string) {
-	os.RemoveAll(r.p("incoming"))
+	os.RemoveAll(r.p("incoming", move)) // this one only: the project may have been sent again since
+	os.Remove(r.p("incoming"))
 	for _, ref := range lines(mustGit(r.Main, "for-each-ref", "--format=%(refname)", "refs/swairm/incoming/"+move)) {
 		git(r.Main, "update-ref", "-d", ref)
 	}
@@ -769,6 +799,13 @@ func promoteMove(move string) (out startedReply, err error) {
 				return err
 			}
 		}
+		// Its init is due before a ticket of it is here: a supervisor still at work must find nothing to start.
+		if strings.TrimSpace(loadConfig(r.Main).Init) != "" || fileExists(filepath.Join(stage, "extra", "swairm.json")) {
+			if j, err := r.job("init"); err == nil && !j.running() {
+				os.Remove(r.jobFile("init")) // a run from an earlier stay: it says nothing of what arrives now
+			}
+			writeJSON(r.p("init.json"), initRec{Due: true})
+		}
 		for _, d := range moveDirs {
 			os.RemoveAll(r.p(d))
 			if from := filepath.Join(stage, "state", d); fileExists(from) {
@@ -786,6 +823,11 @@ func promoteMove(move string) (out startedReply, err error) {
 				}
 			}
 		}
+		if meta.Part != nil { // what is made here is numbered from the part's own block
+			if err := r.startAt(meta.Part.Block); err != nil {
+				return err
+			}
+		}
 		if b, err := os.ReadFile(filepath.Join(stage, "extra", "swairm.json")); err == nil && !fileExists(filepath.Join(r.Main, "swairm.json")) {
 			os.WriteFile(filepath.Join(r.Main, "swairm.json"), b, 0o644)
 		}
@@ -795,7 +837,11 @@ func promoteMove(move string) (out startedReply, err error) {
 		}
 		os.RemoveAll(r.p("outbox"))
 		if meta.Guest {
-			writeJSON(r.p("guest.json"), guestMark{For: rec.From, Since: time.Now()})
+			g := guestMark{For: rec.From, Since: time.Now()}
+			if meta.Part != nil {
+				g.Part, g.Block = true, meta.Part.Block
+			}
+			writeJSON(r.p("guest.json"), g)
 		}
 		r.takeTag(meta.Tag, stage) // before its init runs, which may read it
 		r.dropStaged(move)
@@ -806,6 +852,9 @@ func promoteMove(move string) (out startedReply, err error) {
 			lanes := cmp.Or(was.Lanes, meta.Lanes, r.Cfg.Lanes) // this machine's own lane count, when it built the project before
 			if f, on := r.conductFlag(); on {
 				lanes = f.Lanes
+			}
+			if meta.Part != nil {
+				lanes = cmp.Or(meta.Part.Lanes, lanes)
 			}
 			r.conductOn(lanes)
 			out.Lanes = lanes
@@ -819,7 +868,11 @@ func promoteMove(move string) (out startedReply, err error) {
 			out.Warn = strings.TrimSpace(out.Warn + "\n" + w)
 		}
 		out.Name, out.Tickets = r.Name(), meta.Tickets
-		r.event("RECEIVED from %s: %d tickets; it is built here now", rec.From, meta.Tickets)
+		if meta.Part != nil {
+			r.event("RECEIVED part from %s: %d tickets (%s); they are built here on a line of their own", rec.From, meta.Tickets, strings.Join(meta.Part.Terms, " "))
+		} else {
+			r.event("RECEIVED from %s: %d tickets; it is built here now", rec.From, meta.Tickets)
+		}
 		out.Init = r.arrived() // its init sets this machine up first (init.go)
 		if cached, _, err := repoByName(r.Name()); err == nil {
 			forget(cached)
@@ -878,6 +931,7 @@ func (r *Repo) takeAuthor(name, email string) string {
 // settleIncoming finishes or drops each project staged here whose move stopped half way: the sender says whether
 // it released it. The command that started the move gets a moment to finish it first.
 func settleIncoming(e *Env) {
+	settleParts(e)
 	for _, f := range listJSON(incomingDir()) {
 		var rec incoming
 		if readJSON(f, &rec) != nil || time.Since(rec.At) < 45*time.Second {
@@ -1021,27 +1075,33 @@ func serveMoved(w http.ResponseWriter, req *http.Request) {
 		state = "moving"
 	} else if a, ok := r.away(); ok && a.Move == q.Get("move") {
 		state = "released"
+	} else if s := r.partMoved(q.Get("move")); s != "" {
+		state = s
 	}
 	w.Write([]byte(state))
 }
 
 // ---- swairm send ----
 
-// cmdSend moves this project: to a paired machine, which builds it from then on, or back here.
+// cmdSend moves this project: to a paired machine, which builds it from then on, or back here. With terms it sends
+// a part of it (partsend.go).
 func cmdSend(e *Env, r *Repo, args []string) int {
-	lost, target := false, ""
+	lost, bad, target := false, false, ""
+	var terms []string
 	for _, a := range args {
 		switch {
 		case a == "--lost":
 			lost = true
-		case target == "" && !strings.HasPrefix(a, "-"):
+		case strings.HasPrefix(a, "-"):
+			bad = true
+		case target == "":
 			target = a
 		default:
-			target = ""
+			terms = append(terms, a)
 		}
 	}
-	if target == "" || lost && target != "here" {
-		return e.usage("send <machine>   (it builds this project from now on)   ·   send here [--lost]   (bring it back)")
+	if bad || target == "" || lost && target != "here" || target == "here" && len(terms) > 0 {
+		return e.usage("send <machine>   (it builds this project from now on)   ·   send <machine> <epic:E label:L ...>   (it builds that part of it)   ·   send here [--lost]   (bring it back)")
 	}
 	if os.Getenv("SWAIRM_AGENT") != "" {
 		e.say("REFUSED only the owner moves a project to another machine")
@@ -1049,6 +1109,9 @@ func cmdSend(e *Env, r *Repo, args []string) int {
 	}
 	if target == "here" {
 		return sendHere(e, r, lost)
+	}
+	if len(terms) > 0 {
+		return sendPartTo(e, r, target, terms)
 	}
 	return sendTo(e, r, target)
 }
@@ -1064,13 +1127,29 @@ func sizeOf(file string) string {
 	return fmt.Sprintf("%.1f MB", float64(st.Size())/1e6)
 }
 
+// noInit is the refusal of a project that does not say how a machine is set up for it, "" when it does.
+func (r *Repo) noInit() string {
+	if strings.TrimSpace(r.Cfg.Init) != "" {
+		return ""
+	}
+	return fmt.Sprintf("REFUSED %s has no init in swairm.json: the command that sets a machine up with everything the project needs. It runs on the machine the project is sent to, before anything is built there. Set it (swairm help config says what it must do): swairm config init='<command>'", r.Name())
+}
+
 func sendTo(e *Env, r *Repo, target string) int {
 	if a, ok := r.away(); ok {
 		e.say("AWAY %s is built on %s. Bring it back first: swairm send here", r.Name(), a.On)
 		return 1
 	}
-	if strings.TrimSpace(r.Cfg.Init) == "" {
-		e.say("REFUSED %s has no init in swairm.json: the command that sets a machine up with everything the project needs. It runs on the machine the project is sent to, before anything is built there. Set it (swairm help config says what it must do): swairm config init='<command>'", r.Name())
+	if ps := r.parts(); len(ps) > 0 {
+		e.say("REFUSED a part of %s is on %s: swairm send here first", r.Name(), ps[0].On)
+		return 1
+	}
+	if g, ok := r.partGuest(); ok {
+		e.say("REFUSED %s builds a part of %s for %s: only %s sends it on", machineName(), r.Name(), g.For, g.For)
+		return 1
+	}
+	if why := r.noInit(); why != "" {
+		e.say("%s", why)
 		return 1
 	}
 	p, err := peerNamed(target)
@@ -1109,22 +1188,7 @@ func sendTo(e *Env, r *Repo, target string) int {
 		return 1
 	}
 	defer os.Remove(file)
-	f, err := os.Open(file)
-	if err != nil {
-		r.resume(meta.Move)
-		return e.fail(err)
-	}
-	ctx, cancel = context.WithTimeout(context.Background(), time.Hour)
-	resp, err := p.do(ctx, http.MethodPost, "/import", f, "application/x-tar")
-	f.Close()
-	if err == nil && resp.StatusCode != http.StatusOK {
-		err = replyErr(p, resp)
-	}
-	if resp != nil {
-		resp.Body.Close()
-	}
-	cancel()
-	if err != nil {
+	if err := p.importPack(file); err != nil {
 		r.resume(meta.Move)
 		e.say("NOT SENT %v\n%s is built here as before", err, r.Name())
 		return 1
@@ -1133,10 +1197,7 @@ func sendTo(e *Env, r *Repo, target string) int {
 		e.say("NOT SENT %v", err)
 		return 1
 	}
-	ctx, cancel = context.WithTimeout(context.Background(), 2*time.Minute)
-	var st startedReply
-	err = p.call(ctx, "/start?move="+url.QueryEscape(meta.Move), nil, &st)
-	cancel()
+	st, err := p.startMove(meta.Move)
 	follows := fmt.Sprintf("This checkout follows its %s; its board and commands work from here. Back: swairm send here", base)
 	if err != nil {
 		e.say("SENT %s to %s (%d tickets, %s), not started there yet: %v\n%s starts it by itself once it reaches this machine. %s", r.Name(), p.Name, meta.Tickets, sizeOf(file), err, p.Name, follows)
@@ -1155,6 +1216,34 @@ func sendTo(e *Env, r *Repo, target string) int {
 		return e.forward(r, a, "init", []string{"--for", "3"})
 	}
 	return 0
+}
+
+// importPack has the machine stage what file holds.
+func (p Peer) importPack(file string) error {
+	f, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+	defer cancel()
+	resp, err := p.do(ctx, http.MethodPost, "/import", f, "application/x-tar")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return replyErr(p, resp)
+	}
+	return nil
+}
+
+// startMove has the machine start what it staged, once this one has released it.
+func (p Peer) startMove(move string) (st startedReply, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	err = p.call(ctx, "/start?move="+url.QueryEscape(move), nil, &st)
+	return st, err
 }
 
 func sendHere(e *Env, r *Repo, lost bool) int {
