@@ -4,7 +4,8 @@ date: 2026-12-23
 
 # A project is built on another machine
 
-Status: Accepted
+Status: Accepted. Its rule that a project is built on one machine at a time, never part of one, is superseded by
+[0097](0097-a-part-of-a-project-is-built-on-another-machine-and-merged-back.md).
 
 ## Context
 

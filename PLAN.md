@@ -65,7 +65,7 @@ context limit (`300k`), for one that must hold more at once than the repository'
 ([decision 0068](decisions/0068-a-ticket-can-have-its-own-context-limit.md)). Stored in the state dir; `ticket import` reads swairm's own ticket files
 or directories (`-` for stdin), `ticket export` writes them back out for backup or commit, and `ticket schema` prints the JSON schema of a ticket
 file, which `ticket new --help` and `ticket import --help` point to with their own usage. States: `ready` (deps landed), `building`,
-`review`, `landed`, `hold`, `cancelled`. A ticket is a document: those keys are the ones swairm reads, and any other
+`review`, `landed`, `hold`, `cancelled`, and `away` for one that a paired machine builds as part of the project (below). A ticket is a document: those keys are the ones swairm reads, and any other
 key is the ticket's own (`ticket set <id> size=120`, `ticket new --design "..."`, or in an imported file). It is kept
 as written, shown by `ticket show` and on the opened card, named on the builder's card, and removed with `key=`. An
 epic (a feature, `epics/<id>.json`) keeps its own keys the same way; it is made with `epic new` and a description
@@ -220,8 +220,7 @@ had not committed. That machine builds it from then on with its own daemon, lane
 login, and `swairm send here` brings it back. Meanwhile the checkout here follows it: the swarm's commands run in
 it act there, the board shows the project as that machine has it, with the machine's name beside the project's,
 the base takes what lands there and gives the commits made here, and what its agents need of the owner is told
-here, a question answered from its notification. A project is built on one machine at a time, never part of one,
-and each machine goes on with what it holds while the other is off: the board's header shows each paired machine
+here, a question answered from its notification. Each machine goes on with what it holds while the other is off: the board's header shows each paired machine
 and whether it answers. `swairm machines` lists them with what each builds
 ([decision 0090](decisions/0090-a-project-is-built-on-another-machine.md)).
 A project says how a machine is set up for it: `init` in its `swairm.json` is the command that installs everything
@@ -231,6 +230,23 @@ password) it prints on its last lines and exits non-zero: the owner is told thos
 the project, `swairm status` and the board say the same, and `swairm init` runs it again. A machine whose git knows
 no author takes the one the sender commits as, for that project alone, so its builders can commit
 ([decision 0092](decisions/0092-a-project-says-how-a-machine-is-set-up-for-it.md)).
+
+**One project on two machines:** a project whose ready tickets wait for files that tickets being built own gains
+nothing from more lanes. `swairm send <machine> <terms>` sends a part of it instead: the tickets the terms pick, as
+`focus` picks them, with the unfinished tickets they wait for. That machine builds them on a line of its own, its
+copy of the base branch, with its own file locks, lanes and Claude login, so no ticket there waits for a file a
+ticket here owns. Here each of those tickets is `away`: it owns no file, is not started, and `status` and the board
+show it with the machine's name and its state there, followed every 15 seconds; a command that names one runs
+there. Ids and question numbers made there come from a block of their own, so each means one thing on both
+machines. A part comes home when nothing of it can go on there, or with `swairm send here`. swairm then files a
+merge ticket (`merge-N`), whose brief is the context of both sides: what landed on each since the part left, and
+the files both changed. A merge without conflicts is checked and landed with no agent. Any other gets an agent on
+`agent_models.merger` (default `fable`) that resolves it in a worktree where the merge is begun; it owns no file,
+and lands as one merge commit after its checks: no conflict marker left, and the repository's `merge_check`. The
+part's tickets land here when it does. A repository that sets `spread` (`{"<machine>": 6}`: the machine and its
+builder lanes there) has the supervisor send a feature by itself: the feature with the most tickets that have not
+started and wait for nothing outside it, at least `spread_min` (5), to a machine that builds no part of the
+project ([decision 0097](decisions/0097-a-part-of-a-project-is-built-on-another-machine-and-merged-back.md)).
 
 **Keeping the base healthy:** `gate` runs the full test command on the base on request (`swairm gate`, the board's
 button) and by itself in the repository's `gate_mode`, which the supervisor checks on its loop; in every mode only
@@ -321,7 +337,7 @@ optional): `base`, `merge_strategy` (`squash`, `rebase` or `merge`), `gate` (com
 each line `match` fits is one failed test, its one group's text, once each in order; the fix ticket's check is `run`
 with `{tests}` replaced by the quoted tests, one check per rule that found any, rules in name order; a plain string
 value has no `match` and is ignored, status says so; one line per test in the log), `heavy_checks`, `heavy_alone`,
-`stale_minutes`, `init` (the command that sets a machine up for the project; needed to send it to one), `stuck` (`{"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "<pattern>"}`, minutes, -1
+`stale_minutes`, `init` (the command that sets a machine up for the project; needed to send it to one), `spread` (the machines its features may be built on, each with its builder lanes there), `spread_min` (5), `merge_check` (a command a merge ticket must pass), `stuck` (`{"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "<pattern>"}`, minutes, -1
 turns a rule off; `investigators`, 3 at once, and `investigator_minutes`, 15), `dir_lock_at` (6), `max_context`,
 `stop_context`, `type_context` (`{"review": 300000}`), `max_tries`, `stop_blocks` (2, how often the Stop hook sends a builder back), `pause_minutes`,
 `review_every` (15 minutes), `review_batch` (10 tickets), `conductor_away` (10 minutes), `agent_tools` (list; the tools a claude agent loads, default Bash, Read, Edit, Write), `agent_mcp`

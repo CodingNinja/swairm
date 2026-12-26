@@ -30,8 +30,9 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0076 Work waits for the usage reset, and a schedule releases held tickets](0076-work-waits-for-the-usage-reset-and-a-schedule-releases-held-tickets.md)
 - [0091 A limit reset used by hand ends the usage wait](0091-a-limit-reset-used-by-hand-ends-the-usage-wait.md)
 - [0077 A ticket whose builder ended waiting waits for the same thing](0077-a-ticket-whose-builder-ended-waiting-waits-for-the-same-thing.md)
-- [0090 A project is built on another machine](0090-a-project-is-built-on-another-machine.md)
+- [0090 A project is built on another machine](0090-a-project-is-built-on-another-machine.md), one machine at a time superseded by 0097
 - [0092 A project says how a machine is set up for it](0092-a-project-says-how-a-machine-is-set-up-for-it.md)
+- [0097 A part of a project is built on another machine and merged back](0097-a-part-of-a-project-is-built-on-another-machine-and-merged-back.md)
 
 ## Spending few tokens
 

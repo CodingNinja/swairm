@@ -109,16 +109,12 @@ evidence each. Build one only when it shows up again.
   back and forth until either side ends it. The owner can also open a chat with any agent working on a ticket,
   unasked, for questions too big for one line. Asked for 2026-12-04; look again when a one-line answer is not
   enough for a real question.
-- One project on two machines at once: a second machine lends builder lanes to a project the first keeps. A whole
-  project moves to a paired machine since decision 0090, which this would build on: the pairing, the link, the
-  commands passed on and the board's view are there. The first machine would stay the hub (tickets, board,
-  questions, landing, the base branch); a worker would have its own clone, worktrees, builders, jobs and heavy
-  slots, and its builder commands (`start`, `save`, `done`, `ask`, `wait`) would act on the hub's state. `save`
-  would also send the ticket's branch to the hub, so a ticket resumes on either machine; `done` would check on
-  the worker and the hub land under its one lock. Each machine has its own lane count and an optional filter
-  (feature, label or epic), by default none. Against it: a hub that sleeps stops every builder, where a whole
-  project goes on alone. Asked for 2026-12-06; the owner chose whole projects on 2026-12-23. Revisit when one
-  project needs more lanes than one machine runs.
+- Keep a part's merge small: bring the base into a part's line every few landings while it is out, instead of one
+  merge when it comes home (decision 0097 put this off: each time could need the merge agent). Revisit when a
+  merge ticket has been too large for its agent.
+- Add tickets to a part that is out, and more than one part of a project on a machine: today a second send to a
+  machine waits until its first part is merged (decision 0097). Revisit when a machine has sat idle with a part's
+  last tickets while other features waited.
 - Run jobs on a paired machine (decision 0090 has the pairing and the link): agents, tickets and landing
   stay where they are, and a job whose result is only its exit code and log (a ticket's checks, a builder's test
   run) runs on another machine's daemon. A repository opts in with words in its `swairm.json`, as `heavy_checks`
