@@ -284,7 +284,7 @@ deliberately few.</p>
     (<code>shared</code> in <code>swairm.json</code>) are never locked. A builder whose scope overlaps a live ticket waits
     for it rather than colliding later. Locks follow the branch: undoing a change gives the file back. A ticket's files
     give way to the ticket it waits on: one of its deps, or a ticket its builder waits for, may start and edit them.
-    Two tickets that wait on each other both keep theirs.</p>
+    Two tickets that wait on each other both keep theirs. A ticket that is away, built on another machine, owns none here.</p>
   </div>
   <div class="card">
     <h3>Landing <span class="tag">work.go</span></h3>
@@ -293,6 +293,11 @@ deliberately few.</p>
     (or, as the repository's <code>merge_strategy</code> says, kept as its own commits or merged with a merge commit),
     and the base is fast-forwarded: merged in the main checkout if that has the base checked out, otherwise moved with a
     compare-and-swap <code>update-ref</code>. A conflict goes back to the builder with the file list, the tickets that changed those files and the exact git steps.</p>
+    <p><b>A merge ticket</b> <span class="tag">merge.go</span> merges the line of commits another machine built. Its
+    worktree starts with the merge begun, it owns no file, it is never rebased, and it lands as one commit with two
+    parents. A merge without conflicts lands with no agent; any other gets a builder on
+    <code>agent_models.merger</code>. Its checks: no conflict marker is left, and the repository's
+    <code>merge_check</code>.</p>
   </div>
   <div class="card">
     <h3>Checks <span class="tag">work.go</span> <span class="tag">job.go</span></h3>
@@ -391,11 +396,21 @@ deliberately few.</p>
     over TLS, each accepting only the other's certificate. <code>swairm send &lt;machine&gt;</code> moves a whole project
     there: its state and the commits that machine lacks. It builds the project with its own daemon, lanes and heavy
     slots, and the checkout left behind follows: its commands run there, the board shows that machine's state of it,
-    the base stays in step and questions are told here. <code>swairm send here</code> brings it back. A project is
-    built on one machine at a time, and each machine goes on alone while the other is off. A project's <code>init</code>
+    the base stays in step and questions are told here. <code>swairm send here</code> brings it back.
+    Each machine goes on alone while the other is off. A project's <code>init</code>
     in <code>swairm.json</code> sets a machine up with what it needs: <code>send</code> refuses a project without one, it
     runs when the project arrives, and no agent starts there until it has passed; what only the owner can do it
     prints last, and the owner is told.</p>
+  </div>
+  <div class="card">
+    <h3>One project on two machines <span class="tag">part.go</span> <span class="tag">partsend.go</span> <span class="tag">partfollow.go</span> <span class="tag">parthome.go</span> <span class="tag">spread.go</span> <span class="tag">boardpart.go</span></h3>
+    <p><code>swairm send &lt;machine&gt; &lt;terms&gt;</code> sends a part of a project: the tickets the terms pick and the
+    unfinished ones they wait for. That machine builds them on a line of its own, with its own file locks, while the
+    rest is built here. Here they are <code>away</code>, followed every 15 seconds: status and the board show each
+    one's state there, and a command that names one runs there. The part comes home when nothing of it can go on
+    there, or with <code>swairm send here &lt;machine&gt;</code> (<code>--lost</code> for a machine that is gone for good).
+    A merge ticket then joins the two lines, and the part's tickets land with it. With <code>spread</code> set, the
+    supervisor sends a feature to a machine that has no part by itself (decision 0097).</p>
   </div>
 </div>
 
@@ -462,16 +477,19 @@ a reader never sees half a record. It lives in the git common dir, so every work
   <tr><td><code>activity.csv</code></td><td>one row per thing that took time: agent runs, jobs, waits, checks, ticket states, questions, with start, end and length</td><td>everything; <code>swairm activity</code> prints it</td></tr>
   <tr><td><code>tokens.csv</code></td><td>one row per running agent at each reading of the Claude plan's usage: the plan's percent, the tickets building, the run's tokens, turns and context so far, and its ticket; a last row as a run ends</td><td>the daemon's plan reading, supervisor; <code>swairm tokens</code> prints it</td></tr>
   <tr><td><code>conduct.on</code> / <code>conduct.off</code>, <code>bin/</code></td><td>whether the daemon runs agents here; this binary first on the agents' PATH, so they never run another version</td><td>conduct</td></tr>
-  <tr><td><code>seq/</code>, <code>land.lock</code></td><td>counters for ids; the one-at-a-time landing lock</td><td>internal</td></tr>
+  <tr><td><code>seq/</code>, <code>land.lock</code></td><td>counters for ids, and the blocks of numbers given to parts (<code>seq/blocks</code>); the one-at-a-time landing lock</td><td>internal</td></tr>
   <tr><td><code>away.json</code>, <code>away-sync.json</code></td><td>the machine that builds this project in place of this one, and how far this checkout has followed it</td><td>send, the daemon</td></tr>
-  <tr><td><code>guest.json</code>, <code>outbox/</code></td><td>the machine this project is built here for, and the notifications kept for it</td><td>send, notifications</td></tr>
+  <tr><td><code>guest.json</code>, <code>outbox/</code></td><td>the machine this project, or a part of it, is built here for, and the notifications kept for it</td><td>send, notifications</td></tr>
   <tr><td><code>moving.json</code>, <code>incoming/</code></td><td>a move to another machine in progress, and a project staged here that is not live yet</td><td>send</td></tr>
+  <tr><td><code>parts.json</code>, <code>parts/</code></td><td>the parts of this project that other machines build, and the agents that run there as last seen; each part's line is the git ref <code>refs/swairm/part/&lt;machine&gt;</code></td><td>send, the daemon</td></tr>
+  <tr><td><code>part-ended.json</code></td><td>on the machine that built a part: that it ended, until what is left of it there is cleared</td><td>send, the daemon</td></tr>
+  <tr><td><code>spread.json</code></td><td>the last send by itself that each machine refused, with why and when</td><td>supervisor</td></tr>
   <tr><td><code>init.json</code></td><td>how the project's <code>init</code> stands on this machine: due since it arrived, passed, or why it failed</td><td>send, init</td></tr>
 </table>
 </div>
 <p class="small" style="margin-top:8px">Settings are optional, in <code>swairm.json</code> in the main checkout (committed by the team):
 <code>base</code>, <code>merge_strategy</code>, <code>gate</code>, <code>gate_mode</code>, <code>gate_at</code>, <code>gate_load</code>, <code>gate_every</code>, <code>gate_rerun</code>, <code>heavy_checks</code>, <code>heavy_alone</code>,
-<code>stale_minutes</code>, <code>init</code>, <code>stuck</code>, <code>notify</code>, <code>notify_tags</code>, <code>shared</code>, <code>dir_lock_at</code>, <code>agent</code>,
+<code>stale_minutes</code>, <code>init</code>, <code>spread</code>, <code>spread_min</code>, <code>merge_check</code>, <code>stuck</code>, <code>notify</code>, <code>notify_tags</code>, <code>shared</code>, <code>dir_lock_at</code>, <code>agent</code>,
 <code>lanes</code>, <code>max_context</code>, <code>stop_context</code>, <code>max_tries</code>, <code>stop_blocks</code>,
 <code>hurry_after</code>, <code>pause_minutes</code>, <code>review_every</code>, <code>review_batch</code>, <code>conductor_away</code>,
 <code>token_warn</code>, <code>agent_models</code>, <code>conduct</code>,
@@ -544,6 +562,10 @@ CLAUDE.md files, the skills list, SessionStart hooks). Measure before cutting.</
   <tr><td><code>rc.go</code> + <code>rcserver.go</code> + <code>rcstate.go</code> + <code>rcfiles.go</code> + <code>rcwake.go</code></td><td class="n">315 + 479 + 145 + 170 + 315</td><td>Remote Control: <code>swairm rc</code>, the one server the daemon keeps running, its records, what its sessions load, and waking one to reach the owner's phone</td></tr>
   <tr><td><code>search.go</code></td><td class="n">340</td><td><code>ticket search</code>: the tickets about some words, in any state, ranked</td></tr>
   <tr><td><code>peer.go</code> + <code>send.go</code> + <code>away.go</code> + <code>init.go</code></td><td class="n">1,081 + 1,147 + 926 + 160</td><td>other machines: pairing and the link between two, moving a project to one, following a project that is built on one, and the project's init that sets a machine up for it</td></tr>
+  <tr><td><code>part.go</code> + <code>partsend.go</code> + <code>partfollow.go</code> + <code>parthome.go</code></td><td class="n">145 + 472 + 422 + 817</td><td>a part of a project on another machine: its record, sending it, following it, bringing it home</td></tr>
+  <tr><td><code>merge.go</code></td><td class="n">421</td><td>the merge ticket: its brief, its worktree with the merge begun, its landing, and a clean merge landed with no agent</td></tr>
+  <tr><td><code>spread.go</code></td><td class="n">208</td><td>features sent to the machines named in <code>spread</code> by themselves</td></tr>
+  <tr><td><code>boardpart.go</code></td><td class="n">290</td><td>a part on the board: its tickets and agents there, and requests about them answered there</td></tr>
   <tr><td><code>store.go</code></td><td class="n">246</td><td>finding the repo and state dir, atomic JSON, sequences, heartbeats, the machine registry</td></tr>
   <tr><td><code>allrepos.go</code></td><td class="n">220</td><td>the board's All projects view: one board over every registered repository</td></tr>
   <tr><td><code>app.go</code></td><td class="n">218</td><td>the command table, identity, the help text</td></tr>

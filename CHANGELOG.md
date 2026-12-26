@@ -7,6 +7,34 @@ on the website's [What's new](https://codingninja.github.io/swairm/whats-new.htm
 
 ### Added
 
+- **One project is built on two machines.** Only one ticket at a time may change a file, so in a project whose
+  tickets want the same files, more builders only waited for each other. A paired machine can now build a part of
+  the project on a line of commits of its own while the rest is built here, and swairm merges the two
+  ([decision 0097](decisions/0097-a-part-of-a-project-is-built-on-another-machine-and-merged-back.md)).
+  - **Sending.** `swairm send <machine> <terms>` sends the tickets the terms pick, as `swairm focus` picks them
+    (`epic:<feature>`, `label:`, `id:`), with the unfinished tickets they wait for. Only their builders are stopped,
+    and what those had not committed goes along. A ticket in review stays here. A machine builds one part of a
+    project at a time.
+  - **Watching.** The tickets show here as `away`, with the machine's name and their state there, in `swairm status`
+    (`PART on <machine>`) and in every view of the board, which lists that machine's builders too. What you do to one
+    of them here (hold, edit, message, review, answer) is done there; when that machine is off, swairm says so.
+  - **Coming home.** The part comes back by itself when nothing of it can go on there, with
+    `swairm send here [<machine>]`, or with Bring home in the board's machines menu.
+    `swairm send here <machine> --lost` gives up a machine that is gone for good: you keep what was fetched from it.
+  - **The merge is a ticket**, `merge-1`. When git finds no conflict its checks run and it lands with no agent.
+    Otherwise a builder resolves it (`agent_models.merger`, default `fable`) from what landed on each side and the
+    files both changed. It lands as one merge commit. The new setting `merge_check` is a command it must pass. The
+    part's tickets are landed when it is.
+  - **By itself.** With `swairm config spread.<machine>=6` swairm sends that machine (6 builders there) the
+    feature with the most tickets that can start without the rest of the project, at least `spread_min` (5).
+  - A schedule that comes due releases its tickets on the machine that builds them. `swairm schedule` lists it as
+    `DUE` until that machine has answered.
+  - Not covered: what lands here is not brought into the other line while it is out, so a long part makes a larger
+    merge. Tickets cannot be added to a part that is out. `spread` does not judge which feature gains most. Nobody
+    reads a merge without conflicts: without a `merge_check` its only check is for conflict markers. Logs and
+    transcripts of what was built there stay there, and so do messages to a role, such as the conductor. A schedule
+    comes due only while the project's agents are on here. Both machines need this release.
+
 - **Control swairm from your phone.** The board and its notifications are on the machine that builds, and you are
   often not. The daemon keeps one Claude Code Remote Control server running for every project on the machine, so
   claude.ai and the Claude app hold a session that says what is building, answers your questions, and plans, holds
@@ -46,6 +74,11 @@ on the website's [What's new](https://codingninja.github.io/swairm/whats-new.htm
 - **git's author travels with a project.** Every builder commits, and a machine whose git knew no author could
   not. Such a machine now takes the author you commit as on the machine you sent from, for that project's folder
   alone. With none on either machine, `swairm send` warns.
+
+### Fixed
+
+- **The board's actions on a project built on another machine work.** Each was refused (403), because the page's
+  own header was not passed on to that machine.
 
 ### Changed
 

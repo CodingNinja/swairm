@@ -52,6 +52,14 @@ owner can decide reaches them as a notification and on the board.
   sent: the command that installs everything it needs on a machine and, for what only the owner can do, prints
   it last and exits non-zero. It runs on arrival; `INIT FAILED` in the output or in `swairm status` is for the
   owner: pass its lines on, and `swairm init` runs it again once they are done.
+- **Part of a project on another machine** (only when the owner asks; for a project whose ready tickets wait for
+  each other's files): `swairm send <machine> <terms>` sends the tickets the terms pick, as in `focus`, with those
+  they wait for; the rest is built here. They show as `away`, with their state there, in `swairm status` (`PART on
+  <machine>`) and on the board; commands that name one act there. It comes home by itself when nothing of it can go
+  on there, or with `swairm send here <machine>` (`--lost`: that machine is gone for good). swairm then files a
+  merge ticket (`merge-N`) that joins the two lines: with no agent when git finds no conflict, else a builder
+  resolves it. The part's tickets are landed here only when it lands.
+  `swairm config spread.<machine>=6` (its builder lanes there) sends a feature by itself.
 - **From their phone or another browser** (the owner wants to control the swarm there): `swairm rc` says how it
   stands and gives the link. It is on unless the owner turned it off. Before its first start on a machine Claude
   Code asks two questions that only the owner may answer: when `swairm rc` says so, give them `swairm rc on` to run

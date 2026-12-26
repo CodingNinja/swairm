@@ -83,7 +83,7 @@ milestone:<m> id:<ticket>` picks tickets the way the board's filters do. The tic
 tickets they wait for, start before any other ready ticket. Other work fills a lane only when none of them is ready.
 Each `focus` adds a group to what is focused, and a ticket any group picks goes first; each group ends by itself once
 its tickets have landed, `focus off <terms>` ends one sooner and `focus off` ends them all
-([decision 0030](decisions/0030-focus-adds-a-group.md)). Tickets start in this order: a red base's fix, a ticket someone waits
+([decision 0030](decisions/0030-focus-adds-a-group.md)). Tickets start in this order: a red base's fix, a merge ticket (below), a ticket someone waits
 on and its deps, the focus and its deps, the rest. When every lane is busy, a builder waiting on a ticket that has not landed lends its lane, and the ticket it waits on starts beside the full
 lanes ([decision 0048](decisions/0048-a-waiting-builder-lends-its-lane-to-the-ticket-it-waits-on.md)). Fixes, awaited and focused work
 goes head of the longest chain first, the rest by priority
@@ -233,20 +233,25 @@ no author takes the one the sender commits as, for that project alone, so its bu
 
 **One project on two machines:** a project whose ready tickets wait for files that tickets being built own gains
 nothing from more lanes. `swairm send <machine> <terms>` sends a part of it instead: the tickets the terms pick, as
-`focus` picks them, with the unfinished tickets they wait for. That machine builds them on a line of its own, its
+`focus` picks them, with the unfinished tickets they wait for. A ticket in review stays here, and a part with a
+ticket that waits for one in review is refused. A machine builds one part of a project at a time, until that part's
+merge has landed. It builds the part on a line of its own, its
 copy of the base branch, with its own file locks, lanes and Claude login, so no ticket there waits for a file a
 ticket here owns. Here each of those tickets is `away`: it owns no file, is not started, and `status` and the board
-show it with the machine's name and its state there, followed every 15 seconds; a command that names one runs
-there. Ids and question numbers made there come from a block of their own, so each means one thing on both
-machines. A part comes home when nothing of it can go on there, or with `swairm send here`. swairm then files a
+show it with the machine's name and its state there, followed every 15 seconds; `ticket show` and `set`, `msg`,
+`review`, `answer`, `confirm` and `followup` run there when they name one, and say `UNREACHABLE` when it is off. Ids and question numbers made there come from a block of their own, so each means one thing on both
+machines. A part comes home when nothing of it can go on there, or with `swairm send here [<machine>]` (or Bring home
+on the board); `swairm send here <machine> --lost` goes on without a machine that is gone for good, with what was
+fetched from it. An id made by hand on both machines comes home as `<id>-<machine>`. swairm then files a
 merge ticket (`merge-N`), whose brief is the context of both sides: what landed on each since the part left, and
-the files both changed. A merge without conflicts is checked and landed with no agent. Any other gets an agent on
+the files both changed. A merge without conflicts is checked and landed with no agent; if a check fails, a builder takes it. Any other gets an agent on
 `agent_models.merger` (default `fable`) that resolves it in a worktree where the merge is begun; it owns no file,
 and lands as one merge commit after its checks: no conflict marker left, and the repository's `merge_check`. The
-part's tickets land here when it does. A repository that sets `spread` (`{"<machine>": 6}`: the machine and its
+part's tickets land here when it does, and its unfinished ones, home again, wait for it. A repository that sets `spread` (`{"<machine>": 6}`: the machine and its
 builder lanes there) has the supervisor send a feature by itself: the feature with the most tickets that have not
 started and wait for nothing outside it, at least `spread_min` (5), to a machine that builds no part of the
-project ([decision 0097](decisions/0097-a-part-of-a-project-is-built-on-another-machine-and-merged-back.md)).
+project. A machine that refuses is asked again after ten minutes, and `status` says why it waits. A schedule that
+comes due releases its tickets on the machine that builds them ([decision 0097](decisions/0097-a-part-of-a-project-is-built-on-another-machine-and-merged-back.md)).
 
 **Keeping the base healthy:** `gate` runs the full test command on the base on request (`swairm gate`, the board's
 button) and by itself in the repository's `gate_mode`, which the supervisor checks on its loop; in every mode only

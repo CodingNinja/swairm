@@ -46,8 +46,8 @@ Each area has a page on the website with all its features, commands, settings an
 | [Stuck work](https://codingninja.github.io/swairm/features/stuck.html) | three plain rules every 30 seconds, then a short investigator agent; you hear what it could not fix |
 | [Focus](https://codingninja.github.io/swairm/features/focus.html) | build a feature, label, filter or single ticket first |
 | [The board](https://codingninja.github.io/swairm/features/board.html) | Build, Board, Features, Map, Timeline, Insights and Jobs for every repository; live agent transcripts; All projects |
-| [More machines](https://codingninja.github.io/swairm/features/machines.html) | pair a second machine on your network with one code, send it a whole project, and keep watching and steering from the machine you sit at |
-| [Settings](https://codingninja.github.io/swairm/features/settings.html) | every limit is a setting: `swairm config`, `swairm.json`, or one window on the board; a remote agent can command your projects over MCP (`swairm mcp`); a second machine on your network builds whole projects (`swairm pair`, `swairm send`) |
+| [More machines](https://codingninja.github.io/swairm/features/machines.html) | pair a second machine on your network with one code, send it a whole project or a part of one, and keep watching and steering from the machine you sit at |
+| [Settings](https://codingninja.github.io/swairm/features/settings.html) | every limit is a setting: `swairm config`, `swairm.json`, or one window on the board; a remote agent can command your projects over MCP (`swairm mcp`); a second machine on your network builds whole projects, or a part of one (`swairm pair`, `swairm send`) |
 
 ## Install
 
@@ -287,6 +287,8 @@ settings go in `swairm.json` at the repository root (commit it); the common ones
 | `light_checks` | words that keep a command light, such as a flag that only lists tests: a check, gate or job command with one is never heavy or run alone because of a `heavy_checks` or `heavy_alone` word; the `--heavy` marker still makes it heavy |
 | `worktree_reset` | shell command the daemon runs in a ticket's worktree just before its builder starts; the builder is told the result and the end of its log. A worktree can be a landed ticket's, reused: redo what its tools made there that records its path, such as a virtualenv. None set: nothing runs |
 | `stuck` | the stuck-work limits in minutes: `{"job": 30, "save": 60, "wait": 30, "again": 120, "servers": "^(preview\|dev-.*)$"}`; `servers` names jobs meant to run for hours, `-1` turns a rule off |
+| `spread`, `spread_min` | paired machines that are sent features of this project by themselves, each with how many builders it runs there: `{"<machine>": 6}`; the fewest tickets worth sending (5) |
+| `merge_check` | the command that must pass before work built on another machine is merged in, such as your build and quick tests |
 | `env`, `notify` | variables for every check and job; the command that notifies you |
 | `notify_tags` | the notifications you get: a profile, `quiet`, `standard` (the default) or `verbose`, or boxes you tick in the board's Settings, under Notifications, by kind (`question`, `landed`, `job-failed`, ...) and ticket priority (`p1` to `p3`); by default questions, messages, alerts and what needs a look |
 
@@ -300,6 +302,30 @@ slots of its own (`swairm config heavy_own=2` in a repository gives it two, apar
 `swairm config heavy_slots=4` works from any folder. A job you want now without waiting for a slot: Run now on the
 board's Jobs, or `swairm run --now <name>` from your own session. It starts at once and holds no slot, so the
 machine runs one heavy job more until it ends. Agents cannot do this.
+
+## Build one project on two machines
+
+Only one ticket at a time may change a file, so in a project where many tickets need the same files, more builders on
+one machine do not help: they wait for each other. A second machine does. It takes some of the tickets and builds them
+on its own copy of the code, while this machine builds the rest, and swairm merges the two when it is done
+([decision 0097](decisions/0097-a-part-of-a-project-is-built-on-another-machine-and-merged-back.md)).
+
+1. **Pair the machines, once:** `swairm pair` on one shows a code; `swairm pair CODE` on the other uses it. Both need
+   the same release of swairm. The project needs `init` in its `swairm.json`, the command that installs what it needs.
+2. **Send a part:** `swairm send <machine> epic:<feature>` sends a feature's unfinished tickets, with the tickets they
+   wait for. The words that pick them are those of `swairm focus` (`epic:`, `label:`, `milestone:`, `id:`). Choose a
+   part that has little to do with the rest: the less both sides change the same files, the easier the merge.
+3. **Watch it here:** `swairm status` and the board show those tickets with the machine's name and how they are there.
+   You hold, change or message them from here, and its agents' questions reach you here.
+4. **It comes home by itself** when nothing more can be built there. `swairm send here <machine>`, or Bring home in the
+   board's machines menu, brings it back sooner. If that machine is gone for good, add `--lost`: you keep what was
+   fetched from it, and the rest is built again here.
+5. **The merge is a ticket** (`merge-1`). When git finds no conflict, swairm runs its checks and lands it with no agent.
+   Otherwise an agent resolves it, told what each side built and why. Set `merge_check` to your build and quick tests:
+   without it the only check is that no conflict marker is left. The part's tickets count as landed once the merge has.
+
+To have swairm send features by itself: `swairm config spread.<machine>=6`, where 6 is how many builders run there.
+It picks the feature with the most tickets that can start without the rest of the project, at least `spread_min` (5).
 
 ## Control it from your phone
 

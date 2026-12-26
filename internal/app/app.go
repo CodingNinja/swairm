@@ -65,7 +65,8 @@ Agents   conduct on [--lanes N] | off: the daemon runs builders, reviewers, answ
          (on by itself once tickets exist)
 Machine  install · uninstall · daemon [--status|--stop] · board [--open] · mcp [--new|off|--stdio] (for a remote agent)
          rc [on|off] (control swairm from claude.ai or the Claude app)
-         pair [CODE [ADDRESS]] · machines [forget NAME] · send <machine>|here (another machine builds this project)
+         pair [CODE [ADDRESS]] · machines [forget NAME] (the machines that can build for this one)
+         send <machine> [<terms>] (it builds this project, or the part the terms pick) · send here [<machine>] [--lost]
          init (runs swairm.json's init here: it sets this machine up for the project; send runs it on arrival)
 Upkeep   gate · doctor [--fix | --ignore <id> | --ignored] · config [key[=value]...] (settings in effect; set one)
          help config (what each setting means) · help <command> (that command's lines)

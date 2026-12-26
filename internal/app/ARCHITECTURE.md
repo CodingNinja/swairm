@@ -35,7 +35,10 @@ Each of them runs `swairm <command>`. Who is asking comes from the worktree the 
 ## A ticket's life
 
 A ticket is one JSON file: id, title, milestone, epic, priority, deps, scope, acceptance lines and a brief. Its
-states are `ready` (deps landed), `building`, `review`, `landed`, `hold` and `cancelled`. A builder moves it with
+states are `ready` (deps landed), `building`, `review`, `landed`, `hold`, `cancelled` and `away`: a paired machine
+builds it as part of the project (Other machines, below). An away ticket owns no file and is not started here; `on`
+is the machine, and `there` its state there as last seen. One that landed there stays `away` until its line's merge
+lands here. A builder moves it with
 four commands:
 
 | Command | What happens | It prints |
@@ -70,7 +73,9 @@ multiplied with its token budget by `handover_grow` for each hand-over of the ti
 landing) and releases them from the daemon's 30-second pass; it also keeps the machine's usage limit, read from the
 agents' `rate_limit_event`, during which no repository launches (decision 0076). A reading of the plan's usage that
 falls before its window's reset, as when the owner uses a limit reset, ends the wait early, and the owner is told
-once for the machine when a wait starts, with a click that opens Claude's usage settings (decision 0091).
+once for the machine when a wait starts, with a click that opens Claude's usage settings (decision 0091). A ticket
+that is away when its schedule comes due is released on the machine that builds it (`releaseThere`); the entry stays,
+`DUE` in `swairm schedule`, until that machine has answered.
 [ticketset.go](ticketset.go) finds unfinished tickets and their dependencies. Other ready work fills free lanes.
 [work.go](work.go)'s `startOrder` is the one place that ranks what starts next.
 
@@ -102,6 +107,15 @@ once for the machine when a wait starts, with a click that opens Claude's usage 
   on the ticket with its head ([conflict.go](conflict.go)): the next `done` compares the resolved patch with that
   one and refuses a resolution that lost the base's change, unless the ticket's `undoes` names the file
   (decision 0079).
+- **Merge tickets.** [merge.go](merge.go) (decision 0097): a ticket of type `merge` with `merges`, a commit that
+  left the base some time ago and went its own way (the line of a part that came home). `fileMerge` files it as
+  `merge-N`, priority 1, on `agent_models.merger` (default `fable`) with high effort; its brief (`mergeBrief`) is
+  what landed on each side since the fork and the files both changed. Its checks: no conflict marker is left, and
+  the repository's `merge_check`. Its worktree starts with the merge begun (`beginMerge`), it owns no file, and it
+  is never rebased: a base that moved is merged in (`ontoBase`). It lands as one commit with two parents, the base
+  and the line, whatever `merge_strategy` says (`mergeLanding`). When git finds no conflict (`cleanMerge`) the
+  supervisor runs `swairm done` as the job `land-<id>` in place of a builder (`landMerge`). That has one try: a
+  merge that does not land by it goes back to ready and a builder takes it. `merged` then ends the part.
 
 ### Jobs and heavy slots
 
@@ -218,7 +232,8 @@ every start: over 16 KB together they are one finding, with about how many token
 its own ([daemon.go](daemon.go)'s `daemonSup.run`), so one repository's slow pass never holds up another's
 (decision 0083). It fills the builder lanes (three by default); a ticket's `worktree_reset` runs beside the pass
 and its builder starts when the reset ends, counting towards the lanes meanwhile (`startReset`, `resetsEnded`). When they are full, a builder waiting on a ticket that has not landed lends its lane, and
-the ticket it waits on starts beside them (decision 0048). It starts a reviewer when the review queue has work,
+the ticket it waits on starts beside them (decision 0048). It starts a reviewer when the review queue has work
+(a ticket that waits for its part's merge, `waitsMerge`, is not work for one yet),
 an answerer for each question to the conductor, and starts a coordinator shift only when there are messages or
 other questions for the conductor, and never while a conductor
 session of the owner's is active.
@@ -402,13 +417,44 @@ board show it (`initShown`). The daemon's pass records a run whose own process w
 What swairm itself needs on that machine travels with the project: when its git knows no author, `promoteMove`
 sets the one the sender commits as, for that repository alone (`takeAuthor`), and warns when there is none.
 
+A part of a project (decision 0097) is some of its tickets, built on a paired machine on a line of their own while
+the rest is built here, and merged back by a merge ticket.
+
+- [part.go](part.go) is the record of the parts: `partMark` in `parts.json` (the machine, its tickets, the base's
+  commit the line left at, its block of numbers, and its state `sending`, `out` or `home`), and `partSet`, the
+  tickets that some terms pick with the unfinished ones they wait for. A machine builds one part of a project at a
+  time, until that part's merge has landed.
+- [partsend.go](partsend.go) sends one (`sendPart`) in the four steps of a move: pack, stage, release, start.
+  `mayPart` says why not, before anything is touched. Only the part's own builders are stopped (`stopPart`). A send
+  that stops before release is given up and each ticket gets its state back (`givePartUp`, `settleParts`). Ids and
+  numbers made on the other machine come from the part's block, so each means one thing on both.
+- [partfollow.go](partfollow.go) follows it while it is out: every 15 seconds `followParts` asks that machine how
+  the tickets are (`partPull` is its answer), takes its line's commits and tells the owner what its agents need.
+  `partRoute` runs there a command that names one of its tickets or questions: `ticket show` and `set`, `msg`,
+  `review`, `answer`, `confirm`, `followup`. `partLine` is `PART` in `status`.
+- [parthome.go](parthome.go) brings it home (`bringHome`), when two passes in a row found nothing there that can go
+  on, or by `swairm send here [<machine>]`. The other machine packs the part (`packHome`), writes that it ended and
+  clears it away; here `partBack` puts it in place and files the merge ticket, and each unfinished ticket waits
+  for that merge. An id made by hand on both machines comes home as `<id>-<machine>`. `partMerged` lands the
+  tickets that landed there once the merge has. `partLost` is `--lost`: home goes on with what it had fetched, for
+  a machine that is gone for good. A return cut off is finished by either daemon (`settleIncoming`, `settleEnded`).
+- [spread.go](spread.go) sends by itself, for a repository that sets `spread`. `spreadNow` chooses and changes
+  nothing: the first machine by name that is paired, answers and has no part, and the feature with the most
+  tickets that are not started, that nobody waits for right now and that wait for nothing unfinished outside it, at
+  least `spread_min`. The supervisor sends in a goroutine of its own. A refusal is kept in `spread.json`, shown by
+  `status` (`SPREAD to <machine> waits`), and tried again after ten minutes.
+- [boardpart.go](boardpart.go) is the board's side: each away ticket with its state there, the agents there as
+  `name@machine`, how the part stands (`partView`), and `servePart`, which has a request about one of them
+  answered by that machine. `POST /api/machine/home` is the header's Bring home.
+
 ### Settings
 
 [config.go](config.go) reads a repository's optional `swairm.json` and the machine's `config.json` (in the machine
 home: `heavy_slots`, `board_port`, `board_name`, `machine_name`, and Remote Control's `rc`, `rc_after` and `rc_awake`, which no agent can set), holds `swairm help config`, which explains every key, and `swairm config`,
 which lists the values in effect and writes `key=value` to the right file after checking its type. Its keys are
 listed in `configHelp`'s order and found by reflection over `Config` and `MachineConfig`, so a new field needs
-only its help line (a test checks). The daemon rereads `swairm.json` when it changes (`freshConfig`).
+only its help line (a test checks). Building on two machines has three: `spread` (each machine with its builder lanes there),
+`spread_min` (5) and `merge_check`; the merge's model is `agent_models.merger`. The daemon rereads `swairm.json` when it changes (`freshConfig`).
 [settings.go](settings.go) is the board's Settings window (the header's cog): `GET /api/config` gives each setting
 with its help (from `configHelp`), a type found by reflection, the value in effect and the value as written;
 `POST /api/config` runs `setConfig` with the `key=value` pairs that changed, so the same checks hold, then reopens
@@ -450,10 +496,16 @@ One repository's swarm is under `<git common dir>/swarm/`. Every worktree shares
 | `windows.json` | each model's context window, as the agent command last reported it at the end of a run |
 | `conduct.on`, `conduct.off` | whether the daemon runs agents for this repository |
 | `away.json`, `away-sync.json` | the machine that builds this project in place of this one, and how far this checkout has followed it |
-| `guest.json`, `outbox/` | the machine this project is built here for, and the notifications kept for it (`outbox/rc`: how far they were fetched, and told to the session here) |
+| `guest.json`, `outbox/` | the machine this project, or a part of it with its block, is built here for, and the notifications kept for it (`outbox/rc`: how far they were fetched, and told to the session here) |
 | `moving.json`, `incoming/` | a move to another machine in progress, and a project staged here that is not live yet |
 | `init.json` | how the project's `init` stands on this machine: due since it arrived, passed, or why it failed |
-| `land.lock`, `seq/` | the one-at-a-time landing lock; counters for ids |
+| `parts.json`, `parts.lock` | the parts of this project that other machines build, and the lock for changing them |
+| `parts/` | for each such machine, the agents that run there as last seen (`<machine>-agents.json`), and the lock held while its part is brought home (`<machine>.lock`) |
+| `part-ended.json` | on the machine that built a part: that it ended, until what is left of it there is cleared |
+| `spread.json` | the last send by itself that each machine refused, with why and when |
+| `land.lock`, `seq/` | the one-at-a-time landing lock; counters for ids (`seq/blocks`: how many blocks of 10,000 numbers were given to parts) |
+
+A part's line is fetched to the git ref `refs/swairm/part/<machine>`, dropped once its merge has landed.
 
 Each ticket's worktree is `<repo>/.worktrees/<id>` on the branch `swarm/<id>`. It is kept when a builder stops,
 so the next one resumes. Once the ticket lands, a clean worktree becomes a spare, `.worktrees/_spare-<id>`, up to
