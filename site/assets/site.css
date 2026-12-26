@@ -326,6 +326,7 @@ html:has(.vbar) { scroll-padding-top: 132px; }
 .tagn { font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--accent-ink); background: var(--accent); border-radius: 999px; padding: 2px 9px; }
 .latest { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 30px; box-shadow: var(--shadow); color: var(--ink); text-decoration: none; transition: transform .15s ease, border-color .15s ease; }
 .latest:hover { transform: translateY(-3px); border-color: var(--muted); }
+.tagn.next { color: var(--ink); background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .latest .lv { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
 .latest .lv b { font: 750 34px/1 var(--sans); letter-spacing: -.04em; color: var(--ink); }
 .latest h2 { font-size: 25px; line-height: 1.2; letter-spacing: -.02em; margin: 16px 0; max-width: none; }
@@ -353,7 +354,7 @@ html:has(.vbar) { scroll-padding-top: 132px; }
 .relmeta { position: sticky; top: 144px; display: grid; gap: 8px; justify-items: start; }
 .relv { font: 750 46px/1 var(--sans); letter-spacing: -.045em; color: var(--ink); text-decoration: none; }
 .relv:hover { color: var(--accent); }
-.relmeta time { font-size: 14px; color: var(--muted); }
+.relmeta time, .relmeta .when { font-size: 14px; color: var(--muted); }
 .relmeta .rl { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; color: var(--muted); text-decoration: none; line-height: 1.35; }
 .relmeta .rl:hover { color: var(--accent); }
 .relmeta .rl .i { width: 14px; height: 14px; }
