@@ -208,19 +208,12 @@ type runReply struct {
 
 // forward runs one swairm command on the machine that builds r, as whoever runs it here, and prints what it says.
 func (e *Env) forward(r *Repo, a awayMark, cmd string, args []string) int {
-	in := runAsk{Project: r.Name(), Args: append([]string{cmd}, args...), As: e.As}
+	in := runAsk{Args: append([]string{cmd}, args...), As: e.As}
 	if slices.Contains(args, "-") { // the command reads its input: a plan to import
 		b, _ := io.ReadAll(e.in())
 		in.Stdin = string(b)
 	}
-	var out runReply
-	p, ok := peers()[a.On]
-	err := fmt.Errorf("%s is not paired with this machine any more (swairm pair)", a.On)
-	if ok {
-		ctx, cancel := context.WithTimeout(context.Background(), runFor)
-		err = p.call(ctx, "/run", in, &out)
-		cancel()
-	}
+	out, err := r.runOn(a.On, in)
 	if err != nil {
 		e.say("UNREACHABLE %s is built on %s: %v\nIts commands and board work again once it answers. To take the project back as it was sent: swairm send here --lost", r.Name(), a.On, err)
 		return 1
@@ -230,6 +223,18 @@ func (e *Env) forward(r *Repo, a awayMark, cmd string, args []string) int {
 	}
 	fmt.Fprint(e.Out, out.Out)
 	return out.Code
+}
+
+// runOn has the machine run a command in its checkout of r.
+func (r *Repo) runOn(machine string, in runAsk) (out runReply, err error) {
+	p, ok := peers()[machine]
+	if !ok {
+		return out, fmt.Errorf("%s is not paired with this machine any more (swairm pair)", machine)
+	}
+	in.Project = r.Name()
+	ctx, cancel := context.WithTimeout(context.Background(), runFor)
+	defer cancel()
+	return out, p.call(ctx, "/run", in, &out)
 }
 
 // serveRun runs one swairm command for a paired machine in a project that is built here, in its main checkout.
@@ -521,7 +526,7 @@ func (r *Repo) tellFrom(a awayMark, n outNote) {
 }
 
 // answerOwner records the owner's answer to question n, given in a notification: here, or on the machine that
-// builds the project.
+// builds the project (or the part of it the question is from: answer does that).
 func (r *Repo) answerOwner(n int, text string) error {
 	a, ok := r.away()
 	if !ok {
@@ -543,14 +548,21 @@ func (r *Repo) answerOwner(n int, text string) error {
 // ---- following its base ----
 
 type pullAsk struct {
-	Project string `json:"project"`
-	After   int    `json:"after"`
+	Project string    `json:"project"`
+	After   int       `json:"after"`
+	Since   time.Time `json:"since,omitzero"` // for a part: only the tickets changed since then, by the asked machine's clock
 }
 
 type pullReply struct {
 	Base  string    `json:"base"`            // the base's commit on the machine that builds the project
 	Notes []outNote `json:"notes,omitempty"` // what its agents need of the owner, since After
 	Gone  string    `json:"gone,omitempty"`  // it is not built there: the machine it went to
+
+	// For a machine whose part of the project is built there (partPull). At is when, by the clock there.
+	At      time.Time `json:"at,omitzero"`
+	Tickets []Ticket  `json:"tickets,omitempty"`
+	Agents  []Agent   `json:"agents,omitempty"` // the ones running there
+	Idle    bool      `json:"idle,omitempty"`   // nothing of the part can go on there
 }
 
 func servePull(w http.ResponseWriter, req *http.Request) {
@@ -563,13 +575,17 @@ func servePull(w http.ResponseWriter, req *http.Request) {
 	if r == nil {
 		return
 	}
-	out := pullReply{Base: rev(r.Main, "refs/heads/"+r.Cfg.Base)}
+	var out pullReply
 	if a, ok := r.away(); ok {
 		out.Gone = a.On
-	} else if r.guestOf() == callerOf(req).Name {
+	} else if from := callerOf(req).Name; r.guestOf() == from {
+		if g, ok := r.partGuest(); ok {
+			r.partPull(&out, g, in.Since)
+		}
 		out.Notes = r.outboxAfter(in.After)
 		r.rcFetched(in.After, out.Notes)
 	}
+	out.Base = rev(r.Main, "refs/heads/"+r.Cfg.Base) // last: it holds every ticket that is landed above
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(out)
 }
@@ -847,7 +863,7 @@ func (r *Repo) pushBase(p Peer, ref, theirs, mine string) error {
 }
 
 // followAway is the daemon's pass over the projects that are built on other machines, and the moves cut off: each
-// away project is followed once, a move that was never released is given up, and a project staged here is started
+// away project and each part of one is followed once, a move that was never released is given up, and a project staged here is started
 // or dropped as its sender says.
 func followAway(e *Env) {
 	for _, p := range peers() {
@@ -857,8 +873,8 @@ func followAway(e *Env) {
 	rcOutboxes()
 	for dir := range registeredRepos() {
 		st := filepath.Join(dir, ".git", "swarm")
-		isAway, isMoving := awayDir(dir), fileExists(filepath.Join(st, "moving.json"))
-		if !isAway && !isMoving {
+		isAway, isMoving, hasParts := awayDir(dir), fileExists(filepath.Join(st, "moving.json")), fileExists(filepath.Join(st, "parts.json"))
+		if !isAway && !isMoving && !hasParts {
 			continue
 		}
 		r, err := openRepoQuiet(dir)
@@ -874,6 +890,8 @@ func followAway(e *Env) {
 		}
 		if a, ok := r.away(); ok {
 			r.synced(e, a, r.awaySync(a))
+		} else if hasParts {
+			followParts(e, r)
 		}
 	}
 	settleIncoming(e)

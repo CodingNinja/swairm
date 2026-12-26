@@ -222,6 +222,9 @@ func cmdFollowup(e *Env, r *Repo, who string, args []string) int {
 	if fileExists(r.ticketFile(q.From)) {
 		r.note(q.From, "asked", fmt.Sprintf("Q%d follow-up to %s: %s", n, q.To, text))
 	}
+	if _, part := r.partGuest(); part && q.To == "human" {
+		r.notifyQuestion(q) // the owner's copy, on the machine that keeps the project, is open again
+	}
 	e.say("ASKED Q%d again. Wait for it: swairm wait answer:%d", n, n)
 	return 0
 }

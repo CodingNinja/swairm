@@ -34,8 +34,9 @@ type partMark struct {
 	Tip     string            `json:"tip,omitempty"`   // its line's tip as last fetched
 	After   int               `json:"after,omitempty"` // the last notification fetched
 	Seen    time.Time         `json:"seen,omitzero"`   // when its machine last answered
-	Err     string            `json:"err,omitempty"`
-	Idle    time.Time         `json:"idle,omitzero"`
+	At      time.Time         `json:"at,omitzero"`     // that answer's time by its machine's clock: the next one brings what changed since
+	Err     string            `json:"err,omitempty"`   // why it did not answer the last time it was asked
+	Idle    time.Time         `json:"idle,omitzero"`   // since when nothing is left to do there
 }
 
 // parts are the project's parts that other machines build or that wait for their merge, sorted by machine.

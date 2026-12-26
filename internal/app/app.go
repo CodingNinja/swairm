@@ -213,19 +213,28 @@ func Run(e *Env, args []string) int {
 	}
 	who := e.identity(r)
 	r.By = cmp.Or(e.By, actorName(who))
-	r.conductorSeen(who)
+	// A command of the machine a part is built for: its roles are not this machine's, so it neither counts as the
+	// conductor here nor reads anyone's messages.
+	_, forPart := r.partGuest()
+	forPart = forPart && os.Getenv("SWAIRM_FORWARDED") != ""
+	if !forPart {
+		r.conductorSeen(who)
+	}
 	if r.Ticket != "" && who == r.Ticket {
 		r.touch(who)
 	}
 	// Unread messages first, so nobody misses coordination. wait and inbox print their own.
 	// An anonymous session in the main checkout ("main") is the owner's front end: it has no inbox, so it never
 	// eats anyone's messages, and it only hears how many questions wait for the owner.
-	if cmd != "wait" && cmd != "inbox" && !awayHere { // an away checkout holds no messages: they are where it is built
+	if cmd != "wait" && cmd != "inbox" && !awayHere && !forPart { // an away checkout holds no messages: they are where it is built
 		if who == "main" {
 			r.ownerBanner(e)
 		} else {
 			r.banner(e, who)
 		}
+	}
+	if code, done := e.partRoute(r, who, cmd, args); done { // about a ticket another machine builds (partfollow.go)
+		return code
 	}
 	switch cmd {
 	case "ticket", "tickets":

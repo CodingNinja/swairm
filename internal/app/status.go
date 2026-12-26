@@ -94,6 +94,9 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 		parts = []string{"no tickets"}
 	}
 	e.say("tickets: %s", strings.Join(parts, " · "))
+	for _, p := range r.parts() {
+		e.say("%s", r.partLine(p, ts))
+	}
 	if f, on := r.conductFlag(); on || r.conductHere() {
 		var as []string
 		cost := 0.0

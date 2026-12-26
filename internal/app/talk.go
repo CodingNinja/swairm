@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,6 +35,7 @@ type Question struct {
 	Confirmed time.Time `json:"confirmed,omitzero"`
 	Followups int       `json:"followups,omitempty"`
 	Repo      string    `json:"repo,omitempty"` // its repository, on the board's All projects only
+	On        string    `json:"on,omitempty"`   // the machine whose part of the project it was asked in: it is answered there
 }
 
 func (r *Repo) send(from, to, text string) (Msg, error) {
@@ -285,11 +287,12 @@ func (r *Repo) questions() []Question {
 	return out
 }
 
-// openQuestions are unanswered questions addressed to who. The conductor also sees the human's.
+// openQuestions are unanswered questions addressed to who. The conductor also sees the human's, but none asked in a
+// part another machine builds: that machine's conductor has those.
 func (r *Repo) openQuestions(who string) []Question {
 	var out []Question
 	for _, q := range r.questions() {
-		if q.Answer == "" && (q.To == who || who == "conductor" && q.To == "human") {
+		if q.Answer == "" && (q.To == who || who == "conductor" && q.To == "human") && (who != "conductor" || r.questionOn(q) == "") {
 			out = append(out, q)
 		}
 	}
@@ -297,7 +300,11 @@ func (r *Repo) openQuestions(who string) []Question {
 }
 
 func fmtQ(q Question) string {
-	s := fmt.Sprintf("Q%d %s>%s: %s", q.N, q.From, q.To, q.Text)
+	from := q.From
+	if q.On != "" {
+		from += " on " + q.On
+	}
+	s := fmt.Sprintf("Q%d %s>%s: %s", q.N, from, q.To, q.Text)
 	if q.Default != "" {
 		s += fmt.Sprintf(" (default: %s)", q.Default)
 	}
@@ -399,9 +406,8 @@ func cmdAsk(e *Env, r *Repo, who string, args []string) int {
 	return 0
 }
 
-func cmdAnswer(e *Env, r *Repo, who string, args []string) int {
-	const use = `answer <n> [--replace] "text"`
-	replace := false
+// answerArgs reads answer's arguments: <n> [--replace] "text".
+func answerArgs(args []string) (n int, text string, replace, ok bool) {
 	var rest []string
 	for _, a := range args {
 		if a == "--replace" {
@@ -411,13 +417,18 @@ func cmdAnswer(e *Env, r *Repo, who string, args []string) int {
 		rest = append(rest, a)
 	}
 	if len(rest) < 2 {
-		return e.usage(use)
+		return 0, "", false, false
 	}
-	n, err := strconv.Atoi(strings.TrimPrefix(strings.ToUpper(rest[0]), "Q"))
-	if err != nil {
-		return e.usage(use)
+	n, err := qNum(rest[0])
+	return n, strings.Join(rest[1:], " "), replace, err == nil
+}
+
+func cmdAnswer(e *Env, r *Repo, who string, args []string) int {
+	n, text, replace, ok := answerArgs(args)
+	if !ok {
+		return e.usage(`answer <n> [--replace] "text"`)
 	}
-	q, err := r.answer(n, who, strings.Join(rest[1:], " "), replace)
+	q, err := r.answer(n, who, text, replace)
 	if err != nil {
 		return e.fail(err)
 	}
@@ -426,8 +437,19 @@ func cmdAnswer(e *Env, r *Repo, who string, args []string) int {
 }
 
 // answer records the answer and sends it to the asker. A question has one answer: a second one is refused unless
-// replace is set, and then the asker is told it replaces the earlier one.
+// replace is set, and then the asker is told it replaces the earlier one. A question asked in a part that another
+// machine builds is answered there.
 func (r *Repo) answer(n int, by, text string, replace bool) (Question, error) {
+	if q, ok := r.question(n); ok {
+		if on := r.questionOn(q); on != "" {
+			out, err := r.answerThere(on, n, by, text, replace)
+			if err == nil && out.Code != 0 {
+				err = errors.New(oneLine(out.Out, 300))
+			}
+			q, _ = r.question(n)
+			return q, err
+		}
+	}
 	f := r.p("questions", fmt.Sprintf("%06d.json", n))
 	var q Question
 	var was, wasBy string
