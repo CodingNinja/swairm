@@ -16,7 +16,8 @@ import (
 	"time"
 )
 
-// Ticket states. "ready" and "waiting" are shown for open tickets depending on their deps.
+// Ticket states. "ready" and "waiting" are shown for open tickets depending on their deps. An away ticket is built
+// on another machine as one of a part of the project (part.go, decision 0097): here it is left alone.
 const (
 	Open      = "open"
 	Building  = "building"
@@ -24,6 +25,7 @@ const (
 	Landed    = "landed"
 	Hold      = "hold"
 	Cancelled = "cancelled"
+	Away      = "away"
 )
 
 type Check struct {
@@ -174,6 +176,8 @@ type Ticket struct {
 	// GateRun marks the fix ticket a red gate filed: the run that filed it. The base's fix is the ticket whose mark
 	// gate.json names (gate.go); an import that replaces the definition keeps it only if the new one has it.
 	GateRun string `json:"gate_run,omitempty"`
+	// Merges marks a merge ticket: the commit it merges into the base, the tip of a part's line (decision 0097).
+	Merges string `json:"merges,omitempty"`
 
 	Live
 
@@ -187,6 +191,15 @@ type Awaiting struct {
 	Since time.Time `json:"since"`
 }
 
+// There is an away ticket as this machine last saw it on the machine that builds it.
+type There struct {
+	State string    `json:"state"`
+	Shown string    `json:"shown,omitempty"` // as it is shown there: ready or waiting for an open one
+	Heard time.Time `json:"heard,omitzero"`  // when its builder was last heard from there
+	At    time.Time `json:"at,omitzero"`     // when this machine last saw it
+	Agent string    `json:"agent,omitempty"` // the agent on it
+}
+
 // Live is what has happened to a ticket, apart from its definition. An import that replaces the definition keeps
 // all of it, so a field added here is kept without being named anywhere else.
 type Live struct {
@@ -196,6 +209,8 @@ type Live struct {
 	Conflict   *Conflicted  `json:"conflict,omitempty"`     // a conflict swairm reported whose resolution is not checked yet (conflict.go)
 	Moved      []MovedCheck `json:"moved,omitempty"`        // acceptance lines its builder moved to follow-ups
 	State      string       `json:"state"`
+	On         string       `json:"on,omitempty"`    // the machine that builds it, while it is away
+	There      *There       `json:"there,omitempty"` // and how it is there
 	Created    time.Time    `json:"created"`
 	Started    time.Time    `json:"started,omitzero"`
 	Updated    time.Time    `json:"updated,omitzero"`
@@ -223,7 +238,7 @@ type Live struct {
 
 // Dated is one entry of a ticket's dates: what happened, when, a note where there is one to say, and who did it.
 // Besides what saving a ticket shows (created, modified, started, review, bounced, landed, hold, released, reopened,
-// cancelled, updated), the rest is added where it happens (note): messaged, asked, answered, stopped (swairm stopped
+// cancelled, away, back, updated), the rest is added where it happens (note): messaged, asked, answered, stopped (swairm stopped
 // its agent), resumed (a new builder took it over), stuck and investigated (the stuck-work watcher), focus.
 type Dated struct {
 	At   time.Time `json:"at"`
@@ -323,12 +338,16 @@ func datesAfter(prev, t *Ticket, now time.Time, by string) []Dated {
 			add("hold", t.HoldReason)
 		case Cancelled:
 			add("cancelled", why(""))
+		case Away:
+			add("away", why("built on "+t.On))
 		case Open:
 			switch prev.State {
 			case InReview:
 				add("bounced", t.Bounce)
 			case Hold:
 				add("released", why(""))
+			case Away:
+				add("back", why("from "+prev.On))
 			default:
 				add("reopened", why("was "+prev.State))
 			}
@@ -530,8 +549,11 @@ func (r *Repo) load(id string) (*Ticket, error) {
 
 func (r *Repo) save(t *Ticket) error {
 	t.Updated = time.Now()
-	if t.State != Hold {
-		t.HoldReason = "" // a reason only says why it is on hold now
+	if t.State != Hold && t.State != Away {
+		t.HoldReason = "" // a reason only says why it is on hold now, or will be again once it is back
+	}
+	if t.State != Away {
+		t.On, t.There = "", nil
 	}
 	prev, _ := r.load(t.ID)
 	t.Dates = datesAfter(prev, t, t.Updated.Truncate(time.Second), r.by())
@@ -677,7 +699,7 @@ func (r *Repo) addNumbered(t *Ticket, kind, prefix string) error {
 
 func validState(s string) bool {
 	switch s {
-	case Open, Building, InReview, Landed, Hold, Cancelled:
+	case Open, Building, InReview, Landed, Hold, Cancelled, Away:
 		return true
 	}
 	return false
@@ -711,7 +733,7 @@ var ticketUsage = map[string]string{
 	"new":    `ticket new --title T [--id I] [--milestone M] [--epic E] [--type T] [--labels a,b] [--priority 1-3] [--deps a,b] [--scope 'glob,glob'] [--read f,g] [--undoes f,g] [--accept "text :: cmd"]... [--brief B] [--review] [--model M] [--effort-level low|medium|high|xhigh|max] [--max-context N] [--follow-up [--takes a3,a4]] [--<any other key> V]   (or: ticket new - < ticket.json; every key: swairm ticket schema)`,
 	"import": `ticket import [--replace] <file.json|dir|->...   (- reads stdin; a file holds one ticket, a list, or a plan with "tasks"; every key: swairm ticket schema)`,
 	"export": "ticket export <dir>   (writes one <id>.json per ticket, with live state)",
-	"list":   "ticket list [--state ready|waiting|building|review|landed|hold|cancelled] [--milestone M] [--epic E] [--label L] [--type T] [--all]",
+	"list":   "ticket list [--state ready|waiting|building|review|landed|hold|cancelled|away] [--milestone M] [--epic E] [--label L] [--type T] [--all]",
 	"show":   "ticket show <id>",
 	"set":    "ticket set <id> key=value...   keys: state (open|hold|cancelled|landed; to start it later: swairm schedule), reason (required with state=hold), title, priority, milestone, epic, type, labels (labels+=x, labels-=x), deps, scope, read, undoes, brief, review, model, max_context, attempts, accept.<id>.run, accept.<id>.text; any other key is kept as the ticket's own (key= removes it)",
 	"schema": "ticket schema   (the JSON schema of a ticket file: every key, its type and what it means)",
@@ -1004,6 +1026,9 @@ func importReader(e *Env, r *Repo, rd interface{ Read([]byte) (int, error) }, na
 			t.Watch = false
 			e.say("NOTE %s: watch is the owner's to set, left off", t.ID)
 		}
+		if t.State == Away { // no machine builds it for this repository: only a part that is sent makes a ticket away
+			t.State = Open
+		}
 		if err := r.refuseGateChecks(t); err != nil {
 			e.say("SKIP %v", err)
 			bad++
@@ -1111,6 +1136,9 @@ func ticketList(e *Env, r *Repo, args []string) int {
 		if s == Hold && t.HoldReason != "" {
 			extra = " (" + t.HoldReason + ")"
 		}
+		if s == Away {
+			extra = " (on " + t.On + t.there() + ")"
+		}
 		e.say("%-10s %-8s p%d %-4s %s%s", t.ID, s, prio(t), t.Milestone, t.Title, extra)
 		n++
 	}
@@ -1118,6 +1146,20 @@ func ticketList(e *Env, r *Repo, args []string) int {
 		e.say("NONE")
 	}
 	return 0
+}
+
+// there says how an away ticket is on its machine, as last seen: ": building, heard 3m ago". "" when it is not
+// known yet.
+func (t *Ticket) there() string {
+	x := t.There
+	if x == nil {
+		return ""
+	}
+	s := ": " + cmp.Or(x.Shown, x.State)
+	if x.State == Building && !x.Heard.IsZero() {
+		s += ", heard " + ago(time.Since(x.Heard)) + " ago"
+	}
+	return s
 }
 
 func ticketSet(e *Env, r *Repo, args []string) int {
@@ -1156,6 +1198,12 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 				}
 				if !validState(v) {
 					return fmt.Errorf("unknown state %q", v)
+				}
+				if t.State == Away {
+					return fmt.Errorf("REFUSED %s is built on %s: its state is kept there until it is back", t.ID, t.On)
+				}
+				if v == Away {
+					return errors.New("REFUSED away is not set by hand: a ticket is away while another machine builds it")
 				}
 				setHold = v == Hold && t.State != Hold || v == Hold && t.HoldReason == ""
 				t.State, t.HandedOver = v, time.Time{}

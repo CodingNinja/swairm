@@ -691,7 +691,7 @@ func (s *supervisor) launch(role, ticket, dir, system, task, as string) *Agent {
 		s.e.say("ERROR starting %s: %v (is %q installed?)", name, err, s.r.Cfg.Agent)
 		s.pause()
 		if ticket != "" {
-			s.r.update(ticket, func(t *Ticket) error { t.State = Open; return nil })
+			s.r.unclaim(ticket)
 		}
 		return nil
 	}

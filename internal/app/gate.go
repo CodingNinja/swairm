@@ -496,7 +496,7 @@ func cmdDoctor(e *Env, r *Repo, args []string) int {
 		if t.State == Building && r.heard(t.ID) >= r.stale() && r.liveBuilder(t.ID, "") == "" {
 			report("%s building but not heard from in %s: back to ready (its worktree is kept, the next builder resumes it)", t.ID, ago(r.heard(t.ID)))
 			if fix {
-				r.update(t.ID, func(t *Ticket) error { t.State = Open; return nil })
+				r.unclaim(t.ID)
 				r.releaseLocks(t.ID)
 			}
 		}

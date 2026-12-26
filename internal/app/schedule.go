@@ -354,6 +354,8 @@ func cmdSchedule(e *Env, r *Repo, who string, args []string) int {
 			}
 		case t.State == Building || t.State == Hold:
 			left = append(left, t.ID+" "+t.State+" (name it with id: to take it)")
+		case t.State == Away:
+			left = append(left, t.ID+" away (built on "+t.On+")")
 		}
 	}
 	if len(x.IDs) == 0 {

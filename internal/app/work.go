@@ -441,6 +441,9 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 	case t.State == Cancelled || t.State == Hold:
 		e.say("REFUSED %s is %s", id, t.State)
 		return 1
+	case t.State == Away: // --force does not take it either: two machines would build it
+		e.say("AWAY %s is built on %s", id, t.On)
+		return 1
 	case t.State == InReview && !force:
 		e.say("BUSY %s is in review: nothing to build", id)
 		return 3
@@ -463,6 +466,9 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 	}
 	why := resumeWhy(r, t)
 	t, err = r.update(id, func(t *Ticket) error {
+		if t.State == Away { // sent away since it was read
+			return fmt.Errorf("AWAY %s is built on %s", id, t.On)
+		}
 		if t.State == Building && r.heard(id) < r.stale() && !force && !next {
 			return errBusy
 		}
@@ -494,7 +500,7 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 		}
 	} else {
 		if gerr := r.addWorktree(id); gerr != nil {
-			r.update(id, func(t *Ticket) error { t.State = Open; return nil })
+			r.unclaim(id)
 			r.unmarkStart(id)
 			return e.fail(gerr)
 		}
@@ -508,6 +514,16 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 }
 
 var errBusy = errors.New("busy")
+
+// unclaim gives a ticket whose builder could not be started back: only a building one, it may have gone away since.
+func (r *Repo) unclaim(id string) {
+	r.update(id, func(t *Ticket) error {
+		if t.State == Building {
+			t.State = Open
+		}
+		return nil
+	})
+}
 
 // resumeWhy says why a building ticket is taken over: its start was cut off, or how long its builder was quiet.
 func resumeWhy(r *Repo, t *Ticket) string {
@@ -583,6 +599,9 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 		id = best.ID
 		why := resumeWhy(r, best)
 		_, err := r.update(id, func(t *Ticket) error {
+			if t.State == Away { // sent away since it was picked
+				return fmt.Errorf("AWAY %s is built on %s", id, t.On)
+			}
 			if t.State == Building { // its builder went quiet or its start was cut off: a new one takes over
 				t.Dates = append(t.Dates, Dated{At: time.Now().Truncate(time.Second), What: "resumed", Note: why, By: r.by()})
 			}

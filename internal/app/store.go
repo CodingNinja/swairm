@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -105,17 +106,106 @@ func writeJSON(path string, v any) error {
 	return os.Rename(tmp, path)
 }
 
-// next allocates the next number of a sequence (messages, questions, ticket ids). Caller holds no lock.
+// next allocates the next number of a sequence (messages, questions, ticket ids). It steps over every block given
+// out: those numbers are made on the machine that builds a part of the project. Caller holds no lock.
 func (r *Repo) next(kind string) (int, error) {
 	n := 0
 	err := withLock(r.p("seq", kind+".lock"), func() error {
-		f := r.p("seq", kind)
-		b, _ := os.ReadFile(f)
-		n, _ = strconv.Atoi(strings.TrimSpace(string(b)))
-		n++
-		return os.WriteFile(f, []byte(strconv.Itoa(n)), 0o644)
+		n = r.counter(kind) + 1
+		for _, b := range r.blocks() { // ascending, so two in a row are both stepped over
+			if n >= b && n < b+blockSize {
+				n = b + blockSize
+			}
+		}
+		return os.WriteFile(r.p("seq", kind), []byte(strconv.Itoa(n)), 0o644)
 	})
 	return n, err
+}
+
+// blockSize is how many numbers a machine that builds a part of the project gets for the tickets, questions and
+// messages made there, so an id means one thing on both machines (decision 0097).
+const blockSize = 10000
+
+// blocks are the starts of the blocks given out, ascending.
+func (r *Repo) blocks() []int {
+	var bs []int
+	_ = readJSON(r.p("seq", "blocks"), &bs)
+	slices.Sort(bs)
+	return bs
+}
+
+// newBlock gives out the next block: the first multiple of blockSize above every counter and above the last block.
+// It holds every counter's lock while it looks and writes, so no counter runs into the block it gives out.
+func (r *Repo) newBlock() (int, error) {
+	block := 0
+	err := withLock(r.p("seq", "blocks.lock"), func() error {
+		es, err := os.ReadDir(r.p("seq"))
+		if err != nil {
+			return err
+		}
+		var kinds []string
+		for _, e := range es { // a lock or a temporary file has a dot in its name, a counter has none
+			if n := e.Name(); n != "blocks" && !strings.Contains(n, ".") {
+				kinds = append(kinds, n)
+			}
+		}
+		var give func(kinds []string, top int) error
+		give = func(kinds []string, top int) error {
+			if len(kinds) > 0 {
+				return withLock(r.p("seq", kinds[0]+".lock"), func() error {
+					return give(kinds[1:], max(top, r.counter(kinds[0])))
+				})
+			}
+			bs := r.blocks()
+			if len(bs) > 0 {
+				top = max(top, bs[len(bs)-1])
+			}
+			block = (top/blockSize + 1) * blockSize
+			return writeJSON(r.p("seq", "blocks"), append(bs, block))
+		}
+		return give(kinds, 0)
+	})
+	if err != nil {
+		return 0, err
+	}
+	return block, nil
+}
+
+// counter is the last number a sequence gave out.
+func (r *Repo) counter(kind string) int {
+	b, _ := os.ReadFile(r.p("seq", kind))
+	n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return n
+}
+
+// namedKinds are the counters whose numbers name things to people, on every machine that builds the project.
+var namedKinds = []string{"ticket", "fix", "merge", "question", "msg"}
+
+// startAt has this machine number what it makes from block+1: the block is its own, so its counters do not step
+// over it. A counter that is in the block already stays, so doing it again never gives a number out twice.
+func (r *Repo) startAt(block int) error {
+	if block <= 0 || block%blockSize != 0 {
+		return fmt.Errorf("%d is not the start of a block of %d numbers", block, blockSize)
+	}
+	err := withLock(r.p("seq", "blocks.lock"), func() error {
+		bs := r.blocks()
+		if !slices.Contains(bs, block) {
+			return nil
+		}
+		return writeJSON(r.p("seq", "blocks"), slices.DeleteFunc(bs, func(b int) bool { return b == block }))
+	})
+	for _, k := range namedKinds {
+		if err != nil {
+			return err
+		}
+		err = withLock(r.p("seq", k+".lock"), func() error {
+			if n := r.counter(k); n >= block && n < block+blockSize {
+				return nil
+			}
+			return os.WriteFile(r.p("seq", k), []byte(strconv.Itoa(block)), 0o644)
+		})
+	}
+	return err
 }
 
 // listJSON returns the record files in dir sorted by name.

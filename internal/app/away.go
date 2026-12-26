@@ -59,6 +59,8 @@ func (r *Repo) away() (awayMark, bool) {
 type guestMark struct {
 	For   string    `json:"for"`
 	Since time.Time `json:"since"`
+	Part  bool      `json:"part,omitempty"`  // only a part of it, on a line of its own (decision 0097)
+	Block int       `json:"block,omitempty"` // the block its new tickets, questions and messages are numbered from
 }
 
 // guestOf is the machine this project is built for, "" when it is this machine's own.

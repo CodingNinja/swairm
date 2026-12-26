@@ -67,11 +67,27 @@
           "type": "string",
           "description": "Set by swairm on the fix ticket a red gate files: the gate run that filed it. The ticket is the red base's fix only while it keeps this key, so an import --replace without it makes it ordinary work."
         },
+        "merges": {
+          "type": "string",
+          "description": "Set by swairm on a merge ticket: the commit it merges into the base, the tip of the line a part of the project was built on."
+        },
         "state": {
-          "enum": ["open", "building", "review", "landed", "hold", "cancelled"],
-          "description": "Left out or unknown: open. Normally only set by swairm (an export carries it). No key starts a ticket later: swairm schedule holds tickets and starts them at a time, at the usage reset or when another ticket lands."
+          "enum": ["open", "building", "review", "landed", "hold", "cancelled", "away"],
+          "description": "Left out or unknown: open. away: another machine builds it as one of a part of the project; an imported one is open. Normally only set by swairm (an export carries it). No key starts a ticket later: swairm schedule holds tickets and starts them at a time, at the usage reset or when another ticket lands."
         },
         "hold_reason": { "type": "string", "description": "Why it is on hold, with state hold." },
+        "on": { "type": "string", "description": "Set by swairm with state away: the machine that builds it." },
+        "there": {
+          "type": "object",
+          "description": "Set by swairm with state away: how the ticket is on that machine, as last seen.",
+          "properties": {
+            "state": { "type": "string" },
+            "shown": { "type": "string", "description": "As it is shown there: ready or waiting for an open one." },
+            "heard": { "type": "string", "format": "date-time", "description": "When its builder was last heard from there." },
+            "at": { "type": "string", "format": "date-time", "description": "When this machine last saw it." },
+            "agent": { "type": "string", "description": "The agent on it." }
+          }
+        },
         "watch": { "$ref": "#/$defs/flag", "description": "The owner's own setting: dropped when an agent imports it." }
       }
     },

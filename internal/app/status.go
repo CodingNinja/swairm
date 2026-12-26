@@ -85,7 +85,7 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 			`"%s": {"run": "<command with {tests}>", "match": "^FAILED (\\S+)"}`, n, n)
 	}
 	var parts []string
-	for _, s := range []string{"ready", "waiting", Building, InReview, Landed, Hold, Cancelled} {
+	for _, s := range []string{"ready", "waiting", Building, InReview, Away, Landed, Hold, Cancelled} {
 		if count[s] > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", count[s], s))
 		}
