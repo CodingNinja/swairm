@@ -424,4 +424,12 @@ func TestSpreadTakesAFeatureBeforeTheLanes(t *testing.T) {
 	if p, ok := r.part("first-a"); !ok || p.State != partOut || !slices.Equal(p.Tickets, []string{"a", "b", "c"}) || p.Was["a"] != Open || p.Was["c"] != Open {
 		t.Fatalf("it goes whole, less the ticket in the focus and what waits for it: %+v\n%s", p, s.e.Out)
 	}
+	// The init that started as the part arrived there runs in a process of its own and records how it ended in
+	// that checkout: the test ends only once it has, or its temporary folders cannot be removed under it.
+	if !reached(func() bool {
+		var in initRec
+		return readJSON(filepath.Join(m.checkout("firstproj"), ".git", "swarm", "init.json"), &in) == nil && !in.At.IsZero()
+	}) {
+		t.Log("WARN the other machine's init had not ended after 10s")
+	}
 }
