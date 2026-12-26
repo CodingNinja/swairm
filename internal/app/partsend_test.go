@@ -275,6 +275,8 @@ func TestPartSendRefused(t *testing.T) {
 	writeJSON(r.p("guest.json"), guestMark{For: "desk", Part: true, Block: 10000})
 	refused(d, "builds a part of partno for desk", "part-c", "epic:f")
 	refused(d, "builds a part of partno for desk", "part-c")
+	writeJSON(r.p("guest.json"), guestMark{For: "part-c"})
+	refused(d, "REFUSED partno is built here for part-c: swairm send here in its folder on part-c", "part-c", "epic:f")
 	os.Remove(r.p("guest.json"))
 
 	// A machine whose hello says nothing of parts: a release from before them.
@@ -300,16 +302,14 @@ func TestPartSendRefused(t *testing.T) {
 	}()
 	refused(d, "REFUSED old-one runs swairm 0.1, which builds no part of a project: update it", "old-one", "epic:f")
 
-	// What the other machine says of its own copy: it follows the project, here or elsewhere, or builds it itself.
+	// What the other machine says of its own copy: it follows the project on a third machine, or builds it itself.
 	there := m.checkout("partno")
 	if _, err := git(m.userHome, "clone", "--quiet", d, there); err != nil {
 		t.Fatal(err)
 	}
 	rr := mustRepo(t, there)
-	for _, on := range []string{"attic", machineName()} {
-		writeJSON(rr.p("away.json"), awayMark{On: on, Since: time.Now()})
-		refused(d, "REFUSED part-c follows partno, which is built on "+on, "part-c", "epic:f")
-	}
+	writeJSON(rr.p("away.json"), awayMark{On: "attic", Since: time.Now()})
+	refused(d, "REFUSED part-c follows partno, which is built on attic: send the part from there. If attic does not build it any more: swairm send here --lost", "part-c", "epic:f")
 	os.Remove(rr.p("away.json"))
 	putTicket(t, rr, Ticket{ID: "mine", Title: "mine"})
 	refused(d, "REFUSED partno is built on part-c already (1 unfinished tickets there)", "part-c", "epic:f")

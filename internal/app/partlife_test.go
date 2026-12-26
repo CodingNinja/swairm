@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -410,5 +411,86 @@ func TestPartGuestTakesNothingFromAThirdMachine(t *testing.T) {
 	}
 	if why := mayTake(r, "desk", true); why != "" {
 		t.Fatalf("from the machine it builds for, with nothing unfinished here: %q", why)
+	}
+}
+
+// A machine that built the whole project once follows it since. A part goes there all the same, on a line of its
+// own, and a round of following that began before the part arrived moves neither base.
+func TestPartGoesToAMachineThatFollowsTheProject(t *testing.T) {
+	m := pairedMachine(t, "follow-a")
+	d := namedRepo(t, "followproj", `{"conduct": false, "init": "true"}`)
+	r := mustRepo(t, d)
+	newTicket(t, d, "a", "--epic", "f", "--scope", "a.txt")
+	newTicket(t, d, "ours", "--scope", "ours.txt")
+	out, c := sw(t, d, "", "send", "follow-a")
+	must(t, "SENT followproj to follow-a: 2 tickets", out, c)
+	sendHereOK(t, d, "HERE followproj is back from follow-a: 2 tickets")
+	there := m.checkout("followproj")
+	rr := mustRepo(t, there)
+	old, ok := rr.away()
+	if !ok || old.On != machineName() {
+		t.Fatalf("follow-a should follow the project here: %+v", old)
+	}
+	commitFile(t, d, "later.txt", "later\n")
+
+	out, c = sw(t, d, "", "send", "follow-a", "epic:f")
+	must(t, "SENT part of followproj to follow-a: 1 tickets", out, c)
+	if _, away := rr.away(); away || rev(there, "main") != rev(d, "main") {
+		t.Fatal("it follows no more, and its line starts at the base as it is now")
+	}
+	if g, ok := rr.partGuest(); !ok || g.For != machineName() {
+		t.Fatalf("it builds the part for this machine: %+v", g)
+	}
+
+	// Its daemon's round with the mark from before, run by this process, which therefore has to know itself as a peer.
+	id, err := machineIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l listenInfo
+	if err := readJSON(listenFile(), &l); err != nil {
+		t.Fatal(err)
+	}
+	self := Peer{Name: machineName(), FP: fingerprint(id.cert.Certificate[0]), Addrs: []string{fmt.Sprintf("127.0.0.1:%d", l.Port)}}
+	changePeers(func(ps map[string]Peer) { ps[self.Name] = self })
+	defer func() {
+		changePeers(func(ps map[string]Peer) { delete(ps, self.Name) })
+		peerAt.Delete(self.Name)
+	}()
+	unmoved := func(when string) {
+		t.Helper()
+		line, base := rev(there, "main"), rev(d, "main")
+		err := rr.awaySync(old)
+		if err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		rr.synced(&Env{Out: &bytes.Buffer{}}, old, err)
+		if err := rr.followBase(old, self, base); err != nil { // the part arrived while the base was being fetched
+			t.Fatalf("%s: %v", when, err)
+		}
+		if rev(there, "main") != line || rev(d, "main") != base {
+			t.Fatalf("%s: a base was moved: the line %s to %s, the base %s to %s", when, short(line), short(rev(there, "main")), short(base), short(rev(d, "main")))
+		}
+		if fileExists(rr.p("away-sync.json")) {
+			t.Fatalf("%s: it recorded that it follows", when)
+		}
+	}
+	buildIn(t, there, "a", onMachine(t, m), "a.txt", "a\n")
+	unmoved("the line is ahead")
+	buildIn(t, d, "ours", here(t), "ours.txt", "ours\n")
+	unmoved("both went on")
+	line, base := rev(there, "main"), rev(d, "main")
+
+	// The part comes home and its merge brings the two together; the machine does not follow the project again.
+	sendHereOK(t, d, "HOME part of followproj from follow-a: 1 landed there, 0 unfinished; merge-1 merges its line")
+	if _, away := rr.away(); away || rr.guestOf() != "" || rev(d, "main") != base {
+		t.Fatal("a machine whose part went home builds nothing and follows nothing, and the base waits for the merge")
+	}
+	unmoved("the part went home")
+	sw(t, d, "", "start", "merge-1")
+	out, c = sw(t, r.WorktreePath("merge-1"), "", "done", "clean")
+	must(t, "LANDED merge-1", out, c)
+	if a := mustLoad(t, r, "a"); a.State != Landed || !has(d, line, "main") || !has(d, base, "main") || rev(there, "main") != line {
+		t.Fatalf("the merge holds the line and the base: a %+v", a.Live)
 	}
 }

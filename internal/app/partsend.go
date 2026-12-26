@@ -126,6 +126,9 @@ func (r *Repo) mayPart(machine string, args []string) (p Peer, terms, have []str
 	if p, err = peerNamed(machine); err != nil {
 		return no("NOT SENT %v", err)
 	}
+	if r.guestOf() == p.Name { // it would stop following, and nobody would fetch what this machine keeps for its owner
+		return no("REFUSED %s is built here for %s: swairm send here in its folder on %s brings it back, then send a part from there", r.Name(), p.Name, p.Name)
+	}
 	if m, ok := r.part(p.Name); ok {
 		return no("%s", m.taken(r.Name()))
 	}
@@ -172,15 +175,16 @@ func (p partMark) taken(project string) string {
 	return fmt.Sprintf("REFUSED a part of %s is on %s already (%s): a machine builds one at a time. swairm send here brings it back", project, p.On, partName(p.What, p.Terms))
 }
 
-// mayTake is mayReceive, for a part of the project too: a part never goes to a machine whose checkout follows the
-// project, not even one that follows it on the sender. A machine that builds a part for one machine takes nothing of
+// mayTake is mayReceive, for a part of the project too: a part goes to a machine whose checkout follows the project
+// on the sender, and stops following it then (promoteMove), never to one that follows it on a third. A machine that builds a part for one machine takes nothing of
 // the project from another.
 func mayTake(r *Repo, from string, part bool) string {
 	if g, ok := r.partGuest(); ok && g.For != from { // what arrives replaces the project's tickets here
 		return fmt.Sprintf("%s builds a part of %s for %s", machineName(), r.Name(), g.For)
 	}
-	if a, ok := r.away(); ok && part {
-		return fmt.Sprintf("%s follows %s, which is built on %s", machineName(), r.Name(), a.On)
+	if a, ok := r.away(); ok && part && a.On != from {
+		return fmt.Sprintf("%s follows %s, which is built on %s: send the part from there. If %s does not build it any more: swairm send here --lost in its folder on %s, then send again",
+			machineName(), r.Name(), a.On, a.On, machineName())
 	}
 	return mayReceive(r, from)
 }

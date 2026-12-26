@@ -779,17 +779,29 @@ func (r *Repo) awaySync(a awayMark) error {
 		r.tellFrom(a, n)
 		s.After = max(s.After, n.N)
 	}
+	if !r.follows(a) {
+		return nil
+	}
 	if len(got.Notes) > 0 {
 		writeJSON(r.p("away-sync.json"), s)
 	}
-	return r.followBase(p, got.Base)
+	return r.followBase(a, p, got.Base)
+}
+
+// follows is whether this checkout still follows its project under the mark a. A round of following may take
+// minutes, and a part of the project may be put in place here meanwhile (promoteMove): from then on the base here
+// is the part's line, which must neither go to the base there nor take it.
+func (r *Repo) follows(a awayMark) bool {
+	now, ok := r.away()
+	return ok && now.On == a.On && now.Move == a.Move && r.guestOf() == ""
 }
 
 // followBase brings this checkout's base and theirs, the base on the machine that builds the project, in step,
 // the way git pull --rebase and git push do: what landed there moves the base here forward; commits made here
 // go there when they are built on theirs; when both moved, the commits made here are rebased onto theirs first,
-// in a main checkout that has the base checked out and nothing uncommitted.
-func (r *Repo) followBase(p Peer, theirs string) error {
+// in a main checkout that has the base checked out and nothing uncommitted. It stops when the project is not
+// followed under the mark a any more.
+func (r *Repo) followBase(a awayMark, p Peer, theirs string) error {
 	base := r.Cfg.Base
 	if theirs == "" {
 		return fmt.Errorf("%s has no branch %s", p.Name, base)
@@ -803,8 +815,11 @@ func (r *Repo) followBase(p Peer, theirs string) error {
 			return nil // it moved on while fetching: the next round has it
 		}
 	}
-	git(r.Main, "update-ref", ref, theirs)
 	mine := rev(r.Main, "refs/heads/"+base)
+	if !r.follows(a) { // asked after the fetch, which can take long, and after mine was read: mine is no part's line
+		return nil
+	}
+	git(r.Main, "update-ref", ref, theirs)
 	switch {
 	case mine == theirs:
 		return nil
@@ -937,6 +952,9 @@ func followAway(e *Env) {
 // here that do not go on top of what landed there, a checkout that cannot take what landed), not of a machine that
 // is off: the board says that.
 func (r *Repo) synced(e *Env, a awayMark, err error) {
+	if !r.follows(a) { // it is built here since: nothing is followed, and the next stay elsewhere starts afresh
+		return
+	}
 	s := r.syncRec()
 	was := s.Err
 	s.Err = ""
