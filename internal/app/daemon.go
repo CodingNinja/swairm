@@ -450,6 +450,7 @@ func (d *daemonSup) run(r *Repo, e *Env, lanes int, stopped *atomic.Bool) {
 		d.s.e.say("WAITING for the worktree_reset of %d ticket(s) in %s before the restart", len(d.s.resetting), d.s.r.Name())
 	}
 	d.s.resetsEnded(true)
+	d.s.spreadEnded(true)
 }
 
 // openRepoQuiet opens a registered repository, or fails if it has gone.

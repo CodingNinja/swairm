@@ -103,6 +103,7 @@ type supervisor struct {
 	resetting map[string]bool
 	resetDone chan resetEnd
 	merging   map[string]bool // claimed merge tickets a job lands without an agent (merge.go); each counts as a lane
+	spreading chan string     // a feature is on its way to another machine by itself (spread.go); nil: none is
 }
 
 // resetEnd is a worktree_reset that has ended: the ticket, its builder's task with the reset's result first, and
@@ -262,6 +263,7 @@ func (s *supervisor) tick(stopping bool) bool {
 	s.reap()
 	launched := s.resetsEnded(false)
 	s.mergesEnded()
+	s.spreadEnded(false)
 	can := !stopping && !s.limited() && time.Now().After(s.pauseUntil) && s.online() && !s.r.initWaits() // nothing is built before a project that arrived is set up (init.go)
 	if can && s.fill() {
 		launched = true
@@ -274,6 +276,9 @@ func (s *supervisor) tick(stopping bool) bool {
 		s.watchStuck(time.Now(), can)
 		s.removeLandedWorktrees()
 		s.r.gateByMode()
+		if !stopping {
+			s.spread()
+		}
 		s.r.runSchedules(time.Now())
 	}
 	return launched
@@ -405,9 +410,10 @@ func (s *supervisor) count(role string) int {
 	return n
 }
 
-// idle: no agent runs, no claimed ticket waits for its worktree_reset to end and no clean merge is landing.
+// idle: no agent runs, no claimed ticket waits for its worktree_reset to end, no clean merge is landing and nothing is
+// on its way to another machine.
 func (s *supervisor) idle() bool {
-	return len(s.agents) == 0 && len(s.resetting) == 0 && len(s.merging) == 0
+	return len(s.agents) == 0 && len(s.resetting) == 0 && len(s.merging) == 0 && s.spreading == nil
 }
 
 // build starts a claimed ticket's builder, or lands it without one when it is a merge that was clean.

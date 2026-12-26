@@ -35,8 +35,8 @@ type partMeta struct {
 	files map[string][]byte // what goes of the state, by its path in it
 }
 
-// partLanes is how many builder lanes the machine is told to build a part with, 0 to leave it to that machine.
-func partLanes(r *Repo, machine string) int { return 0 }
+// partLanes is how many builder lanes the machine is told to build a part with (spread), 0 to leave it to that machine.
+func partLanes(r *Repo, machine string) int { return max(0, r.Cfg.Spread[machine]) }
 
 // sendPartTo is `swairm send <machine> <terms>`.
 func sendPartTo(e *Env, r *Repo, target string, terms []string) int {

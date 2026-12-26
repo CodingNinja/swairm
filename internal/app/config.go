@@ -74,6 +74,13 @@ shared         globs never locked, such as lockfiles; git-ignored and generated 
 dir_lock_at    a ticket that changes this many files in one directory locks the directory (default 6)
 agent          the agent command (default claude)
 lanes          builders at once (default 3)
+spread         paired machines that are sent features of this project by themselves, each with its builder lanes
+               there (0: as many as it last built the project with): {"<machine>": 6}; one machine:
+               spread.<machine>=6, spread.<machine>= removes it. A machine that builds no part of the project is
+               sent the feature with the most tickets that are ready or waiting, less those that wait for an
+               unfinished ticket outside them. That is a plain rule: it does not judge which feature gains most
+               (swairm send <machine> <terms> sends one you pick). Needs init (default none)
+spread_min     spread: the fewest tickets worth sending (default 5)
 max_context    an agent is told to wrap up at this context size (default 150000)
 stop_context   an agent told to wrap up is stopped at this context size (default 1.4 x max_context)
 type_context   max_context for the tickets of a type: {"review": 300000}. A ticket's own comes first (ticket set
@@ -155,6 +162,8 @@ type Config struct {
 	// swairm conduct: the zero-token supervisor that runs headless agents.
 	Agent          string            `json:"agent"`          // the agent command (default "claude")
 	Lanes          int               `json:"lanes"`          // builders at once (default 3)
+	Spread         map[string]int    `json:"spread"`         // machine -> builder lanes there: the machines sent features by themselves (spread.go)
+	SpreadMin      int               `json:"spread_min"`     // the fewest tickets of a feature that are sent so (default 5)
 	MaxContext     int               `json:"max_context"`    // an agent is told to wrap up at this context size (default 150000)
 	StopContext    int               `json:"stop_context"`   // and stopped at this one (default 1.4 x max_context)
 	TypeContext    map[string]int    `json:"type_context"`   // max_context for the tickets of a type; a ticket's own max_context comes first (limits.go)
@@ -282,7 +291,7 @@ func loadConfig(main string) Config {
 		v   *int
 		def int
 	}{{&c.GateLoad, defaultGateLoad}, {&c.GateEvery, defaultGateEvery},
-		{&c.StaleMinutes, 20}, {&c.DirLockAt, dirLockAt}, {&c.Lanes, 3}, {&c.MaxContext, 150000}, {&c.MaxTries, 4}, {&c.HandoverGrowth, 4},
+		{&c.StaleMinutes, 20}, {&c.DirLockAt, dirLockAt}, {&c.Lanes, 3}, {&c.SpreadMin, 5}, {&c.MaxContext, 150000}, {&c.MaxTries, 4}, {&c.HandoverGrowth, 4},
 		{&c.PauseMinutes, 5}, {&c.ReviewEvery, 15}, {&c.ReviewBatch, 10}, {&c.TokenWarn, 1_500_000},
 		{&c.ConductorAway, int(conductorAway / time.Minute)}} {
 		if *f.v <= 0 {

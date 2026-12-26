@@ -141,6 +141,9 @@ func settingsOf(r *Repo) settingsView {
 		}
 		t := typeOfSetting(s.typ)
 		t.Choices, t.Keys = settingChoices[s.key], settingKeys[s.key]
+		if s.key == "spread" {
+			t.Keys = peerNames()
+		}
 		if c, ok := settingChecks[s.key]; ok {
 			t.Kind, t.Checks, t.Profiles = "checks", c, settingProfiles[s.key]
 		}

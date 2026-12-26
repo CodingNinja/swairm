@@ -97,6 +97,9 @@ func cmdStatus(e *Env, r *Repo, args []string) int {
 	for _, p := range r.parts() {
 		e.say("%s", r.partLine(p, ts))
 	}
+	for _, l := range r.spreadLines() {
+		e.say("%s", l)
+	}
 	if f, on := r.conductFlag(); on || r.conductHere() {
 		var as []string
 		cost := 0.0

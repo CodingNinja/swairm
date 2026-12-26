@@ -25,6 +25,7 @@ func init() {
 		healthCheck{"areas", checkAreas},
 		healthCheck{"env", checkEnvPath},
 		healthCheck{"flaky", checkFlaky},
+		healthCheck{"spread", checkSpread},
 	)
 }
 
@@ -162,9 +163,13 @@ func checkCommands(r *Repo) []Finding {
 			Message: "swairm.json has no gate, so nothing runs the full tests on " + r.Cfg.Base,
 			Fix:     `swairm config gate="<the command that runs all of this repository's tests>"`})
 	}
-	if strings.TrimSpace(r.Cfg.Init) == "" && len(peers()) > 0 { // only where there is a machine to send it to
+	if strings.TrimSpace(r.Cfg.Init) == "" && (len(peers()) > 0 || len(r.Cfg.Spread) > 0) { // only where there is a machine to send it to
+		msg := "swairm.json has no init, so the project cannot be sent to another machine: nothing says how to set one up for it"
+		if len(r.Cfg.Spread) > 0 {
+			msg += ", and spread sends no feature"
+		}
 		out = append(out, Finding{ID: "no-init",
-			Message: "swairm.json has no init, so the project cannot be sent to another machine: nothing says how to set one up for it",
+			Message: msg,
 			Fix:     `swairm config init="<the command that installs everything this project needs>"`})
 	}
 	for _, c := range []struct{ key, word string }{
@@ -177,6 +182,29 @@ func checkCommands(r *Repo) []Finding {
 		out = append(out, Finding{ID: c.key,
 			Message: fmt.Sprintf("%s starts with %q, which is not on the PATH checks get (%s) nor a file in the repository, so it fails every time", c.key, c.word, orDash(r.checkPath())),
 			Fix:     fmt.Sprintf("install %s, or add its directory: swairm config env.PATH=<its directory>:/usr/bin:/bin, or correct the command: swairm config %s=<command>", c.word, c.key)})
+	}
+	return out
+}
+
+// checkSpread: spread names a machine that is not paired, so nothing is ever sent to it. A project built here for
+// another machine has that one's spread.
+func checkSpread(r *Repo) []Finding {
+	if r.guestOf() != "" {
+		return nil
+	}
+	ps := peers()
+	names := make([]string, 0, len(r.Cfg.Spread))
+	for n := range r.Cfg.Spread {
+		if _, ok := ps[n]; !ok {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	var out []Finding
+	for _, n := range names {
+		out = append(out, Finding{ID: "unpaired-" + n,
+			Message: fmt.Sprintf("spread names %q, which is not paired (paired: %s), so no feature is sent to it", n, orNone(peerNames())),
+			Fix:     fmt.Sprintf("pair it: swairm pair on that machine, then swairm pair CODE here; or remove it: swairm config spread.%s=", n)})
 	}
 	return out
 }
