@@ -310,8 +310,9 @@ one running for all your projects, with nothing to turn on
 
 1. **Answer Claude Code, once on each machine:** before its first start Claude Code asks two questions (trust the
    folder, enable Remote Control), which only you can answer. Click the notification swairm sends about them, or
-   run `swairm rc on` in a terminal: answer `y`, and press Ctrl+C when it shows the address. The daemon keeps it
-   running from then on. The board's Phone button shows the same link, and turns it off and on again.
+   run `swairm rc on` in a terminal. To trust the folder, press the down arrow to `Yes, I trust this folder`, then
+   Enter; say yes to Remote Control; press Ctrl+C when it shows the address. The daemon keeps it running from then
+   on. The board's Phone button shows the same link, and turns it off and on again.
 2. **Turn on phone notifications:** `/config` in any Claude Code session, then `Push when Claude decides` and
    `Push when actions required`.
 3. **Find it:** in the Claude app, on the Code tab, under `swairm <your machine's name>`, or by the link that

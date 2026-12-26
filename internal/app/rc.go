@@ -25,7 +25,7 @@ var (
 const (
 	rcHello   = "Open it once and say hello: until then it cannot tell your phone about questions"
 	rcBuzz    = "To make your phone buzz: /config in any Claude Code session, turn on `Push when Claude decides`"
-	rcAskText = "Claude Code asks you two things, once: answer y. When it shows the address, press Ctrl+C: the daemon keeps it running from then on."
+	rcAskText = "Claude Code asks you two things, once. Trust this folder: press the down arrow to `Yes, I trust this folder`, then Enter. Enable Remote Control: yes. When it shows the address, press Ctrl+C: the daemon keeps it running from then on."
 )
 
 // cmdRC is swairm rc [on|off].
