@@ -303,11 +303,14 @@ machine runs one heavy job more until it ends. Agents cannot do this.
 
 ## Control it from your phone
 
-Remote Control puts a Claude session that runs on your machine into claude.ai and the Claude app, and `swairm rc`
-keeps one running for all your projects ([decision 0094](decisions/0094-the-owner-controls-swairm-from-claude-ai.md)).
+Remote Control puts a Claude session that runs on your machine into claude.ai and the Claude app, and swairm keeps
+one running for all your projects, with nothing to turn on
+([decisions 0094](decisions/0094-the-owner-controls-swairm-from-claude-ai.md) and
+[0096](decisions/0096-remote-control-is-on-unless-the-owner-turns-it-off.md)).
 
-1. **Turn it on:** run `swairm rc on` yourself, in a terminal. The first time, Claude Code asks two questions (trust
-   the folder, enable Remote Control): answer `y`, and press Ctrl+C when it shows the address. The daemon keeps it
+1. **Answer Claude Code, once on each machine:** before its first start Claude Code asks two questions (trust the
+   folder, enable Remote Control), which only you can answer. Click the notification swairm sends about them, or
+   run `swairm rc on` in a terminal: answer `y`, and press Ctrl+C when it shows the address. The daemon keeps it
    running from then on. The board's Phone button shows the same link, and turns it off and on again.
 2. **Turn on phone notifications:** `/config` in any Claude Code session, then `Push when Claude decides` and
    `Push when actions required`.
@@ -324,7 +327,7 @@ keeps one running for all your projects ([decision 0094](decisions/0094-the-owne
 - **The machine must be awake.** With `rc_awake` (on by default) a Mac on mains power stays awake while the server
   runs; on battery it sleeps, and so does a closed laptop.
 - **More than one machine:** each has its own session, under its own name, and `swairm rc` lists the others.
-- **Turn it off:** `swairm rc off`.
+- **Turn it off:** `swairm rc off`. It stays off until `swairm rc on`.
 
 **Security.** Your machine only makes outgoing connections: no port is opened and there is no tunnel. Whoever is
 signed in to your Claude account can use it; Trusted Devices, a setting on claude.ai, narrows that to your own

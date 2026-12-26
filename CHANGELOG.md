@@ -8,13 +8,14 @@ on the website's [What's new](https://codingninja.github.io/swairm/whats-new.htm
 ### Added
 
 - **Control swairm from your phone.** The board and its notifications are on the machine that builds, and you are
-  often not. `swairm rc on` has the daemon keep one Claude Code Remote Control server running for every project on
-  the machine, so claude.ai and the Claude app hold a session that says what is building, answers your questions,
-  and plans, holds and prioritises tickets
-  ([decision 0094](decisions/0094-the-owner-controls-swairm-from-claude-ai.md)).
-  - The first `swairm rc on` is yours to run in a terminal: Claude Code asks you two questions, once. `swairm rc`
-    shows how it stands and its link, `swairm rc off` ends it, and the board has the same in its header. Agents
-    cannot turn it on or off.
+  often not. The daemon keeps one Claude Code Remote Control server running for every project on the machine, so
+  claude.ai and the Claude app hold a session that says what is building, answers your questions, and plans, holds
+  and prioritises tickets ([decision 0094](decisions/0094-the-owner-controls-swairm-from-claude-ai.md)).
+  - It is on with nothing to turn on
+    ([decision 0096](decisions/0096-remote-control-is-on-unless-the-owner-turns-it-off.md)). Before its first start
+    on a machine Claude Code asks you two questions, once: click the notification swairm sends, or run
+    `swairm rc on` in a terminal. `swairm rc` shows how it stands and its link, `swairm rc off` turns it off for
+    good, and the board has the same in its header. Agents cannot turn it on or off.
   - The session has no shell and cannot change files; a change of a setting asks you first. It speaks to swairm
     through `swairm mcp --stdio`, which needs no address and no token
     ([decision 0093](decisions/0093-a-claude-session-on-this-machine-speaks-mcp-over-stdio.md)).

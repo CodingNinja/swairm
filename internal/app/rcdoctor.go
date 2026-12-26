@@ -46,10 +46,11 @@ var rcRefused = []string{
 const rcSignInSoon = 7 * 24 * time.Hour
 
 // rcChecks warns of what will stop Remote Control; with fix it closes its private folder and asks for a retry. A
-// command that fails is skipped: that is no problem of the owner's.
+// command that fails is skipped: that is no problem of the owner's. Where it is on only by default and does not run,
+// nothing is checked: the owner did not ask for it (rcTells).
 func rcChecks(e *Env, fix bool, report func(string, ...any)) {
 	m := machineConfig()
-	if !m.RC {
+	if !*m.RC || !rcChosen() && !alive(readRC().Pid) {
 		return
 	}
 	// First: whatever reads through rcPrivate closes the folder as it goes.

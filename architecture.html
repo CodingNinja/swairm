@@ -377,10 +377,10 @@ deliberately few.</p>
   </div>
   <div class="card">
     <h3>Remote Control <span class="tag">rc.go</span> <span class="tag">rcserver.go</span> <span class="tag">rcstate.go</span> <span class="tag">rcfiles.go</span> <span class="tag">rcwake.go</span></h3>
-    <p><code>swairm rc on</code> has the daemon keep one <code>claude remote-control</code> server running per machine,
+    <p>The daemon keeps one <code>claude remote-control</code> server running per machine unless the owner turns it off (<code>swairm rc off</code>),
     so the owner commands every project from claude.ai or the Claude app. The daemon looks after it every second: it
     starts it, adopts the one the last daemon left, tries again when it ends, and tells the owner once what only they
-    can put right. Claude Code's two first questions are asked in the owner's terminal, and the daemon starts none
+    can put right. Claude Code's two first questions are asked in the owner's terminal (<code>swairm rc on</code>, which a click on the notification runs), and the daemon starts none
     meanwhile. Its sessions have swairm's MCP tools (<code>swairm mcp --stdio</code>) and no shell, and cannot change
     files. What has waited for the owner for <code>rc_after</code> minutes wakes one session, through a hook
     (<code>swairm _rc wake</code>), to push it to their phone.</p>

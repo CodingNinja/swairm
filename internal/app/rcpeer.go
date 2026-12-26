@@ -154,7 +154,7 @@ func (n outNote) rcEvent(project string) rcEvent {
 // stays in the outbox: that machine shows it when it wakes.
 func (r *Repo) rcOutbox() {
 	m := machineConfig()
-	if !m.RC || m.RCAfter < 0 {
+	if !*m.RC || m.RCAfter < 0 {
 		return
 	}
 	rcOutMu.Lock()
@@ -229,7 +229,7 @@ func rcTakeBack(ev rcEvent) (was bool) {
 
 // rcOutboxes is the daemon's pass over the projects built here for another machine.
 func rcOutboxes() {
-	if !machineConfig().RC {
+	if !*machineConfig().RC {
 		return
 	}
 	for dir := range registeredRepos() {

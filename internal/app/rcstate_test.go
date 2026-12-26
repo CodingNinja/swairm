@@ -16,7 +16,7 @@ func TestRCSettings(t *testing.T) {
 	t.Setenv("SWAIRM_AGENT", "")
 	d := t.TempDir()
 	m := machineConfig()
-	if m.RC || m.RCAfter != 2 || m.RCAwake == nil || !*m.RCAwake {
+	if *m.RC || rcChosen() || m.RCAfter != 2 || m.RCAwake == nil || !*m.RCAwake {
 		t.Fatalf("defaults: %+v", m)
 	}
 	help, c := sw(t, d, "", "help", "config")
@@ -36,12 +36,12 @@ func TestRCSettings(t *testing.T) {
 
 	out, c := sw(t, d, "", "config", "rc=true", "rc_after=-1", "rc_awake=false")
 	must(t, "SET rc_awake=false (machine)", out, c)
-	if m = machineConfig(); !m.RC || m.RCAfter != -1 || *m.RCAwake {
+	if m = machineConfig(); !*m.RC || !rcChosen() || m.RCAfter != -1 || *m.RCAwake {
 		t.Fatalf("set: %+v", m)
 	}
 	out, c = sw(t, d, "", "config", "rc=", "rc_after=", "rc_awake=")
 	must(t, "UNSET rc (machine)", out, c)
-	if m = machineConfig(); m.RC || m.RCAfter != 2 || !*m.RCAwake {
+	if m = machineConfig(); *m.RC || rcChosen() || m.RCAfter != 2 || !*m.RCAwake {
 		t.Fatalf("unset: %+v", m)
 	}
 
@@ -52,7 +52,7 @@ func TestRCSettings(t *testing.T) {
 			t.Errorf("an agent set %s: exit %d %q", a, c, out)
 		}
 	}
-	if m = machineConfig(); m.RC || m.HeavySlots == 7 {
+	if m = machineConfig(); *m.RC || m.HeavySlots == 7 {
 		t.Fatalf("a refused call changed settings: %+v", m)
 	}
 	out, c = sw(t, d, "", "config", "heavy_slots=7")

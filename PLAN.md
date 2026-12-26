@@ -197,14 +197,15 @@ neither address nor token: it starts `swairm mcp --stdio` and gets the same tool
 `swairm_confirm`, for what the owner agrees to with a tap (a changed setting, `rc off`)
 ([decision 0093](decisions/0093-a-claude-session-on-this-machine-speaks-mcp-over-stdio.md)).
 
-**Controlling it from your phone:** `swairm rc on` has the daemon keep one Claude Code Remote Control server running
-on the machine, so the owner commands every project from claude.ai or the Claude app: what is building, answers,
+**Controlling it from your phone:** the daemon keeps one Claude Code Remote Control server running on the machine
+unless the owner turns it off
+([decision 0096](decisions/0096-remote-control-is-on-unless-the-owner-turns-it-off.md)), so the owner commands every project from claude.ai or the Claude app: what is building, answers,
 new tickets, reviews, lanes. Its session has swairm's tools and no shell, cannot change files, and asks the owner
 before it changes a setting. A question, message or alert nobody has dealt with after `rc_after` minutes is told
 to the session, which can push it to the phone: the other notifications come first and are unchanged, a `notify`
 command or no Herald makes no difference, and an answer given anywhere takes a question back. A question no session
-watches for stays queued, and `swairm rc` says how many wait. The first time, Claude Code asks two questions in the terminal, which
-only the owner answers. `swairm rc` shows the link, how many sessions there are, or what the server waits for;
+watches for stays queued, and `swairm rc` says how many wait. Before its first start on a machine Claude Code asks two
+questions, which only the owner answers: the notification about them opens a terminal that asks (`swairm rc on`). `swairm rc` shows the link, how many sessions there are, or what the server waits for;
 `swairm rc off` ends it. With more than one machine each runs its own session, named after it and turned on there;
 `swairm rc` and the board's Phone menu list the others' under this one's. A machine that builds a project for
 another one tells its own session what the other has not fetched after `rc_after` minutes, so questions reach the

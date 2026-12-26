@@ -332,13 +332,15 @@ started with until the client starts it again, though the commands it runs are t
 ### Remote Control
 
 One `claude remote-control` server per machine lets the owner command swairm from claude.ai or the Claude app
-(decision 0094).
+(decision 0094). `rc` is on unless the owner turned it off, and off by default in a `SWAIRM_HOME` of its own
+(`rcDefault`, decision 0096), so the daemon starts the server by itself.
 
 - [rc.go](rc.go) is `swairm rc`: `rcStatus` is each phase's line, `rcTurnOn` checks Claude Code and its login
   (`rcReady`), sets `rc` and waits for the server, and `rcAnswer` runs it once in the owner's terminal for Claude
   Code's two first questions. `rcLoop` is the daemon's part: each second one `tick` of the server, under
   `start.lock`, which `rcAnswer` holds to keep the daemon off. `rcTellOwner` sends the machine's one notification
-  about it, and `rcUninstall` stops it and removes its folders. The development binary runs one only with a
+  about it: for the two questions a click opens a terminal that runs `swairm rc on` (`rcAskFile`), and where `rc`
+  is on only by default nothing else it needs is told (`rcTells`). `rcUninstall` stops it and removes its folders. The development binary runs one only with a
   `SWAIRM_HOME` of its own (`rcServes`).
 - [rcserver.go](rcserver.go) is that server: `tick` starts it, adopts the one a previous daemon left, interrupts it
   when `rc` is off, and restarts it for new settings or a new swairm while no session is in use. `rcReason` sorts

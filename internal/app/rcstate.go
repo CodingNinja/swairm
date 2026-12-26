@@ -48,6 +48,19 @@ type rcSession struct {
 	Watching bool      `json:"watching,omitempty"`
 }
 
+// rcDefault is whether Remote Control is on where the owner has not said: on the machine's own home it is. A home
+// set with SWAIRM_HOME is a scratch machine, and each would put a server of its own in the owner's Claude account.
+var rcDefault = func() bool { return os.Getenv("SWAIRM_HOME") == "" }
+
+// rcChosen is whether the owner said themselves whether Remote Control is on: the setting is in the machine's file.
+func rcChosen() bool {
+	var m struct {
+		RC *bool `json:"rc"`
+	}
+	_ = readJSON(machineConfigFile(), &m)
+	return m.RC != nil
+}
+
 // rcHome is the folder the server's sessions work in: nothing private goes in it (rcPrivate).
 func rcHome() string { return rcDir("rc") }
 

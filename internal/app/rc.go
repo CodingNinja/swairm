@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"time"
 )
 
@@ -31,7 +32,7 @@ const (
 func cmdRC(e *Env, args []string) int {
 	switch {
 	case len(args) == 0:
-		if machineConfig().RC {
+		if *machineConfig().RC {
 			ensureDaemon()
 		}
 		e.say("%s", rcStatus(rcNow()))
@@ -66,7 +67,7 @@ func rcTurn(e *Env, on bool) int {
 func rcNow() rcState {
 	st := readRC()
 	switch {
-	case !machineConfig().RC:
+	case !*machineConfig().RC:
 		return rcState{Phase: rcOff}
 	case st.Phase == rcOff, st.Phase == rcOn && !alive(st.Pid):
 		st.Phase = rcStarting
@@ -119,7 +120,7 @@ func rcTurnOn(e *Env) int {
 		e.say("NEEDS YOU %s. Then: %s", why, fix)
 		return 1
 	}
-	first := !machineConfig().RC
+	first := !*machineConfig().RC
 	if code := rcTurn(e, true); code != 0 {
 		return code
 	}
@@ -246,6 +247,7 @@ func rcAnswer(e *Env, exe string) error {
 func rcServes() bool { return !devBuild() || os.Getenv("SWAIRM_HOME") != "" }
 
 // rcLoop is the daemon's: it keeps the server as the settings say until the daemon exits, and leaves it running then.
+// The setting is on unless the owner turned it off (rcDefault), so the daemon starts the server by itself.
 func rcLoop(stop chan struct{}) {
 	if !rcServes() {
 		return
@@ -257,8 +259,8 @@ func rcLoop(stop chan struct{}) {
 			return
 		default:
 		}
-		// A machine that never turned it on gets no folders.
-		if s.run.Pid != 0 || machineConfig().RC || fileExists(filepath.Join(machineHome(), "rc-state", "state.json")) {
+		// A machine where it is off, and never was on, gets no folders.
+		if s.run.Pid != 0 || *machineConfig().RC || fileExists(filepath.Join(machineHome(), "rc-state", "state.json")) {
 			if hold, ok := rcHold(); ok {
 				s.tick()
 				hold.Close()
@@ -271,10 +273,17 @@ func rcLoop(stop chan struct{}) {
 // rcNoteID is the machine's one notification about the server: a later one takes its place.
 const rcNoteID = "swairm-rc"
 
+// rcTells is whether the owner is told of st. Where it is on only by default, they are told of Claude Code's two
+// questions and no other need: what else is in its way (no plan, a policy) is nothing they asked for, and swairm rc
+// and the board say it.
+func rcTells(st rcState) bool {
+	return st.Phase != rcNeedsYou || rcAsks(st) || rcChosen()
+}
+
 // rcTellOwner tells the owner through Herald that the server needs them, or is on again after that.
 func rcTellOwner(st rcState) {
 	h := heraldPath()
-	if h == "" || os.Getenv("SWAIRM_NO_NOTIFY") != "" {
+	if h == "" || os.Getenv("SWAIRM_NO_NOTIFY") != "" || !rcTells(st) {
 		return
 	}
 	c := exec.Command(h, rcNote(st)...)
@@ -284,14 +293,32 @@ func rcTellOwner(st rcState) {
 	}
 }
 
-// rcNote is that notification's flags. A click opens the link, or the board while there is none.
+// rcNote is that notification's flags. A click opens the link, or the board while there is none, or a terminal that
+// asks Claude Code's two questions.
 func rcNote(st rcState) []string {
 	n := heraldNote{Title: "Remote Control needs you", Subtitle: cmp.Or(st.Name, rcName()), Message: st.Why + ". Then: " + st.Fix,
 		Thread: "swairm", Level: "timeSensitive", Relevance: .8, Open: fmt.Sprintf("http://127.0.0.1:%d/", boardPort())}
 	if st.Phase == rcOn {
 		n.Title, n.Message, n.Level, n.Open = "Remote Control is on", "Click to open it.", "active", rcLink()
+	} else if f := rcAskFile(); f != "" && rcAsks(st) {
+		n.Message, n.Open = rcAskNote, f
 	}
 	return append((&Repo{}).heraldArgs(n), "--id", rcNoteID)
+}
+
+const rcAskNote = "Claude Code asks two questions before its first start, once. Click to answer them in a terminal; swairm rc off if you never want it"
+
+// rcAskFile is a file that runs swairm rc on in a terminal when it is opened, as macOS does with a .command file;
+// "" where nothing opens one so.
+func rcAskFile() string {
+	if runtime.GOOS != "darwin" {
+		return ""
+	}
+	f := filepath.Join(rcPrivate(), "answer.command")
+	if rcWrite(f, []byte("#!/bin/sh\nexec "+shq(selfPath())+" rc on\n")) != nil || os.Chmod(f, 0o700) != nil {
+		return ""
+	}
+	return f
 }
 
 // rcUninstall turns Remote Control off, stops its server and removes its two folders. The daemon has ended by now.
@@ -300,9 +327,9 @@ func rcUninstall() error {
 	if !rcServes() || !fileExists(home) && !fileExists(private) {
 		return nil
 	}
-	if machineConfig().RC { // else the next command's daemon would start it again
+	if *machineConfig().RC { // else the next command's daemon would start it again
 		var out bytes.Buffer
-		if setConfig(&Env{Out: &out}, nil, []string{"rc="}) != 0 {
+		if setConfig(&Env{Out: &out}, nil, []string{"rc=false"}) != 0 {
 			return fmt.Errorf("%s", oneLine(out.String(), 160))
 		}
 	}

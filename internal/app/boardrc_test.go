@@ -64,7 +64,7 @@ func TestBoardRC(t *testing.T) {
 	if code, _ := call("GET", "/api/rc", "", false, true); code != 200 {
 		t.Fatalf("a paired machine may look: %d", code)
 	}
-	if machineConfig().RC || f.starts() != 0 {
+	if *machineConfig().RC || f.starts() != 0 {
 		t.Fatal("a refused request turned it on")
 	}
 	post(400, "required", `{}`)

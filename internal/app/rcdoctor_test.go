@@ -180,6 +180,19 @@ func TestRCDoctor(t *testing.T) {
 			t.Fatal("with rc off no folder is made")
 		}
 	})
+	t.Run("on by default", func(t *testing.T) {
+		d := newRCDoc(t)
+		rcByDefault(t)
+		d.file(machineConfigFile(), `{}`)
+		d.version = "2.1.320 (Claude Code)"
+		if got := d.check(false); got != nil || d.ran != nil {
+			t.Fatalf("on only by default and not running, nothing is checked: %q, ran %q", got, d.ran)
+		}
+		d.state(rcState{Pid: os.Getpid(), Phase: rcOn, Started: time.Now()})
+		if got := d.check(false); len(got) == 0 {
+			t.Fatal("it runs, and its old Claude Code is not warned of")
+		}
+	})
 }
 
 func TestRCDoctorFix(t *testing.T) {

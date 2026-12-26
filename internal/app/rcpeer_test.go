@@ -120,7 +120,7 @@ func TestRCMachines(t *testing.T) {
 		t.Fatalf("POST /api/rc from a paired machine: %s", resp.Status)
 	}
 	t.Setenv("SWAIRM_FORWARDED", "1")
-	if out, code := sw(t, t.TempDir(), "", "config", "rc=true"); code != 2 || !strings.HasPrefix(out, "REFUSED ") || machineConfig().RC {
+	if out, code := sw(t, t.TempDir(), "", "config", "rc=true"); code != 2 || !strings.HasPrefix(out, "REFUSED ") || *machineConfig().RC {
 		t.Fatalf("config rc=true from a paired machine: exit %d %s", code, out)
 	}
 }

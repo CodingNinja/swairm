@@ -53,8 +53,9 @@ owner can decide reaches them as a notification and on the board.
   it last and exits non-zero. It runs on arrival; `INIT FAILED` in the output or in `swairm status` is for the
   owner: pass its lines on, and `swairm init` runs it again once they are done.
 - **From their phone or another browser** (the owner wants to control the swarm there): `swairm rc` says how it
-  stands and gives the link. The first `swairm rc on` asks two questions of Claude Code's that only the owner may
-  answer: give them the command to run in a terminal, never run it for them. Never start `claude remote-control`
+  stands and gives the link. It is on unless the owner turned it off. Before its first start on a machine Claude
+  Code asks two questions that only the owner may answer: when `swairm rc` says so, give them `swairm rc on` to run
+  in a terminal, never run it for them. Never start `claude remote-control`
   yourself for swairm. `swairm mcp` is for an agent in the cloud, not for the owner's phone.
 - Run the swarm by hand only if the owner asks you to: `swairm role conductor`.
 - If your prompt gave you a ticket card, you are a builder: follow it (`swairm role builder` explains).

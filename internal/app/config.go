@@ -114,8 +114,9 @@ board_name     the name the daemon gives the board with berth when it starts, if
                -dev to a name you set; "" or off: do not register; applies at the daemon's next restart)
 machine_name   what other machines call this one (default: the host's name); swairm pair and machines show it
 rc             true: control swairm from claude.ai or the Claude app: the daemon keeps a Claude Code Remote
-               Control server running on this machine (swairm rc on turns it on and does the first-time setup;
-               default false). Agents cannot set the rc settings
+               Control server running on this machine (default true; false in a machine home set with
+               SWAIRM_HOME). Claude Code asks two questions before its first start on a machine: swairm rc on,
+               in a terminal, has you answer them. swairm rc off turns it off. Agents cannot set the rc settings
 rc_after       minutes: a question, message or alert for you that nobody has dealt with after this long is told
                to the Remote Control session, which can push it to your phone (default 2, -1 never)
 rc_awake       true: while the Remote Control server runs, a Mac on mains power does not go to sleep by itself
@@ -189,9 +190,10 @@ type MachineConfig struct {
 	BoardName *string `json:"board_name"`
 	// MachineName is what other machines call this one (peer.go); "" is the host's name.
 	MachineName string `json:"machine_name"`
-	// Remote Control (rcstate.go): on or off, minutes before the owner is told of what waits for them (default 2,
-	// -1 never), and whether a Mac on mains power is kept awake meanwhile (nil is the default, true).
-	RC      bool  `json:"rc"`
+	// Remote Control (rcstate.go): on or off (nil is the default, rcDefault; rcChosen tells the two apart), minutes
+	// before the owner is told of what waits for them (default 2, -1 never), and whether a Mac on mains power is
+	// kept awake meanwhile (nil is the default, true).
+	RC      *bool `json:"rc"`
 	RCAfter int   `json:"rc_after"`
 	RCAwake *bool `json:"rc_awake"`
 }
@@ -333,6 +335,10 @@ func machineConfig() MachineConfig {
 	}
 	if m.BoardPort <= 0 || m.BoardPort > 65535 {
 		m.BoardPort = 8770
+	}
+	if m.RC == nil {
+		on := rcDefault()
+		m.RC = &on
 	}
 	if m.RCAfter == 0 {
 		m.RCAfter = defaultRCAfter

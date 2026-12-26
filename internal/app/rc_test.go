@@ -119,7 +119,7 @@ func TestRCCommand(t *testing.T) {
 		t.Fatalf("no claude: exit %d:\n%s", code, out)
 	}
 	t.Setenv("PATH", path)
-	if machineConfig().RC || f.starts() != 0 {
+	if *machineConfig().RC || f.starts() != 0 {
 		t.Fatal("a refused on turned it on")
 	}
 
@@ -304,8 +304,67 @@ func TestRCUninstall(t *testing.T) {
 	if err := rcUninstall(); err != nil {
 		t.Fatal(err)
 	}
-	if alive(pid) || machineConfig().RC || fileExists(home) || fileExists(private) {
-		t.Fatalf("left behind: server %v, setting %v", alive(pid), machineConfig().RC)
+	if alive(pid) || *machineConfig().RC || fileExists(home) || fileExists(private) {
+		t.Fatalf("left behind: server %v, setting %v", alive(pid), *machineConfig().RC)
+	}
+}
+
+// rcByDefault makes this test's machine one whose home is its own: Remote Control is on there unless turned off.
+func rcByDefault(t *testing.T) {
+	old := rcDefault
+	rcDefault = func() bool { return true }
+	t.Cleanup(func() { rcDefault = old })
+}
+
+// On the machine's own home the daemon starts the server with no command; off stays off, and the default is on again.
+func TestRCOnByDefault(t *testing.T) {
+	if m := machineConfig(); *m.RC || rcChosen() {
+		t.Fatalf("a home set with SWAIRM_HOME has it on: %+v", m)
+	}
+	f := newRCFake(t)
+	f.onPath()
+	rcByDefault(t)
+	f.serves(rcTestLink+"\n", "exit 0")
+	stop := f.loop()
+	on := func() bool { st := readRC(); return st.Phase == rcOn && alive(st.Pid) }
+	waitUntil(t, "the server, with no command", on)
+	if m := machineConfig(); !*m.RC || rcChosen() {
+		t.Fatalf("the default: %+v", m)
+	}
+	d, pid := t.TempDir(), readRC().Pid
+	if out, code := sw(t, d, "", "rc", "off"); code != 0 {
+		t.Fatal(out)
+	}
+	waitUntil(t, "the server stopped", func() bool { return !alive(pid) && readRC() == rcState{Phase: rcOff} })
+	time.Sleep(10 * rcEvery)
+	if m := machineConfig(); *m.RC || !rcChosen() || f.starts() != 1 {
+		t.Fatalf("off did not stay off: %+v, %d starts", m, f.starts())
+	}
+	if out, code := sw(t, d, "", "config", "rc="); code != 0 {
+		t.Fatal(out)
+	}
+	waitUntil(t, "the server, by default again", on)
+	stop()
+	if err := rcUninstall(); err != nil || *machineConfig().RC {
+		t.Fatalf("uninstalled, it would start again: %v", err)
+	}
+}
+
+// Where it is on only by default, the owner is told of Claude Code's two questions and of no other need.
+func TestRCTellsByDefault(t *testing.T) {
+	t.Setenv("SWAIRM_HOME", t.TempDir())
+	t.Setenv("SWAIRM_AGENT", "")
+	rcByDefault(t)
+	asks := rcState{Phase: rcNeedsYou, Why: "it asks", Fix: rcAskFix}
+	other := rcState{Phase: rcNeedsYou, Why: "it is signed out", Fix: "claude auth login"}
+	if !rcTells(asks) || !rcTells(rcState{Phase: rcOn}) || rcTells(other) {
+		t.Fatalf("by default: asks %v, on %v, signed out %v", rcTells(asks), rcTells(rcState{Phase: rcOn}), rcTells(other))
+	}
+	if out, code := sw(t, t.TempDir(), "", "config", "rc=true"); code != 0 {
+		t.Fatal(out)
+	}
+	if !rcTells(other) {
+		t.Fatal("the owner turned it on and is not told what it needs")
 	}
 }
 
@@ -321,6 +380,19 @@ func TestRCNote(t *testing.T) {
 	has(needs, "--message", "it is signed out. Then: claude auth login")
 	has(needs, "--level", "timeSensitive")
 	has(needs, "--on-click", fmt.Sprintf("open:http://127.0.0.1:%d/", boardPort()))
+	// Claude Code's two questions: a click opens a terminal that asks them, where a file can.
+	asks := rcNote(rcState{Phase: rcNeedsYou, Why: "it asks", Fix: rcAskFix})
+	if file := filepath.Join(rcPrivate(), "answer.command"); runtime.GOOS == "darwin" {
+		has(asks, "--on-click", "open:"+file)
+		has(asks, "--message", rcAskNote)
+		b, _ := os.ReadFile(file)
+		if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o700 || !strings.HasSuffix(string(b), " rc on\n") {
+			t.Errorf("the file a click opens: %v %q", err, b)
+		}
+	} else {
+		has(asks, "--on-click", fmt.Sprintf("open:http://127.0.0.1:%d/", boardPort()))
+		has(asks, "--message", "it asks. Then: "+rcAskFix)
+	}
 	on := rcState{Phase: rcOn, Link: rcTestLink}
 	updateRC(func(r *rcState) { *r = on })
 	again := rcNote(on)

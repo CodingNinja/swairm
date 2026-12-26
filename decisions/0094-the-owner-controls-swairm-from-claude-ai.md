@@ -4,7 +4,9 @@ date: 2026-12-25
 
 # The owner controls swairm from claude.ai through one Remote Control server per machine
 
-Status: Accepted. Builds on [0093](0093-a-claude-session-on-this-machine-speaks-mcp-over-stdio.md).
+Status: Accepted. Builds on [0093](0093-a-claude-session-on-this-machine-speaks-mcp-over-stdio.md). Its rule that the
+server runs only once the owner has turned it on is superseded by
+[0096](0096-remote-control-is-on-unless-the-owner-turns-it-off.md).
 
 ## Context
 

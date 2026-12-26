@@ -68,7 +68,7 @@ func newRCServer(settings func() (string, error), stale func(string) bool, tell 
 	s := &rcServer{
 		settings: settings, stale: stale, tell: tell,
 		command:  "claude",
-		on:       func() bool { return machineConfig().RC },
+		on:       func() bool { return *machineConfig().RC },
 		awake:    func() bool { return *machineConfig().RCAwake },
 		now:      time.Now,
 		startFor: 20 * time.Second, grace: 10 * time.Second, quiet: 5 * time.Minute, look: 30 * time.Second,

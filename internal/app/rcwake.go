@@ -51,7 +51,7 @@ func rcEventLock() string { return filepath.Join(rcPrivate(), "events.lock") }
 // rcTell queues ev for the owner's session. A question has one event: a later alert about it changes that one, which
 // keeps its time and place, so an alert never puts the question off.
 func rcTell(ev rcEvent) {
-	if m := machineConfig(); !m.RC || m.RCAfter < 0 {
+	if m := machineConfig(); !*m.RC || m.RCAfter < 0 {
 		return
 	}
 	if ev.At.IsZero() {
@@ -78,7 +78,7 @@ func rcTell(ev rcEvent) {
 
 // rcWithdraw takes back the event of project's question n, which was answered.
 func rcWithdraw(project string, n int) {
-	if !machineConfig().RC { // nothing is told while it is off, and the watcher drops an answered one later
+	if !*machineConfig().RC { // nothing is told while it is off, and the watcher drops an answered one later
 		return
 	}
 	dir := rcEventDir()
@@ -178,7 +178,7 @@ type rcWatch struct {
 
 func newRCWatch(id string) *rcWatch {
 	return &rcWatch{id: id, parent: os.Getppid, now: time.Now, sleep: time.Sleep, err: os.Stderr,
-		after: func() (int, bool) { m := machineConfig(); return m.RCAfter, m.RC }}
+		after: func() (int, bool) { m := machineConfig(); return m.RCAfter, *m.RC }}
 }
 
 // run watches until something is due, and then says it and returns 2. Every session has a watcher, but only the one

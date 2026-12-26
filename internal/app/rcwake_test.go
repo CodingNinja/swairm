@@ -167,7 +167,7 @@ func TestRCWakeOneSpeaks(t *testing.T) {
 		w.parent = func() int { return int(x.parent.Load()) }
 		w.now = func() time.Time { return time.Now().Add(time.Duration(x.ahead.Load())) }
 		w.sleep = func(time.Duration) { time.Sleep(time.Millisecond) }
-		w.after = func() (int, bool) { return 0, machineConfig().RC }
+		w.after = func() (int, bool) { return 0, *machineConfig().RC }
 		go func() { x.code <- w.run() }()
 		return x
 	}
