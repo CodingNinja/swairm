@@ -54,7 +54,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,.node:focus-visibl
 .stats{display:flex;align-items:center;gap:4px 18px;flex-wrap:wrap;margin-left:auto;min-height:42px;padding:8px 0;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}.stats b{color:var(--ink);font-weight:600}
 .stats .prog{display:flex;align-items:center;gap:10px}.stats .prog .seg{width:140px;height:6px;gap:1px;border-radius:3px}
 .stats .ct{display:inline-flex;align-items:center;gap:6px}.stats .ct i{flex:none;width:7px;height:7px;border-radius:50%}
-.stats .ct .s-building{background:var(--accent)}.stats .ct .s-review{background:var(--rev)}.stats .ct .s-ready{background:color-mix(in srgb,var(--ok) 45%,var(--panel))}.stats .ct .s-waiting{background:var(--wait);opacity:.55}
+.stats .ct .s-built{background:var(--ok);opacity:.7}.stats .ct .s-building{background:var(--accent)}.stats .ct .s-review{background:var(--rev)}.stats .ct .s-ready{background:color-mix(in srgb,var(--ok) 45%,var(--panel))}.stats .ct .s-waiting{background:var(--wait);opacity:.55}
 .stats .spend{padding-left:18px;border-left:1px solid var(--line)}
 /* Header controls share one height and corner. The gate: the base's state and the button that re-tests it, as
    one piece. Beside the machine pill: Stop, or Start while agents are off. */
@@ -224,6 +224,8 @@ dialog.setd[open]{display:flex;flex-direction:column}dialog.setd::backdrop{backg
 .hl-c{display:flex;gap:6px;align-items:flex-start}.hl-c code{flex:1;min-width:0;font:12px/1.45 var(--mono);background:var(--code);border-radius:6px;padding:5px 8px;overflow-wrap:anywhere;white-space:pre-wrap}
 .hl-f button,.hl-foot button{height:26px;padding:0 10px;font-size:12px}
 .hl-foot{display:flex;align-items:center;gap:10px;padding:10px 12px 6px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}.hl-foot:first-child{border-top:0}.hl-foot span{flex:1}
+.md-m{padding:11px 12px;display:grid;gap:8px}.md-m+.md-m{border-top:1px solid var(--line)}.md-m h4{margin:0;display:flex;align-items:center;gap:7px;font-size:13px}.md-m h4 span{font-weight:400;color:var(--muted)}.md-m .mdot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--ok)}.md-m.down .mdot{background:var(--bad)}
+.md-p{border:1px solid var(--line);border-radius:8px;padding:9px 11px;display:grid;gap:4px}.md-p>div{overflow-wrap:anywhere}.md-p .top{display:flex;align-items:baseline;gap:10px}.md-p .top b{flex:1;min-width:0}.md-p button{height:26px;padding:0 10px;font-size:12px;flex:none}.md-p pre{margin:0;font:12px/1.45 var(--mono);background:var(--code);border-radius:6px;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}
 .hl-none{padding:12px;color:var(--muted)}.hl-p{flex:none;max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-weight:600}
 .pjb .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pjb .onm{flex:none;font:500 11px inherit;font-family:inherit;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 5px}.pjb .onm.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}.mach .mc{display:inline-flex;align-items:center;gap:5px;padding-right:11px;color:var(--ink)}.mach .mc b{font-weight:600;color:var(--muted)}.mach .mdot{width:7px;height:7px;border-radius:50%;background:var(--ok)}.mach .mc.down{color:var(--bad)}.mach .mc.down .mdot{background:var(--bad)}.pjb svg{flex:none;width:10px;height:10px;fill:none;stroke:var(--muted);stroke-width:1.8}
 .pdot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--wait)}.pdot.on{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 20%,transparent)}
@@ -350,7 +352,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:none}a.link:hover{text
 .mapwrap{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;height:calc(100vh - 150px);min-height:360px}
 .node rect{fill:var(--bg);stroke:var(--line);stroke-width:1}.node{cursor:pointer}
 .node text{font:600 11px var(--mono);fill:var(--ink)}.node .cnt{font:10px var(--mono);fill:var(--muted)}
-.node .dot{stroke:none}.s-ready{fill:var(--ok)}.s-waiting{fill:var(--wait)}.s-building{fill:var(--accent)}.s-review{fill:var(--rev)}.s-hold{fill:var(--bad)}
+.node .dot{stroke:none}.s-ready{fill:var(--ok)}.s-waiting{fill:var(--wait)}.s-building{fill:var(--accent)}.s-review{fill:var(--rev)}.s-hold{fill:var(--bad)}.s-built{fill:var(--ok)}.s-away{fill:var(--wait)}
 .node.crit rect{stroke:var(--warn);stroke-width:2}.node.blocked rect{stroke-dasharray:3 3;stroke:var(--bad)}
 .node.sel rect{stroke:var(--accent);stroke-width:2.5}.node.ghost{opacity:.45}
 .edge{fill:none;stroke:var(--wait);stroke-width:1;opacity:.55}.edge.crit{stroke:var(--warn);opacity:.9;stroke-width:1.6}
@@ -403,7 +405,7 @@ dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0}dl.k
 .fsum .all{flex:1;min-width:260px}.legend2{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin-top:6px}.legend2 i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .seg{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:var(--chip)}.seg>i{display:block;height:100%;min-width:3px}
 .seg>i:first-child{border-radius:5px 0 0 5px}.seg>i:last-child{border-radius:0 5px 5px 0}.seg>i:only-child{border-radius:5px}
-.seg .s-landed{background:var(--ok)}.seg .s-review{background:var(--rev)}.seg .s-building{background:var(--accent)}.seg .s-ready{background:color-mix(in srgb,var(--ok) 35%,var(--panel))}
+.seg .s-landed{background:var(--ok)}.seg .s-built{background:repeating-linear-gradient(135deg,var(--ok) 0 3px,color-mix(in srgb,var(--ok) 45%,var(--panel)) 3px 6px)}.seg .s-away{background:var(--wait);opacity:.35}.seg .s-review{background:var(--rev)}.seg .s-building{background:var(--accent)}.seg .s-ready{background:color-mix(in srgb,var(--ok) 35%,var(--panel))}
 .seg .s-waiting{background:var(--wait);opacity:.55}.seg .s-hold{background:var(--warn);opacity:.85}
 .seg .s-building.live{position:relative;overflow:hidden}.seg .s-building.live::after{content:"";position:absolute;top:0;bottom:0;left:-28px;right:0;background:repeating-linear-gradient(135deg,transparent 0 5px,rgba(255,255,255,.28) 5px 10px) 0 0/28px 100%}
 @media (prefers-reduced-motion:no-preference){.seg .s-building.live::after{animation:slide 1.2s linear infinite}}
@@ -618,7 +620,7 @@ a.hstat{color:inherit;text-decoration:none;border-radius:6px}a.hstat:hover b{col
 .tile.empty b{color:var(--ink);font-size:16px}
 /* Focused cards come first under their own heading; a rule and a second heading set the rest apart below them. */
 .tsec{grid-column:1/-1}.tsec h2{display:flex;align-items:center;gap:6px;margin:0}.tsec.fo h2{color:var(--accent)}
-.tsec.rest{margin-top:6px;padding-top:14px;border-top:1px solid var(--line)}
+.tsec .crew{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.tsec h2 span{font-weight:400;color:var(--muted);text-transform:none;letter-spacing:0}.tsec.rest{margin-top:6px;padding-top:14px;border-top:1px solid var(--line)}
 .tile .stamp{position:absolute;inset:0;border-radius:inherit;display:flex;gap:8px;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:var(--ok);background:color-mix(in srgb,var(--panel) 80%,transparent);backdrop-filter:blur(2px)}
 .tile .stamp span{width:34px;height:34px;border-radius:50%;background:var(--ok);color:#fff;display:flex;align-items:center;justify-content:center}
 .rail .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px}
@@ -768,7 +770,7 @@ header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;pa
     <button data-mode="plan" title="Plan: every ticket, the map, the timeline and insights"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg>Plan</button>
     <button data-mode="build" title="Build: what the agents are building right now, live"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 0 2 9h5l-1.5 7L14 6.5H9z"/></svg>Build<span class="n" id="moden"></span></button>
   </div>
-  <div class="hd-sys"><span id="gate" hidden></span><div class="mach" id="mach" role="group" aria-label="This machine"><button type="button" class="mm" id="cpub" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="memb" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="netb" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="jobsb" aria-haspopup="dialog" aria-expanded="false" title="Every running job: how long it has run, its CPU and memory, its log. Key: j">Jobs</button><span class="mp" id="lanesp" role="group" aria-label="Builders" hidden></span><span class="mp" id="machs" role="group" aria-label="Other machines" hidden></span><button type="button" class="mm" id="rcb" aria-haspopup="dialog" aria-expanded="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="1.5" width="8" height="13" rx="2"/><path d="M7 12h2"/></svg>Phone<i class="rcdot"></i></button><a class="mm" id="quotab" href="https://claude.ai/settings/usage" target="_blank" rel="noopener" hidden></a></div><div class="lanes" id="lanes"></div><button type="button" class="cog" id="setb" aria-haspopup="dialog" aria-expanded="false" aria-label="Settings" title="Settings: this project's swairm.json and this machine's. Key: ,"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.22 8.48 L18.50 8.71 L18.50 11.29 L16.22 11.52 L15.47 13.32 L16.92 15.10 L15.10 16.92 L13.32 15.47 L11.52 16.22 L11.29 18.50 L8.71 18.50 L8.48 16.22 L6.68 15.47 L4.90 16.92 L3.08 15.10 L4.53 13.32 L3.78 11.52 L1.50 11.29 L1.50 8.71 L3.78 8.48 L4.53 6.68 L3.08 4.90 L4.90 3.08 L6.68 4.53 L8.48 3.78 L8.71 1.50 L11.29 1.50 L11.52 3.78 L13.32 4.53 L15.10 3.08 L16.92 4.90 L15.47 6.68Z M10 7.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6Z"/></svg></button></div>
+  <div class="hd-sys"><span id="gate" hidden></span><div class="mach" id="mach" role="group" aria-label="This machine"><button type="button" class="mm" id="cpub" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="memb" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="netb" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="jobsb" aria-haspopup="dialog" aria-expanded="false" title="Every running job: how long it has run, its CPU and memory, its log. Key: j">Jobs</button><span class="mp" id="lanesp" role="group" aria-label="Builders" hidden></span><button type="button" class="mm" id="machs" aria-label="Other machines" aria-haspopup="dialog" aria-expanded="false" hidden></button><button type="button" class="mm" id="rcb" aria-haspopup="dialog" aria-expanded="false" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="1.5" width="8" height="13" rx="2"/><path d="M7 12h2"/></svg>Phone<i class="rcdot"></i></button><a class="mm" id="quotab" href="https://claude.ai/settings/usage" target="_blank" rel="noopener" hidden></a></div><div class="lanes" id="lanes"></div><button type="button" class="cog" id="setb" aria-haspopup="dialog" aria-expanded="false" aria-label="Settings" title="Settings: this project's swairm.json and this machine's. Key: ,"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.22 8.48 L18.50 8.71 L18.50 11.29 L16.22 11.52 L15.47 13.32 L16.92 15.10 L15.10 16.92 L13.32 15.47 L11.52 16.22 L11.29 18.50 L8.71 18.50 L8.48 16.22 L6.68 15.47 L4.90 16.92 L3.08 15.10 L4.53 13.32 L3.78 11.52 L1.50 11.29 L1.50 8.71 L3.78 8.48 L4.53 6.68 L3.08 4.90 L4.90 3.08 L6.68 4.53 L8.48 3.78 L8.71 1.50 L11.29 1.50 L11.52 3.78 L13.32 4.53 L15.10 3.08 L16.92 4.90 L15.47 6.68Z M10 7.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6Z"/></svg></button></div>
  </div>
  <div class="hd-sub" id="hdsub">
   <nav class="views" id="tabs" aria-label="Views"><button data-v="features">Features</button><button data-v="board">Board</button><button data-v="map">Map</button><button data-v="timeline">Timeline</button><button data-v="insights">Insights</button></nav>
@@ -825,6 +827,10 @@ header{position:static}.hd-main,.hd-sub,.toolbar,main,.dock{padding-left:14px;pa
   <div class="pop-head"><h3 id="healthdt">Health</h3><span class="muted" id="healths"></span><button type="button" class="pop-x" aria-label="Close" title="Close (Esc)">✕</button></div>
   <div class="pop-body pop-menu" id="healthl"></div>
 </div></dialog>
+<dialog class="pop" id="machd" aria-labelledby="machdt"><div class="pop-in">
+  <div class="pop-head"><h3 id="machdt">Machines</h3><span class="muted">paired with this one</span><button type="button" class="pop-x" aria-label="Close" title="Close (Esc)">✕</button></div>
+  <div class="pop-body pop-menu" id="machl"></div>
+</div></dialog>
 <dialog class="pop" id="rcd" aria-labelledby="rcdt"><div class="pop-in">
   <div class="pop-head"><h3 id="rcdt">Phone</h3><span class="muted" id="rcds"></span><button type="button" class="pop-x" aria-label="Close" title="Close (Esc)">✕</button></div>
   <div class="pop-body" id="rcl"></div>
@@ -861,8 +867,26 @@ $('#showdone').checked=LS.get('swairm.showdone','0')==='1';
 let F=new Set((params.get('f')||'').split(',').filter(Boolean)), EP=new Map(), groupBy=params.get('group')||LS.get('swairm.group','epic');
 const VIEWS=['features','board','map','timeline','insights'];
 const COLS=[['backlog','Backlog'],['ready','Ready'],['building','Building'],['review','Review'],['done','Done']];
-const colOf=s=>({waiting:'backlog',hold:'backlog',ready:'ready',open:'ready',building:'building',review:'review',landed:'done',cancelled:'done'})[s]||'backlog';
-const SC={ready:'var(--ok)',waiting:'var(--wait)',building:'var(--accent)',review:'var(--rev)',hold:'var(--bad)',landed:'var(--ok)',cancelled:'var(--wait)'};
+const colOf=s=>({waiting:'backlog',hold:'backlog',ready:'ready',open:'ready',building:'building',review:'review',built:'review',away:'backlog',landed:'done',cancelled:'done'})[s]||'backlog';
+const SC={ready:'var(--ok)',waiting:'var(--wait)',building:'var(--accent)',review:'var(--rev)',hold:'var(--bad)',landed:'var(--ok)',built:'var(--ok)',away:'var(--wait)',cancelled:'var(--wait)'};
+// A ticket of a part that another machine builds (decision 0097) is drawn in its state there. norm gives it that
+// state, aw, and its part: landed there is "built", as it waits for the part's merge before it has landed here, and
+// one that machine has not told of yet stays "away".
+const THERE={built:'landed there',building:'building there',review:'in review there',ready:'ready there',waiting:'waiting there',hold:'on hold there',cancelled:'cancelled there',away:'not seen there yet'};
+function norm(s){
+  const P=new Map((s.parts||[]).map(p=>[(p.repo||'')+' '+p.on,p]));
+  for(const t of s.tickets||[]){if(t.state!=='away')continue;
+    t.aw=true;t.part=P.get((s.repo==='*'?t.id.slice(0,t.id.indexOf('/')):'')+' '+t.on);
+    t.state=t.there==='landed'?'built':t.there==='open'?'ready':t.there||'away'}
+  return s}
+const stWords=t=>t.aw?`${THERE[t.state]||t.state+' there'} (${t.on})`:t.state;
+const quietPart=p=>p&&p.err&&p.state==='out'?`${p.on} does not answer · as of ${noTime(p.seen)?'never':ago(p.seen)+' ago'}`:'';
+const noTime=v=>!v||v.startsWith('0001');
+// thereTag: the machine that builds a ticket and its state there, and since when that is old news.
+const thereTag=t=>!t.aw?'':`<span class="pill ${t.state==='built'?'ok':t.state==='hold'?'warn':t.state==='building'?'acc':''}" title="${esc(t.on)} builds it, in a part of the project on a line of its own.${t.state==='built'?' It has landed on that line and waits for the part’s merge to land here.':''}${t.part&&t.part.state==='home'?'':' What you do to it is done there.'}">${esc(t.on)} · ${THERE[t.state]||esc(t.state)+' there'}</span>`
+  +(quietPart(t.part)?` <span class="pill bad" title="${esc(t.part.err)}">${esc(quietPart(t.part))}</span>`:'');
+// mergeTag: what a merge ticket brings home.
+const mergeTag=t=>(st.parts||[]).filter(p=>p.merge===t.id).map(p=>`<span class="pill acc" title="It merges the line that ${esc(p.on)} built its part of the project on into ${esc(st.base||'the base')}">merges ${esc(p.on)} · ${plural((p.count||{}).landed||p.n,'ticket')}</span>`).join(' ');
 // ago: under ten hours it keeps the minutes (1h 25m), so the time never sits on "1h" for an hour.
 const ago=t=>{const s=(Date.now()-new Date(t))/1000,h=Math.floor(s/3600),m=Math.floor(s/60)%60;return s<60?Math.round(s)+'s':s<3600?Math.floor(s/60)+'m':s<36000?(m?`${h}h ${m}m`:h+'h'):s<172800?Math.round(s/3600)+'h':Math.round(s/86400)+'d'};
 const HIDE_AFTER=3*3600*1000;
@@ -885,7 +909,7 @@ async function load(){
   const want=repo; ctl=new AbortController();
   try{
     const r=await fetch('/api/state?repo='+encodeURIComponent(want),{signal:ctl.signal}); const txt=await r.text();
-    if(want===repo&&txt!==lastJSON){lastJSON=txt; st=JSON.parse(txt); M=null; $('main').classList.toggle('switching',false); render()}
+    if(want===repo&&txt!==lastJSON){lastJSON=txt; st=norm(JSON.parse(txt)); M=null; $('main').classList.toggle('switching',false); render()}
   }catch(e){if(e.name!=='AbortError')setH($('#stats'),'<span class="pill bad">daemon not reachable, retrying…</span>')}
   loading=false; ctl=null;
   if(again){again=false;load()}
@@ -1004,7 +1028,7 @@ function model(){
   const est=t=>o.pace*(t.size>0&&med?Math.min(2.5,Math.max(.5,t.size/med)):1);
   const cost=t=>{let m=est(t);
     if(t.state==='building'){const el=t.started?(now-new Date(t.started))/60000:0;m=Math.max(m-el,m*.15)}
-    if(t.state==='review')m=o.pace*.25;return m};
+    if(t.state==='review')m=o.pace*.25;if(t.state==='built')m=1;return m};
   // Which tickets can ever start: deps on cancelled, unknown or (unless counted) held tickets block for good.
   const sched=new Set(U.filter(t=>t.state!=='hold'||o.hold).map(t=>t.id)), why=new Map();
   const blk=id=>{if(why.has(id))return why.get(id);why.set(id,'');let w='';
@@ -1017,10 +1041,12 @@ function model(){
     const need=new Map(S.map(id=>[id,(by.get(id).deps||[]).filter(d=>sched.has(d)&&!why.get(d)).length]));
     const start=new Map(),end=new Map(),run=[],ready=[];let time=0;
     for(const id of S){const t=by.get(id);
-      if(t.state==='building'||t.state==='review'){start.set(id,0);run.push({id,end:cost(t),lane:t.state==='building'})}
+      if(t.state==='building'||t.state==='review'){start.set(id,0);run.push({id,end:cost(t),lane:t.state==='building'&&!t.aw})}
       else if(need.get(id)===0)ready.push(id)}
     const cmp=(a,b)=>((by.get(a).priority||2)-(by.get(b).priority||2))||(down.get(b).size-down.get(a).size)||(a<b?-1:1);
     for(;;){
+      // A ticket another machine builds takes no lane here.
+      for(const id of ready.filter(id=>by.get(id).aw)){start.set(id,time);run.push({id,end:time+cost(by.get(id)),lane:false});ready.splice(ready.indexOf(id),1)}
       ready.sort(cmp);let busy=run.filter(r=>r.lane).length;
       while(busy<lanes&&ready.length){const id=ready.shift();start.set(id,time);run.push({id,end:time+cost(by.get(id)),lane:true});busy++}
       if(!run.length)break;
@@ -1090,10 +1116,10 @@ function renderHead(){
   const asof=st.away_as_of?`<span class="pill bad" title="${esc(st.away_err)}. This is ${esc(st.repo)} as ${esc(st.away)} last showed it; it goes on being built there if that machine is on.">${esc(st.away)} does not answer · as of ${ago(st.away_as_of)} ago</span>`:'';
   // A project that arrived on a machine is not built there until its init has passed: say so, and why it failed.
   const init=st.init?`<span class="pill ${st.init==='running'?'warn':'bad'}" title="${st.init==='running'?'Its init sets the machine up with what the project needs. Nothing is built there until it has passed.':esc(st.init)+'. Nothing is built there until it passes. When that is done: swairm init'}">${st.init==='running'?'init running: nothing is built yet':'init failed: nothing is built'}</span>`:'';
-  setH($('#stats'),st.away_err&&!st.away_as_of?`<span class="pill bad" title="${esc(st.away_err)}">${awayGone()}</span>`:asof+init+`<span class="prog">${n?segBar(c,n,false,`${c.landed} of ${T.length} tickets landed`):''}<span><b>${c.landed}</b>/${T.length} landed</span></span>${ct('review',c.review,'review')}${ct('building',c.building,'building')}${ct('ready',c.ready,'ready')}${ct('waiting',c.waiting+c.hold,'backlog')}<span class="spend"><b>$${(st.cost||0).toFixed(2)}</b> spent</span>${staleSt()?`<span class="pill warn" title="The daemon is rebuilding this project's state; this is what it was then">as of ${ago(st.now)} ago · refreshing…</span>`:''}`);
+  setH($('#stats'),st.away_err&&!st.away_as_of?`<span class="pill bad" title="${esc(st.away_err)}">${awayGone()}</span>`:asof+init+`<span class="prog">${n?segBar(c,n,false,`${c.landed} of ${T.length} tickets landed`):''}<span><b>${c.landed}</b>/${T.length} landed</span></span>${c.built?ct('built',c.built,'landed there'):''}${ct('review',c.review,'review')}${ct('building',c.building,'building')}${ct('ready',c.ready,'ready')}${ct('waiting',c.waiting+c.hold+c.away,'backlog')}<span class="spend"><b>$${(st.cost||0).toFixed(2)}</b> spent</span>${staleSt()?`<span class="pill warn" title="The daemon is rebuilding this project's state; this is what it was then">as of ${ago(st.now)} ago · refreshing…</span>`:''}`);
   renderHealth();
   const gh=gateHTML();$('#gate').hidden=!gh;setH($('#gate'),gh);if(MU.repo===repo)renderMach();
-  const builders=(st.agents||[]).filter(a=>a.role==='builder').length, on=st.conduct, lanes=pendingLanes??st.lanes, all=st.repo==='*', over=builders-lanes;
+  const builders=(st.agents||[]).filter(a=>a.role==='builder'&&!a.on).length, on=st.conduct, lanes=pendingLanes??st.lanes, all=st.repo==='*', over=builders-lanes;
   const theirs=k=>k===1?'its ticket':'their tickets';
   let note=on?`${builders} builder${builders===1?'':'s'} running`:builders?`Agents off · ${builders} finishing ${theirs(builders)}`:'Agents off';
   if(on&&over>0)note+=` · ${over} stop${over===1?'s':''} after ${theirs(over)}`;
@@ -1104,10 +1130,7 @@ function renderHead(){
   setH(lp,on?`${dot}<span><b>${builders}</b>${all?` · ${lanes} each`:`/${lanes}`}</span><span class="vstep"><button type="button" id="lup" aria-label="One builder more" title="One builder more: the daemon starts another" ${lanes>=20?'disabled':''}>+</button><button type="button" id="ldn" aria-label="One builder fewer" title="One builder fewer: one stops after its ticket" ${lanes<=1?'disabled':''}>−</button></span>`
     :`${dot}<span>${builders?`<b>${builders}</b> finishing`:'Agents off'}</span>`);
   renderRC();
-  // The machines this one is paired with: whether each answers, and how many of this machine's projects it builds.
-  const MS=st.machines||[], mx=$('#machs');mx.hidden=!MS.length;
-  if(MS.length){mx.title=MS.map(m=>`${m.name} ${m.up?'answers':'does not answer: what it builds goes on there if it is on and shows here again when it answers; this machine builds its own projects as before'}${(m.builds||[]).length?`. It builds ${m.builds.join(', ')}`:''}${(m.for||[]).length?`. Built here for it: ${m.for.join(', ')}`:''}.`).join('\n');
-    setH(mx,MS.map(m=>`<span class="mc${m.up?'':' down'}"><i class="mdot"></i>${esc(m.name)}${(m.builds||[]).length?`<b>${m.builds.length}</b>`:''}${m.up?'':' down'}</span>`).join(''))}
+  renderMachs();
   setH($('#lanes'),on?`<button class="ghost hb" id="loff" title="Start no new agents; running ones finish">Stop</button>`
     :`<button class="hb" id="lon">Start ${opts().lanes} builders${all?' in every project':''}</button>`);
   // The owner's focus: each project's groups, each with its own ×, what they start first, and a button to end it.
@@ -1225,7 +1248,7 @@ function groups(T){
 }
 
 /* ---------- Features: how far each epic is built ---------- */
-const FS=[['landed','landed'],['review','in review'],['building','building'],['ready','ready'],['waiting','waiting'],['hold','on hold']];
+const FS=[['landed','landed'],['built','landed there'],['review','in review'],['building','building'],['ready','ready'],['waiting','waiting'],['hold','on hold'],['away','not seen there yet']];
 function segBar(c,n,live,label){return `<div class="seg" role="img" aria-label="${esc(label)}">${FS.filter(([k])=>c[k]).map(([k,l])=>`<i class="s-${k}${k==='building'&&live?' live':''}" style="flex:${c[k]}" title="${c[k]} ${l} (${Math.round(100*c[k]/n)}%)"></i>`).join('')}</div>`}
 function spark(ts,now){const d=14,b=new Array(d).fill(0);for(const t of ts){if(!t.landed_at)continue;const i=Math.floor((now-new Date(t.landed_at))/864e5);if(i>=0&&i<d)b[d-1-i]++}
   const mx=Math.max(1,...b),w=6;return `<svg class="spark" viewBox="0 0 ${d*w} 22" width="${d*w}" height="22">${b.map((v,i)=>{const h=v?Math.max(3,20*v/mx):1.5;const day=new Date(now-(d-1-i)*864e5);
@@ -1244,7 +1267,7 @@ function renderFeatures(){
     const eta=sched.length?Math.max(...sched.map(t=>m.F.end.get(t.id))):null, live=all.filter(t=>t.agent).length;
     const last=Math.max(0,...all.map(t=>new Date(t.landed_at||t.started||0).getTime()));
     const week=all.filter(t=>t.landed_at&&now-new Date(t.landed_at)<7*864e5).length;
-    const status=!left.length?'done':c.building||c.review?'building':sched.length?(c.ready?'ready':'waiting'):blocked?'blocked':'held';
+    const status=!left.length?'done':c.building||c.review||c.built?'building':sched.length?(c.ready?'ready':'waiting'):blocked?'blocked':'held';
     return {k,all,n,c,left,eta,stuck,blocked,live,last,week,status,pct:c.landed/n};
   });
   const sort=LS.get('swairm.fsort','active'), showFin=$('#showfin').checked;
@@ -1263,9 +1286,9 @@ function renderFeatures(){
     <div><div class="k">On hold</div><div class="big">${cnt('held')}</div></div>
     ${cnt('blocked')?`<div><div class="k">Blocked</div><div class="big" style="color:var(--bad)">${cnt('blocked')}</div></div>`:''}
     <div class="all"><div class="k">All tickets · ${tc.landed} of ${T.length} landed</div><div style="margin-top:6px">${segBar(tc,Math.max(1,T.length),(st.agents||[]).length,'all tickets by state')}</div>
-      <div class="legend2">${FS.map(([k,l])=>`<span><i class="s-${k}" style="background:${{landed:'var(--ok)',review:'var(--rev)',building:'var(--accent)',ready:'color-mix(in srgb,var(--ok) 35%,var(--panel))',waiting:'color-mix(in srgb,var(--wait) 55%,var(--panel))',hold:'color-mix(in srgb,var(--warn) 85%,var(--panel))'}[k]}"></i>${l} ${tc[k]}</span>`).join('')}</div></div></div>`;
+      <div class="legend2">${FS.filter(([k])=>tc[k]||k!=='built'&&k!=='away').map(([k,l])=>`<span><i class="s-${k}" style="background:${{landed:'var(--ok)',built:'color-mix(in srgb,var(--ok) 70%,var(--panel))',away:'color-mix(in srgb,var(--wait) 35%,var(--panel))',review:'var(--rev)',building:'var(--accent)',ready:'color-mix(in srgb,var(--ok) 35%,var(--panel))',waiting:'color-mix(in srgb,var(--wait) 55%,var(--panel))',hold:'color-mix(in srgb,var(--warn) 85%,var(--panel))'}[k]}"></i>${l} ${tc[k]}</span>`).join('')}</div></div></div>`;
   const card=r=>{const e=EP.get(r.k), name=r.k?esc(epicName(r.k)):'No feature', id=fkey(r.k)[1];
-    const nums=[r.c.building+r.c.review?`${r.c.building+r.c.review} in progress`:'',r.c.ready?`${r.c.ready} ready`:'',r.c.waiting?`${r.c.waiting} waiting`:'',r.c.hold?`${r.c.hold} on hold`:'',r.live?`${r.live} agent${r.live===1?'':'s'} live`:''].filter(Boolean).join(' · ');
+    const nums=[r.c.building+r.c.review?`${r.c.building+r.c.review} in progress`:'',r.c.built?`<span title="Built on another machine: it lands here with the part’s merge">${r.c.built} landed there</span>`:'',r.c.ready?`${r.c.ready} ready`:'',r.c.waiting?`${r.c.waiting} waiting`:'',r.c.hold?`${r.c.hold} on hold`:'',r.c.away?`${r.c.away} sent away`:'',r.live?`${r.live} agent${r.live===1?'':'s'} live`:''].filter(Boolean).join(' · ');
     const eta=r.status==='done'?`<div class="k">Finished</div><div class="v">${r.last?ago(new Date(r.last).toISOString())+' ago':'—'}</div>`
       :r.eta!==null?`<div class="k">Lands about${r.stuck?` <span title="Held tickets, and work waiting on them, are not in the forecast">· ${r.stuck} held back</span>`:''}</div><div class="v">${when(m.now,r.eta)}</div>`
       :r.status==='blocked'?`<div class="k">${r.blocked} wait on cancelled or missing work</div><div class="v" style="color:var(--bad)">Never lands</div>`
@@ -1310,10 +1333,10 @@ function renderSearch(){
   const ws=sk.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>1).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
   const re=ws.length?new RegExp(`(?<![\\p{L}\\p{N}])(${ws.join('|')})`,'giu'):null;
   const mark=s=>re?String(s).split(re).map((x,i)=>i%2?`<mark>${esc(x)}</mark>`:esc(x)).join(''):esc(s);
-  const SN={waiting:'Backlog',hold:'On hold',ready:'Ready',open:'Ready',building:'Building',review:'Review',landed:'Landed',cancelled:'Cancelled'};
+  const SN={waiting:'Backlog',hold:'On hold',ready:'Ready',open:'Ready',building:'Building',review:'Review',landed:'Landed',cancelled:'Cancelled'}, sn=t=>t.aw?esc(stWords(t)):SN[t.state]||esc(t.state);
   if(!H.length){el.html=`<div class="empty">No ticket is about “${esc(sk)}”${all?' in any project':''}. Try other words: a ticket is found by its words and their other forms.</div>`;return}
   el.html=`<div class="srt"><b>${H.length}${SR.more?'+':''}</b> ticket${H.length===1?'':'s'} about “${esc(sk)}”${all?' in every project':''}, best first${SR.more?` · ${SR.more} more not shown: add a word`:''}</div><div class="srl">${H.map(h=>{const t=T.get(h.id), e=t.epic?epicName(t.epic):'';
-    return `<div class="sr"><div class="srh" style="--c:${SC[t.state]||'var(--wait)'}"><i></i>${SN[t.state]||esc(t.state)}${e?`<span>· ${esc(e)}</span>`:''}${t.milestone?`<span>· ${esc(t.milestone)}</span>`:''}</div>${card(t,h.field?`<div class="why"><b>${esc(h.field)}</b>${mark(h.text)}</div>`:'')}</div>`}).join('')}</div>`;
+    return `<div class="sr"><div class="srh" style="--c:${SC[t.state]||'var(--wait)'}"><i></i>${sn(t)}${e?`<span>· ${esc(e)}</span>`:''}${t.milestone?`<span>· ${esc(t.milestone)}</span>`:''}</div>${card(t,h.field?`<div class="why"><b>${esc(h.field)}</b>${mark(h.text)}</div>`:'')}</div>`}).join('')}</div>`;
   el.querySelectorAll('.card').forEach(c=>c.onclick=e=>{if(e.target.closest('[data-agent],[data-f],a,button,input,select,form'))return;openTicket(c.dataset.id)});
 }
 $('#q').value=Q;
@@ -1329,7 +1352,7 @@ $('#q').onkeydown=e=>{if(e.key!=='Escape')return;e.stopPropagation();if(Q){setQ(
 // do instead; how it is filed (title, priority, feature, milestone, type, labels) changes at once in any state
 // (decision 0035). The form is drawn once, so a poll never takes what is being typed.
 const TK={id:null,edit:false,base:null,err:'',ok:''};
-const STARTED=s=>s==='building'||s==='review'||s==='landed'||s==='cancelled';
+const STARTED=s=>s==='building'||s==='review'||s==='built'||s==='landed'||s==='cancelled';
 const SNAME={waiting:'Backlog',hold:'On hold',ready:'Ready',open:'Ready',building:'Building',review:'In review',landed:'Landed',cancelled:'Cancelled'};
 const tkWhen=v=>new Date(v).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 function tkTicket(){return st&&(st.tickets||[]).find(t=>t.id===TK.id)}
@@ -1339,6 +1362,7 @@ function tkMark(){document.querySelectorAll('.card').forEach(c=>c.classList.togg
 function reAct(){if(TK.id)renderTicket();else if(st&&mode==='plan'&&view==='board')renderBoard()}
 function tkLock(t){return {building:`${t.agent?esc(t.agent):'Its builder'} works from the ticket as it was when it started and would not see a change. To change it, put it on hold (the builder saves and stops), edit it, then release it; or send the builder a message.`,
   review:'Its reviewer checks the work against the ticket as it was built. Bounce it with what is missing instead.',
+  built:`It has landed on the line ${esc(t.on)} builds on. Write a new ticket for more work.`,
   landed:'It has landed. Write a new ticket for more work.',cancelled:'It is cancelled. Reopen it to change what it asks.'}[t.state]||''}
 // The buttons and forms of actions(), wired in the sheet: a form is focused once, when it first appears.
 function wireActs(root){
@@ -1366,7 +1390,7 @@ function renderTicket(){
   const t0=tkTicket(), x=t0?detail(t0):null, t={...(t0||{}),...(x||{})};
   const close=`<button type="button" class="tk-x" data-tkx aria-label="Close" title="Close (Esc)">✕</button>`;
   if(!t0){setH($('#tkHead'),`<div class="tk-top"><span class="mono">${esc(TK.id)}</span><span class="tk-tools">${close}</span></div>`);setH($('#tkBody'),`<div class="muted">${st?'This ticket is not on this board.':'Loading…'}</div>`);$('#tkFoot').hidden=true;return}
-  setH($('#tkHead'),`<div class="tk-top"><span class="mono">${esc(t.id)}</span><span class="tk-st" style="--c:${SC[t.state]||'var(--wait)'}"><i></i>${SNAME[t.state]||esc(t.state)}</span>${t.priority===1?'<span class="p1">P1</span>':`<span>P${t.priority}</span>`}${focusTag(t)||''}${watchTag(t)}<span class="tk-tools">${TK.edit?'':`<button type="button" class="ghost" data-tkedit ${x?'':'disabled'} title="${STARTED(t.state)?'Change how it is filed; what its builder works from is locked':'Change anything on it'}">Edit</button>`}${close}</span></div><h3 class="tk-t" title="${esc(plain(t.title))}">${mdInline(t.title)}</h3>`);
+  setH($('#tkHead'),`<div class="tk-top"><span class="mono">${esc(t.id)}</span><span class="tk-st" style="--c:${SC[t.state]||'var(--wait)'}"><i></i>${t.aw?esc(stWords(t)):SNAME[t.state]||esc(t.state)}</span>${mergeTag(t)}${t.priority===1?'<span class="p1">P1</span>':`<span>P${t.priority}</span>`}${focusTag(t)||''}${watchTag(t)}<span class="tk-tools">${TK.edit?'':`<button type="button" class="ghost" data-tkedit ${x?'':'disabled'} title="${STARTED(t.state)?'Change how it is filed; what its builder works from is locked':'Change anything on it'}">Edit</button>`}${close}</span></div><h3 class="tk-t" title="${esc(plain(t.title))}">${mdInline(t.title)}</h3>`);
   $('#tkFoot').hidden=!TK.edit;
   if(TK.edit){
     if($('#tkBody')._h!=='form'){$('#tkBody').innerHTML=tkForm(TK.base);$('#tkBody')._h='form';const f=$('#tkForm');
@@ -1380,6 +1404,7 @@ function renderTicket(){
   const needed=(st.tickets||[]).filter(o=>(o.deps||[]).includes(lid)&&(!all||fkey(o.id)[0]===rp)).map(o=>link(all?fkey(o.id)[1]:o.id)).join(', ');
   const paths=a=>(a||[]).map(v=>`<div class="mono">${esc(v)}</div>`).join(''), chips=a=>(a||[]).map(v=>`<span class="pill">${esc(v)}</span>`).join(' ');
   const body=(TK.ok?`<div class="tk-ok">✓ ${esc(TK.ok)}</div>`:'')+actions(t)+
+    (t.aw?`<div class="tk-note">${t.state==='away'?`It was sent to ${esc(t.on)}, which has not told of it yet.`:`<b>${esc(t.on)} builds it</b>, in a part of the project on a line of its own${t.state==='built'?': it has landed there and waits for the part’s merge to land here':''}.${t.part&&t.part.state==='home'?'':' What you do to it is done there.'}`}${quietPart(t.part)?` <span class="pill bad" title="${esc(t.part.err)}">${esc(quietPart(t.part))}</span>`:''}</div>`:'')+
     (t.state==='hold'?`<div class="tk-note"><b>On hold:</b> ${mdInline(t.hold_reason||'no reason given')}</div>`:'')+
     (t.bounce?`<div class="tk-note bad"><b>Bounced${t.bounces>1?` ${t.bounces} times`:''}:</b> ${md(t.bounce)}</div>`:'')+
     (t.fail_runs?`<div id="tkFails">${sec(t.fail_runs>1?t.fail_runs+' failed checks':'Failed check',failRuns(t,x))}</div>`:'')+
@@ -1474,7 +1499,7 @@ function renderBoard(){
 let qWant=+params.get('question')||0;
 function renderQs(el){
   const Q=(st.questions||[]);
-  el.html=Q.length?`<div class="qs"><b>Questions (${Q.length})</b>`+Q.map(q=>`<div class="q"><div><span class="pill ${q.to==='human'?'warn':''}">${esc(q.from)} → ${esc(q.to)}</span> ${mdText(q.text)} <span class="pill">${ago(q.at)} ago</span></div>`+
+  el.html=Q.length?`<div class="qs"><b>Questions (${Q.length})</b>`+Q.map(q=>`<div class="q"><div><span class="pill ${q.to==='human'?'warn':''}">${esc(q.from)} → ${esc(q.to)}</span>${q.on?` <span class="pill" title="Asked on ${esc(q.on)}: your answer goes there">${esc(q.on)}</span>`:''} ${mdText(q.text)} <span class="pill">${ago(q.at)} ago</span></div>`+
     (q.default?`<div class="muted">Default if nobody answers: ${mdInline(q.default)}</div>`:'')+
     `<form data-n="${q.n}" data-repo="${esc(q.repo||'')}"><input type="text" placeholder="Your answer" required><button>Answer</button></form></div>`).join('')+'</div>':'';
   el.querySelectorAll('.q form').forEach(f=>{
@@ -1501,14 +1526,14 @@ function detail(t){
 let ACT=null;
 const OPEN_ST=s=>s!=='landed'&&s!=='cancelled';
 function actions(t){
-  const s=t.state,id=esc(t.id),B=(a,l,tip,cls='ghost')=>`<button type="button" class="${cls}" data-act="${a}" data-id="${id}" title="${esc(tip)}">${l}</button>`,b=[];
-  if(s==='review')b.push(B('accept','Accept and land',`Land it on ${st.base||'the base'} now (swairm review ${t.id} accept)`,''),B('bounce','Bounce…','Send it back to its builder, saying what is missing'));
+  const s=t.state,open=OPEN_ST(s)&&s!=='built',id=esc(t.id),B=(a,l,tip,cls='ghost')=>`<button type="button" class="${cls}" data-act="${a}" data-id="${id}" title="${esc(tip)}">${l}</button>`,b=[];
+  if(s==='review')b.push(B('accept','Accept and land',t.aw?`Land it on the line ${t.on} builds on`:`Land it on ${st.base||'the base'} now (swairm review ${t.id} accept)`,''),B('bounce','Bounce…','Send it back to its builder, saying what is missing'));
   if(s==='hold')b.push(B('release','Release','Back to ready: the next free lane builds it',''),B('hold','Change reason…','Edit why it is on hold'));
-  else if(OPEN_ST(s))b.push(B('hold','Put on hold…',s==='building'?'Its builder is told to save and stop. A reason is required':'Nothing starts it until it is released. A reason is required'));
-  if(OPEN_ST(s))b.push(B('msg','Message…',s==='review'?'Message its reviewer':t.agent?`Message ${t.agent}: it reads it after its next step`:`Left for whoever builds ${t.id} next`),
+  else if(open)b.push(B('hold','Put on hold…',s==='building'?'Its builder is told to save and stop. A reason is required':'Nothing starts it until it is released. A reason is required'));
+  if(open)b.push(B('msg','Message…',s==='review'?'Message its reviewer':t.agent?`Message ${t.agent}: it reads it after its next step`:`Left for whoever builds ${t.id} next`),
     `<select data-prio="${id}" title="Priority" aria-label="Priority">${[1,2,3].map(n=>`<option value="${n}" ${t.priority===n?'selected':''}>P${n}</option>`).join('')}</select>`,
     B('cancel','Cancel ticket','Drop it from the plan; Reopen brings it back'));
-  if(OPEN_ST(s)){const [rp,lid]=fkey(t.id);b.push(isFocus(rp,['id:'+lid])?B('unfocus','Stop focusing','Take this ticket out of the focus; the rest stays')
+  if(open&&!t.aw){const [rp,lid]=fkey(t.id);b.push(isFocus(rp,['id:'+lid])?B('unfocus','Stop focusing','Take this ticket out of the focus; the rest stays')
     :B('focus','Focus','Add it to the focus: it, and what it waits for, start before other ready work; other work still fills free lanes'))}
   if(OPEN_ST(s)||t.watch)b.push(t.watch?B('unwatch','Stop watching','Its notifications go back to what Settings tick'):B('watch','Watch','Every event about it comes to you as a notification in its own thread, whatever Settings tick, until it lands'));
   if(s==='cancelled')b.push(B('reopen','Reopen','Back to ready'));
@@ -1528,7 +1553,7 @@ async function act(id,kind,text=''){
 }
 // A card's timeline (its dates as dots on its top border) and the popover a dot shows. Dates come as
 // [unix seconds, what, note]; the last 16 are drawn.
-const TLW={'checks failed':'Checks failed',created:'Created',modified:'Modified',started:'Started',review:'Sent for review',bounced:'Bounced',landed:'Landed',hold:'Put on hold',released:'Released',reopened:'Reopened',cancelled:'Cancelled',updated:'Updated',messaged:'Message',asked:'Asked',answered:'Answered',stopped:'Agent stopped',resumed:'Taken over',stuck:'Looked stuck',investigated:'Investigated',focus:'Focus'};
+const TLW={away:'Sent away','checks failed':'Checks failed',created:'Created',modified:'Modified',started:'Started',review:'Sent for review',bounced:'Bounced',landed:'Landed',hold:'Put on hold',released:'Released',reopened:'Reopened',cancelled:'Cancelled',updated:'Updated',messaged:'Message',asked:'Asked',answered:'Answered',stopped:'Agent stopped',resumed:'Taken over',stuck:'Looked stuck',investigated:'Investigated',focus:'Focus'};
 // Who did it, as a date names them: the owner, swairm itself, or an agent by name.
 const tlBy=b=>b==='owner'?'by you':b?'by '+b:'';
 const tlRing=w=>['messaged','modified','created','asked','answered','focus'].includes(w);
@@ -1562,12 +1587,14 @@ function card(t,extra=''){
   const res={};(t.results||[]).forEach(r=>res[r.id]=r);
   const badges=[t.priority===1?'<span class="p1">P1</span>':`P${t.priority}`];
   if(focusTag(t))badges.push(focusTag(t));
+  if(t.aw)badges.push(thereTag(t));
+  if(mergeTag(t))badges.push(mergeTag(t));
   if(t.state==='waiting')badges.push('<span class="pill">waiting on '+esc((t.deps||[]).join(', '))+'</span>');
-  if(t.state==='hold')badges.push(`<span class="pill warn" title="${esc(plain(t.hold_reason||'No reason given'))}">on hold</span>`);
+  if(t.state==='hold'&&!t.aw)badges.push(`<span class="pill warn" title="${esc(plain(t.hold_reason||'No reason given'))}">on hold</span>`);
   if(t.waiting)badges.push(`<span class="pill ${(Date.now()-new Date(t.wait_since))>6e5?'warn':''}" title="Its builder is blocked in swairm wait">waiting ${esc(t.waiting)} ${ago(t.wait_since)}</span>`);
   if(t.files_of)badges.push('<span class="pill" title="It starts when that ticket lands or releases its files">waits on files of '+esc(t.files_of)+'</span>');
-  if(t.state==='cancelled')badges.push('<span class="pill">cancelled</span>');
-  if(t.state==='building')badges.push(`<span class="pill ${t.stale?'warn':''}">${t.stale?'stale ':''}${esc(t.heard)}</span>`);
+  if(t.state==='cancelled'&&!t.aw)badges.push('<span class="pill">cancelled</span>');
+  if(t.state==='building'&&(t.heard||!t.aw))badges.push(`<span class="pill ${t.stale?'warn':''}">${t.stale?'stale ':''}${esc(t.heard||'')}</span>`);
   if(t.agent)badges.push(`<span class="pill acc live" data-agent="${esc(t.agent)}" title="Watch ${esc(t.agent)}${t.doing?': '+esc((t.tool?t.tool+' · ':'')+t.doing):''}"><span class="livedot"></span>live</span>`);
   const L=limits(t),done=t.state==='landed'||t.state==='cancelled',lv=done?0:L.level;
   if(t.context)badges.push(`<span class="pill ${L.cls[L.ctxLvl]}" title="Context: it wraps up at ${Math.round(L.mx/1000)}k${L.src} and is stopped at ${Math.round(L.stop/1000)}k.${esc(L.cut)}">${Math.round(t.context/1000)}k / ${Math.round(L.mx/1000)}k</span>`);
@@ -1617,7 +1644,7 @@ function renderMap(){
     E+=`<path class="edge${cr?' crit':''}${h?' hi':''}" d="M${a},${b} C${mx},${b} ${mx},${c2} ${x2},${c2}"/>`}
   for(const id of ids){const t=m.by.get(id),[x,y]=xy.get(id),n=m.down.get(id).size,bl=m.why.get(id);
     N+=`<g class="node${m.crit.has(id)?' crit':''}${bl?' blocked':''}${id===sel?' sel':''}${ghost.has(id)?' ghost':''}${sel&&hi(id)?' hi':''}" data-id="${esc(id)}" tabindex="0" transform="translate(${x},${y})">`+
-      `<title>${esc(id)}: ${esc(plain(t.title))} (${t.state}${n?`, unblocks ${n}`:''})</title><rect width="${NW}" height="${NH}" rx="6"/>`+
+      `<title>${esc(id)}: ${esc(plain(t.title))} (${esc(stWords(t))}${n?`, unblocks ${n}`:''})</title><rect width="${NW}" height="${NH}" rx="6"/>`+
       `<circle class="dot s-${t.state}" cx="11" cy="${NH/2}" r="4.5"/><text x="21" y="${NH/2+4}">${esc(id.length>13?id.slice(0,12)+'…':id)}</text>`+
       (n?`<text class="cnt" x="${NW-6}" y="${NH/2+4}" text-anchor="end">+${n}</text>`:'')+`</g>`}
   const wrap=$('#mapwrap'),sl=wrap.scrollLeft,stp=wrap.scrollTop;
@@ -1637,7 +1664,7 @@ function mapSide(m,inMap){
   }else{
     const t=m.by.get(sel),F=m.F,deps=t.deps||[],kids=m.kids.get(sel)||[],w=m.why.get(sel)||(t.state==='hold'&&!m.o.hold?'on hold':'');
     side.html=`<h2>${esc(sel)}</h2><div><b>${mdInline(t.title)}</b></div>
-      <dl class="kv"><dt>State</dt><dd><span class="pill" style="color:${SC[t.state]}">${esc(t.state)}</span>${m.crit.has(sel)?' <span class="pill warn">critical path</span>':''}</dd>${t.state==='hold'?`<dt>On hold</dt><dd>${mdText(t.hold_reason||'no reason given')}</dd>`:''}
+      <dl class="kv"><dt>State</dt><dd><span class="pill" style="color:${SC[t.state]}">${esc(stWords(t))}</span>${m.crit.has(sel)?' <span class="pill warn">critical path</span>':''}</dd>${t.state==='hold'?`<dt>On hold</dt><dd>${mdText(t.hold_reason||'no reason given')}</dd>`:''}
       <dt>Milestone</dt><dd>${esc(t.milestone||'—')}${t.epic?' · '+esc(epicName(t.epic)):''}</dd><dt>Model</dt><dd>${esc(t.model||'default')}${t.effort_level?' · '+esc(t.effort_level)+' effort':''}${t.size?' · ~'+t.size+' lines':''}</dd>
       <dt>Forecast</dt><dd>${w?`<span class="pill bad">won't start: ${mdInline(w)}</span>`:F.start.has(sel)?`starts ${when(m.now,F.start.get(sel))}, lands ${when(m.now,F.end.get(sel))}<div class="muted">with ${m.o.lanes} lanes</div>`:'—'}</dd>
       <dt>Unblocks</dt><dd>${m.down.get(sel).size} tickets</dd></dl>
@@ -1667,7 +1694,7 @@ function renderTimeline(){
     const all=T.filter(t=>(t.milestone||'(none)')===k), dn=all.filter(t=>t.state==='landed').length, op=tlOpen.has(k);
     rows+=`<div class="tl-row msr" data-ms="${esc(k)}"><div class="lab">${op?'▾':'▸'} ${esc(k)} <span class="eta">${dn}/${all.length} · lands ${when(m.now,e0)}</span></div><div class="trk">${grid}<span class="msbar" style="left:${pct(s0)};width:${pct(e0-s0)}"></span></div></div>`;
     if(op)for(const t of ts){const s=F.start.get(t.id),e=F.end.get(t.id);
-      rows+=`<div class="tl-row"><div class="lab mono" title="${esc(plain(t.title))}">${esc(t.id)} <span class="muted">${mdInline(t.title)}</span></div><div class="trk">${grid}<span class="tb s-${t.state}${m.crit.has(t.id)?' crit':''}" data-go="${esc(t.id)}" style="left:${pct(s)};width:${pct(e-s)};background-color:${SC[t.state]}" title="${esc(t.id)}: ${when(m.now,s)} → ${when(m.now,e)} (${dur(e-s)})${m.crit.has(t.id)?' · critical path':''}"></span></div></div>`}
+      rows+=`<div class="tl-row"><div class="lab mono" title="${esc(plain(t.title))}">${esc(t.id)} <span class="muted">${mdInline(t.title)}</span></div><div class="trk">${grid}<span class="tb s-${t.state}${m.crit.has(t.id)?' crit':''}" data-go="${esc(t.id)}" style="left:${pct(s)};width:${pct(e-s)};background-color:${SC[t.state]}" title="${esc(t.id)}: ${when(m.now,s)} → ${when(m.now,e)} (${dur(e-s)})${t.aw?' · '+esc(stWords(t)):''}${m.crit.has(t.id)?' · critical path':''}"></span></div></div>`}
   }
   const bl=m.blocked;
   el.html=`<div class="tl"><div class="tl-in"><div class="tl-row tl-axis"><div class="lab muted">${sched.length} tickets · ${m.o.lanes} lanes · done ${when(m.now,F.span)}</div><div class="trk">${ticks}</div></div>${rows}</div></div>`+
@@ -1680,7 +1707,7 @@ function renderTimeline(){
 function renderInsights(){
   const m=model(),F=m.F,o=m.o,el=$('#v-insights'),T=st.tickets||[];
   const best=Math.min(...m.curve), knee=m.curve.findIndex(v=>v<=best*1.1)+1;
-  const ready=m.U.filter(t=>t.state==='ready').sort((a,b)=>m.down.get(b.id).size-m.down.get(a.id).size).slice(0,8);
+  const ready=m.U.filter(t=>t.state==='ready'&&!t.aw).sort((a,b)=>m.down.get(b.id).size-m.down.get(a.id).size).slice(0,8);
   const held=m.U.filter(t=>t.state==='hold').sort((a,b)=>m.down.get(b.id).size-m.down.get(a.id).size);
   const never=m.U.filter(t=>/cancelled|unknown|loop/.test(m.why.get(t.id)||''));
   const trouble=m.U.filter(t=>(t.attempts||0)>=2||(t.bounces||0)>=2||t.stale);
@@ -1965,6 +1992,34 @@ function renderHealth(){
   const rows=H.map(f=>`<div class="hl-f${f.severity==='warn'?' warn':''}"><div class="hl-m">${all?`<b class="hl-p" title="${esc(f.repo)}">${esc(f.repo)}</b>`:''}<span>${esc(f.message)}</span><button class="ghost" data-hlignore="${esc(all?f.repo+'/'+f.id:f.id)}" title="Leave this out of the list and of notifications (swairm doctor --ignored lists them)">Ignore</button></div><div class="hl-c"><code>${esc(f.fix)}</code><button class="ghost" data-hlcopy="${esc(f.fix)}" title="Copy the fix">Copy</button></div></div>`).join('');
   setH($('#healthl'),(rows||`<div class="hl-none">Nothing to fix.</div>`)+`<div class="hl-foot"><span>${esc(hlMsg||ran)}</span><button class="ghost" id="hlcheck"${all?' title="Check every project now"':''}>Check now</button></div>`);
 }
+// The machines this one is paired with: whether each answers, the projects it builds, and the part of a project it
+// builds. The menu under them says how each part is and brings it home (swairm send here <machine>, as the owner).
+const MH=new Map(); // "project machine" -> {busy} while a part comes home, then {out} or {err}: what the command printed
+const partOf=(m,x)=>(st.parts||[]).find(p=>p.on===m.name&&(p.repo||st.repo)===x.project);
+function renderMachs(){
+  const MS=st.machines||[], mx=$('#machs'), out=m=>(m.parts||[]).filter(p=>p.state!=='home');mx.hidden=!MS.length;
+  if(!MS.length){if($('#machd').open)$('#machd').close();return}
+  mx.title=MS.map(m=>`${m.name} ${m.up?'answers':'does not answer: what it builds goes on there if it is on and shows here again when it answers; this machine builds its own work as before'}${(m.builds||[]).length?`. It builds ${m.builds.join(', ')}`:''}${out(m).length?`. It builds a part of ${out(m).map(p=>p.project).join(', ')}`:''}${(m.for||[]).length?`. Built here for it: ${m.for.join(', ')}`:''}.`).join('\n');
+  setH(mx,MS.map(m=>{const n=out(m).reduce((a,p)=>a+p.n,0);return `<span class="mc${m.up?'':' down'}"><i class="mdot"></i>${esc(m.name)}${(m.builds||[]).length?`<b>${m.builds.length}</b>`:''}${n?`<b>${plural(n,'ticket')}</b>`:''}${m.up?'':' down'}</span>`}).join(''));
+  if(!$('#machd').open)return;
+  setH($('#machl'),MS.map(m=>`<div class="md-m${m.up?'':' down'}"><h4><i class="mdot"></i>${esc(m.name)}<span>${m.up?'answers':'does not answer'}</span></h4>${(m.builds||[]).length?`<div>It builds ${esc(m.builds.join(', '))}</div>`:''}${(m.for||[]).length?`<div>Built here for it: ${esc(m.for.join(', '))}</div>`:''}${(m.parts||[]).map(x=>partRow(m,x)).join('')}${(m.builds||[]).length+(m.for||[]).length+(m.parts||[]).length?'':'<div class="muted">It builds nothing of this machine’s.</div>'}</div>`).join(''));
+}
+function partRow(m,x){
+  const p=partOf(m,x), h=MH.get(x.project+' '+m.name)||{}, C=['building','review','ready','waiting','hold','cancelled','landed','away'], W={review:'in review',hold:'on hold',landed:'landed there',away:'not seen there yet'};
+  const cnt=p?C.filter(k=>p.count&&p.count[k]).map(k=>`${p.count[k]} ${W[k]||k}`).join(' · '):'';
+  const apart=p&&p.line!=null?`${plural(p.line,'commit')} on its line, the base is ${p.base} ahead`:'';
+  const when=x.state==='sending'?'on its way there':x.state==='home'?`home: it waits for ${x.merge?`<a class="link mono" data-tk="${esc(st.repo==='*'?x.project+'/'+x.merge:x.merge)}">${esc(x.merge)}</a>`:'its merge ticket'}`
+    :x.err?`<span class="t-del">does not answer${noTime(x.seen)?'':`; this is how it was ${ago(x.seen)} ago`}</span>`:noTime(x.seen)?'not seen yet':`answered ${ago(x.seen)} ago${p&&!noTime(p.idle)?' · nothing left to do there':''}`;
+  return `<div class="md-p" data-key="${esc(x.project)}"><div class="top"><b>A part of ${esc(x.project)}: ${plural(x.n,'ticket')}</b>${x.state==='out'?`<button type="button" class="ghost" data-mhome="${esc(m.name)}" data-mrepo="${esc(x.project)}" ${h.busy?'disabled':''} title="Its agents stop, its tickets come back and a merge ticket merges its line (swairm send here ${esc(m.name)})">${h.busy?'Bringing home…':'Bring home'}</button>`:''}</div>${cnt?`<div>${cnt}</div>`:''}${apart?`<div class="muted">${apart}</div>`:''}<div class="muted"${x.err?` title="${esc(x.err)}"`:''}>${when}</div>${h.out||h.err?`<pre${h.err?' class="t-del"':''}>${esc(h.err||h.out)}</pre>`:''}</div>`;
+}
+async function bringHome(repo,machine){
+  if(!confirm(`Bring the part of ${repo} home from ${machine}?\n\nIts agents there stop, its tickets come back here and a merge ticket merges its line.`))return;
+  const k=repo+' '+machine;MH.set(k,{busy:true});renderMachs();
+  try{MH.set(k,{out:(await post('/api/machine/home',{repo,machine})).out||'Done'})}catch(e){MH.set(k,{err:e.message})}
+  if(st)renderMachs();
+}
+popInit($('#machd'));$('#machs').onclick=()=>{if(popUp()||!st)return;popOpen($('#machd'),'#machs');renderMachs();popPlace($('#machd'))};
+$('#machd').addEventListener('click',e=>{const b=e.target.closest('[data-mhome]');if(b)bringHome(b.dataset.mrepo,b.dataset.mhome);else if(e.target.closest('[data-tk]'))$('#machd').close()});
 async function healthPost(path,body){
   hlMsg='Working…';renderHealth();
   try{hlMsg=((await post(path,{repo:st.repo,...body})).out||'').trim()}catch(e){hlMsg=e.message}
@@ -2133,25 +2188,26 @@ $('#gmoded').addEventListener('change',e=>{const row=e.target.closest('.gmo');if
 function renderBuild(){
   const T=st.tickets||[], m=model(), agents=st.agents||[];
   renderQs($('#bqs'));
-  const act=T.filter(t=>t.state==='building'||t.state==='review').sort((a,b)=>(Date.parse(a.started||0)||0)-(Date.parse(b.started||0)||0)||(a.id<b.id?-1:1));
-  const builders=agents.filter(a=>a.role==='builder').length, free=st.conduct?Math.max(0,st.lanes-builders):0;
+  const acts=T.filter(t=>t.state==='building'||t.state==='review').sort((a,b)=>(Date.parse(a.started||0)||0)-(Date.parse(b.started||0)||0)||(a.id<b.id?-1:1)), act=acts.filter(t=>!t.aw), PO=(st.parts||[]).filter(p=>p.state==='out');
+  const inPart=p=>t=>t.aw&&t.part===p, atPart=p=>a=>a.on===p.on&&(!p.repo||a.name.startsWith(p.repo+'/'));
+  const builders=agents.filter(a=>a.role==='builder'&&!a.on).length, free=st.conduct?Math.max(0,st.lanes-builders):0;
   const NU=new Map((st.next_up||[]).map((id,i)=>[id,i])), nu=t=>NU.has(t.id)?NU.get(t.id):1e9;
-  const ready=m.U.filter(t=>t.state==='ready').sort((a,b)=>(nu(a)-nu(b))||(FF.has(b.id)-FF.has(a.id))||((a.priority||2)-(b.priority||2))||(m.down.get(b.id).size-m.down.get(a.id).size)||(a.id<b.id?-1:1));
+  const ready=m.U.filter(t=>t.state==='ready'&&!t.aw).sort((a,b)=>(nu(a)-nu(b))||(FF.has(b.id)-FF.has(a.id))||((a.priority||2)-(b.priority||2))||(m.down.get(b.id).size-m.down.get(a.id).size)||(a.id<b.id?-1:1));
   const d0=new Date();d0.setHours(0,0,0,0);
   const today=T.filter(t=>t.landed_at&&Date.parse(t.landed_at)>=d0.getTime()).length, nb=act.filter(t=>t.state==='building').length;
-  $('#bhero').html=`<div class="hstat live${act.length?' on':''}"><span class="livedot"></span>${act.length?'Live':'Idle'}</div>
-    <div class="hstat"><b>${nb}</b><span>building</span></div><div class="hstat"><b>${act.length-nb}</b><span>in review</span></div>
+  $('#bhero').html=`<div class="hstat live${acts.length?' on':''}"><span class="livedot"></span>${acts.length?'Live':'Idle'}</div>
+    <div class="hstat"><b>${nb}</b><span>building</span></div><div class="hstat"><b>${act.length-nb}</b><span>in review</span></div>${PO.map(p=>`<div class="hstat" title="Tickets that ${esc(p.on)} is building"><b>${(p.count||{}).building||0}</b><span>building on ${esc(p.on)}</span></div>`).join('')}
     ${st.conduct?`<div class="hstat"><b>${free}</b><span>of ${st.lanes} lane${st.lanes===1?'':'s'} free</span></div>`:'<div class="hstat"><b>off</b><span>agents</span></div>'}
     <div class="hstat"><b>${ready.length}</b><span>ready</span></div>
     <a class="hstat" href="#jobs" title="See every running job: how long it has run, its CPU and memory"><b>${(st.jobs||[]).length}</b><span>job${(st.jobs||[]).length===1?'':'s'} running ›</span></a><span class="hsp"></span>
     <div class="hstat"><b>${today}</b><span>landed today</span></div>
     <div class="hstat"><b>${m.F.end.size?when(m.now,m.F.span):'—'}</b><span>all landed (forecast)</span></div>
     <div class="hstat"><b>$${(st.cost||0).toFixed(2)}</b><span>spent</span></div>`;
-  const crew=agents.filter(a=>!a.ticket);
-  $('#crew').html=crew.length?'<span class="muted">Also running</span>'+crew.map(a=>`<button class="crewc" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><span class="livedot"></span><b>${esc(a.role)}</b><span class="muted">${a.doing?say(a.tool,a.doing):'starting'}</span></button>`).join(''):'';
-  const tiles=act.map(t=>{const rev=t.state==='review'&&!t.agent&&agents.find(a=>a.role==='reviewer');const ag=t.agent||(rev?rev.name:'');
+  const crew=agents.filter(a=>!a.ticket&&!a.on), crewBtn=a=>`<button class="crewc" data-agent="${esc(a.name)}" title="Watch ${esc(a.name)}"><span class="livedot"></span><b>${esc(a.role)}</b><span class="muted">${a.doing?say(a.tool,a.doing):a.on?ago(a.started):'starting'}</span></button>`;
+  $('#crew').html=crew.length?'<span class="muted">Also running</span>'+crew.map(crewBtn).join(''):'';
+  const tile=t=>{const rev=t.state==='review'&&!t.agent&&agents.find(a=>a.role==='reviewer'&&(a.on||'')===(t.on||''));const ag=t.agent||(rev?rev.name:'');
     const quiet=!!t.agent&&!t.waiting&&(t.stale||(t.doing_at&&Date.now()-Date.parse(t.doing_at)>10*60e3));
-    return {key:t.id,focused:!!focusTag(t),agent:ag,board:ag?'':t.id,cls:`tile s-${t.state}${stackCls(t)}${quiet?' quiet':t.waiting||!ag?' held':''}${ag&&!t.waiting?' live':''}${['',' att-warn',' att-bad'][limits(t).level]}`,html:tileInner(t,m,rev,quiet)}});
+    return {key:t.id,focused:!!focusTag(t),agent:ag,board:ag?'':t.id,cls:`tile s-${t.state}${stackCls(t)}${quiet?' quiet':t.waiting||!ag?' held':''}${ag&&!t.waiting?' live':''}${['',' att-warn',' att-bad'][limits(t).level]}`,html:tileInner(t,m,rev,quiet)}}, tiles=act.map(tile);
   // Focused cards come first under their own heading; a rule and a second heading set the rest apart below them.
   const sec=(key,cls,html)=>({key,sec:1,cls:'tsec '+cls,html:`<h2>${html}</h2>`}), focused=tiles.filter(x=>x.focused), rest=tiles.filter(x=>!x.focused);
   ready.slice(0,free).forEach((t,i)=>rest.push({key:'free'+i,cls:'tile free',html:freeInner(t)}));
@@ -2159,10 +2215,15 @@ function renderBuild(){
   const items=focused.length?[sec('#focused','fo','Focus'),...focused,...(rest.length?[sec('#other','rest','Other')]:[]),...rest]:rest;
   if(!items.length){
     const w=m.U.filter(t=>t.state==='waiting').length,h=m.U.filter(t=>t.state==='hold').length;
-    items.push({key:'empty',cls:'tile empty',html:!st.conduct?`<b>Agents are off for this repository.</b><div>Nothing is being built. ${ready.length?`${ready.length} ticket${ready.length===1?' is':'s are'} ready.`:''}</div><div><a class="btnl" data-lanes="${opts().lanes}">Start ${opts().lanes} lanes</a></div>`
-      :m.U.length?`<b>Nothing is being built right now.</b><div>${w} ticket${w===1?' waits':'s wait'} on others${h?`, ${h} on hold`:''}. <a class="link" data-mode="plan">Plan</a> shows what blocks them.</div>`
+    items.push({key:'empty',cls:'tile empty',html:!st.conduct?`<b>Agents are off for this repository.</b><div>Nothing is being built${PO.length?' here':''}. ${ready.length?`${ready.length} ticket${ready.length===1?' is':'s are'} ready.`:''}</div><div><a class="btnl" data-lanes="${opts().lanes}">Start ${opts().lanes} lanes</a></div>`
+      :m.U.length?`<b>Nothing is being built ${PO.length?'here ':''}right now.</b><div>${w} ticket${w===1?' waits':'s wait'} on others${h?`, ${h} on hold`:''}. <a class="link" data-mode="plan">Plan</a> shows what blocks them.</div>`
       :`<b>Everything has landed.</b><div>Ask an agent to plan more work; it shows up here as it is built.</div>`});
   }
+  // What each machine that has a part of the project builds, under its name: its tickets at work and its other agents.
+  for(const p of PO){const c=p.count||{}, on=agents.filter(atPart(p)), ts=acts.filter(inPart(p)), more=on.filter(a=>!ts.some(t=>t.agent===a.name));
+    const say=[c.building?`${c.building} building`:'',c.review?`${c.review} in review`:'',c.ready?`${c.ready} ready`:'',c.waiting?`${c.waiting} waiting`:'',c.hold?`${c.hold} on hold`:'',c.landed?`${c.landed} landed there`:'',c.away?`${c.away} not seen there yet`:''].filter(Boolean).join(' · ');
+    items.push(sec('#on '+(p.repo||'')+' '+p.on,'rest',`On ${esc(p.on)} <span>${p.repo?`a part of ${esc(p.repo)}: `:''}${say||'no tickets'}</span>${p.err?`<span class="pill bad" title="${esc(p.err)}">${esc(quietPart(p))}</span>`:''}`),...ts.map(tile));
+    if(more.length)items[items.length-1-ts.length].html+=`<div class="crew">${more.map(crewBtn).join('')}</div>`}
   reconcile($('#tiles'),items);built=true;
   $('#upnext').html=(ready.slice(0,8).map((t,i)=>`<div class="nx" data-board="${esc(t.id)}" title="${esc(plain(t.summary||t.title))}"><span class="pos">${i+1}</span><div style="min-width:0"><div class="nxt"><span class="mono">${esc(t.id)}</span> ${mdInline(t.title)}</div><div class="nxs">${t.priority===1?'<span class="p1">P1</span> · ':''}${t.files_of?'waits on the files of '+esc(t.files_of):esc(t.milestone||'')}</div></div><span class="muted small" title="Tickets it unblocks">+${m.down.get(t.id).size}</span></div>`).join('')+(ready.length>8?`<div class="muted small" style="padding-top:6px">and ${ready.length-8} more ready</div>`:'')||`<div class="muted">Nothing ready.</div>`);
   const landed=T.filter(t=>t.state==='landed'&&t.landed_at).sort((a,b)=>Date.parse(b.landed_at)-Date.parse(a.landed_at)).slice(0,8);
@@ -2209,10 +2270,11 @@ function tileInner(t,m,rev,quiet){
   if(sv)now=sv.html;
   else if(t.waiting)now=`<div class="now held"><span class="tn">wait</span><span class="nt">${esc(t.waiting)}</span><span class="age" data-since="${esc(t.wait_since)}"></span></div>`;
   else if(t.agent&&t.doing)now=`<div class="now${fresh?' typing':''}"><span class="tn">${esc(t.tool||'says')}</span><span class="nt" title="${esc(t.tool?t.doing:plain(t.doing))}">${t.tool?esc(t.doing):mdInline(t.doing)}</span><span class="age" title="${quiet?'quiet this long':'on this step this long'}" data-since="${esc(quiet?t.doing_at:t.doing_since||t.doing_at)}"></span></div>`;
+  else if(t.aw&&t.agent)now=`<div class="now"><span class="tn">${esc(t.on)}</span><span class="nt">its builder works there${t.heard?' · heard '+esc(t.heard)+' ago':''}</span></div>`;
   else if(rev)now=`<div class="now"><span class="tn">review</span><span class="nt">${esc(rev.name)}: ${rev.doing?say(rev.tool,rev.doing):'reviewing the queue'}</span></div>`;
   else if(t.state==='review')now='<div class="now held"><span class="tn">queue</span><span class="nt">waiting for a reviewer</span></div>';
   else if(t.cut)now='<div class="now held"><span class="tn">—</span><span class="nt">its start was cut off (a restart): it starts again in the next free lane</span></div>';
-  else now=`<div class="now held"><span class="tn">—</span><span class="nt">no daemon agent on it${t.heard?' · heard '+esc(t.heard)+' ago':''}</span></div>`;
+  else now=`<div class="now held"><span class="tn">—</span><span class="nt">${t.aw?`no agent of ${esc(t.on)} on it`:'no daemon agent on it'}${t.heard?' · heard '+esc(t.heard)+' ago':''}</span></div>`;
   const L=limits(t),k=n=>Math.round(n/1000)+'k';
   const flag=L.level?`<div class="flag ${L.level===2?'bad':'warn'}">${L.why.map(w=>`<span>⚠ ${esc(w)}</span>`).join('')}</div>`:'';
   const runs=(t.runs||[]).length;
@@ -2221,7 +2283,7 @@ function tileInner(t,m,rev,quiet){
   const stats=(t.agent||t.tokens?tokCtx(t,L,gauge):'')+(t.agent?usage(t,stat):'');
   const pills=`${t.attempts>1?` <span class="pill warn">try ${t.attempts}</span>`:''}${t.bounces?` <span class="pill warn">bounced ${t.bounces}</span>`:''}${t.fail_runs?` <span class="pill${failed?' bad':''}" role="button" tabindex="0" data-tkfails="${esc(t.id)}" title="Each run of its checks that failed, and why${failed?': its latest checks fail':': its latest checks pass'}">✗ ${plural(t.fail_runs,'failed check')} ›</span>`:''}`;
   const foot=`<div class="tfoot">${sv&&sv.wait?now:''}${stats?`<div class="tstats">${stats}</div>`:''}<div class="tbar">${focusBtn(t,el)}${watchBtn(t)}<span class="fb go">${t.agent||rev?'Watch the agent':'Open the ticket'}<i aria-hidden="true">›</i></span></div></div>`;
-  return `${timeline(t)}<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${focusTag(t)?' '+focusTag(t):''}${watchTag(t)?' '+watchTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${sv&&sv.wait?'':ph+now}${relay(t)}${flag}${foot}`;
+  return `${timeline(t)}<div class="top"><div class="who"><div class="tid"><span class="sdot"></span>${esc(t.id)}${t.priority===1?' <span class="p1">P1</span>':''}${focusTag(t)?' '+focusTag(t):''}${watchTag(t)?' '+watchTag(t):''}${t.aw?' '+thereTag(t):''}${mergeTag(t)?' '+mergeTag(t):''}${pills}</div><div class="tms">${esc(t.milestone||'')}${t.epic?' · '+esc(epicName(t.epic)):''}</div></div>${ring}</div><div class="ttl">${mdInline(t.title)}</div>${desc(t)}${sv&&sv.wait?'':ph+now}${relay(t)}${flag}${foot}`;
 }
 // sparkLine: samples as a small line chart over the latest value, a dot on its newest point; top is the least the
 // chart's height stands for. '' under two samples.
@@ -2259,7 +2321,7 @@ const watchBtn=t=>!OPEN_ST(t.state)&&!t.watch?'':t.watch
   :`<button type="button" class="fb wt" data-act="watch" data-id="${esc(t.id)}" title="Watch ${esc(t.id)}: every event about it comes to you as a notification in its own thread, whatever Settings tick" aria-label="Watch ${esc(t.id)}">${BELL}</button>`;
 const ticketFocused=t=>{const [rp,id]=fkey(t.id);return isFocus(rp,['id:'+id])};
 const focusButton=(t,cls='')=>`<button type="button" class="${cls}${ticketFocused(t)?' on':''}" data-act="${ticketFocused(t)?'unfocus':'focus'}" data-id="${esc(t.id)}" title="${ticketFocused(t)?'Remove this ticket’s focus group; other focus groups stay':'Focus on this ticket and its dependencies; other work still fills free lanes'}">${ticketFocused(t)?'Focused · stop':'Focus'}</button>`;
-const focusBtn=(t,el)=>!['building','review'].includes(t.state)||el<30?'':focusButton(t,'fb fo');
+const focusBtn=(t,el)=>t.aw||!['building','review'].includes(t.state)||el<30?'':focusButton(t,'fb fo');
 // The owner's focus (swairm focus): its terms read as words, whether one is set, and setting it. Under All a key is
 // "repo/name"; a focus is set on its own project.
 const FK={epic:'feature',type:'type',milestone:'milestone',area:'area',label:'label',id:'ticket'};
@@ -2319,7 +2381,7 @@ function reconcile(box,items){
   });
   for(const [k,el] of have){
     const t=(st.tickets||[]).find(x=>x.id===k);
-    if(t&&t.state==='landed'){el._leaving=true;el.className='tile landed';delete el.dataset.agent;el.insertAdjacentHTML('beforeend','<div class="stamp"><span>✓</span>Landed</div>');setTimeout(()=>el.remove(),2600)}
+    if(t&&(t.state==='landed'||t.state==='built')){el._leaving=true;el.className='tile landed';delete el.dataset.agent;el.insertAdjacentHTML('beforeend','<div class="stamp"><span>✓</span>Landed'+(t.aw?' there':'')+'</div>');setTimeout(()=>el.remove(),2600)}
     else el.remove();
   }
 }
@@ -2743,7 +2805,7 @@ function Files(steps){
 const FILTERS=[['all','Everything'],['messages','Messages'],['edit','Edits'],['command','Commands'],['errors','Errors']];
 const TX={name:null,gen:0,full:false,cfo:new Set()};
 function txReset(name,row){
-  Object.assign(TX,{name,row,items:[],data:null,missing:false,tab:'activity',filter:'all',q:'',atBottom:row==null,sel:row,scrollSel:row!=null,next:0,live:true,limited:null,loaded:false,
+  Object.assign(TX,{name,row,items:[],data:null,missing:false,down:'',tab:'activity',filter:'all',q:'',atBottom:row==null,sel:row,scrollSel:row!=null,next:0,live:true,limited:null,loaded:false,
     open:new Set(row!=null?[String(row)]:[]),closed:new Set(),checkClosed:new Set(),gopen:new Map(),outAll:new Set(),noImg:new Set(),fileOpen:null,m:null,mN:-1,f:null,fKey:''});
   TX.gen++;
 }
@@ -2775,6 +2837,7 @@ async function txPull(gen){
     const r=await fetch(`/api/agent?repo=${encodeURIComponent(st?.repo||repo)}&name=${encodeURIComponent(TX.name)}&after=${TX.next}`);
     if(gen!==TX.gen)return;
     if(r.status===404){TX.missing=true;TX.loaded=true;txRender();return}
+    TX.down=r.ok?'':(await r.text()).trim();if(gen!==TX.gen)return;if(TX.down)txRender();
     if(r.ok){const d=await r.json();if(gen!==TX.gen)return;ok=true;
       TX.data=d;TX.live=d.live;if(d.limited)TX.limited=d.limited;
       if(d.items.length){TX.next=d.total;TX.items=TX.items.concat(d.items)}
@@ -2830,7 +2893,7 @@ function txRender(){
   const tk=a.ticket&&(st?.tickets||[]).find(t=>t.id===a.ticket);
   const start=a.started?Date.parse(a.started):null,end=running?Date.now():a.ended?Date.parse(a.ended):null;
   $('#tx').classList.toggle('full',TX.full);
-  setHTML('#txTitle',`<i class="sw s-${status}"></i><h3>${esc(a.name)}</h3><span class="pill s-${status}">${status==='failed'?'exit '+a.exit:status}</span><span class="muted small">${esc(a.role||'')}</span><span class="right"></span>`+
+  setHTML('#txTitle',`<i class="sw s-${status}"></i><h3>${esc(a.name)}</h3>${TX.name.includes('@')&&!a.name.includes('@')?`<span class="pill" title="It runs on ${esc(TX.name.split('@').pop())}">${esc(TX.name.split('@').pop())}</span>`:''}<span class="pill s-${status}">${status==='failed'?'exit '+a.exit:status}</span><span class="muted small">${esc(a.role||'')}</span><span class="right"></span>`+
     `<button class="icon-btn" data-txfull title="${TX.full?'Back to the sidebar':'Full screen'}">${TX.full?'⤡':'⤢'}</button><button class="icon-btn" data-txclose title="Close (Esc)">✕</button>`);
   setHTML('#txStats',[a.ticket?`<span><a class="link" data-board="${esc(a.ticket)}" title="Open the ticket on the board"><b>${esc(a.ticket)}</b></a> ${mdInline(tk?.title||'')}</span>`:`<span><b>${esc(a.role||'agent')}</b></span>`,
     start&&end?`<span>⏱ ${fmtDur(end-start)}</span>`:'',`<span>${plural(m.steps.length,'step')}</span>`,m.fileCount?`<span>${plural(m.fileCount,'file')} changed</span>`:'',
@@ -2839,12 +2902,12 @@ function txRender(){
     a.context?`<span>${Math.round(a.context/1000)}k context</span>`:'',(d?.result?.cost||a.cost_usd)?`<span>$${(d?.result?.cost||a.cost_usd).toFixed(2)}</span>`:''].join(''));
   let why='';if(d?.resume){if(running)why='It is still running: resume it after it ends, or two sessions would work in one worktree.';else if(d.cwd_gone)why='Its worktree was removed after it landed, so the session cannot be resumed there. This transcript is the record.'}
   setHTML('#txActions',(d?.resume?`<button data-copy="${esc(d.resume)}" ${why?'disabled':''} title="${esc(why||d.resume)}">Copy resume command</button>`:'')+
-    (d?`<a href="/api/agent/log?repo=${encodeURIComponent(st?.repo||repo)}&name=${encodeURIComponent(a.name)}" target="_blank" title="The agent's stream log, as the daemon wrote it">Raw log</a>`:'')+
+    (d?`<a href="/api/agent/log?repo=${encodeURIComponent(st?.repo||repo)}&name=${encodeURIComponent(TX.name)}" target="_blank" title="The agent's stream log, as the daemon wrote it">Raw log</a>`:'')+
     `<button data-copy="${esc(location.origin+location.pathname+pageURL())}" title="A link to this transcript${TX.sel!=null?' at the selected row':''}">Copy link</button>`+
     (d?.file?`<button data-copy="${esc(d.file)}" title="${esc(d.file)}">Copy session file path</button>`:'')+
-    (tk&&OPEN_ST(tk.state)?focusButton(tk):'')+
+    (tk&&!tk.aw&&OPEN_ST(tk.state)?focusButton(tk):'')+
     (tk&&(OPEN_ST(tk.state)||tk.watch)?`<button data-act="${tk.watch?'unwatch':'watch'}" data-id="${esc(tk.id)}" title="${tk.watch?'Its notifications go back to what Settings tick':`Every event about ${esc(tk.id)} comes to you as a notification in its own thread, whatever Settings tick`}">${tk.watch?'Stop watching':'Watch ticket'}</button>`:''));
-  {const can=a.ticket&&a.role==='builder'&&tk&&OPEN_ST(tk.state),f=$('#txSend'),inp=$('#txSendIn');f.hidden=!can;
+  {const can=a.ticket&&a.role==='builder'&&tk&&OPEN_ST(tk.state)&&tk.state!=='built',f=$('#txSend'),inp=$('#txSendIn');f.hidden=!can;
     if(can){f.dataset.id=a.ticket;inp.placeholder=running?`Message ${a.name}: it reads it after its next step`:`Message for the next builder of ${a.ticket}`}}
   setHTML('#txTabs',`<button data-txtab="activity" class="${TX.tab==='activity'?'on':''}">Activity</button><button data-txtab="result" class="${TX.tab==='result'?'on':''}">Result${d?.result?' ✓':''}</button>`+
     `<button data-txtab="files" class="${TX.tab==='files'?'on':''}">Files${m.fileCount?' '+m.fileCount:''}</button><button data-txtab="task" class="${TX.tab==='task'?'on':''}">Task</button>`);
@@ -2852,7 +2915,9 @@ function txRender(){
   setHTML('#txFbtns',FILTERS.map(([k,l])=>`<button data-txf="${k}" class="${TX.filter===k?'on':''}">${l}</button>`).join(''));
   let h='';
   if(TX.missing)h='<p class="muted center">There is no record of this agent in this repository.</p>';
+  else if(TX.down&&!TX.items.length)h=`<p class="muted center">${esc(TX.down)}</p>`;
   else if(TX.tab==='activity'){
+    if(TX.down)h+=`<div class="tx-limited">${esc(TX.down)}. This is what it had sent before.</div>`;
     if(TX.limited)h+=`<div class="tx-limited">This transcript is too big to show whole (${(TX.limited.bytes/1048576).toFixed(1)} MB): only the newest ${TX.limited.shown} of ${TX.limited.of} entries are here, so the step and file counts cover only those. The full transcript is at <code>${esc(TX.limited.file)}</code></div>`;
     if(!m.entries.length)h+=`<p class="muted center">${!TX.loaded?'Loading transcript…':running?'Starting…':'Nothing in this transcript.'}</p>`;
     if(flat)h+=flat.length?flat.map(x=>x.kind==='tool'?Step(x):x.kind==='thinking'?Thinking(x):Entry(x,m.t0)).join(''):'<p class="muted center">Nothing matches.</p>';
@@ -2931,7 +2996,7 @@ document.addEventListener('click',e=>{
   // An action button wins over the tile or card it sits in.
   const ac=e.target.closest('[data-act]');if(ac){const id=ac.dataset.id,k=ac.dataset.act;
     if(['hold','bounce','msg'].includes(k)){ACT={id,kind:k};reAct();return}
-    if(k==='accept'&&!confirm(`Land ${id} on ${st.base||'the base'} now?`))return;
+    if(k==='accept'&&!confirm(`Land ${id} on ${(t=>t&&t.aw?'the line '+t.on+' builds on':st.base||'the base')((st.tickets||[]).find(t=>t.id===id))} now?`))return;
     ac.disabled=true;act(id,k);return}
   const wj=e.target.closest('[data-wjob]');if(wj){e.preventDefault();jobsAt(wj.dataset.wjob);return}
   const wt=e.target.closest('[data-wtk]');if(wt){e.preventDefault();openTicket(wt.dataset.wtk);return}
@@ -2978,7 +3043,7 @@ let PJ=null,pjAct=0,pjRows=[];
 function pjRender(){
   const q=($('#pjq')?.value||'').trim().toLowerCase(), pl=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
   const P=(PJ||(st?.repos||[]).map(n=>({name:n}))).filter(p=>p.name.toLowerCase().includes(q));
-  const sum=p=>{if(p.total===undefined)return '';const b=[p.conduct?pl(p.lanes,'lane'):'agents off'];if(p.machine)b.unshift('on '+esc(p.machine));
+  const sum=p=>{if(p.total===undefined)return '';const b=[p.conduct?pl(p.lanes,'lane'):'agents off'];if(p.machine)b.unshift('on '+esc(p.machine));for(const x of p.parts||[])b.push('a part on '+esc(x));
     if(p.building)b.push(`${p.building} building`);if(p.review)b.push(`${p.review} in review`);
     if(p.questions)b.push(`<span class="warn">${pl(p.questions,'question')}</span>`);if(p.gate==='red')b.push('<span class="bad">gate red</span>');
     b.push(`${p.landed}/${p.total} landed`);return b.join(' · ')};

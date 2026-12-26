@@ -116,6 +116,8 @@ type boardTicket struct {
 	Net       []int      `json:"net,omitempty"`        // and network samples (KB so far, macOS)
 	CtxS      []int      `json:"ctx_s,omitempty"`      // and its context at each sample
 	TokS      []int      `json:"tok_s,omitempty"`      // and its own tokens at each sample
+	On        string     `json:"on,omitempty"`         // the machine that builds it in a part (State is Away), and its state there
+	There     string     `json:"there,omitempty"`      // as shown there; "": not seen there yet
 	Dates     [][]any    `json:"dates,omitempty"`      // its dates, kept small for the poll: unix seconds, what, note (cut), by, and its link where it has one
 }
 
@@ -164,6 +166,7 @@ type boardAgent struct {
 	Cmd     string    `json:"cmd,omitempty"`
 	DoingAt time.Time `json:"doing_at,omitzero"`
 	Since   time.Time `json:"doing_since,omitzero"`
+	On      string    `json:"on,omitempty"` // the machine it runs on, when it builds a part there
 }
 
 type boardState struct {
@@ -204,6 +207,7 @@ type boardState struct {
 	Init      string         `json:"init,omitempty"`      // the project arrived here and its init has not passed: "running", or why it failed (init.go)
 	Guest     string         `json:"guest,omitempty"`     // the machine the project is built here for
 	Machines  []boardMachine `json:"machines,omitempty"`  // the machines this one is paired with, and whether each answers
+	Parts     []boardPart    `json:"parts,omitempty"`     // the parts of the project other machines build, or that wait for their merge
 	RC        boardRC        `json:"rc"`                  // this machine's Remote Control (boardrc.go)
 }
 
@@ -823,6 +827,7 @@ func boardHandler() http.Handler {
 	mux.HandleFunc("POST /api/health/ignore", func(w http.ResponseWriter, req *http.Request) { boardHealthAct(w, req, "ignore") })
 	mux.HandleFunc("POST /api/health/check", func(w http.ResponseWriter, req *http.Request) { boardHealthAct(w, req, "check") })
 	settingsRoutes(mux)   // the Settings window: every setting, and saving some as swairm config does
+	partRoutes(mux)       // the header's Bring home for a part (boardpart.go)
 	rcRoutes(mux)         // the header's Phone control: Remote Control (boardrc.go)
 	return awayProxy(mux) // a project built on another machine is answered by that machine (away.go)
 }
@@ -976,6 +981,8 @@ func (r *Repo) boardState() boardState {
 	sums := r.summaries()
 	areas := loadConfig(r.Main).Areas // read each time: the daemon keeps a repository open for days
 	wins := r.windows()
+	away := r.partView()
+	st.Agents = append(st.Agents, away.agents...)
 	for _, t := range ts {
 		bt := boardTicket{ID: t.ID, Title: t.Title, Milestone: t.Milestone, Epic: t.Epic, Labels: t.Labels, Areas: areasOf(t, areas), Type: t.Type, State: shown(t, idx),
 			Priority: prio(t), Deps: t.Deps, Cost: t.Cost, LandedAt: t.LandedAt, Updated: t.Updated, Bounces: t.Bounces,
@@ -988,6 +995,9 @@ func (r *Repo) boardState() boardState {
 			bt.Agent, bt.Context, bt.Tool, bt.Doing, bt.Cmd, bt.DoingAt, bt.DoingFrom, bt.CPU, bt.Mem, bt.Net, bt.CtxS, bt.TokS = a.Name, a.Context, a.Tool, a.Doing, a.Cmd, a.DoingAt, a.Since, a.CPU, a.Mem, a.Net, a.CtxS, a.TokS
 		}
 		bt.Agents, bt.Runs, bt.Tokens = worked[t.ID], runs[t.ID], tokens[t.ID]
+		if t.State == Away {
+			away.show(&bt, t)
+		}
 		bt.MaxContext = t.MaxContext.Tokens()
 		if lim := r.Cfg.limits(t, wins[models[t.ID]]); lim.Max != r.Cfg.MaxContext || lim.Tokens != r.Cfg.TokenWarn || lim.Asked > 0 {
 			bt.CtxMax, bt.CtxStop, bt.TokWarn, bt.CtxAsked = lim.Max, lim.Stop, lim.Tokens, lim.Asked
@@ -1012,6 +1022,7 @@ func (r *Repo) boardState() boardState {
 		st.Cost += t.Cost
 		st.Tickets = append(st.Tickets, bt)
 	}
+	st.Parts = away.parts
 	st.Pace, st.PaceN = pace(ts)
 	st.Epics = r.epics(ts)
 	for _, q := range r.questions() {

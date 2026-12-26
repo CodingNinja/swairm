@@ -112,6 +112,8 @@ type boardMachine struct {
 	Up     bool     `json:"up"`               // it answered at the daemon's last look
 	Builds []string `json:"builds,omitempty"` // this machine's projects it builds
 	For    []string `json:"for,omitempty"`    // its projects that are built here
+
+	Parts []machinePart `json:"parts,omitempty"` // the parts of this machine's projects it builds
 }
 
 // boardMachines are the machines this one is paired with, for the board: the daemon looks at each on every pass
@@ -125,6 +127,7 @@ func boardMachines() []boardMachine {
 			m.Up = x.err == nil && time.Since(x.at) < 3*awayEvery
 		}
 		m.Builds, m.For = projectsWith(n)
+		m.Parts = partsOn(n)
 		out = append(out, m)
 	}
 	return out
@@ -341,12 +344,16 @@ func anyAway() bool {
 }
 
 // awayProxy wraps the board's API: a request about a project that is built on another machine is answered by
-// that machine's board, so every view and action of the board works on it. The state and the project menu are
+// that machine's board, so every view and action of the board works on it; so is one about a ticket or an agent of
+// a part that another machine builds, when the project itself is built here (partTarget). The state and the project menu are
 // not passed on: they hold every project, each from where it is built (cachedBoard).
 func awayProxy(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		path := req.URL.Path
-		if !strings.HasPrefix(path, "/api/") || path == "/api/state" || path == "/api/projects" || path == "/api/ping" || !anyAway() {
+		if callerOf(req).Name != "" { // a paired machine, known by its key: its board checked its own page
+			req.Header.Set("X-Swairm", "1")
+		}
+		if !strings.HasPrefix(path, "/api/") || path == "/api/state" || path == "/api/projects" || path == "/api/ping" || !anyAway() && len(withParts()) == 0 {
 			next.ServeHTTP(w, req)
 			return
 		}
@@ -386,8 +393,24 @@ func awayProxy(next http.Handler) http.Handler {
 			}
 		}
 		r, a, ok := awayNamed(repo)
+		var ask partAsk
 		if !ok {
-			next.ServeHTTP(w, req)
+			if ask, ok = partTarget(path, get); !ok {
+				next.ServeHTTP(w, req)
+				return
+			}
+		}
+		if req.Method == http.MethodPost && req.Header.Get("X-Swairm") != "1" { // another site's page, as in boardHandler
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if ask.r != nil {
+			set("repo", ask.r.Name())
+			set(ask.key, ask.val)
+			if body != nil {
+				raw, _ = json.Marshal(body)
+			}
+			servePart(w, req, next, ask, q, raw)
 			return
 		}
 		var send io.Reader
@@ -408,17 +431,22 @@ func awayProxy(next http.Handler) http.Handler {
 			return
 		}
 		defer resp.Body.Close()
-		for _, k := range []string{"Content-Type", "Content-Length", "Cache-Control"} {
-			if v := resp.Header.Get(k); v != "" {
-				w.Header().Set(k, v)
-			}
-		}
-		w.WriteHeader(resp.StatusCode)
-		io.Copy(w, resp.Body)
+		passOn(w, resp)
 		if req.Method == http.MethodPost {
 			forget(r)
 		}
 	})
+}
+
+// passOn answers a board request with another machine's reply to it.
+func passOn(w http.ResponseWriter, resp *http.Response) {
+	for _, k := range []string{"Content-Type", "Content-Length", "Cache-Control"} {
+		if v := resp.Header.Get(k); v != "" {
+			w.Header().Set(k, v)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	io.Copy(w, resp.Body)
 }
 
 // awayAct sends one of the board's actions about r to the machine that builds it: what the board does for every

@@ -160,6 +160,10 @@ func mergeInto(st *boardState, s boardState, n string, events *[]string, paceSum
 		t.Runs = runs
 		st.Tickets = append(st.Tickets, t)
 	}
+	for _, x := range s.Parts {
+		x.Repo, x.Merge = n, p(x.Merge)
+		st.Parts = append(st.Parts, x)
+	}
 	for _, e := range s.Epics {
 		e.ID = p(e.ID)
 		st.Epics = append(st.Epics, e)
@@ -187,17 +191,18 @@ func mergeInto(st *boardState, s boardState, n string, events *[]string, paceSum
 
 // project is one repository's line in the board's project menu.
 type project struct {
-	Name      string `json:"name"`
-	Conduct   bool   `json:"conduct"`
-	Lanes     int    `json:"lanes"`
-	Building  int    `json:"building"`
-	Review    int    `json:"review"`
-	Ready     int    `json:"ready"`
-	Landed    int    `json:"landed"`
-	Total     int    `json:"total"`
-	Questions int    `json:"questions"`
-	Gate      string `json:"gate,omitempty"`
-	Machine   string `json:"machine,omitempty"` // the machine that builds it, when it is not this one
+	Name      string   `json:"name"`
+	Conduct   bool     `json:"conduct"`
+	Lanes     int      `json:"lanes"`
+	Building  int      `json:"building"`
+	Review    int      `json:"review"`
+	Ready     int      `json:"ready"`
+	Landed    int      `json:"landed"`
+	Total     int      `json:"total"`
+	Questions int      `json:"questions"`
+	Gate      string   `json:"gate,omitempty"`
+	Machine   string   `json:"machine,omitempty"` // the machine that builds it, when it is not this one
+	Parts     []string `json:"parts,omitempty"`   // the machines that build a part of it
 }
 
 func projects(names []string) []project {
@@ -213,7 +218,11 @@ func projects(names []string) []project {
 			pr.Gate = s.Gate.State
 		}
 		for _, t := range s.Tickets {
-			switch t.State {
+			state := t.State
+			if state == Away && t.There != Landed { // landed there waits for its merge: it counts in the total only
+				state = t.There
+			}
+			switch state {
 			case Building:
 				pr.Building++
 			case InReview:
@@ -222,6 +231,11 @@ func projects(names []string) []project {
 				pr.Ready++
 			case Landed:
 				pr.Landed++
+			}
+		}
+		for _, p := range s.Parts {
+			if p.State != partHome {
+				pr.Parts = append(pr.Parts, p.On)
 			}
 		}
 		out = append(out, pr)
