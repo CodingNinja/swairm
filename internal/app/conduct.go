@@ -465,7 +465,7 @@ func (s *supervisor) pending() bool {
 	ts := s.r.all()
 	idx := byID(ts)
 	for _, t := range ts {
-		if st := shown(t, idx); st == "ready" && time.Now().After(t.NotBefore) || st == InReview && s.lastReview != reviewKey(ts) {
+		if st := shown(t, idx); st == "ready" && time.Now().After(t.NotBefore) || st == InReview && waitsMerge(t, idx) == "" && s.lastReview != reviewKey(ts) {
 			return true
 		}
 	}
@@ -549,10 +549,12 @@ reviewers, so never start agents and never build tickets yourself. Your swairm c
 Your last message is one line: what you answered and what you changed. You are restarted fresh whenever something
 new comes up.`
 
+// reviewKey names the tickets a reviewer can accept now: one that waits for its part's merge is not among them.
 func reviewKey(ts []*Ticket) string {
 	var ids []string
+	idx := byID(ts)
 	for _, t := range ts {
-		if t.State == InReview {
+		if t.State == InReview && waitsMerge(t, idx) == "" {
 			ids = append(ids, t.ID)
 		}
 	}
