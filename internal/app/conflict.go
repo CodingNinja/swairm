@@ -52,10 +52,10 @@ type resolvedLoss struct {
 // checkResolution is "" when the resolution of the recorded conflict kept what the base changed in the files that
 // conflicted, and then clears the record; otherwise it is what the builder is told. It runs once the ticket sits
 // on the base (swairm done, after its rebase), so the resolution is in. Files the ticket's undoes names are meant
-// to lose the base's change.
+// to lose the base's change. A merge ticket resolves two lines, not its own patch: it is not checked.
 func (r *Repo) checkResolution(t *Ticket, wt string) string {
 	c := t.Conflict
-	if c == nil {
+	if c == nil || t.Merges != "" {
 		return ""
 	}
 	head := rev(wt, "HEAD")

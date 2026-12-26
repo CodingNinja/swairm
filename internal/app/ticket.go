@@ -1304,7 +1304,7 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 				if p[2] == "text" && v == "" {
 					return errors.New("an acceptance line needs its text")
 				}
-				if p[2] == "run" && r.isGate(v) {
+				if p[2] == "run" && r.isGate(v) && t.Merges == "" {
 					return r.refuseGateChecks(&Ticket{ID: t.ID, Accept: Checks{{ID: p[1], Run: v}}})
 				}
 				was := "(new line)"

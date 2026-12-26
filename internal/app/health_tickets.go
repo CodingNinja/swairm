@@ -262,7 +262,7 @@ func checkTicketGateCheck(r *Repo) []Finding {
 	var out []Finding
 	for _, t := range r.ticketsIn(Open, Building, InReview, Hold) {
 		for _, c := range t.Accept {
-			if r.refuseGateChecks(&Ticket{ID: t.ID, Accept: Checks{c}}) == nil {
+			if r.refuseGateChecks(&Ticket{ID: t.ID, Merges: t.Merges, Accept: Checks{c}}) == nil {
 				continue
 			}
 			out = append(out, Finding{ID: t.ID + ":" + c.ID,

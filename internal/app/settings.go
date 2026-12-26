@@ -45,7 +45,7 @@ type settingsView struct {
 // settingChoices and settingKeys: the values a text setting takes, and the keys a map setting knows.
 var (
 	settingChoices = map[string][]string{"merge_strategy": mergeStrategies, "gate_mode": gateModes}
-	settingKeys    = map[string][]string{"agent_models": {"builder", "reviewer", "conductor", "investigator", "answerer"}}
+	settingKeys    = map[string][]string{"agent_models": {"builder", "reviewer", "conductor", "investigator", "answerer", "merger"}}
 	// settingChecks: a list setting edited as boxes to tick, and the only values it takes.
 	settingChecks   = map[string][]notifyTag{"notify_tags": notifyTags}
 	settingProfiles = map[string][]notifyProfile{"notify_tags": notifyProfiles}

@@ -21,6 +21,8 @@ base           branch tickets land on (default main, else master)
 merge_strategy how a ticket lands, always rebased onto the base first, which then fast-forwards: "squash"
                (default) one commit "<id>: <title>"; "rebase" the ticket's own commits; "merge" a merge commit
                over them. Builders resolve a conflict by rebasing, never by merging the base in
+merge_check    the command a merge ticket, which merges what another machine built, must pass before it lands: a
+               build and a quick test that both sides still work together (none: only that no conflict marker is left)
 gate           the full test command, run on the base by itself (gate_mode) and on request (swairm gate)
 gate_mode      when the gate runs by itself, always only if tickets have landed since its last run:
                "schedule" (default) once a day at gate_at; "idle" when the machine is quiet (gate_load), at most
@@ -95,7 +97,7 @@ conductor_away minutes: a conductor session counts as there this long after its 
 token_warn     the board flags a ticket past this many tokens, red at twice; tokens are priced as input: output
                ×5, cache writes ×1.25, cache reads ×0.1 (default 1500000)
 agent_models   model per role: {"builder": "sonnet", "conductor": "...", "reviewer": "...", "answerer": "opus"};
-               a ticket's model wins
+               a ticket's model wins. merger: the builder of a merge ticket (default fable)
 conduct        false: creating tickets does not turn agents on
 agent_tools    the tools a claude agent loads (default Bash, Read, Edit, Write)
 agent_mcp      true: agents keep their MCP servers
@@ -127,7 +129,8 @@ type Config struct {
 	Base string `json:"base"` // base branch; default: main, else master, else the main checkout's branch
 	// MergeStrategy is how a ticket lands once rebased onto the base: squash (default), rebase or merge.
 	MergeStrategy string `json:"merge_strategy"`
-	Gate          string `json:"gate"` // the full test command run on the base, by itself in its mode and on request
+	MergeCheck    string `json:"merge_check"` // a merge ticket's check beside the one for conflict markers (merge.go)
+	Gate          string `json:"gate"`        // the full test command run on the base, by itself in its mode and on request
 	// When the gate runs by itself (see GateMode): the mode, and one value for each mode that has one.
 	GateMode  string `json:"gate_mode"`  // schedule (default), idle, every, manual
 	GateAt    string `json:"gate_at"`    // schedule: local time "HH:MM" of the daily run (default 03:00)
@@ -165,7 +168,7 @@ type Config struct {
 	Answerers      int               `json:"answerers"`      // questions to the conductor answered at once, each by its own agent (default 3, -1 none)
 	ConductorAway  int               `json:"conductor_away"` // minutes a conductor session counts as there after its last command (default 10)
 	TokenWarn      int               `json:"token_warn"`     // the board flags a ticket past this many priced tokens, red at twice (default 1500000)
-	Models         map[string]string `json:"agent_models"`   // model per role: builder, conductor, reviewer, investigator, answerer (a ticket's model wins)
+	Models         map[string]string `json:"agent_models"`   // model per role: builder, conductor, reviewer, investigator, answerer, merger (a ticket's model wins)
 	Conduct        *bool             `json:"conduct"`        // false: creating tickets does not turn agents on
 	// A claude agent loads only these tools (default Bash, Read, Edit, Write) and no MCP servers; agent_mcp true
 	// leaves the MCP servers on. Both cut the context every agent starts with.

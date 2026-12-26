@@ -42,8 +42,9 @@ func handedOver(t *Ticket) bool {
 	return t != nil && t.State == Open && !t.HandedOver.IsZero() && time.Since(t.HandedOver) < handOverHold
 }
 
-// holding: the ticket's scope and locks keep other tickets off its files.
-func holding(t *Ticket) bool { return live(t) || handedOver(t) }
+// holding: the ticket's scope and locks keep other tickets off its files. A merge ticket's never do: it changes what
+// a whole line changed (merge.go).
+func holding(t *Ticket) bool { return (live(t) || handedOver(t)) && t.Merges == "" }
 
 var (
 	globMu    sync.Mutex
@@ -214,7 +215,7 @@ func (r *Repo) claimFilesLocked(id string, paths []string) (busy map[string]stri
 func (r *Repo) takeFile(id, path string) bool {
 	got := false
 	withLock(r.p("files.lock"), func() error {
-		if t, _ := r.load(id); live(t) && !r.neverLocked(path) && r.owner(path, id) == "" {
+		if t, _ := r.load(id); live(t) && holding(t) && !r.neverLocked(path) && r.owner(path, id) == "" {
 			got = writeJSON(r.lockFile(path), fileLock{Path: path, Ticket: id, At: time.Now()}) == nil
 		}
 		return nil
@@ -322,6 +323,9 @@ func (r *Repo) filesBusy(t *Ticket, h holders, locks []fileLock) string {
 
 // filesBusyOn is filesBusy with the entry of t's scope that the other ticket owns.
 func (r *Repo) filesBusyOn(t *Ticket, h holders, locks []fileLock) (owner, entry string) {
+	if t.Merges != "" {
+		return "", ""
+	}
 	for _, s := range t.Scope {
 		if o := r.ownsIn(s, t.ID, h, locks); o != "" {
 			return o, s
@@ -505,6 +509,13 @@ func cmdStart(e *Env, r *Repo, args []string) int {
 			return e.fail(gerr)
 		}
 	}
+	if t.Merges != "" {
+		if err := r.beginMerge(t); err != nil {
+			r.unmarkStart(id)
+			return e.fail(err)
+		}
+		t, _ = r.load(id)
+	}
 	if !e.holdStart {
 		r.unmarkStart(id)
 	}
@@ -617,9 +628,9 @@ func (r *Repo) claimNext(lent bool) (string, error) {
 
 // startOrder is the order tickets start in (decision 0033). First a ticket whose builder handed over at its context
 // limit: its work is going on and it holds its files (handedOver). Then by rank: a fix for a red base (milestone "fix", filed by
-// the gate), a ticket someone waits on (wait.go's awaitedSet) and its deps, the owner's focus (focus.go) and its deps,
+// the gate), a merge ticket, a ticket someone waits on (wait.go's awaitedSet) and its deps, the owner's focus (focus.go) and its deps,
 // then the rest. Within a rank a ticket whose builder went quiet is
-// taken over before new work starts. The first three ranks are work to get through as fast as possible, so the
+// taken over before new work starts. All ranks but the last are work to get through as fast as possible, so the
 // ticket at the head of the longest chain of unfinished tickets waiting on it goes first, then priority; the rest go
 // by priority, then by that chain. Last, id. Once both a gate's fix and a ticket a builder held a lane waiting for
 // sat behind 44 other priority-1 tickets that sort first by id.
@@ -632,16 +643,18 @@ func (r *Repo) startOrder(ts []*Ticket) startOrder {
 	return startOrder{r.awaitedSet(ts), r.endFocusIfDone(ts), chainDepth(ts)}
 }
 
-const restRank = 3
+const restRank = 4
 
 func (o startOrder) rank(t *Ticket) int {
 	switch {
 	case t.Milestone == "fix":
 		return 0
-	case o.awaited[t.ID]:
+	case t.Merges != "":
 		return 1
-	case o.focused[t.ID]:
+	case o.awaited[t.ID]:
 		return 2
+	case o.focused[t.ID]:
+		return 3
 	}
 	return restRank
 }
@@ -746,6 +759,11 @@ func (r *Repo) card(e *Env, t *Ticket, mode string, idx map[string]*Ticket) {
 	if t.Brief != "" {
 		e.say("brief: %s", t.Brief)
 	}
+	if t.Merges != "" {
+		for _, l := range r.mergeCard(t) {
+			e.say("%s", l)
+		}
+	}
 	if ks := ownNames(t.Extra); len(ks) > 0 {
 		e.say("also on the ticket: %s (swairm ticket show %s)", strings.Join(ks, ", "), t.ID)
 	}
@@ -836,27 +854,35 @@ func cmdSave(e *Env, r *Repo, args []string) int {
 	}
 	wt := r.WorktreePath(t.ID)
 	if mustGit(wt, "merge-base", "HEAD", r.Cfg.Base) != rev(wt, r.Cfg.Base) {
-		if c, err := rebase(wt, r.Cfg.Base); len(c) > 0 {
+		if c, err := r.ontoBase(t, wt, r.Cfg.Base); len(c) > 0 {
 			r.noteConflict(t.ID, wt, c)
-			e.say("CONFLICT ahead: %s changed on %s. Fix it while it is small: git rebase %s, resolve, git add, git rebase --continue%s", strings.Join(c, " "), r.Cfg.Base, r.Cfg.Base, r.changedBy(wt, c))
+			e.say("CONFLICT ahead: %s changed on %s. Fix it while it is small: %s%s", strings.Join(c, " "), r.Cfg.Base, r.conflictFix(t), r.changedBy(wt, c))
 		} else if err != nil {
-			e.say("WARN rebase: %v", err)
+			e.say("WARN %s: %v", r.Cfg.Base, err)
 		}
+	}
+	if m := withMarkers(wt, t); len(m) > 0 {
+		e.say("WARN conflict markers are still in: %s", strings.Join(m, " "))
 	}
 	e.say("SAVED %s %s", t.ID, short(rev(wt, "HEAD")))
 	return 0
 }
 
-// commit stages everything, checks file ownership, commits and logs the note.
+// commit stages everything, checks file ownership (a merge ticket owns none), commits and logs the note.
 func (r *Repo) commit(e *Env, t *Ticket, note string) (bool, bool) {
 	wt := r.WorktreePath(t.ID)
 	if _, err := git(wt, "add", "-A"); err != nil {
 		e.fail(err)
 		return false, false
 	}
-	changed := lines(mustGit(wt, "diff", "--name-only", r.Cfg.Base+"...HEAD"))
 	staged := lines(mustGit(wt, "diff", "--cached", "--name-only"))
-	if busy := r.claimFiles(t.ID, append(changed, staged...)); len(busy) > 0 {
+	claim := func(staged []string) map[string]string {
+		if t.Merges != "" {
+			return nil
+		}
+		return r.claimFiles(t.ID, append(lines(mustGit(wt, "diff", "--name-only", r.Cfg.Base+"...HEAD")), staged...))
+	}
+	if busy := claim(staged); len(busy) > 0 {
 		for p, o := range busy {
 			e.say("BUSY %s is owned by %s (it has been told). Undo your change to it, or say what you need (swairm msg %s \"...\") and swairm wait free:%s.", p, o, o, p)
 			mark := r.p("seen", fmt.Sprintf("busy-%x", sha1.Sum([]byte(t.ID+"|"+o+"|"+p))))
@@ -869,7 +895,7 @@ func (r *Repo) commit(e *Env, t *Ticket, note string) (bool, bool) {
 		return false, false
 	}
 	committed := false
-	if len(staged) > 0 {
+	if len(staged) > 0 || t.Merges != "" && merging(wt) { // a merge resolved to what the branch had changes no file
 		msg := note
 		if msg == "" {
 			msg = "save"
@@ -880,7 +906,7 @@ func (r *Repo) commit(e *Env, t *Ticket, note string) (bool, bool) {
 		}
 		committed = true
 		// Locks follow what the branch changes now: a change undone in this commit gives its file back.
-		r.claimFiles(t.ID, lines(mustGit(wt, "diff", "--name-only", r.Cfg.Base+"...HEAD")))
+		claim(nil)
 	}
 	if note != "" || committed { // a save without a note still counts as heard: the ticket's time of last change moves
 		r.update(t.ID, func(t *Ticket) error {
@@ -939,13 +965,17 @@ func cmdDone(e *Env, r *Repo, args []string) int {
 		return 1
 	}
 	wt := r.WorktreePath(t.ID)
-	if c, err := rebase(wt, r.Cfg.Base); len(c) > 0 {
+	if c, err := r.ontoBase(t, wt, r.Cfg.Base); len(c) > 0 {
 		r.event("CONFLICTED %s %s", t.ID, strings.Join(c, " ")) // the shared-files health check counts these
 		r.noteConflict(t.ID, wt, c)
-		e.say("CONFLICT with %s in: %s%s\nfix: git rebase %s (never git merge), resolve those files, git add, git rebase --continue, then swairm done", r.Cfg.Base, strings.Join(c, " "), r.changedBy(wt, c), r.Cfg.Base)
+		e.say("CONFLICT with %s in: %s%s\nfix: %s, then swairm done", r.Cfg.Base, strings.Join(c, " "), r.changedBy(wt, c), r.conflictFix(t))
 		return 1
 	} else if err != nil {
 		return e.fail(err)
+	}
+	if why := lineMissing(t, wt); why != "" {
+		e.say("%s", why)
+		return 1
 	}
 	head := rev(wt, "HEAD")
 	t, _ = r.load(t.ID)
@@ -1026,7 +1056,8 @@ func cmdDone(e *Env, r *Repo, args []string) int {
 // that differs between that commit and head came from the base, in files the ticket changes neither now nor then.
 // Without it a ticket with long checks never lands while others keep landing: one fix passed three
 // times in two hours and every unrelated landing sent it back to the end of the heavy-slot queue. What the
-// combination breaks, the gate catches. Returns how many files the base changed under it.
+// combination breaks, the gate catches. The files the line of a merge ticket changes count as its own, also where
+// it resolved them to what the base has. Returns how many files the base changed under it.
 func (r *Repo) stillPasses(wt string, t *Ticket, head string) (int, bool) {
 	if t.ResultsFor == "" || t.ResultsFor == head || len(t.Results) != countRun(t) || len(t.Results) == 0 {
 		return 0, false
@@ -1047,6 +1078,11 @@ func (r *Repo) stillPasses(wt string, t *Ticket, head string) (int, bool) {
 	mine := map[string]bool{}
 	for _, f := range append(lines(then), lines(mustGit(wt, "diff", "--name-only", r.Cfg.Base+"...HEAD"))...) {
 		mine[f] = true
+	}
+	if t.Merges != "" {
+		for _, f := range lines(mustGit(wt, "diff", "--name-only", r.forkOf(wt, t.Merges), t.Merges)) {
+			mine[f] = true
+		}
 	}
 	ms := lines(moved)
 	for _, f := range ms {
@@ -1213,9 +1249,42 @@ func (r *Repo) changedBy(wt string, files []string) string {
 
 // changedIn is changedBy for the commits of a range.
 func (r *Repo) changedIn(wt, rng string, files []string) string {
+	who, ids := r.whoChanged(wt, rng, files)
+	if len(who) == 0 {
+		return ""
+	}
+	s := "\nchanged there by: " + strings.Join(who, ", ")
+	if len(ids) > 0 {
+		s += "; why: swairm ticket show " + ids[0]
+	}
+	return s
+}
+
+// whoChanged names who changed files in the commits of a range, at most five, newest first, and the tickets' ids.
+func (r *Repo) whoChanged(wt, rng string, files []string) (who, ids []string) {
+	for i, c := range r.commitsIn(wt, rng, files...) {
+		if i == 5 {
+			who = append(who, "...")
+			break
+		}
+		if t, err := r.load(c.id); c.id != "" && err == nil {
+			who, ids = append(who, fmt.Sprintf("%s %q", c.id, t.Title)), append(ids, c.id)
+		} else {
+			who = append(who, fmt.Sprintf("%s %q", c.hash, c.subject))
+		}
+	}
+	return who, ids
+}
+
+// commitBy is a commit and the ticket it names, "" when none.
+type commitBy struct{ hash, subject, id string }
+
+// commitsIn is the commits of a range that change files (none given: all of them), newest first, one per ticket. The
+// ticket is the one in the commit's Agent-Task trailer or its "<id>: " subject.
+func (r *Repo) commitsIn(wt, rng string, files ...string) []commitBy {
 	out := mustGit(wt, append([]string{"log", "--format=%h%x00%s%x00%(trailers:key=Agent-Task,valueonly,separator=%x20)", rng, "--"}, files...)...)
 	seen := map[string]bool{}
-	var who, ids []string
+	var cs []commitBy
 	for _, l := range lines(out) {
 		f := strings.SplitN(l, "\x00", 3)
 		if len(f) < 3 {
@@ -1233,24 +1302,9 @@ func (r *Repo) changedIn(wt, rng string, files []string) string {
 			continue
 		}
 		seen[key] = true
-		if len(who) == 5 {
-			who = append(who, "...")
-			break
-		}
-		if t, err := r.load(id); id != "" && err == nil {
-			who, ids = append(who, fmt.Sprintf("%s %q", id, t.Title)), append(ids, id)
-		} else {
-			who = append(who, fmt.Sprintf("%s %q", f[0], f[1]))
-		}
+		cs = append(cs, commitBy{f[0], f[1], id})
 	}
-	if len(who) == 0 {
-		return ""
-	}
-	s := "\nchanged there by: " + strings.Join(who, ", ")
-	if len(ids) > 0 {
-		s += "; why: swairm ticket show " + ids[0]
-	}
-	return s
+	return cs
 }
 
 // landTries is how many times a landing is built again because the base moved while it was built.
@@ -1299,7 +1353,7 @@ func (r *Repo) land(id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	r.update(id, func(t *Ticket) error {
+	done, uerr := r.update(id, func(t *Ticket) error {
 		t.State, t.Commit, t.LandedAt, t.Bounce = Landed, commit, time.Now(), ""
 		return nil
 	})
@@ -1307,6 +1361,9 @@ func (r *Repo) land(id string) (string, error) {
 	os.Remove(r.p("alive", id))
 	r.event("LANDED %s %s", id, short(commit))
 	r.afterLanding(id)
+	if t.Merges != "" && uerr == nil {
+		r.merged(done)
+	}
 	return commit, nil
 }
 
@@ -1314,6 +1371,9 @@ func (r *Repo) land(id string) (string, error) {
 // merge_strategy says. It returns old when the ticket changes nothing. A commit that would change a path the
 // ticket's own commits do not is refused: landing it would undo a change on the base.
 func (r *Repo) landingCommit(t *Ticket, wt, old string) (string, error) {
+	if t.Merges != "" {
+		return r.mergeLanding(t, wt, old)
+	}
 	own, err := git(wt, "diff", "--name-only", "--no-renames", old+"...HEAD")
 	if err != nil {
 		return "", err
@@ -1327,12 +1387,8 @@ func (r *Repo) landingCommit(t *Ticket, wt, old string) (string, error) {
 	if n == "0" {
 		return old, nil
 	}
-	title := t.ID + ": " + t.Title
-	msg := title + "\n\n"
-	if l := len(t.Log); l > 0 {
-		msg += t.Log[l-1].Text + "\n\n"
-	}
-	msg += "Agent-Task: " + t.ID
+	msg := landMessage(t)
+	title, _, _ := strings.Cut(msg, "\n")
 	commit := ""
 	switch r.Cfg.MergeStrategy {
 	case "rebase": // the ticket's own commits, as they are
@@ -1362,6 +1418,15 @@ func (r *Repo) landingCommit(t *Ticket, wt, old string) (string, error) {
 		return "", fmt.Errorf("nothing landed: %s's landing would also change %s, which its own commits do not change, so it would undo that change on %s. Run swairm done again; if it says this again, tell the conductor (swairm ask conductor \"...\")", t.ID, fewIDs(extra), r.Cfg.Base)
 	}
 	return commit, nil
+}
+
+// landMessage is the message of the commit a ticket lands as: its id and title, its last note and its trailer.
+func landMessage(t *Ticket) string {
+	msg := t.ID + ": " + t.Title + "\n\n"
+	if l := len(t.Log); l > 0 {
+		msg += t.Log[l-1].Text + "\n\n"
+	}
+	return msg + "Agent-Task: " + t.ID
 }
 
 // beyondOwn names the paths commit changes against base that are not in own, the paths the ticket's own commits
@@ -1405,8 +1470,10 @@ func (r *Repo) landAndSay(e *Env, id string) (int, string) {
 	case errors.As(err, &ce):
 		r.event("CONFLICTED %s %s", id, strings.Join(ce.files, " ")) // the shared-files health check counts these
 		r.noteConflict(id, r.WorktreePath(id), ce.files)
-		e.say("CONFLICT with %s in: %s (it moved while landing)%s\nfix: git rebase %s (never git merge), resolve, git add, git rebase --continue, then swairm done", r.Cfg.Base, strings.Join(ce.files, " "), r.changedBy(r.WorktreePath(id), ce.files), r.Cfg.Base)
-		return 1, "landing hit a conflict with the base: rebase and resolve it, then swairm done"
+		t, _ := r.load(id)
+		fix := r.conflictFix(t)
+		e.say("CONFLICT with %s in: %s (it moved while landing)%s\nfix: %s, then swairm done", r.Cfg.Base, strings.Join(ce.files, " "), r.changedBy(r.WorktreePath(id), ce.files), fix)
+		return 1, "landing hit a conflict with the base: " + fix + ", then swairm done"
 	case err != nil:
 		return e.fail(err), "landing failed: " + err.Error()
 	}

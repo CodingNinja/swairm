@@ -102,6 +102,7 @@ type supervisor struct {
 	// the pass, it held up the repository's reaping, context limits and lane changes for as long.
 	resetting map[string]bool
 	resetDone chan resetEnd
+	merging   map[string]bool // claimed merge tickets a job lands without an agent (merge.go); each counts as a lane
 }
 
 // resetEnd is a worktree_reset that has ended: the ticket, its builder's task with the reset's result first, and
@@ -248,8 +249,9 @@ func newSupervisor(r *Repo, e *Env, lanes int) (*supervisor, error) {
 	writeJSON(r.p("conduct.json"), map[string]any{"pid": os.Getpid(), "lanes": lanes, "started": time.Now()})
 	e.say("CONDUCTING %s with %d lanes (agent %q, wrap-up at %dk context)", r.Name(), lanes, r.Cfg.Agent, r.Cfg.MaxContext/1000)
 	s := &supervisor{r: r, e: e, lanes: lanes, agents: map[string]*running{}, pauseFor: time.Duration(r.Cfg.PauseMinutes) * time.Minute,
-		answerFails: map[int]int{}, handedOver: map[int]time.Time{}, resetting: map[string]bool{}, resetDone: make(chan resetEnd)}
+		answerFails: map[int]int{}, handedOver: map[int]time.Time{}, resetting: map[string]bool{}, resetDone: make(chan resetEnd), merging: map[string]bool{}}
 	s.adopt()
+	s.adoptMerges()
 	s.recount()
 	r.seedWindows()
 	return s, nil
@@ -259,6 +261,7 @@ func newSupervisor(r *Repo, e *Env, lanes int) (*supervisor, error) {
 func (s *supervisor) tick(stopping bool) bool {
 	s.reap()
 	launched := s.resetsEnded(false)
+	s.mergesEnded()
 	can := !stopping && !s.limited() && time.Now().After(s.pauseUntil) && s.online() && !s.r.initWaits() // nothing is built before a project that arrived is set up (init.go)
 	if can && s.fill() {
 		launched = true
@@ -392,7 +395,7 @@ func (r *Repo) agentBin() error {
 func (s *supervisor) count(role string) int {
 	n := 0
 	if role == "builder" {
-		n = len(s.resetting) // claimed, its builder starts once its worktree_reset ends
+		n = len(s.resetting) + len(s.merging) // claimed: its builder starts once its worktree_reset ends, or it needs none
 	}
 	for _, x := range s.agents {
 		if x.a.Role == role {
@@ -402,8 +405,20 @@ func (s *supervisor) count(role string) int {
 	return n
 }
 
-// idle: no agent runs and no claimed ticket waits for its worktree_reset to end.
-func (s *supervisor) idle() bool { return len(s.agents) == 0 && len(s.resetting) == 0 }
+// idle: no agent runs, no claimed ticket waits for its worktree_reset to end and no clean merge is landing.
+func (s *supervisor) idle() bool {
+	return len(s.agents) == 0 && len(s.resetting) == 0 && len(s.merging) == 0
+}
+
+// build starts a claimed ticket's builder, or lands it without one when it is a merge that was clean.
+func (s *supervisor) build(id, task string, lent bool) {
+	if !s.landMerge(id) {
+		s.launch("builder", id, s.r.WorktreePath(id), roleText("builder"), task, "")
+	}
+	if lent {
+		s.r.event("LANE %s starts beside the %d full lanes: a builder waiting on it lends its lane", id, s.lanes)
+	}
+}
 
 // startReset runs the repository's worktree_reset in a claimed ticket's worktree in a goroutine of its own, so the
 // pass goes on; the builder starts when it ends (resetsEnded). The goroutine has its own copy of the repository:
@@ -433,10 +448,7 @@ func (s *supervisor) resetsEnded(wait bool) bool {
 			}
 		}
 		delete(s.resetting, x.id)
-		s.launch("builder", x.id, s.r.WorktreePath(x.id), roleText("builder"), x.task, "")
-		if x.lent {
-			s.r.event("LANE %s starts beside the %d full lanes: a builder waiting on it lends its lane", x.id, s.lanes)
-		}
+		s.build(x.id, x.task, x.lent)
 		launched = true
 	}
 	return launched
@@ -495,10 +507,7 @@ fill:
 			s.startReset(id, task, lent)
 			continue
 		}
-		s.launch("builder", id, s.r.WorktreePath(id), roleText("builder"), task, "")
-		if lent {
-			s.r.event("LANE %s starts beside the %d full lanes: a builder waiting on it lends its lane", id, s.lanes)
-		}
+		s.build(id, task, lent)
 	}
 	ts := s.r.all()
 	if key := reviewKey(ts); key != "" && s.count("reviewer") == 0 && (key != s.lastReview || time.Since(s.reviewAt) > time.Duration(s.r.Cfg.ReviewEvery)*time.Minute) {

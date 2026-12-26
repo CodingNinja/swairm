@@ -256,8 +256,11 @@ func (r *Repo) wholeSuite(run string) string {
 func (r *Repo) isGate(run string) bool { return r.wholeSuite(run) != "" }
 
 // refuseGateChecks: no ticket checks with a command the gate runs (the gate's own fix ticket is filed by addTicket
-// and may, when it cannot tell which tests failed).
+// and may, when it cannot tell which tests failed; a merge ticket may, as it tests a whole line's changes).
 func (r *Repo) refuseGateChecks(t *Ticket) error {
+	if t.Merges != "" {
+		return nil
+	}
 	for _, c := range t.Accept {
 		if p := r.wholeSuite(c.Run); p != "" {
 			return fmt.Errorf("REFUSED %s: check %s runs `%s`, which the gate runs (the whole suite). A check tests only this ticket's changes: name the test files, packages or paths it touches. The gate runs the full suite on %s %s", t.ID, c.ID, p, r.Cfg.Base, r.gateMode().again())
@@ -270,7 +273,7 @@ func (r *Repo) refuseGateChecks(t *Ticket) error {
 func (r *Repo) narrowTickets(ts []*Ticket) []string {
 	var ids []string
 	for _, t := range ts {
-		if t.State != Open && t.State != Building {
+		if t.State != Open && t.State != Building || t.Merges != "" {
 			continue
 		}
 		for _, c := range t.Accept {
