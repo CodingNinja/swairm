@@ -11,6 +11,7 @@ on the website's [What's new](https://codingninja.github.io/swairm/whats-new.htm
   tickets want the same files, more builders only waited for each other. A paired machine can now build a part of
   the project on a line of commits of its own while the rest is built here, and swairm merges the two
   ([decision 0097](decisions/0097-a-part-of-a-project-is-built-on-another-machine-and-merged-back.md)).
+  The website has [a page about it](https://codingninja.github.io/swairm/features/parts.html).
   - **Sending.** `swairm send <machine> <terms>` sends the tickets the terms pick, as `swairm focus` picks them
     (`epic:<feature>`, `label:`, `id:`), with the unfinished tickets they wait for. Only their builders are stopped,
     and what those had not committed goes along. A ticket in review stays here. A machine builds one part of a

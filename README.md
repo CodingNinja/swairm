@@ -47,6 +47,7 @@ Each area has a page on the website with all its features, commands, settings an
 | [Focus](https://codingninja.github.io/swairm/features/focus.html) | build a feature, label, filter or single ticket first |
 | [The board](https://codingninja.github.io/swairm/features/board.html) | Build, Board, Features, Map, Timeline, Insights and Jobs for every repository; live agent transcripts; All projects |
 | [More machines](https://codingninja.github.io/swairm/features/machines.html) | pair a second machine on your network with one code, send it a whole project or a part of one, and keep watching and steering from the machine you sit at |
+| [Two machines, one project](https://codingninja.github.io/swairm/features/parts.html) | one feature is built on a second machine on a line of commits of its own while the rest is built here; swairm merges the two, with an agent that knows both sides when they conflict and with none when they don't; `spread` sends features by itself |
 | [Settings](https://codingninja.github.io/swairm/features/settings.html) | every limit is a setting: `swairm config`, `swairm.json`, or one window on the board; a remote agent can command your projects over MCP (`swairm mcp`); a second machine on your network builds whole projects, or a part of one (`swairm pair`, `swairm send`) |
 
 ## Install
