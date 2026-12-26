@@ -634,8 +634,22 @@ func (r *Repo) mergeOf(m partMark, tip string) (*Ticket, error) {
 	return r.fileMerge(mergeAsk{Line: tip, Fork: m.Fork, From: m.On, What: r.termWords(m.Terms), Theirs: theirs})
 }
 
-// termWords says what the terms of a part pick: a feature by its title.
+// termWords says what the terms of a part pick: a feature by its title. Tickets named one by one that are all of one
+// feature, as spread sends them, are said as that feature.
 func (r *Repo) termWords(terms []string) string {
+	feature := ""
+	for i, w := range terms {
+		id, ok := strings.CutPrefix(w, "id:")
+		if t, err := r.load(id); !ok || err != nil || t.Epic == "" || i > 0 && !strings.EqualFold(t.Epic, feature) {
+			feature = ""
+			break
+		} else {
+			feature = t.Epic
+		}
+	}
+	if feature != "" {
+		terms = []string{"epic:" + feature}
+	}
 	var ws []string
 	for _, w := range terms {
 		k, v, _ := strings.Cut(w, ":")

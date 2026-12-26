@@ -1205,6 +1205,14 @@ func ticketSet(e *Env, r *Repo, args []string) int {
 				if v == Away {
 					return errors.New("REFUSED away is not set by hand: a ticket is away while another machine builds it")
 				}
+				if t.Merges != "" && v != t.State { // the tickets of a part are landed with its merge ticket (parthome.go)
+					if v == Landed && !r.isAncestor(t.Merges, "refs/heads/"+r.Cfg.Base) {
+						return fmt.Errorf("REFUSED %s merges %s, which %s does not hold: swairm done lands it, with the line in it", t.ID, short(t.Merges), r.Cfg.Base)
+					}
+					if i := slices.IndexFunc(r.parts(), func(p partMark) bool { return p.Merge == t.ID }); v == Cancelled && i >= 0 {
+						return fmt.Errorf("REFUSED %s merges the part built on %s, whose tickets wait for it: put it on hold instead (state=hold reason=...)", t.ID, r.parts()[i].On)
+					}
+				}
 				setHold = v == Hold && t.State != Hold || v == Hold && t.HoldReason == ""
 				t.State, t.HandedOver = v, time.Time{}
 				if v == Open { // a fresh start: no back-off left from earlier agents

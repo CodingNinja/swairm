@@ -158,8 +158,12 @@ func (p partMark) taken(project string) string {
 }
 
 // mayTake is mayReceive, for a part of the project too: a part never goes to a machine whose checkout follows the
-// project, not even one that follows it on the sender.
+// project, not even one that follows it on the sender. A machine that builds a part for one machine takes nothing of
+// the project from another.
 func mayTake(r *Repo, from string, part bool) string {
+	if g, ok := r.partGuest(); ok && g.For != from { // what arrives replaces the project's tickets here
+		return fmt.Sprintf("%s builds a part of %s for %s", machineName(), r.Name(), g.For)
+	}
 	if a, ok := r.away(); ok && part {
 		return fmt.Sprintf("%s follows %s, which is built on %s", machineName(), r.Name(), a.On)
 	}
