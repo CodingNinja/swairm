@@ -91,13 +91,14 @@ func (x *partPair) follow() partMark {
 	return p
 }
 
-// followed is follow for a machine that has to answer.
+// followed follows the part once, on a machine that has to answer, and never brings it home.
 func (x *partPair) followed() partMark {
 	x.t.Helper()
-	p := x.follow()
-	if p.Err != "" {
-		x.t.Fatalf("following the part: %s", p.Err)
+	p, _ := x.r.part(x.m.name)
+	if err := x.r.followPart(p); err != nil {
+		x.t.Fatalf("following the part: %v", err)
 	}
+	p, _ = x.r.part(x.m.name)
 	return p
 }
 

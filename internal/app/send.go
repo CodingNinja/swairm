@@ -60,6 +60,7 @@ type movingMark struct {
 	At      time.Time `json:"at"`
 	Conduct bool      `json:"conduct,omitempty"` // its agents were on here, with Lanes builder lanes
 	Lanes   int       `json:"lanes,omitempty"`
+	Tip     string    `json:"tip,omitempty"` // for a part that goes home: its line's tip as packed
 }
 
 // moving is the move the project is in, if it has not been given up for taking too long.
@@ -92,6 +93,7 @@ type moveMeta struct {
 	GitName  string    `json:"git_name,omitempty"`
 	GitEmail string    `json:"git_email,omitempty"`
 	Part     *partMeta `json:"part,omitempty"` // only a part of the project is sent, to be built on a line of its own (partsend.go)
+	Home     bool      `json:"home,omitempty"` // that part was built on the sender and comes back (parthome.go)
 	// Tag is the newest tag the base is built on, nil when there is none. It travels here and not in the bundle:
 	// there is no bundle when the receiver has every commit.
 	Tag *movedTag `json:"tag,omitempty"`
@@ -258,6 +260,9 @@ func (r *Repo) pack(to string, guest bool, have []string) (meta moveMeta, file s
 	}
 	if m, ok := r.moving(); ok {
 		return meta, "", fmt.Errorf("%s is on its way to %s already", r.Name(), m.To)
+	}
+	if g, ok := r.partGuest(); ok {
+		return meta, "", fmt.Errorf("%s builds only a part of %s, for %s", machineName(), r.Name(), g.For)
 	}
 	base := r.Cfg.Base
 	if rev(r.Main, "refs/heads/"+base) == "" {
@@ -468,11 +473,23 @@ func endedAgent(b []byte) []byte {
 	return out
 }
 
-// release marks the project away once the receiver holds it. Only the move that packed it can.
+// release marks the project away once the receiver holds it, or ends the part of it that was built here. Only the
+// move that packed it can. The move lock keeps a move from being released and given up at once.
 func (r *Repo) release(move string) error {
+	return withLock(r.p("move.lock"), func() error { return r.releaseHeld(move) })
+}
+
+func (r *Repo) releaseHeld(move string) error {
 	m, ok := r.moving()
 	if !ok || m.Move != move {
 		return fmt.Errorf("the move of %s was given up on %s: it is built there again", r.Name(), machineName())
+	}
+	if r.partEnded().Move == move { // it ended, and the clearing was cut off
+		r.clearPart(m)
+		return nil
+	}
+	if _, part := r.partGuest(); part {
+		return r.endPart(m)
 	}
 	if err := writeJSON(r.p("away.json"), awayMark{On: m.To, Since: time.Now(), Move: move, Conduct: m.Conduct, Lanes: m.Lanes}); err != nil {
 		return err
@@ -491,12 +508,19 @@ func (r *Repo) release(move string) error {
 
 // resume gives a move up: the project is built here again ("" gives up whichever move it is in).
 func (r *Repo) resume(move string) {
-	var m movingMark
-	if readJSON(r.p("moving.json"), &m) != nil || move != "" && m.Move != move {
-		return
-	}
-	os.Remove(r.p("moving.json"))
-	r.event("MOVE to %s given up: it is built here again", m.To)
+	withLock(r.p("move.lock"), func() error {
+		var m movingMark
+		if readJSON(r.p("moving.json"), &m) != nil || move != "" && m.Move != move {
+			return nil
+		}
+		if m.Move != "" && r.partEnded().Move == m.Move { // a part that went home stays there
+			r.clearPart(m)
+			return nil
+		}
+		os.Remove(r.p("moving.json"))
+		r.event("MOVE to %s given up: it is built here again", m.To)
+		return nil
+	})
 }
 
 // ---- the receiver ----
@@ -616,8 +640,15 @@ func stageMove(from string, body io.Reader) (meta moveMeta, err error) {
 	if p := meta.Part; p != nil && (p.Block <= 0 || p.Block%blockSize != 0) {
 		return meta, fmt.Errorf("the part came with no numbers of its own (%d)", p.Block)
 	}
+	home := meta.Home && meta.Part != nil
 	dir, r, why := receiveDir(meta.Name, meta.Rel, meta.Root)
-	if why == "" && r != nil {
+	switch {
+	case why != "":
+	case home && r == nil:
+		why = machineName() + " has no " + meta.Name
+	case home:
+		why = r.mayPartBack(from, meta.Part.Block)
+	case r != nil:
 		why = mayTake(r, from, meta.Part != nil)
 	}
 	if why != "" {
@@ -638,7 +669,9 @@ func stageMove(from string, body io.Reader) (meta moveMeta, err error) {
 		r = &own
 	}
 	stage := r.p("incoming", meta.Move)
-	os.RemoveAll(r.p("incoming")) // an earlier move that was never started
+	if !home { // two machines may bring their parts home at once
+		os.RemoveAll(r.p("incoming")) // an earlier move that was never started
+	}
 	if err := os.MkdirAll(stage, 0o755); err != nil {
 		return meta, err
 	}
@@ -695,8 +728,10 @@ func stageMove(from string, body io.Reader) (meta moveMeta, err error) {
 			return meta, fmt.Errorf("the commits of %s did not arrive", name)
 		}
 	}
-	if err := r.takeBase(meta.Base, meta.Refs[meta.Base]); err != nil {
-		return meta, err
+	if !home { // a part's line is merged, by its merge ticket
+		if err := r.takeBase(meta.Base, meta.Refs[meta.Base]); err != nil {
+			return meta, err
+		}
 	}
 	os.MkdirAll(incomingDir(), 0o700)
 	err = writeJSON(filepath.Join(incomingDir(), meta.Move+".json"), incoming{Move: meta.Move, Dir: r.Main, From: from, At: time.Now(), Meta: meta})
@@ -766,6 +801,11 @@ type startedReply struct {
 // copy, and its agents on as they were where it came from.
 func promoteMove(move string) (out startedReply, err error) {
 	recF := filepath.Join(incomingDir(), move+".json")
+	var staged incoming
+	if readJSON(recF, &staged) == nil && staged.home() {
+		back, err := finishReturn(staged.Move)
+		return startedReply{Name: staged.Meta.Name, Tickets: back.Landed + back.Left}, err
+	}
 	err = withLock(recF+".lock", func() error {
 		var rec incoming
 		if move == "" || move != filepath.Base(move) || readJSON(recF, &rec) != nil {
@@ -784,18 +824,7 @@ func promoteMove(move string) (out startedReply, err error) {
 			if name == meta.Base {
 				continue
 			}
-			wt := r.WorktreePath(strings.TrimPrefix(name, "swarm/"))
-			if fileExists(filepath.Join(wt, ".git")) && mustGit(wt, "symbolic-ref", "--quiet", "--short", "HEAD") == name {
-				// A worktree this machine kept from before: what was written in it since is put aside, never lost.
-				if mustGit(wt, "status", "--porcelain") != "" {
-					git(wt, "stash", "push", "--include-untracked", "--quiet", "-m", "swairm: before "+meta.Name+" came from "+rec.From)
-				}
-				if _, err := git(wt, "reset", "--hard", "--quiet", sha); err != nil {
-					return err
-				}
-				continue
-			}
-			if _, err := git(r.Main, "update-ref", "refs/heads/"+name, sha); err != nil {
+			if err := r.placeBranch(name, sha, rec.From); err != nil {
 				return err
 			}
 		}
@@ -854,7 +883,7 @@ func promoteMove(move string) (out startedReply, err error) {
 				lanes = f.Lanes
 			}
 			if meta.Part != nil {
-				lanes = cmp.Or(meta.Part.Lanes, lanes)
+				lanes = cmp.Or(meta.Part.Lanes, r.partEnded().Lanes, lanes)
 			}
 			r.conductOn(lanes)
 			out.Lanes = lanes
@@ -880,6 +909,21 @@ func promoteMove(move string) (out startedReply, err error) {
 		return nil
 	})
 	return out, err
+}
+
+// placeBranch puts a ticket's branch that came from another machine at its commit there.
+func (r *Repo) placeBranch(name, sha, from string) error {
+	wt := r.WorktreePath(strings.TrimPrefix(name, "swarm/"))
+	if fileExists(filepath.Join(wt, ".git")) && mustGit(wt, "symbolic-ref", "--quiet", "--short", "HEAD") == name {
+		// A worktree this machine kept from before: what was written in it since is put aside, never lost.
+		if mustGit(wt, "status", "--porcelain") != "" {
+			git(wt, "stash", "push", "--include-untracked", "--quiet", "-m", "swairm: before "+r.Name()+" came from "+from)
+		}
+		_, err := git(wt, "reset", "--hard", "--quiet", sha)
+		return err
+	}
+	_, err := git(r.Main, "update-ref", "refs/heads/"+name, sha)
+	return err
 }
 
 // takeTag adds the tag that came with the project. A tag of that name here stays as it is, and one that cannot be
@@ -932,6 +976,7 @@ func (r *Repo) takeAuthor(name, email string) string {
 // it released it. The command that started the move gets a moment to finish it first.
 func settleIncoming(e *Env) {
 	settleParts(e)
+	settleEnded()
 	for _, f := range listJSON(incomingDir()) {
 		var rec incoming
 		if readJSON(f, &rec) != nil || time.Since(rec.At) < 45*time.Second {
@@ -945,9 +990,17 @@ func settleIncoming(e *Env) {
 			e.say("%s MOVE of %s from %s dropped: %s", time.Now().Format(time.RFC3339), rec.Meta.Name, rec.From, why)
 		}
 		p, ok := peers()[rec.From]
+		if !ok && rec.home() {
+			continue // it may be all there is of the part: swairm send here <machine> --lost takes it
+		}
 		if !ok {
 			drop(rec.From + " is not paired any more")
 			continue
+		}
+		if rec.home() { // only its machine's plain word drops a part, not that it has no such project
+			if s, err := p.moved(rec.Meta.Name, rec.Move); err != nil || s == "moving" {
+				continue
+			}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		resp, err := p.do(ctx, http.MethodGet, "/moved?project="+url.QueryEscape(rec.Meta.Name)+"&move="+url.QueryEscape(rec.Move), nil, "")
@@ -1016,12 +1069,15 @@ func serveStart(w http.ResponseWriter, req *http.Request) {
 	json.NewEncoder(w).Encode(out)
 }
 
-// servePack packs a project that is built here for the machine that asks: it takes the project home.
+type packAsk struct {
+	Project string   `json:"project"`
+	Have    []string `json:"have"`           // commits the asker has
+	Part    int      `json:"part,omitempty"` // the block of the part it wants back, 0 for the whole project
+}
+
+// servePack packs a project that is built here, or a part of it, for the machine that asks: it takes it home.
 func servePack(w http.ResponseWriter, req *http.Request) {
-	var in struct {
-		Project string   `json:"project"`
-		Have    []string `json:"have"`
-	}
+	var in packAsk
 	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 1<<20)).Decode(&in); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -1030,7 +1086,13 @@ func servePack(w http.ResponseWriter, req *http.Request) {
 	if r == nil {
 		return
 	}
-	_, file, err := r.pack(callerOf(req).Name, false, in.Have)
+	var file string
+	var err error
+	if in.Part > 0 {
+		_, file, err = r.packHome(callerOf(req).Name, in.Part, in.Have)
+	} else {
+		_, file, err = r.pack(callerOf(req).Name, false, in.Have)
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
@@ -1071,7 +1133,9 @@ func serveMoved(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	state := "gone"
-	if m, ok := r.moving(); ok && m.Move == q.Get("move") {
+	if mv := q.Get("move"); mv != "" && r.partEnded().Move == mv {
+		state = "released"
+	} else if m, ok := r.moving(); ok && m.Move == q.Get("move") {
 		state = "moving"
 	} else if a, ok := r.away(); ok && a.Move == q.Get("move") {
 		state = "released"
@@ -1084,7 +1148,7 @@ func serveMoved(w http.ResponseWriter, req *http.Request) {
 // ---- swairm send ----
 
 // cmdSend moves this project: to a paired machine, which builds it from then on, or back here. With terms it sends
-// a part of it (partsend.go).
+// a part of it (partsend.go), and send here brings the parts back (parthome.go).
 func cmdSend(e *Env, r *Repo, args []string) int {
 	lost, bad, target := false, false, ""
 	var terms []string
@@ -1100,15 +1164,16 @@ func cmdSend(e *Env, r *Repo, args []string) int {
 			terms = append(terms, a)
 		}
 	}
-	if bad || target == "" || lost && target != "here" || target == "here" && len(terms) > 0 {
-		return e.usage("send <machine>   (it builds this project from now on)   ·   send <machine> <epic:E label:L ...>   (it builds that part of it)   ·   send here [--lost]   (bring it back)")
+	here := target == "here" // it takes one machine's name, no terms
+	if bad || target == "" || lost && !here || here && (len(terms) > 1 || strings.Contains(strings.Join(terms, ""), ":")) {
+		return e.usage("send <machine>   (it builds this project from now on)   ·   send <machine> <epic:E label:L ...>   (it builds that part of it)   ·   send here [<machine>] [--lost]   (bring it, or its parts, back)")
 	}
 	if os.Getenv("SWAIRM_AGENT") != "" {
 		e.say("REFUSED only the owner moves a project to another machine")
 		return 1
 	}
-	if target == "here" {
-		return sendHere(e, r, lost)
+	if here {
+		return sendHere(e, r, strings.ToLower(strings.Join(terms, "")), lost)
 	}
 	if len(terms) > 0 {
 		return sendPartTo(e, r, target, terms)
@@ -1246,8 +1311,15 @@ func (p Peer) startMove(move string) (st startedReply, err error) {
 	return st, err
 }
 
-func sendHere(e *Env, r *Repo, lost bool) int {
+func sendHere(e *Env, r *Repo, machine string, lost bool) int {
 	a, ok := r.away()
+	if ok && machine != "" && !strings.Contains(a.On, machine) {
+		e.say("NONE %s is built on %s, not on %s", r.Name(), a.On, machine)
+		return 1
+	}
+	if !ok && (machine != "" || len(r.parts()) > 0) {
+		return partsHere(e, r, machine, lost)
+	}
 	if !ok {
 		e.say("HERE %s is built on this machine", r.Name())
 		return 0

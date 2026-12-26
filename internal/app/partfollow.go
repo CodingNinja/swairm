@@ -68,14 +68,31 @@ func (r *Repo) partPull(out *pullReply, g guestMark, since time.Time) {
 // errPartGone: the part came home, or was given up, while its machine was being asked.
 var errPartGone = errors.New("the part is not out any more")
 
-// followParts follows each part of r that is out once. A machine that does not answer changes nothing but the mark's
+// followParts follows each part of r that is out once, and brings one home (parthome.go) when nothing was left to do
+// there on two passes in a row. A machine that does not answer changes nothing but the mark's
 // Err: status and the board say it.
 func followParts(e *Env, r *Repo) {
 	for _, m := range r.parts() {
+		if m.State == partHome { // its merge landed, and what follows that was cut off
+			if t, err := r.load(m.Merge); err == nil && t.State == Landed {
+				r.partMerged(t)
+			}
+		}
 		if m.State != partOut {
 			continue
 		}
 		err := r.followPart(m)
+		if now, _ := r.part(m.On); err == nil && now.Move == m.Move && !m.Idle.IsZero() && !now.Idle.IsZero() {
+			// Nothing was left to do there on the pass before this one either.
+			out, herr := r.bringHome(e, now)
+			if herr == nil {
+				e.say("%s %s", time.Now().Format(time.RFC3339), out.say(r.Name()))
+				continue
+			}
+			if err = herr; !errors.Is(herr, errPartGone) {
+				err = errors.New(notHome + herr.Error())
+			}
+		}
 		if errors.Is(err, errPartGone) {
 			continue
 		}
@@ -392,6 +409,8 @@ func (r *Repo) partLine(p partMark, ts []*Ticket) string {
 		line += fmt.Sprintf(", %s commit(s) on its line, the base is %s ahead", apart(base, tip), apart(tip, base))
 	}
 	switch {
+	case strings.HasPrefix(p.Err, notHome):
+		return line + "; " + p.Err
 	case p.Err != "" && p.Seen.IsZero():
 		return line + "; not reachable: " + p.Err
 	case p.Err != "":

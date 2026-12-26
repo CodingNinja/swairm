@@ -1355,6 +1355,7 @@ func (r *Repo) land(id string) (string, error) {
 	}
 	done, uerr := r.update(id, func(t *Ticket) error {
 		t.State, t.Commit, t.LandedAt, t.Bounce = Landed, commit, time.Now(), ""
+		t.quiet = t.Merges != "" // merged tells the owner
 		return nil
 	})
 	r.releaseLocks(id)
@@ -1486,8 +1487,9 @@ func (r *Repo) landAndSay(e *Env, id string) (int, string) {
 func cmdReview(e *Env, r *Repo, args []string) int {
 	if len(args) == 0 {
 		n := 0
-		for _, t := range r.all() {
-			if t.State == InReview {
+		ts := r.all()
+		for _, t := range ts {
+			if t.State == InReview && waitsMerge(t, byID(ts)) == "" {
 				e.say("%s %s", t.ID, t.Title)
 				n++
 			}
@@ -1528,6 +1530,10 @@ func cmdReview(e *Env, r *Repo, args []string) int {
 	}
 	switch args[1] {
 	case "accept":
+		if m := waitsMerge(t, byID(r.all())); m != "" {
+			e.say("WAITING %s was built on a line that %s merges: accept it once that has landed (swairm wait landed:%s)", id, m, m)
+			return 1
+		}
 		code, why := r.landAndSay(e, id)
 		if code != 0 {
 			r.bounce(id, why)
@@ -1543,6 +1549,17 @@ func cmdReview(e *Env, r *Repo, args []string) int {
 		return 0
 	}
 	return e.usage(`review <id> [accept | bounce "why"]`)
+}
+
+// waitsMerge is the merge ticket that has to land before t, which is in review: t came home with a part (parthome.go)
+// and its branch is built on the part's line. "" when there is none.
+func waitsMerge(t *Ticket, idx map[string]*Ticket) string {
+	for _, d := range t.Deps {
+		if m := idx[d]; m != nil && m.Merges != "" && m.State != Landed {
+			return d
+		}
+	}
+	return ""
 }
 
 // bounce sends a ticket back to be built again; the third bounce puts it on hold for the conductor.

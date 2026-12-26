@@ -315,9 +315,13 @@ func (r *Repo) mergeLanding(t *Ticket, wt, old string) (string, error) {
 	return git(wt, "commit-tree", "HEAD^{tree}", "-p", old, "-p", t.Merges, "-m", landMessage(t))
 }
 
-// merged is called once, when a merge ticket has landed.
+// merged is called once, when a merge ticket has landed: the part whose line it merged is done with. The owner is
+// told here, once for both.
 func (r *Repo) merged(t *Ticket) {
 	r.event("MERGED %s %s: %s", t.ID, short(t.Commit), t.Title)
+	if !r.partMerged(t) {
+		r.announceOn(t.ID, "landed", shortCommit(t.Commit), "")
+	}
 }
 
 // ---- a clean merge lands without an agent ----
