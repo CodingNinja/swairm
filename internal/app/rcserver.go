@@ -47,11 +47,14 @@ type rcServer struct {
 	caffeinate string // keeps the machine awake beside the server; "" where there is none
 	on, awake  func() bool
 	now        func() time.Time
+	login      func() string // the login Claude Code works under now; "" with none, or when it cannot be read
 
 	startFor time.Duration // on after this long, when the log shows no address
 	grace    time.Duration // from the interrupt to stopPid, and between one stopPid and the next
 	quiet    time.Duration // no session heard from for this long: it may be restarted
+	busyFor  time.Duration // a session that says it is busy and was not heard from for this long has ended
 	look     time.Duration // how often it is asked whether a restart is due
+	relook   time.Duration // how often the login is looked up
 	steady   time.Duration // a server that ran this long starts the count of tries again
 	wait     time.Duration // the second wait; it doubles from there
 	waitMost time.Duration // the longest wait, and the one between tries when the owner is needed
@@ -62,7 +65,13 @@ type rcServer struct {
 	logSize  int64       // of the log when it was last searched for the address
 	awakeFor int         // the server caffeinate was seen to
 	version  chan string // `claude --version` is running
+
+	seen, seenBefore string    // the login at the last look and at the one before
+	seenAt           time.Time // the last look
 }
+
+// rcUnseen stands for a login that was not looked up yet: no login is it.
+const rcUnseen = "?"
 
 func newRCServer(settings func() (string, error), stale func(string) bool, tell func(rcState)) *rcServer {
 	s := &rcServer{
@@ -71,8 +80,11 @@ func newRCServer(settings func() (string, error), stale func(string) bool, tell 
 		on:       func() bool { return *machineConfig().RC },
 		awake:    func() bool { return *machineConfig().RCAwake },
 		now:      time.Now,
-		startFor: 20 * time.Second, grace: 10 * time.Second, quiet: 5 * time.Minute, look: 30 * time.Second,
+		login:    claudeIdentity,
+		startFor: 20 * time.Second, grace: 10 * time.Second, quiet: 5 * time.Minute, busyFor: 30 * time.Minute,
+		look: 30 * time.Second, relook: 10 * time.Second,
 		steady: 10 * time.Minute, wait: time.Minute, waitMost: 15 * time.Minute,
+		seen: rcUnseen,
 	}
 	if runtime.GOOS == "darwin" {
 		s.caffeinate = "caffeinate"
@@ -114,7 +126,7 @@ func (s *rcServer) tick() {
 			}
 		}
 		s.run = st
-		if !s.stopping.IsZero() || !s.on() || s.outdated(st) {
+		if !s.stopping.IsZero() || !s.on() || s.moved(&st) || s.outdated(st) {
 			s.stop(st.Pid)
 			return
 		}
@@ -134,9 +146,52 @@ func (s *rcServer) tick() {
 	case st.Pid != 0:
 		s.ended(st)
 	case (st.Phase == rcWaiting || st.Phase == rcNeedsYou) && s.now().Before(st.Retry):
+		s.relogged(st)
 	default:
 		s.start(st)
 	}
+}
+
+// logged is the login Claude Code works under, looked up every relook. It is known once two looks in a row found
+// the same: a login that is being changed is not acted on half way.
+func (s *rcServer) logged() (login string, known bool) {
+	if now := s.now(); s.seenAt.IsZero() || now.Sub(s.seenAt) >= s.relook {
+		s.seenBefore, s.seen, s.seenAt = s.seen, s.login(), now
+	}
+	return s.seen, s.seen == s.seenBefore
+}
+
+// moved is whether Claude Code works under another login than the one the running server was started under. That
+// server is restarted at once, whoever uses it: it is in the other login's claude.ai, and Claude Code has paused
+// its sessions. With nobody signed in it is left alone. One whose login is not known, as one an older swairm
+// started, takes the login that is there.
+func (s *rcServer) moved(st *rcState) bool {
+	login, known := s.logged()
+	if !known || login == "" || login == st.Account {
+		return false
+	}
+	if st.Account != "" {
+		return true
+	}
+	if updateRC(func(r *rcState) { r.Account = login }) == nil {
+		st.Account, s.run.Account = login, login
+	}
+	return false
+}
+
+// relogged has a server that waits or needs the owner tried at once when Claude Code works under another login
+// than at its last start: what was in its way may have gone with that login. That nobody is signed in is only
+// noted, so that the same login, signed in again, is another one too.
+func (s *rcServer) relogged(st rcState) {
+	login, known := s.logged()
+	if !known || login == st.Account {
+		return
+	}
+	_ = updateRC(func(r *rcState) {
+		if r.Account = login; login != "" {
+			r.Phase, r.Why, r.Fix, r.Retry = rcStarting, "", "", time.Time{}
+		}
+	})
 }
 
 // gone forgets a server that no longer runs and that nothing went wrong with: the next tick starts another.
@@ -193,7 +248,7 @@ func (s *rcServer) start(st rcState) {
 	}
 	go c.Wait()
 	s.run = rcState{Pid: c.Process.Pid, Started: s.now().Round(0), Version: version, Swairm: Version, Settings: file,
-		Name: rcName(), Phase: rcStarting, Told: st.Told, Tries: st.Tries}
+		Account: s.login(), Name: rcName(), Phase: rcStarting, Told: st.Told, Tries: st.Tries}
 	s.logSize, s.looked = 0, time.Time{}
 	_ = updateRC(func(r *rcState) { *r = s.run }) // if it fails, the next tick writes it again
 }
@@ -280,6 +335,8 @@ func (s *rcServer) keepAwake(st rcState) {
 
 // outdated is whether the server is to be restarted now: it was started with other settings or by another swairm,
 // and nobody is using it. One that has just started counts as in use: its sessions have not been heard from yet.
+// A session that ended in the middle of a turn never said it was idle, so one that says it is busy counts for
+// busyFor after its last word: that is a bound, not something known of it.
 func (s *rcServer) outdated(st rcState) bool {
 	now := s.now()
 	if st.Phase != rcOn || now.Sub(st.Started) < s.quiet || now.Sub(s.looked) < s.look {
@@ -287,7 +344,7 @@ func (s *rcServer) outdated(st rcState) bool {
 	}
 	s.looked = now
 	for _, x := range rcSessions() {
-		if x.Busy || now.Sub(x.At) < s.quiet {
+		if x.Busy && now.Sub(x.At) < s.busyFor || now.Sub(x.At) < s.quiet {
 			return false
 		}
 	}

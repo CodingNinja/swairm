@@ -15,6 +15,15 @@ on the website's [What's new](https://codingninja.github.io/swairm/whats-new.htm
 - **A project's init that ended is written to the activity list once.** When the init ended on a machine the
   project had arrived on, the daemon and the command that had waited for it could both record it, and the
   activity list said `INIT passed` (or `INIT failed`) twice.
+- **Remote Control follows the Claude account you sign in to.** Its server stayed with the account it was started
+  under: after you signed Claude Code in to another account or organisation, Claude Code paused its session, the
+  new account's claude.ai showed nothing of the machine, and the phone fell silent. The daemon now restarts the
+  server within seconds of the new sign-in, and one that was waiting for a sign-in is tried again at once
+  ([decision 0098](decisions/0098-the-remote-control-server-follows-the-login.md)). Open the new session once and
+  say hello, as on a new machine.
+- **A Remote Control session that ended in the middle of a turn no longer keeps the server from restarting.** Its
+  record said busy for ever, so the server was never restarted for new settings or a new swairm. A session that
+  says it is busy now counts as in use for 30 minutes after its last word.
 
 ## 0.22.0 (2026-12-27)
 

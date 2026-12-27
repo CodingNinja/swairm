@@ -27,6 +27,7 @@ ADR-NNNN": a decision is never edited into a different decision.
 - [0093 A Claude session on this machine speaks MCP over stdio](0093-a-claude-session-on-this-machine-speaks-mcp-over-stdio.md)
 - [0094 The owner controls swairm from claude.ai through one Remote Control server per machine](0094-the-owner-controls-swairm-from-claude-ai.md), turning it on superseded by 0096
 - [0096 Remote Control is on unless the owner turns it off](0096-remote-control-is-on-unless-the-owner-turns-it-off.md)
+- [0098 The Remote Control server follows the login Claude Code works under](0098-the-remote-control-server-follows-the-login.md)
 - [0076 Work waits for the usage reset, and a schedule releases held tickets](0076-work-waits-for-the-usage-reset-and-a-schedule-releases-held-tickets.md)
 - [0091 A limit reset used by hand ends the usage wait](0091-a-limit-reset-used-by-hand-ends-the-usage-wait.md)
 - [0077 A ticket whose builder ended waiting waits for the same thing](0077-a-ticket-whose-builder-ended-waiting-waits-for-the-same-thing.md)

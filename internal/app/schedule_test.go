@@ -9,6 +9,30 @@ import (
 	"time"
 )
 
+// The login is the account and its organisation, as Claude Code's own file has them; none with no login, and none
+// while the file cannot be read.
+func TestClaudeIdentity(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	f := filepath.Join(dir, ".claude.json")
+	if got := claudeIdentity() + claudeAccount(); got != "" {
+		t.Fatalf("with no file: %q", got)
+	}
+	for _, c := range []struct{ file, login, account string }{
+		{`{"oauthAccount": {"accountUuid": "a-1", "organizationUuid": "o-1", "emailAddress": "x"}}`, "a-1/o-1", "a-1"},
+		{`{"oauthAccount": {"accountUuid": "a-1", "organizationUuid": "o-2"}}`, "a-1/o-2", "a-1"},
+		{`{"oauthAccount": {"accountUuid": "a-1"}}`, "a-1/", "a-1"},
+		{`{"oauthAccount": {"organizationUuid": "o-1"}}`, "", ""},
+		{`{"numStartups": 3}`, "", ""},
+		{`{"oauthAccount": {"accountUuid": "a-1", "organiz`, "", ""},
+	} {
+		write(t, f, c.file)
+		if got := claudeIdentity(); got != c.login || claudeAccount() != c.account {
+			t.Errorf("%s: login %q, account %q", c.file, got, claudeAccount())
+		}
+	}
+}
+
 // An agent refused for the usage limit costs its ticket no try, and launching waits, on the whole machine, until the
 // reset the stream gave; then it starts again by itself.
 func TestUsageLimitWaitsForReset(t *testing.T) {

@@ -358,7 +358,10 @@ One `claude remote-control` server per machine lets the owner command swairm fro
   is on only by default nothing else it needs is told (`rcTells`). `rcUninstall` stops it and removes its folders. The development binary runs one only with a
   `SWAIRM_HOME` of its own (`rcServes`).
 - [rcserver.go](rcserver.go) is that server: `tick` starts it, adopts the one a previous daemon left, interrupts it
-  when `rc` is off, and restarts it for new settings or a new swairm while no session is in use. `rcReason` sorts
+  when `rc` is off, and restarts it for new settings or a new swairm while no session is in use (`outdated`; a
+  session that says it is busy counts for 30 minutes after its last word). It follows the login Claude Code works
+  under (decision 0098): `moved` restarts it at once when another one is signed in than it was started under, and
+  `relogged` has one that waits or needs the owner tried again then. `rcReason` sorts
   the end of its log into what only the owner can put right (told once); anything else is tried again, later each
   time. `keepAwake` runs `caffeinate` beside it (`rc_awake`).
 - [rcstate.go](rcstate.go) holds the paths and records the others share, changed under locks: the server

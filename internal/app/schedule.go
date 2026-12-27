@@ -42,19 +42,37 @@ func limitFile() string { return filepath.Join(machineHome(), "usage-limit.json"
 
 // claudeAccount is the id of the account Claude Code is logged in with (oauthAccount.accountUuid in .claude.json, in
 // CLAUDE_CONFIG_DIR or the home folder); "" with no login, as with an API key.
-var claudeAccount = func() string {
+var claudeAccount = func() string { return claudeOAuth().ID }
+
+// claudeIdentity is the login Claude Code works under: the account and the organisation it is signed in to there, as
+// one account can be in several. "" with no login, or while the file cannot be read.
+func claudeIdentity() string {
+	o := claudeOAuth()
+	if o.ID == "" {
+		return ""
+	}
+	return o.ID + "/" + o.Org
+}
+
+// claudeOAuthAccount is what .claude.json says of the login (its oauthAccount).
+type claudeOAuthAccount struct {
+	ID  string `json:"accountUuid"`
+	Org string `json:"organizationUuid"`
+}
+
+// claudeOAuth reads it, from CLAUDE_CONFIG_DIR or the home folder: nothing in it with no login, or while the file
+// cannot be read.
+func claudeOAuth() claudeOAuthAccount {
 	f := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), ".claude.json")
 	if os.Getenv("CLAUDE_CONFIG_DIR") == "" {
 		home, _ := os.UserHomeDir()
 		f = filepath.Join(home, ".claude.json")
 	}
 	var c struct {
-		OAuth struct {
-			ID string `json:"accountUuid"`
-		} `json:"oauthAccount"`
+		OAuth claudeOAuthAccount `json:"oauthAccount"`
 	}
 	_ = readJSON(f, &c)
-	return c.OAuth.ID
+	return c.OAuth
 }
 
 // readLimits is every account's record, by account id.

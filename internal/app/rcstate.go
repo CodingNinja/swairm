@@ -30,13 +30,14 @@ type rcState struct {
 	Name     string    `json:"name,omitempty"`
 	Link     string    `json:"link,omitempty"`
 	Phase    string    `json:"phase"`
-	Why      string    `json:"why,omitempty"`    // one plain line
-	Fix      string    `json:"fix,omitempty"`    // the one command that puts it right
-	Retry    time.Time `json:"retry,omitzero"`   // when it is tried again
-	Told     string    `json:"told,omitempty"`   // the reason the owner was last told
-	Swairm   string    `json:"swairm,omitempty"` // the swairm version that started it
-	Awake    int       `json:"awake,omitempty"`  // the process that keeps the machine awake beside it
-	Tries    int       `json:"tries,omitempty"`  // starts that ended early, in a row
+	Why      string    `json:"why,omitempty"`     // one plain line
+	Fix      string    `json:"fix,omitempty"`     // the one command that puts it right
+	Retry    time.Time `json:"retry,omitzero"`    // when it is tried again
+	Told     string    `json:"told,omitempty"`    // the reason the owner was last told
+	Swairm   string    `json:"swairm,omitempty"`  // the swairm version that started it
+	Account  string    `json:"account,omitempty"` // the login it was started under (claudeIdentity); "" when not known
+	Awake    int       `json:"awake,omitempty"`   // the process that keeps the machine awake beside it
+	Tries    int       `json:"tries,omitempty"`   // starts that ended early, in a row
 }
 
 // rcSession is rcPrivate()/sessions/<id>.json: one Claude Code session of the server.

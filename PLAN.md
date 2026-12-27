@@ -201,7 +201,9 @@ neither address nor token: it starts `swairm mcp --stdio` and gets the same tool
 unless the owner turns it off
 ([decision 0096](decisions/0096-remote-control-is-on-unless-the-owner-turns-it-off.md)), so the owner commands every project from claude.ai or the Claude app: what is building, answers,
 new tickets, reviews, lanes. Its session has swairm's tools and no shell, cannot change files, and asks the owner
-before it changes a setting. A question, message or alert nobody has dealt with after `rc_after` minutes is told
+before it changes a setting. The server is the login's it was started under, so when Claude Code is signed in to
+another account or organisation the daemon restarts it there
+([decision 0098](decisions/0098-the-remote-control-server-follows-the-login.md)). A question, message or alert nobody has dealt with after `rc_after` minutes is told
 to the session, which can push it to the phone: the other notifications come first and are unchanged, a `notify`
 command or no Herald makes no difference, and an answer given anywhere takes a question back. A question no session
 watches for stays queued, and `swairm rc` says how many wait. Before its first start on a machine Claude Code asks two

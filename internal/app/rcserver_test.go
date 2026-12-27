@@ -23,6 +23,7 @@ type rcFake struct {
 	on    bool
 	awake bool
 	stale bool
+	login string // the login Claude Code works under; "" for none
 	told  []rcState
 }
 
@@ -100,6 +101,7 @@ func (f *rcFake) server() *rcServer {
 		func(st rcState) { f.told = append(f.told, st) })
 	s.command, s.caffeinate = filepath.Join(f.dir, "claude"), filepath.Join(f.dir, "caffeinate")
 	s.on, s.awake, s.now = func() bool { return f.on }, func() bool { return f.awake }, func() time.Time { return f.clock }
+	s.login = func() string { return f.login }
 	return s
 }
 
@@ -275,19 +277,20 @@ func TestRCServerStops(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	runs := first.Pid
 	stays := func(why string, after time.Duration) {
 		t.Helper()
 		f.clock = f.clock.Add(after)
 		for range 3 {
 			s.tick()
 		}
-		if !s.stopping.IsZero() || readRC().Pid != first.Pid {
+		if !s.stopping.IsZero() || readRC().Pid != runs {
 			t.Fatalf("restarted %s", why)
 		}
 	}
 	stays("just after its start", 4*time.Minute)
 	hear(true)
-	stays("while a session is busy", time.Hour)
+	stays("while a session is busy", 29*time.Minute)
 	hear(false)
 	stays("4 minutes after a session's last word", 4*time.Minute)
 	f.stale = false
@@ -303,11 +306,139 @@ func TestRCServerStops(t *testing.T) {
 	f.stale = false
 	updateRC(func(r *rcState) { r.Swairm = "older" })
 	f.clock = f.clock.Add(6 * time.Minute)
-	f.until(s, "restarted by a new swairm", func(st rcState) bool {
+	third := f.until(s, "restarted by a new swairm", func(st rcState) bool {
 		return st.Phase == rcOn && st.Pid != next.Pid && st.Swairm == Version
 	})
-	if f.starts() != 5 {
-		t.Fatalf("%d servers were started, want 5", f.starts())
+
+	// A session that ended in the middle of a turn never says it is idle: half an hour after its last word it is
+	// in nobody's way, not before.
+	runs, f.stale = third.Pid, true
+	f.clock = f.clock.Add(6 * time.Minute)
+	hear(true)
+	stays("29 minutes after the last word of a session that is busy", 29*time.Minute)
+	f.clock = f.clock.Add(time.Minute)
+	f.until(s, "restarted past a session that ended busy", func(st rcState) bool { return st.Phase == rcOn && st.Pid != third.Pid })
+	if f.starts() != 6 {
+		t.Fatalf("%d servers were started, want 6", f.starts())
+	}
+}
+
+// The server is the login's it was started under: Claude Code pauses its sessions when another is signed in, and
+// that one's claude.ai shows nothing of it. So it is restarted, and one that could not start is tried again.
+func TestRCServerFollowsTheLogin(t *testing.T) {
+	f := newRCFake(t)
+	const address = "https://claude.ai/code/a\n"
+	f.login = "one/org"
+	f.serves(address, "exit 0")
+	s := f.server()
+	first := f.phase(s, rcOn)
+	if first.Account != "one/org" {
+		t.Fatalf("started under %q", first.Account)
+	}
+	look := func() { // the login is looked up every ten seconds
+		t.Helper()
+		f.clock = f.clock.Add(10 * time.Second)
+		for range 3 {
+			s.tick()
+		}
+	}
+	runs := first.Pid
+	stays := func(why string) {
+		t.Helper()
+		if !s.stopping.IsZero() || readRC().Pid != runs {
+			t.Fatalf("restarted %s", why)
+		}
+	}
+	look()
+	look()
+	stays("under the login it was started with")
+	f.login = ""
+	look()
+	look()
+	stays("with nobody signed in, or a login that cannot be read")
+
+	// Another login: not when it is first seen, as it may be half made. At the next look, whoever uses the server.
+	if err := updateRCSession("one", func(x *rcSession) { x.At, x.Busy = f.clock, true }); err != nil {
+		t.Fatal(err)
+	}
+	f.login = "two/org"
+	look()
+	stays("when another login was first seen")
+	f.clock = f.clock.Add(10 * time.Second)
+	second := f.until(s, "restarted under the other login", func(st rcState) bool { return st.Phase == rcOn && st.Pid != first.Pid })
+	if alive(first.Pid) || second.Account != "two/org" || second.Tries != 0 || len(f.told) != 0 || f.starts() != 2 {
+		t.Fatalf("restart: %+v, told %+v, %d starts", second, f.told, f.starts())
+	}
+	// The same account in another organisation is another login.
+	f.login = "two/other"
+	look()
+	f.clock = f.clock.Add(10 * time.Second)
+	third := f.until(s, "restarted for the other organisation", func(st rcState) bool { return st.Phase == rcOn && st.Pid != second.Pid })
+	if third.Account != "two/other" {
+		t.Fatalf("other organisation: %+v", third)
+	}
+
+	// One whose login is not known, as one an older swairm started, takes the login that is there.
+	runs = third.Pid
+	if err := updateRC(func(r *rcState) { r.Account = "" }); err != nil {
+		t.Fatal(err)
+	}
+	look()
+	look()
+	if stays("to learn its login"); readRC().Account != "two/other" {
+		t.Fatalf("its login was not taken: %+v", readRC())
+	}
+
+	// One that needs the owner is tried again as soon as another login is there, not for the same one.
+	f.ends("You must be logged in")
+	stopPid(third.Pid)
+	st := f.phase(s, rcNeedsYou)
+	if st.Account != "two/other" || st.Retry.Sub(f.clock) != 15*time.Minute || len(f.told) != 1 {
+		t.Fatalf("needs-you: %+v, told %+v", st, f.told)
+	}
+	n := f.starts()
+	untried := func(why string) {
+		t.Helper()
+		if got := readRC(); got.Phase != rcNeedsYou || f.starts() != n || s.version != nil {
+			t.Fatalf("tried again %s: %+v", why, got)
+		}
+	}
+	look()
+	look()
+	untried("under the same login")
+	f.login = ""
+	look()
+	look()
+	if untried("with nobody signed in"); readRC().Account != "" {
+		t.Fatalf("that nobody is signed in was not noted: %+v", readRC())
+	}
+	// Signed in again, as the same: that is another login than none.
+	f.serves(address, "exit 0")
+	f.login = "two/other"
+	look()
+	untried("when the login was first seen")
+	f.clock = f.clock.Add(10 * time.Second)
+	st = f.phase(s, rcOn)
+	if st.Account != "two/other" || f.starts() != n+1 || len(f.told) != 2 || f.told[1].Phase != rcOn {
+		t.Fatalf("on again: %+v, %d starts, told %+v", st, f.starts(), f.told)
+	}
+
+	// One that needs the owner for another reason is tried again once under a new login, and a start that fails as
+	// the last did is not told twice.
+	f.ends("Workspace not trusted")
+	stopPid(st.Pid)
+	st = f.phase(s, rcNeedsYou)
+	told := len(f.told)
+	f.login = "three/org"
+	look()
+	f.clock = f.clock.Add(10 * time.Second)
+	st = f.until(s, "tried under the third login", func(st rcState) bool {
+		return st.Phase == rcNeedsYou && st.Account == "three/org" && f.starts() == n+3
+	})
+	look()
+	look()
+	if got := readRC(); f.starts() != n+3 || len(f.told) != told || !got.Retry.Equal(st.Retry) {
+		t.Fatalf("after the third login: %+v, %d starts, told %+v", got, f.starts(), f.told)
 	}
 }
 
