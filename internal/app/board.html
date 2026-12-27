@@ -2266,15 +2266,18 @@ function tileInner(t,m,rev,quiet){
   const ph=`<ol class="phases">${PH.map((n,i)=>`<li class="${i<p?'done':i===p?'on':''}${i===2&&failed?' bad':''}">${n}</li>`).join('')}</ol>`;
   const fresh=t.doing_at&&Date.now()-Date.parse(t.doing_at)<45e3;
   let now;
+  // When its builder was last heard from stands at the line's end, where it is never cut: the words before it give
+  // way on a narrow card (a long machine name beside them once hid it).
+  const heard=t.heard?`<span class="age" title="When its builder was last heard from">heard ${esc(t.heard)} ago</span>`:'';
   const sv=swTile(t,m);
   if(sv)now=sv.html;
-  else if(t.waiting)now=`<div class="now held"><span class="tn">wait</span><span class="nt">${esc(t.waiting)}</span><span class="age" data-since="${esc(t.wait_since)}"></span></div>`;
+  else if(t.waiting)now=`<div class="now held"><span class="tn">wait</span><span class="nt" title="${esc(t.waiting)}">${esc(t.waiting)}</span><span class="age" data-since="${esc(t.wait_since)}"></span></div>`;
   else if(t.agent&&t.doing)now=`<div class="now${fresh?' typing':''}"><span class="tn">${esc(t.tool||'says')}</span><span class="nt" title="${esc(t.tool?t.doing:plain(t.doing))}">${t.tool?esc(t.doing):mdInline(t.doing)}</span><span class="age" title="${quiet?'quiet this long':'on this step this long'}" data-since="${esc(quiet?t.doing_at:t.doing_since||t.doing_at)}"></span></div>`;
-  else if(t.aw&&t.agent)now=`<div class="now"><span class="tn">${esc(t.on)}</span><span class="nt">its builder works there${t.heard?' · heard '+esc(t.heard)+' ago':''}</span></div>`;
-  else if(rev)now=`<div class="now"><span class="tn">review</span><span class="nt">${esc(rev.name)}: ${rev.doing?say(rev.tool,rev.doing):'reviewing the queue'}</span></div>`;
+  else if(t.aw&&t.agent)now=`<div class="now"><span class="tn">${esc(t.on)}</span><span class="nt" title="A builder of ${esc(t.on)} works on it">builder at work</span>${heard}</div>`;
+  else if(rev)now=`<div class="now"><span class="tn">review</span><span class="nt" title="${esc(rev.name+': '+(rev.doing?(rev.tool?rev.tool+' · ':'')+plain(rev.doing):'reviewing the queue'))}">${esc(rev.name)}: ${rev.doing?say(rev.tool,rev.doing):'reviewing the queue'}</span></div>`;
   else if(t.state==='review')now='<div class="now held"><span class="tn">queue</span><span class="nt">waiting for a reviewer</span></div>';
-  else if(t.cut)now='<div class="now held"><span class="tn">—</span><span class="nt">its start was cut off (a restart): it starts again in the next free lane</span></div>';
-  else now=`<div class="now held"><span class="tn">—</span><span class="nt">${t.aw?`no agent of ${esc(t.on)} on it`:'no daemon agent on it'}${t.heard?' · heard '+esc(t.heard)+' ago':''}</span></div>`;
+  else if(t.cut)now='<div class="now held"><span class="tn">—</span><span class="nt" title="Its start was cut off (a restart): it starts again in the next free lane">its start was cut off (a restart): it starts again in the next free lane</span></div>';
+  else now=`<div class="now held"><span class="tn">—</span><span class="nt"${t.aw?` title="No agent of ${esc(t.on)} is on it"`:''}>${t.aw?'no agent on it there':'no daemon agent on it'}</span>${heard}</div>`;
   const L=limits(t),k=n=>Math.round(n/1000)+'k';
   const flag=L.level?`<div class="flag ${L.level===2?'bad':'warn'}">${L.why.map(w=>`<span>⚠ ${esc(w)}</span>`).join('')}</div>`:'';
   const runs=(t.runs||[]).length;

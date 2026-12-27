@@ -3,6 +3,16 @@
 What changed in each release of swairm. Newest first. The main new things in each release, with pictures, are
 on the website's [What's new](https://codingninja.github.io/swairm/whats-new.html) page.
 
+## Unreleased
+
+### Fixed
+
+- **A card of a ticket built on another machine no longer cuts off when its builder was last heard from.** The
+  card's status line ended with that time, and a narrow card cut the line's end: beside a long machine name the
+  time did not show at all. It now stands at the end of the line, where it is never cut, and the words before it
+  are shorter (`builder at work`, `no agent on it there`). The lines for a waiting builder, a reviewer and a
+  start that was cut off show their whole text when you point at them.
+
 ## 0.22.0 (2026-12-27)
 
 The main new things in this release, with pictures: <https://codingninja.github.io/swairm/whats-new.html#v0.22>
