@@ -12,6 +12,9 @@ on the website's [What's new](https://codingninja.github.io/swairm/whats-new.htm
   time did not show at all. It now stands at the end of the line, where it is never cut, and the words before it
   are shorter (`builder at work`, `no agent on it there`). The lines for a waiting builder, a reviewer and a
   start that was cut off show their whole text when you point at them.
+- **A project's init that ended is written to the activity list once.** When the init ended on a machine the
+  project had arrived on, the daemon and the command that had waited for it could both record it, and the
+  activity list said `INIT passed` (or `INIT failed`) twice.
 
 ## 0.22.0 (2026-12-27)
 

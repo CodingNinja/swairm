@@ -49,28 +49,37 @@ func (r *Repo) initShown() string {
 }
 
 // settleInit records how the init job ended, once for each run. A run that passed lets the project be built
-// here; one that failed keeps it waiting, and the owner is told what its last lines asked for.
+// here; one that failed keeps it waiting, and the owner is told what its last lines asked for. The daemon's pass
+// and the command that waited for the run both come by when it ends, so reading the record and writing it is one
+// step under a lock: whoever comes second finds it recorded.
 func (r *Repo) settleInit() initRec {
-	rec := r.initState()
-	j, err := r.job("init")
-	if err != nil || j.running() || j.Started.Equal(rec.Job) {
-		return rec
+	var rec initRec
+	settle := func() error {
+		rec = r.initState()
+		j, err := r.job("init")
+		if err != nil || j.running() || j.Started.Equal(rec.Job) {
+			return nil
+		}
+		rec.Job, rec.At = j.Started, j.Ended
+		if rec.At.IsZero() {
+			rec.At = time.Now() // it went away without an exit code
+		}
+		if j.Exit == 0 && !j.Ended.IsZero() {
+			rec.OK, rec.Due, rec.Err = true, false, ""
+			r.event("INIT passed on %s: the project has what it needs here", machineName())
+		} else {
+			said := strings.Join(lines(tailOf(readFile(j.Log), 6, 600)), " · ")
+			rec.OK, rec.Err = false, fmt.Sprintf("exit %d: %s", j.Exit, oneLine(said, 500))
+			r.event("INIT failed on %s (%s)", machineName(), oneLine(rec.Err, 200))
+			r.alertOnce(fmt.Sprintf("init-%x", sha1.Sum([]byte(rec.Err)))[:17], "", "Swarm: "+r.Name()+" needs you on "+machineName(),
+				"Its init could not set the machine up, so nothing is built there yet. "+rec.Err+". When that is done: swairm init")
+		}
+		writeJSON(r.p("init.json"), rec)
+		return nil
 	}
-	rec.Job, rec.At = j.Started, j.Ended
-	if rec.At.IsZero() {
-		rec.At = time.Now() // it went away without an exit code
+	if withLock(r.p("init-settle.lock"), settle) != nil {
+		settle() // no lock file can be made: recorded twice is better than not at all
 	}
-	if j.Exit == 0 && !j.Ended.IsZero() {
-		rec.OK, rec.Due, rec.Err = true, false, ""
-		r.event("INIT passed on %s: the project has what it needs here", machineName())
-	} else {
-		said := strings.Join(lines(tailOf(readFile(j.Log), 6, 600)), " · ")
-		rec.OK, rec.Err = false, fmt.Sprintf("exit %d: %s", j.Exit, oneLine(said, 500))
-		r.event("INIT failed on %s (%s)", machineName(), oneLine(rec.Err, 200))
-		r.alertOnce(fmt.Sprintf("init-%x", sha1.Sum([]byte(rec.Err)))[:17], "", "Swarm: "+r.Name()+" needs you on "+machineName(),
-			"Its init could not set the machine up, so nothing is built there yet. "+rec.Err+". When that is done: swairm init")
-	}
-	writeJSON(r.p("init.json"), rec)
 	return rec
 }
 

@@ -370,6 +370,50 @@ func TestInitSetsTheMachineUpBeforeAnythingIsBuilt(t *testing.T) {
 	}
 }
 
+// When an init ends, the daemon's pass and the command that waited for it can both come by: it is recorded, and
+// written to the activity log, once.
+func TestAnInitThatEndedIsRecordedOnce(t *testing.T) {
+	d := namedRepo(t, "onceinit", `{"conduct": false, "init": "true"}`)
+	out, c := sw(t, d, "", "run", "--bg", "--name", "init", "--", "true")
+	if c != 0 {
+		t.Fatalf("run: %s", out)
+	}
+	out, c = sw(t, d, "", "wait", "job:init")
+	if c != 0 {
+		t.Fatalf("wait: %s", out)
+	}
+	r, err := openRepo(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(r.p("init.json"), initRec{Due: true}); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := 0; i < 12; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rr, err := openRepoQuiet(d)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			<-start
+			if rec := rr.settleInit(); !rec.OK || rec.Due {
+				t.Errorf("every caller sees that it passed: %+v", rec)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	log, _ := os.ReadFile(r.p("events.log"))
+	if n := strings.Count(string(log), "INIT passed"); n != 1 {
+		t.Fatalf("an init that passed is written to the activity log once, not %d times", n)
+	}
+}
+
 // A wrong code pairs nothing, and five of them close the code.
 func TestPairingNeedsTheCode(t *testing.T) {
 	m := pairedMachine(t, "mini-b")
