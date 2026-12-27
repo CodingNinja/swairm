@@ -134,6 +134,11 @@ evidence each. Build one only when it shows up again.
   (`v0.22.0`). Seen 2026-12-27 while checking a release: `swairm version`, the daemon's record and what a paired
   machine shows for it would all say `dev`. `swairm install` restarts the daemon whatever the version, so an
   upgrade still takes effect.
+- Make the tests faster: they take seven to eight minutes on a quiet machine and over nine on a busy one, nearly
+  all of it in `internal/app`, whose tests drive real git repositories one after another. Seen 2026-12-27, when a
+  busy machine failed `make check` at Go's own deadline of ten minutes with no test failing; the Makefile gives
+  them twenty since. For the performance pass: find the slowest tests (`go test -json`), and see which can run
+  side by side (`t.Parallel`) or share a repository.
 
 ## Open questions
 

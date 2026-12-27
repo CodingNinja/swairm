@@ -6,18 +6,22 @@ LDFLAGS = -ldflags "-X github.com/CodingNinja/swairm/internal/app.Version=$(VERS
 
 .PHONY: build check test pkg release deploy
 
+# The tests' deadline is there to catch a hang, so it is well above the time they take on a busy machine. Go's own
+# ten minutes is not: they take seven on a quiet machine and over nine on a busy one.
+TEST = go test -timeout 20m ./...
+
 build:
 	go build $(LDFLAGS) -o $(BIN)/swairm-dev ./cmd/swairm
 
 check:
 	@test -z "$$(gofmt -l cmd internal)" || { gofmt -l cmd internal; echo "gofmt: files need formatting"; exit 1; }
 	go vet ./...
-	go test ./...
+	$(TEST)
 	GOOS=linux go build ./...
 	GOOS=windows go build ./...
 
 test:
-	go test ./...
+	$(TEST)
 
 # The macOS installer: a universal binary in /usr/local/bin, then `swairm install` for the logged-in user
 # (Claude Code skill + launchd daemon). Unsigned until signing credentials exist.
