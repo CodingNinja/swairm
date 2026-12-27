@@ -3,7 +3,9 @@
 What changed in each release of swairm. Newest first. The main new things in each release, with pictures, are
 on the website's [What's new](https://codingninja.github.io/swairm/whats-new.html) page.
 
-## Unreleased
+## 0.22.0 (2026-12-27)
+
+The main new things in this release, with pictures: <https://codingninja.github.io/swairm/whats-new.html#v0.22>
 
 ### Added
 
@@ -72,6 +74,7 @@ on the website's [What's new](https://codingninja.github.io/swairm/whats-new.htm
   - On a machine that is paired, a repository without `init` is a health finding (`commands:no-init`).
   - Not covered: swairm cannot tell whether an `init` is complete, and a changed `init` is not run by itself on
     the machine the project is already on (`swairm init` runs it).
+
 - **git's author travels with a project.** Every builder commits, and a machine whose git knew no author could
   not. Such a machine now takes the author you commit as on the machine you sent from, for that project's folder
   alone. With none on either machine, `swairm send` warns.

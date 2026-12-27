@@ -136,12 +136,13 @@
   var lb = document.querySelector('dialog.lb');
   if (!lb || !lb.showModal) return;
   var links = Array.prototype.slice.call(document.querySelectorAll('a.zoom'));
-  var big = lb.querySelector('img'), cap = lb.querySelector('p'), i = 0;
+  var big = document.createElement('img'), cap = lb.querySelector('p'), i = 0;
   function visible() { return links.filter(function (a) { return a.offsetParent !== null; }); }
   var shown = links;
   function open(n) {
     i = (n + shown.length) % shown.length;
     var a = shown[i], img = a.querySelector('img');
+    if (!big.parentNode) lb.insertBefore(big, cap);
     big.src = img.currentSrc || a.href;
     big.alt = img.alt;
     cap.textContent = a.dataset.caption || img.alt;
