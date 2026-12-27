@@ -181,3 +181,8 @@ evidence each. Build one only when it shows up again.
   - To decide: whether home's supervisor passes a changed `spread` value on with its next look, and whether home
     can set a part's lanes at all. Either one changes how many agents run on the other machine without anyone
     there asking for it.
+- Remote Control: is the hello still needed? Asked 2026-12-27. `swairm rc`, `swairm doctor`, the board and the
+  README ask the owner to open the session once and say hello before the phone can be told of questions. Seen
+  once with Claude Code 2.1.358: after a restart the server's first session connected by itself, watched within a
+  minute and took what was queued, with nobody opening it. If that holds for a first start and for every restart,
+  the step and its warnings can go; if it depends on the version of Claude Code, they stay for the older ones.

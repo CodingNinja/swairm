@@ -30,8 +30,9 @@ ever, and the server was not restarted for anything at all.
 
 ## Consequences
 
-- The session in the Claude app moves with the login. The old account keeps its sessions, offline; the new one
-  gets a session of its own, which the owner opens once before the phone is told of questions, as on a new machine.
+- The session in the Claude app moves with the login: the old account keeps its sessions, offline, and the new
+  one gets a session of its own under the same name. What was queued for the owner's phone is told through it.
+- The restart begins ten to twenty seconds after the sign-in, so the new session is there within half a minute.
 - A login that cannot use Remote Control is found out at that restart and told once, as any other reason is.
 - The 30 minutes are a bound, not something swairm knows of a session: a turn that really lasts longer with no
   word from it is cut by a restart that was due.

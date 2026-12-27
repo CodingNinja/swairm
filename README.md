@@ -357,9 +357,9 @@ one running for all your projects, with nothing to turn on
   runs; on battery it sleeps, and so does a closed laptop.
 - **More than one machine:** each has its own session, under its own name, and `swairm rc` lists the others.
 - **More than one Claude account:** the session belongs to the account Claude Code is signed in to. Sign in to
-  another one, and within seconds swairm restarts it there
-  ([decision 0098](decisions/0098-the-remote-control-server-follows-the-login.md)): the new account gets a session
-  of its own, which you open once and say hello to, as in step 3.
+  another one, and within half a minute swairm restarts it there
+  ([decision 0098](decisions/0098-the-remote-control-server-follows-the-login.md)): that account gets a session of
+  its own, under the same name, and what waited for your phone is told through it.
 - **Turn it off:** `swairm rc off`. It stays off until `swairm rc on`.
 
 **Security.** Your machine only makes outgoing connections: no port is opened and there is no tunnel. Whoever is
