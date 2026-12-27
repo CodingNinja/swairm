@@ -165,3 +165,12 @@ evidence each. Build one only when it shows up again.
     buy extra usage, or run agents on an API key, which is billed per token and has no plan limit.
   - Look again only if Anthropic says in writing that one person may rotate their own accounts this way. Until
     then, decision 0076's per-account record serves an owner who switches accounts by hand, nothing more.
+- A part that is out: should a change of `spread` reach it? Asked 2026-12-27. The number of builders a part is
+  built with is set when it is sent ([decision 0097](decisions/0097-a-part-of-a-project-is-built-on-another-machine-and-merged-back.md)):
+  the `spread` value for that machine, else the lanes the project runs with at home. Seen once: a part was sent by
+  hand, `spread` was set afterwards, and the part kept the larger number it had left with.
+  - Today it changes only on the machine that builds the part: `swairm conduct on --lanes N` in the project's
+    folder there, or the lanes control of that machine's board.
+  - To decide: whether home's supervisor passes a changed `spread` value on with its next look, and whether home
+    can set a part's lanes at all. Either one changes how many agents run on the other machine without anyone
+    there asking for it.

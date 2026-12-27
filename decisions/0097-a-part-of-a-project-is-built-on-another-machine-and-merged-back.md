@@ -56,8 +56,9 @@ runs on the model the repository sets. Below, "home" is the machine that keeps t
 - The machine that builds the part is a complete swairm for it, as for a whole project: its own supervisor,
   worktrees, file locks, jobs, heavy slots, gate and Claude login. The project is a guest there (0090): what its
   agents need of the owner is kept for home and told there, and an answer goes back. It runs `init` first. Its
-  lanes are the `spread` value for that machine, else what that machine last ran the project with, else the
-  repository's `lanes`. Its agents are on or off there as they were at home when the part was sent.
+  lanes are set when the part is sent: the `spread` value for that machine, else what that machine last ran the
+  project with, else the lanes its agents ran with at home. Its agents are on or off there as they were at home
+  when the part was sent.
 - Home goes on building every other ticket on the base.
 - Every 15 seconds home asks that machine for its line's tip, its notifications and its tickets as they are. Home
   keeps the line's commits (`refs/swairm/part/<machine>`), so a merge can start while that machine is off, and

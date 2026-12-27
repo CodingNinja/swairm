@@ -315,7 +315,8 @@ on its own copy of the code, while this machine builds the rest, and swairm merg
    the same release of swairm. The project needs `init` in its `swairm.json`, the command that installs what it needs.
 2. **Send a part:** `swairm send <machine> epic:<feature>` sends a feature's unfinished tickets, with the tickets they
    wait for. The words that pick them are those of `swairm focus` (`epic:`, `label:`, `milestone:`, `id:`). Choose a
-   part that has little to do with the rest: the less both sides change the same files, the easier the merge.
+   part that has little to do with the rest: the less both sides change the same files, the easier the merge. It is
+   built there with as many builders as run here, unless `spread` (below) gives that machine a number of its own.
 3. **Watch it here:** `swairm status` and the board show those tickets with the machine's name and how they are there.
    You hold, change or message them from here, and its agents' questions reach you here.
 4. **It comes home by itself** when nothing more can be built there. `swairm send here <machine>`, or Bring home in the
