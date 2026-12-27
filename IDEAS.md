@@ -127,7 +127,13 @@ evidence each. Build one only when it shows up again.
 - Update a paired machine's swairm from this one: `swairm machines update <name>` would send this binary to a
   paired machine of the same kind and restart its daemon. Seen 2026-12-23: after two machines were paired, a
   deploy on one left the other on the older build, and two whose builds speak different versions of the link
-  cannot move a project (decision 0090). Revisit when a second build has had to be copied over by hand.
+  cannot move a project (decision 0090). Revisit when a second build has had to be copied over by hand: by
+  2026-12-27 it had been, at least five times.
+- A build made with `go install` says its version: today it says `swairm dev`, because the version is set only
+  by the Makefile's build flags. `runtime/debug.ReadBuildInfo` holds the module's version for such a build
+  (`v0.22.0`). Seen 2026-12-27 while checking a release: `swairm version`, the daemon's record and what a paired
+  machine shows for it would all say `dev`. `swairm install` restarts the daemon whatever the version, so an
+  upgrade still takes effect.
 
 ## Open questions
 
@@ -166,8 +172,9 @@ evidence each. Build one only when it shows up again.
   - Look again only if Anthropic says in writing that one person may rotate their own accounts this way. Until
     then, decision 0076's per-account record serves an owner who switches accounts by hand, nothing more.
 - A part that is out: should a change of `spread` reach it? Asked 2026-12-27. The number of builders a part is
-  built with is set when it is sent ([decision 0097](decisions/0097-a-part-of-a-project-is-built-on-another-machine-and-merged-back.md)):
-  the `spread` value for that machine, else the lanes the project runs with at home. Seen once: a part was sent by
+  built with is set when it is sent
+  ([decision 0097](decisions/0097-a-part-of-a-project-is-built-on-another-machine-and-merged-back.md)): the
+  `spread` value for that machine, else the lanes the project runs with at home. Seen once: a part was sent by
   hand, `spread` was set afterwards, and the part kept the larger number it had left with.
   - Today it changes only on the machine that builds the part: `swairm conduct on --lanes N` in the project's
     folder there, or the lanes control of that machine's board.
