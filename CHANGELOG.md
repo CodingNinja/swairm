@@ -3,7 +3,7 @@
 What changed in each release of swairm. Newest first. The main new things in each release, with pictures, are
 on the website's [What's new](https://codingninja.github.io/swairm/whats-new.html) page.
 
-## Unreleased
+## 0.22.1 (2026-12-27)
 
 ### Fixed
 
